@@ -1,0 +1,88 @@
+1/87 cssom_computed.test.font inheritance and contextual percentage math retain layout dependency...OK
+2/87 cssom_computed.test.computed wide keywords inherit only as required and serialize actual computed aliases...OK
+3/87 cssom_computed.test.font angle sign and anonymous list counter styles use independent typed algorithms...OK
+4/87 cssom_computed.test.computed currentcolor resolves inherited for color and own color for paints...OK
+5/87 cssom_computed.test.ordered inline replay preserves adjacent dependencies and refuses unknown state...OK
+6/87 cssom_computed.test.absolute containing block geometry skips an intermediate static block...OK
+7/87 cssom_computed.test.computed aliases and shorthand preserve contextual units and collapse initial components...OK
+8/87 cssom_computed.test.computed physical scroll lengths and clipping share contextual font dimensions...OK
+9/87 cssom_computed.test.computed value lanes do not depend on invented layout boxes...OK
+10/87 cssom_computed.test.computed text size adjustment requires resolved target tree metadata...OK
+11/87 cssom_computed.test.emphasis default and spacing are computed only from the target context...OK
+12/87 cssom_computed.test.filter computed values inherit current color and use nearest explicit content width...OK
+13/87 cssom_computed.test.resolved transform matrices compose in authored order without guessing a percentage basis...OK
+14/87 cssom_computed.test.resolved transform origins use a definite reference box and preserve the depth component...OK
+15/87 cssom_computed.test.animation timing lists retain fractions and resolve container-scoped signs...OK
+16/87 cssom_computed.test.physical inset computed values reuse signed length and symbolic percentages...OK
+17/87 cssom_computed.test.bounded cqw context reaches dependent computed property families...OK
+18/87 cssom_computed.test.computed generated value grammar and stock explicit outline serialization...OK
+19/87 cssom_computed.test.indexed environment lookups preserve supplied scalar values and exact fallback semantics...OK
+20/87 computed_extra.test.shorthands reduce by value after independent typed component computation...OK
+21/87 computed_extra.test.grid implicit side inheritance and overflow coupling...OK
+22/87 computed_extra.test.image/counter/timing independent property semantics...OK
+23/87 color_scheme.test.normal, ordered lists, inert future identifiers, and optional only...OK
+24/87 color_scheme.test.invalid, ambiguous or escaped lexical forms fail explicitly...OK
+25/87 color_scheme.test.preference intersection, support mask, and first supported fallback...OK
+26/87 color_scheme.test.only prevents forced adjustment, not a declared preference...OK
+27/87 color_scheme.test.normal participates in host color schemes when declared...OK
+28/87 cssom_values.test.specified flex CSSOM canonicalizes values without depending on render limits...OK
+29/87 cssom_values.test.content alignment and display use independent canonical grammar...OK
+30/87 cssom_values.test.invalid and unrepresented values remain different, including typed calculations...OK
+31/87 cssom_values.test.typed symbolic sign products serialize without evaluating relative inputs...OK
+32/87 cssom_values.test.commas and signed outline lengths keep their own property grammar...OK
+33/87 cssom_values.test.calc specified serialization preserves zero unit terms and normalizes absolute units...OK
+34/87 cssom_values.test.animation time lists, blending, opacity and snap pairs follow distinct grammars...OK
+35/87 cssom_values.test.multicol dimensions parse by type and serialize shorthand components canonically...OK
+36/87 cssom_values.test.physical border radii compact independent sides without conflating axes...OK
+37/87 cssom_values.test.border-image optional fill is directional grammar, not a generic token...OK
+38/87 cssom_values.test.font adjustment and preferred color-scheme parsing preserve complete semantics...OK
+39/87 cssom_values.test.ordered independent CSSOM grammars normalize only equivalent forms...OK
+40/87 cssom_values.test.physical borders serialize edges and default-free canonical shorthand...OK
+41/87 cssom_values.test.physical scroll edges distinguish relative padding from absolute margin...OK
+42/87 cssom_values.test.specified glyph names, hyphenation strings and rectangular clipping are typed...OK
+43/87 cssom_values.test.typed scrollbar, accent colors and text decoration composition...OK
+44/87 cssom_values.test.grid declaration tracks distinguish fixed repeat and intrinsic lists from painted layout...OK
+45/87 cssom_values.test.CSSOM motion paths, segmented curves and dimensional math remain typed...OK
+46/87 cssom_values.test.shortest serialization preserves grammar-specific distinctions...OK
+47/87 cssom_values.test.tree counting is symbolic until a reviewed target's sibling context is available...OK
+48/87 cssom_values.test.calculation type inference rejects inverse lengths without inventing their values...OK
+49/87 cssom_values.test.scalar math normalizes only computed stages that have a real context...OK
+50/87 cssom_values.test.anchor fallback grammar keeps ordered tactic lists and rejects mixed groups...OK
+51/87 cssom_values.test.nested HDR metadata weights normalize separately before mixing...OK
+52/87 cssom_values.test.image value coordinates resolve without flattening color-stop order...OK
+53/87 cssom_values.test.angular percentage hint applies to conic stops, not angles or ordinary lengths...OK
+54/87 cssom_values.test.filter lists keep CSS token order and refuse unresolved URI computation...OK
+55/87 cssom_values.test.authored transform grammar distinguishes typed slots and alias compatibility...OK
+56/87 cssom_values.test.grid placement validates adjacent span operands and expands shorthand defaults...OK
+57/87 cssom_values.test.generated content preserves quote pairs, typed counters and separate alternative text...OK
+58/87 cssom_values.test.font variants keep mutually exclusive groups and outline shorthand follows pinned CSSOM order...OK
+59/87 cssom_values.test.gap-decorations typed list boundaries and CSSOM normalized defaults...OK
+60/87 cssom_values.test.new geometry and zoom declarations preserve typed syntax...OK
+61/87 font_length.test.decimal CSS numbers, exponent, zero and rejected spellings...OK
+62/87 font_length.test.typed font calc adds length-percentage terms, preserves multiplication precedence and resolves real bases...OK
+63/87 font_length.test.typed font calc rejects mixed numbers, forged token whitespace and missing or unsupported bases...OK
+64/87 font_length.test.signed position calc does not resolve the layout percentage against font size...OK
+65/87 font_length.test.CSS physical dimensions share canonical conversion with position math...OK
+66/87 font_length.test.equivalent decimal physical tokens do not cross pixel quantum boundaries...OK
+67/87 color_cssom.test.specified clamps legacy channels, keeps modern missing components and resolves typed math separately...OK
+68/87 color_cssom.test.real sRGB premultiplied mixing preserves missing alpha, opacity scale and endpoints...OK
+69/87 color_cssom.test.wide-gamut and polar mixing use typed components rather than clipped RGB...OK
+70/87 color_cssom.test.nested relative components, alpha and selected contrast are computed...OK
+71/87 color_cssom.test.specified relative alpha retains a bounded direct custom property without inventing its value...OK
+72/87 variables.test.wide keyword substitution uses the parent value of the receiving property...OK
+73/87 variables.test.CDO keeps its exclamation mark out of priority and var fallback parsing...OK
+74/87 variables.test.compact resolver preserves computed parent values and late priority past 117 entries...OK
+75/87 variables.test.compact insertion limit and separate legacy insertion limit are exact...OK
+76/87 variables.test.compact allocation and finish fail without leaking or publishing scratch...OK
+77/87 variables.test.compact computed expansion storage bounds exact bytes before publishing overflow...OK
+78/87 variables.test.finish publishes null for a cycle even when raw tokens remain in scratch...OK
+79/87 absolute_color.test.native absolute color uses real color spaces, not sRGB interpretation of source channels...OK
+80/87 absolute_color.test.extended RGB and Lab transforms round trip outside the sRGB cube...OK
+81/87 absolute_color.test.opaque Lab-family output clips only after converting to linear device sRGB...OK
+82/87 absolute_color.test.opaque predefined colors clip only at the SDR device output...OK
+83/87 named_colors.test.opaque aliases and uppercase spellings share exact RGB...OK
+84/87 named_colors.test.contextual or malformed tokens are not treated as opaque colors...OK
+85/87 system_color.test.deprecated colors share the canonical system token rather than freezing a palette...OK
+86/87 rgb.test.opaque RGB accepts both syntax forms without accepting unrenderable colors...OK
+87/87 rgb.test.RGB classification never rounds just-sub-opaque alpha up and never concatenates commented tokens...OK
+All 87 tests passed.

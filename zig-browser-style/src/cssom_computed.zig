@@ -232,6 +232,9 @@ fn word(raw: []const u8, list: []const u8) ?[]const u8 {
     return null;
 }
 fn property(name: []const u8) ?Property {
+    if (same(name, "border-shape")) return .{ .name = name, .initial = "none", .mode = .extra };
+    if (values.cornerShapeArity(name) != null) return .{ .name = name, .initial = "superellipse(1)", .mode = .extra };
+    if (values.gapRuleInitial(name)) |initial| return .{ .name = name, .initial = initial, .mode = .extra };
     // Explicit extra mappings supersede older incomplete identity spellings
     // (for example normal word spacing resolves to 0px).
     if (Extra.descriptor(name)) |p| return .{ .name = name, .initial = p.initial, .inherited = p.inherited, .mode = .extra };
@@ -372,7 +375,7 @@ fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
         .time_list => values.timeValueWithContext(raw, p.name, ctx),
         .clip_rect => values.computeClipRect(raw, ctx),
         .scroll_spacing => values.computedScrollSpacing(p.name, raw, ctx),
-        .extra => Extra.compute(p.name, raw, ctx, null),
+        .extra => if (same(p.name, "border-shape")) values.borderShapeValue(raw, ctx) else if (values.cornerShapeArity(p.name) != null) values.cornerShapeValue(p.name, raw, ctx) else if (values.gapRuleInitial(p.name) != null) values.gapRuleValue(p.name, raw, ctx) else Extra.compute(p.name, raw, ctx, null),
         .identity => canonical(p, raw),
         .justification => alignment(p, raw),
         .wrap => wrap(raw),
@@ -482,7 +485,16 @@ fn winning(ctx: Context, path: Path, node: usize, name: []const u8, direct: ?[]c
     return won;
 }
 fn cascadeValue(p: Property, raw: ?[]const u8, parent: S, ctx: values.LengthContext) Fault!S {
-    const declaration = input(raw orelse return if (p.inherited) parent else one(p.initial));
+    const declaration = input(raw orelse {
+        if (p.inherited) return parent;
+        return (try values.gapRuleComputedInitial(p.name, ctx)) orelse one(p.initial);
+    });
+    if (values.gapNeedsColor(p.name)) {
+        if (lookupWide(declaration)) |keyword| {
+            if (same(keyword, "inherit")) return parent;
+            return (try values.gapRuleComputedInitial(p.name, ctx)).?;
+        }
+    }
     if (try wide(declaration, p, parent)) |result| return result;
     return ordinary(p, declaration, ctx);
 }
@@ -554,6 +566,9 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
         // against the child; a parent resolved matrix is not that value.
         if (transform and (values.isTransformList(d.property) or values.isTransformOrigin(d.property)) and path.nodeFor(d.selector).? + 1 < path.count) return error.Unsupported;
         if (!same(d.property, prop.name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) {
+            if (word(prop.name, "rule-width row-rule-width column-rule-width") != null and
+                word(d.property, "row-rule-style column-rule-style") != null and path.nodeFor(d.selector).? + 1 == path.count and
+                word(d.value, "solid dotted dashed double groove ridge inset outset") != null) continue;
             if (same(d.property, "writing-mode") and (same(d.value, "horizontal-tb") or
                 (same(prop.name, "text-emphasis-style") and word(d.value, "vertical-lr vertical-rl") != null))) continue;
             if (same(d.property, "direction") and same(d.value, "ltr")) continue;
@@ -602,7 +617,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             root_font = lengths.em;
             lengths.rem = root_font;
         }
-        if (active_filter) {
+        if (active_filter or values.gapNeedsColor(prop.name)) {
             inherited_scheme = try cascadeValue(scheme_prop, winning(ctx, path, node, "color-scheme", null), inherited_scheme, lengths);
             const scheme_value = Scheme.parse(inherited_scheme.slice()) catch return error.Unsupported;
             const active_scheme = Scheme.choose(&scheme_value, .{ .preferred = ctx.preferred_color_scheme }).scheme;
@@ -723,7 +738,9 @@ fn computedColor(name: []const u8, initial: []const u8, raw: []const u8, ctx: Co
     return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = primary, .computed_roundtrip = roundtrip };
 }
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
-    if (colorInitial(name)) |initial| return computedColor(name, initial, raw, ctx);
+    if (values.gapRuleInitial(name) == null) {
+        if (colorInitial(name)) |initial| return computedColor(name, initial, raw, ctx);
+    }
     const p = property(name) orelse return .{ .status = .unsupported };
     var environment: ?S = null;
     if (contains(raw, "env(")) {

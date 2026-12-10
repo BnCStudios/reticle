@@ -5,7 +5,7 @@ const cssom_values = @import("cssom_values.zig");
 pub const ColorCSSOM = @import("color_cssom.zig");
 
 pub fn specifiedValue(property: []const u8, raw: []const u8) cssom_values.Answer {
-    if (!ColorCSSOM.isProperty(property)) return cssom_values.specified(property, raw);
+    if (!ColorCSSOM.isProperty(property) or cssom_values.gapRuleInitial(property) != null) return cssom_values.specified(property, raw);
     return switch (ColorCSSOM.specified(raw)) {
         .invalid => .invalid,
         .unsupported => .unsupported,
@@ -105,6 +105,7 @@ const TextStyle = @import("text_style.zig");
 pub const TextAlign = TextStyle.Align;
 pub const TextTransform = enum { none, uppercase, lowercase };
 pub const TextDecorationLine = enum { none, underline };
+pub const TextDecorationColor = union(enum) { current_color, rgba: Color };
 pub const FontFamily = @import("font_family.zig");
 pub const LineHeight = @import("line_height.zig");
 pub const ColorScheme = @import("color_scheme.zig");
@@ -112,6 +113,9 @@ pub const SystemColor = @import("system_color.zig").SystemColor;
 
 pub const PaintRadius = @import("paint_radius.zig");
 pub const BackgroundClip = enum { border_box, padding_box, content_box };
+/// Non-none filter functions (even visually identity functions) need
+/// separate stacking/isolation and containing-block semantics.
+pub const Filter = enum { none };
 
 pub const Translate = @import("translate_values.zig");
 pub const Position = enum { static, relative, absolute };
@@ -189,6 +193,7 @@ pub const Style = struct {
     border_bottom_right_radius: ?PaintRadius.Pair = null,
     border_bottom_left_radius: ?PaintRadius.Pair = null,
     background_clip: ?BackgroundClip = null,
+    filter: ?Filter = null,
     transform: ?Translate.Value = null,
     translate: ?Translate.Value = null,
     top: ?Offset = null,
@@ -245,6 +250,7 @@ pub const Style = struct {
     text_align: ?TextAlign = null,
     text_transform: ?TextTransform = null,
     text_decoration_line: ?TextDecorationLine = null,
+    text_decoration_color: ?TextDecorationColor = null,
     /// Null leaves the renderer default policy unchanged, not a font match.
     font_family: ?FontFamily.Computed = null,
     /// Null is the unauthored initial CSS normal; no used metric is implied.
@@ -1683,6 +1689,13 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
     return .{ .start = start, .end = program.selectors_count };
 }
 
+fn zeroBackgroundPositions(raw: []const u8) bool {
+    var tokens = std.mem.tokenizeAny(u8, raw, " \t\r\n\x0c");
+    const horizontal = tokens.next() orelse return false;
+    const vertical = tokens.next() orelse return false;
+    return tokens.next() == null and std.mem.eql(u8, horizontal, "0") and std.mem.eql(u8, vertical, "0");
+}
+
 fn keyword(value: []const u8, comptime T: type, comptime names: []const struct { []const u8, T }) ParseError!T {
     inline for (names) |pair| {
         if (std.ascii.eqlIgnoreCase(value, pair[0])) return pair[1];
@@ -1910,6 +1923,7 @@ pub fn declarationEvidence(raw: []const u8) DeclarationEvidence {
 pub fn supportsDeclaration(raw: []const u8) bool {
     const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
     const name = canonicalProperty(trim(raw[0..sep]));
+    if (std.ascii.eqlIgnoreCase(name, "-webkit-text-decoration-color")) return false;
     // Preserve feature-query behavior of the general profile. This
     // grammar is not a blanket renderer capability.
     if (std.mem.eql(u8, name, "width") or std.mem.eql(u8, name, "min-width") or std.mem.eql(u8, name, "max-width")) {
@@ -2006,6 +2020,8 @@ fn isScopedPaint(comptime field: []const u8) bool {
 }
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
+    if (comptime @FieldType(Style, field) == ?Filter) return .none;
+    if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
     if (comptime @FieldType(Style, field) == ?Overflow) return .visible;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
@@ -2090,6 +2106,14 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         PaintRadius.Pair => try PaintRadius.corner(value),
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "initial", .normal }, .{ "unset", .normal } }),
         Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),
+        Filter => try keyword(value, Filter, &.{.{ "none", .none }}),
+        TextDecorationColor => if (std.ascii.eqlIgnoreCase(value, "currentcolor")) .current_color else ink: {
+            const basic = ColorCSSOM.paintSolidBackground(value, .{}) orelse return error.UnsupportedValue;
+            // Contextual color functions/system colors require independent
+            // used-color binding. Keep this lane to literal colors.
+            if (ColorCSSOM.isPaintFunction(value) or SystemColor.lookup(value) != null) return error.UnsupportedValue;
+            break :ink .{ .rgba = .{ .r = basic[0], .g = basic[1], .b = basic[2], .a = basic[3] } };
+        },
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         Overflow => try overflowValue(value),
         Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
@@ -2664,7 +2688,11 @@ fn putDecoration(declarations: *Declarations, raw: []const u8, shorthand: bool, 
         error.InvalidSyntax => return,
         else => return err,
     };
-    declarations.putDeferred("text_decoration_line", index, .{ .text_decoration = .{ .raw = raw, .shorthand = shorthand, .variable = variable } }, important);
+    const pending: Deferred = .{ .text_decoration = .{ .raw = raw, .shorthand = shorthand, .variable = variable } };
+    declarations.putDeferred("text_decoration_line", index, pending, important);
+    // Existing shorthand grammar accepts only currentColor or omitted ink.
+    // Emit its reset at the same author order/importance as the line.
+    if (shorthand) declarations.putDeferred("text_decoration_color", comptime fieldIndex("text_decoration_color"), pending, important);
 }
 
 fn resolveDecoration(specified: Deferred, inherited: ?TextDecorationLine, resolver: *vars.Resolver) ParseError!TextDecorationLine {
@@ -2710,6 +2738,20 @@ fn positionValue(raw: []const u8, bases: FontBases) ParseError!Offset {
 }
 
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
+    if (deferred == .text_decoration) {
+        if (comptime @FieldType(Style, field) != ?TextDecorationColor) unreachable;
+        const recipe = deferred.text_decoration;
+        var scratch: [vars.max_tokens]u8 = undefined;
+        const raw = if (recipe.variable) (try resolver.resolve(recipe.raw, 0, &scratch)) orelse return null else recipe.raw;
+        const decoration = parseDecoration(raw, true) catch |err| switch (err) {
+            error.InvalidSyntax => return null,
+            else => return error.UncertifiedComputedValue,
+        };
+        return switch (decoration) {
+            .inherit => parent.style.text_decoration_color,
+            .line => null, // currentColor, without a stale lower-priority author tint
+        };
+    }
     if (deferred == .width_reset) {
         if (comptime @FieldType(Style, field) != ?Width) unreachable;
         return null;
@@ -2857,7 +2899,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (comptime isOffset(field)) {
         return parseLonghand(field, value) catch (try positionValue(value, bases));
     }
-    if (comptime isScopedFlex(field) or isScopedPaint(field)) {
+    if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?TextDecorationColor or isScopedFlex(field) or isScopedPaint(field)) {
         return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
     }
     if (comptime std.mem.eql(u8, field, "font_size")) {
@@ -2985,7 +3027,7 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
             }
         }
     }
-    if (comptime @FieldType(Style, field) == ?Height or @FieldType(Style, field) == ?MarginLength or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
+    if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?TextDecorationColor or @FieldType(Style, field) == ?Height or @FieldType(Style, field) == ?MarginLength or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
@@ -3323,6 +3365,10 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             if (custom_storage == null and ordinary_or_legacy_count == max_declarations) return error.DeclarationLimit;
             return err;
         };
+        // Chromium does not recognize this prefixed spelling. Its body
+        // is balanced by the declaration lexer, but it must never become
+        // an alias or outrank the standard property.
+        if (std.ascii.eqlIgnoreCase(entry.name, "-webkit-text-decoration-color")) continue;
         if (staticIdentity(entry.name)) |identity| {
             if (identity_count == max_static_identity_declarations) return error.DeclarationLimit;
             try checkStaticIdentity(identity, entry.value);
@@ -3537,10 +3583,16 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             const clip_index = comptime fieldIndex("background_clip");
             if (inherits) declarations.putInherit("background_clip", clip_index, important) else declarations.put("background_clip", clip_index, BackgroundClip.border_box, important);
 
-            // The only represented background longhand is the color. Accept
-            // the color-only shorthand, not a best-effort part of other layers.
+            // Two zero positions specify no image and reset the paint and
+            // clip. Apply the transparent winner at ordinary shorthand
+            // priority; merely skipping the declaration leaves previous ink.
+            // Other layers, slash/size and nonzero position remain unproved.
             const index = comptime fieldIndex("background_color");
-            try putLonghand(&declarations, "background_color", index, value, deferred, important);
+            if (!deferred and zeroBackgroundPositions(value)) {
+                declarations.put("background_color", index, Color{ .r = 0, .g = 0, .b = 0, .a = 0 }, important);
+            } else {
+                try putLonghand(&declarations, "background_color", index, value, deferred, important);
+            }
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "inset")) {
@@ -5461,4 +5513,33 @@ test "deferred padding shorthand is cascaded before rem/px expansion and longhan
     try std.testing.expectEqual(PaddingLength{ .px = 7 }, style.padding_right.?);
     try std.testing.expectEqual(PaddingLength{ .px = 6 }, style.padding_bottom.?);
     try std.testing.expectEqual(PaddingLength{ .px = 12 }, style.padding_left.?);
+}
+
+test "transparent background reset participates in normal and important author order" {
+    const sheet = try parse("div{background-color:red;background-clip:padding-box;background:0 0}span{background-color:red!important;background:0 0}");
+    const div = try sheet.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(@as(?Color, .{ .r = 0, .g = 0, .b = 0, .a = 0 }), div.background_color);
+    try std.testing.expectEqual(@as(?BackgroundClip, .border_box), div.background_clip);
+    try std.testing.expectEqual(@as(?Color, .{ .r = 255, .g = 0, .b = 0 }), (try sheet.compute(.{ .tag = "span" })).background_color);
+    try std.testing.expectError(error.UnsupportedValue, parse("div{background:0 0 0}"));
+}
+
+test "none is the only proven filter value, even after variable substitution" {
+    const sheet = try parse("div{filter:var(--missing)}p{--v:none;filter:var(--v)}span{--v:opacity(1);filter:var(--v)}");
+    try std.testing.expectEqual(@as(?Filter, null), (try sheet.compute(.{ .tag = "div" })).filter);
+    try std.testing.expectEqual(@as(?Filter, .none), (try sheet.compute(.{ .tag = "p" })).filter);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(.{ .tag = "span" }));
+    try std.testing.expectError(error.UnsupportedValue, parse("div{filter:brightness(1)}"));
+}
+
+test "decoration ink has independent alpha and shorthand priority, and no Chromium vendor alias" {
+    const sheet = try parse("p{text-decoration:underline;--ink:0,0,255;text-decoration-color:rgba(var(--ink),.5);-webkit-text-decoration-color:green!important}" ++
+        "div{text-decoration-color:blue;text-decoration:underline}" ++
+        "span{text-decoration-color:red!important;text-decoration:underline}");
+    const p = try sheet.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(@as(?TextDecorationColor, .{ .rgba = .{ .r = 0, .g = 0, .b = 255, .a = 128 } }), p.text_decoration_color);
+    try std.testing.expectEqual(@as(?TextDecorationLine, .underline), p.text_decoration_line);
+    try std.testing.expectEqual(@as(?TextDecorationColor, null), (try sheet.compute(.{ .tag = "div" })).text_decoration_color);
+    try std.testing.expectEqual(@as(?TextDecorationColor, .{ .rgba = .{ .r = 255, .g = 0, .b = 0 } }), (try sheet.compute(.{ .tag = "span" })).text_decoration_color);
+    try std.testing.expect(!supportsDeclaration("-webkit-text-decoration-color:blue"));
 }

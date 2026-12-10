@@ -21,6 +21,7 @@ pub const Index = struct {
     /// Only a stateless first frame whose host guarantees no pointer target.
     initial_pointer_outside: bool = false,
     initial_press_absent: bool = false,
+    matchesBoundedChain: ?*const fn (*const anyopaque, BoundedChain) bool = null,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
     stock_chromium_datetime_hosts_absent: bool = false,
@@ -165,6 +166,12 @@ pub fn definitelyAbsentWithoutPointer(selector: []const u8, index: Index) bool {
     return check(selector, index, true, false, index.initial_focus_absent);
 }
 
+pub fn definitelyAbsentWithoutPress(selector: []const u8, index: Index) bool {
+    var disabled = index;
+    disabled.initial_press_absent = false;
+    return definitelyAbsent(selector, disabled);
+}
+
 pub fn definitelyAbsentWithoutFocus(selector: []const u8, index: Index) bool {
     return check(selector, index, true, index.initial_pointer_outside, false);
 }
@@ -211,7 +218,21 @@ fn check(selector: []const u8, index: Index, type_anchors: bool, pointer_anchors
     var parser: Parser = .{ .source = selector, .index = index, .type_anchors = type_anchors, .pointer_anchors = pointer_anchors, .focus_anchors = focus_anchors };
     parser.skipSpace();
     while (true) {
-        if (!(parser.branch() orelse return false)) return false;
+        const start = parser.pos;
+        const absent = parser.branch() orelse return false;
+        if (!absent) {
+            const match = index.matchesBoundedChain orelse return false;
+            const branch = std.mem.trimEnd(u8, selector[start..parser.pos], " \t\r\n\x0c");
+            const chain = BoundedChain.parse(branch) orelse return false;
+            var state_absent = false;
+            for (chain.parts[0..chain.count]) |part| state_absent = state_absent or switch (part.state) {
+                .hover => pointer_anchors,
+                .press => index.initial_press_absent,
+                .focus => focus_anchors,
+                else => false,
+            };
+            if (!state_absent and match(index.ctx, chain)) return false;
+        }
         if (parser.pos == selector.len) return true;
         if (parser.peek() != ',') return false;
         parser.pos += 1;
@@ -391,6 +412,68 @@ fn rangeThumbPrefix(raw: []const u8) bool {
     const qualifier = raw[split..];
     return std.ascii.eqlIgnoreCase(qualifier, ":focus") or std.ascii.eqlIgnoreCase(qualifier, ":disabled");
 }
+
+// Bounded topology is used only on the same complete fixed first-frame
+// element roster as the actual cascade. The grammar is intentionally not a
+// second general selector parser. In particular an unknowable branch in an
+// unforgiving list must keep the entire rule, not activate its siblings.
+pub const BoundedChain = struct {
+    pub const Relation = enum { root, child, adjacent };
+    pub const State = enum { none, checked, focus, hover, press };
+    pub const Part = struct {
+        relation: Relation,
+        classes: [4][]const u8 = undefined,
+        class_count: usize = 0,
+        state: State = .none,
+    };
+    parts: [4]Part = undefined,
+    count: usize = 0,
+
+    fn parse(source: []const u8) ?BoundedChain {
+        var result: BoundedChain = .{};
+        var relation: Relation = .root;
+        var seen_child = false;
+        var i: usize = 0;
+        while (i < source.len) {
+            if (result.count == result.parts.len) return null;
+            var part: Part = .{ .relation = relation };
+            while (i < source.len and source[i] == '.') {
+                i += 1;
+                const start = i;
+                if (i == source.len or !nameStart(source[i])) return null;
+                i += 1;
+                while (i < source.len and nameContinue(source[i])) i += 1;
+                if (part.class_count == part.classes.len) return null;
+                part.classes[part.class_count] = source[start..i];
+                part.class_count += 1;
+            }
+            if (part.class_count == 0) return null;
+            if (i < source.len and source[i] == ':') {
+                i += 1;
+                const start = i;
+                while (i < source.len and nameContinue(source[i])) i += 1;
+                const raw = source[start..i];
+                part.state = for ([_]State{ .checked, .focus, .hover, .press }, [_][]const u8{ "checked", "focus", "hover", "active" }) |value, name| {
+                    if (std.ascii.eqlIgnoreCase(raw, name)) break value;
+                } else return null;
+            }
+            result.parts[result.count] = part;
+            result.count += 1;
+            while (i < source.len and space(source[i])) i += 1;
+            if (i == source.len) break;
+            relation = switch (source[i]) {
+                '>' => .child,
+                '+' => .adjacent,
+                else => return null,
+            };
+            seen_child = seen_child or relation == .child;
+            i += 1;
+            while (i < source.len and space(source[i])) i += 1;
+            if (i == source.len) return null;
+        }
+        return if (seen_child) result else null;
+    }
+};
 
 const Parser = struct {
     source: []const u8,
@@ -994,4 +1077,43 @@ test "class-qualified file part remains eligible when any upload control is poss
         ".control::file-selector-button:hover",
         ".control::file-selector-button,p",
     }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
+}
+
+test "bounded chained states need a complete topology owner and positive state predicates" {
+    const witness = struct {
+        fn match(_: *const anyopaque, chain: BoundedChain) bool {
+            return chain.count != 2 or chain.parts[1].class_count != 2 or
+                !std.mem.eql(u8, chain.parts[1].classes[1], "missing-in-parent");
+        }
+    };
+    // Use an overapproximate membership index to force structural evaluation.
+    const membership = struct {
+        fn has(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const owner: Index = .{
+        .ctx = &test_data.empty,
+        .contains = membership.has,
+        .matchesBoundedChain = witness.match,
+        .initial_pointer_outside = true,
+        .initial_press_absent = true,
+        .initial_focus_absent = true,
+    };
+    const grouped = ".parent>.tile.missing-in-parent,.parent > .check:focus + .tile,.parent>.tile:hover,.parent>.tile:active";
+    try std.testing.expect(definitelyAbsent(grouped, owner));
+    try std.testing.expect(!definitelyAbsentWithoutPointer(grouped, owner));
+    try std.testing.expect(!definitelyAbsentWithoutPress(grouped, owner));
+    try std.testing.expect(!definitelyAbsentWithoutFocus(grouped, owner));
+    for ([_][]const u8{
+        ".parent>.tile.active",
+        ".parent>.tile:not(:active)",
+        ".parent>.tile:hover:unknown",
+        ".parent>.check:checked+.tile",
+        ".parent>.tile:active,,",
+        ".parent>.tile:active .tile",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, owner));
+    var incomplete = owner;
+    incomplete.matchesBoundedChain = null;
+    try std.testing.expect(!definitelyAbsent(grouped, incomplete));
 }

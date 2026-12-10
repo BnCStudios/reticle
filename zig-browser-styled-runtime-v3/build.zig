@@ -75,6 +75,7 @@ pub fn build(b: *std.Build) void {
 
     const root = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     root.addImport("transport", transport);
+    root.addImport("browser_tree", tree);
     root.addImport("painter", painter);
     root.addImport("scripted_page", page);
     root.addImport("stable_page", stable);
@@ -92,6 +93,7 @@ pub fn build(b: *std.Build) void {
     b.step("test-journey", "Verify actual loopback links, revisions, atomic failures and cached history").dependOn(&journey_io.step);
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
     tests.dependOn(&integration.step);
+    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = transport })).step);
     const diagnostic_stream = b.addSystemCommand(&.{ "python3", "-B", "tests/diagnostic_stream.py" });
     diagnostic_stream.addArtifactArg(cli);
     tests.dependOn(&diagnostic_stream.step);

@@ -184,6 +184,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             receipt.rules_proven_absent += 1;
             if (!reach.definitelyAbsentWithoutType(selector, index)) receipt.rules_requiring_type_absence += 1;
             if (!reach.definitelyAbsentWithoutPointer(selector, index)) receipt.rules_requiring_initial_pointer_absence += 1;
+            if (!reach.definitelyAbsentWithoutPress(selector, index)) receipt.rules_requiring_initial_press_absence += 1;
             if (!reach.definitelyAbsentWithoutFocus(selector, index)) receipt.rules_requiring_initial_focus_absence += 1;
             if (!reach.definitelyAbsentWithoutAttributeName(selector, index)) receipt.rules_requiring_attribute_name_absence += 1;
             if (!reach.definitelyAbsentWithoutDatetimeHosts(selector, index)) receipt.rules_requiring_datetime_host_absence += 1;

@@ -6625,7 +6625,381 @@ pub fn computedOutline(raw: []const u8, context: LengthContext) Fault!Serial {
     return out;
 }
 
+const GapRule = enum {
+    shorthand,
+    width,
+    style,
+    color,
+    inset,
+    inset_pair,
+    inset_edge,
+    break_kind,
+    visibility,
+    overlap,
+
+    fn initial(g: GapRule) []const u8 {
+        return switch (g) {
+            .shorthand => "medium",
+            .width => "3px",
+            .style => "none",
+            .color => "currentcolor",
+            .inset, .inset_pair, .inset_edge => "0px",
+            .break_kind, .visibility => "normal",
+            .overlap => "row-over-column",
+        };
+    }
+};
+
+fn gapRule(name: []const u8) ?GapRule {
+    const p = if (std.ascii.startsWithIgnoreCase(name, "column-")) name["column-".len..] else if (std.ascii.startsWithIgnoreCase(name, "row-")) name["row-".len..] else name;
+    if (same(p, "rule")) return .shorthand;
+    if (same(p, "rule-width")) return .width;
+    if (same(p, "rule-style")) return .style;
+    if (same(p, "rule-color")) return .color;
+    if (same(p, "rule-inset")) return .inset;
+    if (word(p, "rule-inset-cap rule-inset-junction") != null) return .inset_pair;
+    if (word(p, "rule-inset-start rule-inset-end") != null or
+        (p.len != name.len and word(p, "rule-inset-cap-start rule-inset-cap-end rule-inset-junction-start rule-inset-junction-end") != null)) return .inset_edge;
+    if (same(p, "rule-break")) return .break_kind;
+    if (same(p, "rule-visibility-items")) return .visibility;
+    if (same(name, "rule-overlap")) return .overlap;
+    return null;
+}
+
+pub fn gapRuleInitial(name: []const u8) ?[]const u8 {
+    return if (gapRule(name)) |g| g.initial() else null;
+}
+
+pub fn gapNeedsColor(name: []const u8) bool {
+    const g = gapRule(name) orelse return false;
+    return g == .color or g == .shorthand;
+}
+
+pub fn gapRuleComputedInitial(name: []const u8, c: LengthContext) Fault!?Serial {
+    if (!gapNeedsColor(name)) return null;
+    return try gapRuleValue(name, gapRuleInitial(name).?, c);
+}
+
+fn gapWidth(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (word(raw, border_widths)) |w| {
+        if (context == null) return one(w);
+        return one(if (same(w, "thin")) "1px" else if (same(w, "medium")) "3px" else "5px");
+    }
+    if (trackFunction(raw, "min") != null or trackFunction(raw, "max") != null or trackFunction(raw, "clamp") != null or trackFunction(raw, "round") != null) {
+        var parser: Calc = .{ .raw = raw };
+        const expression = try parser.primary();
+        _ = try parser.white();
+        if (parser.pos != raw.len or expression.tag != .length_percent or expression.had_percent) return error.Invalid;
+        var out: Serial = .{};
+        if (context) |c| {
+            const resolved = try resolveExpr(expression, c, null, 0);
+            try out.num(@max(0, resolved.px));
+            try out.add("px");
+        } else try expression.emit(&out, true);
+        return out;
+    }
+    return noPercentLength(raw, context, "");
+}
+
+fn gapColor(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (context) |c| return switch (@import("color_cssom.zig").computed(raw, .{
+        .current = c.current_color,
+        .font_px = c.em,
+        .scheme = c.filter_color_scheme,
+    })) {
+        .valid => |v| one(v.slice()),
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
+    return colorToken(raw);
+}
+
+fn gapShorthand(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    var buffer: [8][]const u8 = undefined;
+    const parts = try valueTokens(raw, &buffer);
+    if (parts.len > 3) return error.Invalid;
+    var width: ?Serial = null;
+    var style: ?[]const u8 = null;
+    var color: ?Serial = null;
+    for (parts) |p| {
+        if (word(p, border_styles)) |s| {
+            if (style != null) return error.Invalid;
+            style = s;
+        } else if (gapWidth(p, context)) |w| {
+            if (width != null) return error.Invalid;
+            width = w;
+        } else |e| {
+            if (color != null) return error.Invalid;
+            color = gapColor(p, context) catch |ce| return if (e == error.Unsupported and ce == error.Invalid) e else ce;
+        }
+    }
+    if (context != null) {
+        var out = width orelse try one("3px");
+        if (style) |st| {
+            if (!same(st, "none")) try emitGeneratedTerm(&out, st);
+        }
+        try emitGeneratedTerm(&out, (color orelse try gapColor("currentcolor", context)).slice());
+        return out;
+    }
+    var out: Serial = .{};
+    if (width) |w| if (!same(w.slice(), "medium")) try emitGeneratedTerm(&out, w.slice());
+    if (style) |st| if (!same(st, "none")) try emitGeneratedTerm(&out, st);
+    if (color) |c| if (!same(c.slice(), "currentcolor")) try emitGeneratedTerm(&out, c.slice());
+    return if (out.len == 0) one("medium") else out;
+}
+
+fn gapAtom(g: GapRule, raw: []const u8, context: ?LengthContext) Fault!Serial {
+    return switch (g) {
+        .shorthand => gapShorthand(raw, context),
+        .width => gapWidth(raw, context),
+        .style => one(word(raw, border_styles) orelse return error.Invalid),
+        .color => gapColor(raw, context),
+        else => unreachable,
+    };
+}
+
+fn gapTrim(s: []const u8) []const u8 {
+    return std.mem.trim(u8, s, " \t\n\r\x0c");
+}
+
+fn gapRepeatCount(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (word(raw, "auto")) |a| return one(a);
+    const serialized = try gridInteger(raw, context);
+    if (number(serialized.slice())) |n| {
+        if (n >= 1) return serialized;
+        if ((try calc(raw)) != null and context != null) return one("1");
+        return error.Invalid;
+    }
+    return serialized;
+}
+
+fn gapRuleList(g: GapRule, input: []const u8, context: ?LengthContext) Fault!Serial {
+    var remaining = input;
+    var out: Serial = .{};
+    var did_auto = false;
+    var items: usize = 0;
+    while (true) {
+        if (items == 32) return error.Unsupported;
+        const comma = shapeDelimiter(remaining, ',');
+        const t = gapTrim(if (comma) |i| remaining[0..i] else remaining);
+        if (t.len == 0) return error.Invalid;
+        if (items > 0) try out.add(", ");
+        if (trackFunction(t, "repeat")) |body| {
+            const divide = shapeDelimiter(body, ',') orelse return error.Invalid;
+            const count = try gapRepeatCount(gapTrim(body[0..divide]), context);
+            if (same(count.slice(), "auto")) {
+                if (did_auto) return error.Invalid;
+                did_auto = true;
+            }
+            try out.add("repeat(");
+            try out.add(count.slice());
+            var inner = body[divide + 1 ..];
+            var n: usize = 0;
+            while (true) {
+                if (n == 32) return error.Unsupported;
+                const sep = shapeDelimiter(inner, ',');
+                const item = gapTrim(if (sep) |i| inner[0..i] else inner);
+                if (item.len == 0) return error.Invalid;
+                const atom_value = try gapAtom(g, item, context);
+                try out.add(", ");
+                try out.add(atom_value.slice());
+                n += 1;
+                if (sep) |i| inner = inner[i + 1 ..] else break;
+            }
+            try out.add(")");
+        } else {
+            const one_item = try gapAtom(g, t, context);
+            try out.add(one_item.slice());
+        }
+        items += 1;
+        if (comma) |i| remaining = remaining[i + 1 ..] else break;
+    }
+    return out;
+}
+
+fn gapInsetPair(raw: []const u8, context: ?LengthContext, count: usize) Fault![2]Serial {
+    var tokens: [4][]const u8 = undefined;
+    const t = try valueTokens(raw, &tokens);
+    if (t.len > count) return error.Invalid;
+    var parts: [2]Serial = undefined;
+    for (t, 0..) |fragment, i| {
+        parts[i] = if (word(fragment, "overlap-join")) |w| try one(w) else if (context) |c|
+            try resolveLength(fragment, c, false, null)
+        else
+            try length(fragment, true, "");
+    }
+    if (t.len == 1) parts[1] = parts[0];
+    return parts;
+}
+
+pub fn gapRuleValue(name: []const u8, raw: []const u8, context: ?LengthContext) Fault!Serial {
+    const g = gapRule(name) orelse return error.Unsupported;
+    if (raw.len > max_input or !std.unicode.utf8ValidateSlice(raw)) return error.Unsupported;
+    const t = gapTrim(raw);
+    if (word(t, "inherit initial unset revert revert-layer")) |w| return one(w);
+    if (std.mem.indexOfScalar(u8, t, '\\') != null or std.ascii.startsWithIgnoreCase(t, "env(") or std.ascii.startsWithIgnoreCase(t, "var(")) return error.Unsupported;
+    return switch (g) {
+        .shorthand, .width, .style, .color => gapRuleList(g, t, context),
+        .break_kind => one(word(t, "normal none intersection") orelse return error.Invalid),
+        .visibility => one(word(t, "normal all around between") orelse return error.Invalid),
+        .overlap => one(word(t, "row-over-column column-over-row") orelse return error.Invalid),
+        .inset_edge => (try gapInsetPair(t, context, 1))[0],
+        .inset_pair => blk: {
+            const p = try gapInsetPair(t, context, 2);
+            var out = p[0];
+            if (!sameSerial(p[0], p[1])) try emitGeneratedTerm(&out, p[1].slice());
+            break :blk out;
+        },
+        .inset => blk: {
+            const slash = shapeDelimiter(t, '/');
+            const cap = try gapInsetPair(if (slash) |i| t[0..i] else t, context, 2);
+            const junction = if (slash) |i| try gapInsetPair(t[i + 1 ..], context, 2) else cap;
+            var out = cap[0];
+            if (sameSerial(cap[0], cap[1]) and sameSerial(cap[0], junction[0]) and sameSerial(junction[0], junction[1])) break :blk out;
+            try emitGeneratedTerm(&out, cap[1].slice());
+            try emitGeneratedTerm(&out, "/");
+            try emitGeneratedTerm(&out, junction[0].slice());
+            try emitGeneratedTerm(&out, junction[1].slice());
+            break :blk out;
+        },
+    };
+}
+
+pub fn borderShapeValue(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    const input = gapTrim(raw);
+    if (word(input, "none inherit initial unset revert revert-layer")) |w| return one(w);
+    if (raw.len > max_input) return error.Unsupported;
+    var tokens: [5][]const u8 = undefined;
+    const t = try valueTokens(input, &tokens);
+    var shapes: [2]Serial = undefined;
+    var boxes: [2]?[]const u8 = @splat(null);
+    var i: usize = 0;
+    var n: usize = 0;
+    while (i < t.len) {
+        if (n == shapes.len) return error.Invalid;
+        // Corner-radius keywords in basic shapes are not exposed by the
+        // Chromium profile's border-shape path. Do not reject a draft grammar
+        // as universally invalid, nor admit it to a stable-profile parse.
+        for ([_][]const u8{ "closest-corner", "farthest-corner" }) |keyword| {
+            if (t[i].len >= keyword.len) for (0..t[i].len - keyword.len + 1) |offset| {
+                if (same(t[i][offset..][0..keyword.len], keyword)) return error.Unsupported;
+            };
+        }
+        shapes[n] = try shapeFunctionAt(t[i], context);
+        i += 1;
+        if (i < t.len) {
+            boxes[n] = word(t[i], "margin-box border-box padding-box content-box half-border-box fill-box stroke-box view-box");
+            if (boxes[n] != null) i += 1;
+        }
+        n += 1;
+    }
+    const collapsed = n == 2 and sameSerial(shapes[0], shapes[1]) and
+        same(boxes[0] orelse "border-box", boxes[1] orelse "padding-box");
+    if (collapsed) n = 1;
+    var out: Serial = .{};
+    for (0..n) |j| {
+        try emitGeneratedTerm(&out, shapes[j].slice());
+        const def = if (n == 1) "half-border-box" else if (j == 0) "border-box" else "padding-box";
+        if (boxes[j]) |b| {
+            if (collapsed and context == null and same(b, def)) return error.Unsupported;
+            if (!same(b, def)) try emitGeneratedTerm(&out, b);
+        }
+    }
+    return out;
+}
+
+fn zoomSpecified(raw: []const u8) Fault!Serial {
+    const input = gapTrim(raw);
+    if (word(input, "normal initial inherit unset revert revert-layer")) |w| return one(w);
+    if (try calc(input)) |e| {
+        if (e.tag != .number and (e.tag != .length_percent or !e.had_percent or e.used_units != @as(u64, 1) << @backingInt(Unit.percent))) return error.Invalid;
+        var out: Serial = .{};
+        try e.emit(&out, true);
+        return out;
+    }
+    if (deferred(input)) return error.Unsupported;
+    const e = atom(input) orelse return error.Invalid;
+    if (e.first_unit != .number and e.first_unit != .percent) return error.Invalid;
+    if (e.coeff[@backingInt(e.first_unit)] < 0) return error.Invalid;
+    var out: Serial = .{};
+    try e.emit(&out, false);
+    return out;
+}
+
+pub fn cornerShapeArity(name: []const u8) ?usize {
+    if (same(name, "corner-shape")) return 4;
+    if (word(name, "corner-top-shape corner-right-shape corner-bottom-shape corner-left-shape corner-inline-start-shape corner-inline-end-shape corner-block-start-shape corner-block-end-shape") != null) return 2;
+    if (word(name, "corner-top-left-shape corner-top-right-shape corner-bottom-left-shape corner-bottom-right-shape corner-start-start-shape corner-start-end-shape corner-end-start-shape corner-end-end-shape") != null) return 1;
+    return null;
+}
+
+fn superellipse(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    const types = [_]struct { []const u8, []const u8 }{
+        .{ "round", "1" },
+        .{ "scoop", "-1" },
+        .{ "notch", "-infinity" },
+        .{ "bevel", "0" },
+        .{ "squircle", "2" },
+        .{ "square", "infinity" },
+    };
+    var out = try one("superellipse(");
+    if (trackFunction(raw, "superellipse")) |body| {
+        const input = gapTrim(body);
+        if (word(input, "infinity -infinity")) |constant| {
+            try out.add(constant);
+        } else if (try calc(input)) |e| {
+            if (e.tag != .number) return error.Invalid;
+            if (ctx) |c| try out.num(try resolveNumber(e, c, null, 0)) else try e.emit(&out, true);
+        } else {
+            const e = atom(input) orelse return if (deferred(input)) error.Unsupported else error.Invalid;
+            if (e.tag != .number) return error.Invalid;
+            try out.num(e.coeff[@backingInt(Unit.number)]);
+        }
+    } else {
+        for (types) |item| {
+            if (same(item[0], raw)) {
+                if (ctx == null) return one(item[0]);
+                try out.add(item[1]);
+                break;
+            }
+        } else return error.Invalid;
+    }
+    try out.add(")");
+    return out;
+}
+
+pub fn cornerShapeValue(name: []const u8, value: []const u8, ctx: ?LengthContext) Fault!Serial {
+    const input = gapTrim(value);
+    const count = cornerShapeArity(name) orelse return error.Unsupported;
+    if (word(input, "inherit initial unset revert revert-layer")) |w| return one(w);
+    if (value.len > max_input) return error.Unsupported;
+    var scratch: [4][]const u8 = undefined;
+    const t = try valueTokens(input, &scratch);
+    if (t.len > count) return error.Invalid;
+    var segments: [4]Serial = undefined;
+    for (t, 0..) |raw, i| segments[i] = try superellipse(raw, ctx);
+    // Preserve author shape names in specified CSSOM. Only computed
+    // shapes identify a keyword with the numerically equal superellipse.
+    if (t.len == 4 and sameSerial(segments[1], segments[3])) {
+        if (sameSerial(segments[0], segments[2])) return emitSides(segments[0..2], true);
+        return emitSides(segments[0..3], true);
+    }
+    return emitSides(segments[0..t.len], true);
+}
+
 pub fn specified(property: []const u8, value: []const u8) Answer {
+    if (word(property, "zoom border-shape") != null or cornerShapeArity(property) != null) {
+        if (value.len > max_input or !std.unicode.utf8ValidateSlice(value)) return .unsupported;
+        return .{ .valid = (if (same(property, "zoom")) zoomSpecified(value) else if (same(property, "border-shape")) borderShapeValue(value, null) else cornerShapeValue(property, value, null)) catch |err| return switch (err) {
+            error.Invalid => .invalid,
+            error.Unsupported => .unsupported,
+        } };
+    }
+    if (gapRule(property) != null) return .{ .valid = gapRuleValue(property, value, null) catch |err| return switch (err) {
+        error.Invalid => .invalid,
+        error.Unsupported => .unsupported,
+    } };
+
     if (word(property, "list-style list-style-type list-style-image content quotes font-variant font") != null) {
         if (value.len > max_input or !std.unicode.utf8ValidateSlice(value)) return .unsupported;
         const result = if (same(property, "list-style")) listMarkerShorthand(value) else if (same(property, "list-style-type")) markerTypeValue(value) else if (same(property, "list-style-image")) listMarkerImage(value, null) else if (same(property, "content")) cssContentValue(value, null) else if (same(property, "font")) fontShorthandValue(value) else if (same(property, "font-variant")) fontVariantValue(value) else quotePairs(value);
@@ -7258,4 +7632,29 @@ test "font variants keep mutually exclusive groups and outline shorthand follows
     try expect("outline", "4px dotted rgba(10, 20, 30, .4)", "rgba(10, 20, 30, 0.4) dotted 4px");
     try std.testing.expect(specified("font-variant", "small-caps normal") == .invalid);
     try std.testing.expect(specified("font", "small-caps small-caps medium/normal sans-serif") == .invalid);
+}
+
+test "gap-decorations typed list boundaries and CSSOM normalized defaults" {
+    try expect("rule", "currentcolor none", "medium");
+    try expect("rule", "repeat(3, RED solid 7px), dotted", "repeat(3, 7px solid red), dotted");
+    try expect("row-rule-width", "repeat(calc(2 + 3), min(7px, 8px))", "repeat(calc(5), calc(7px))");
+    try expect("rule-inset", "4% / 5px 6px", "4% 4% / 5px 6px");
+    try expect("rule-inset", "3px 3px / 3px 3px", "3px");
+    try std.testing.expect(specified("rule-width", "repeat(auto, thin), repeat(auto, 5px)") == .invalid);
+    try std.testing.expect(specified("rule-style", "repeat(1, repeat(2, solid))") == .invalid);
+    try std.testing.expect(specified("rule-width", "repeat(2.0, thin)") == .invalid);
+    try std.testing.expect(specified("rule-width", "repeat(2, calc(5% + 1px))") == .invalid);
+    try std.testing.expect(specified("rule", "1px solid var(--unresolved)") == .unsupported);
+}
+
+test "new geometry and zoom declarations preserve typed syntax" {
+    try expect("border-shape", "circle() border-box inset(3px) padding-box", "circle() inset(3px)");
+    try std.testing.expect(specified("border-shape", "circle() half-border-box circle() half-border-box") == .unsupported);
+    try expect("corner-shape", "round scoop round scoop", "round scoop");
+    try expect("corner-shape", "bevel superellipse(.25) squircle round", "bevel superellipse(0.25) squircle round");
+    try expect("corner-inline-end-shape", "Superellipse( calc(2 + 3) )", "superellipse(calc(5))");
+    try expect("zoom", "125%", "125%");
+    try std.testing.expect(specified("border-shape", "circle() circle() circle()") == .invalid);
+    try std.testing.expect(specified("corner-top-left-shape", "bevel notch") == .invalid);
+    try std.testing.expect(specified("zoom", "-0.5") == .invalid);
 }

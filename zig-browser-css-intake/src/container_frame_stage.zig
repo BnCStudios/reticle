@@ -1,10 +1,12 @@
-//! Scope-bound one-host native container frame transaction.
+//! Scope-bound native container witnesses in immutable DOM preorder.
 const std = @import("std");
 const cascade = @import("cascade");
 const layout = @import("layout");
 const collector = @import("container_collector.zig");
 const values = @import("container_values.zig");
 const raw_plan = @import("rule_plan.zig");
+
+pub const max_hosts = 8;
 
 pub const Host = struct { source_node: usize, width: layout.InlineMeasurement };
 pub const Receipt = struct {
@@ -23,7 +25,8 @@ pub const Stage = struct {
     rules: [cascade.max_rules]Slot = undefined,
     queries: [raw_plan.max_marks]values.Query = undefined,
     count: usize,
-    host: ?Host = null,
+    hosts: [max_hosts]Host = undefined,
+    host_count: usize = 0,
     applied: usize = 0,
     not_matched: usize = 0,
 
@@ -60,11 +63,40 @@ pub const Stage = struct {
         return stage;
     }
 
-    pub fn confirm(self: *const Stage, measurements: []const layout.InlineMeasurement) !Receipt {
-        const host = self.host orelse return error.UnprovenContainerFrame;
-        if (host.width.flow_index >= measurements.len or !host.width.confirms(measurements[host.width.flow_index]))
+    pub fn entries(self: *const Stage) []const Host {
+        return self.hosts[0..self.host_count];
+    }
+
+    pub fn sourceHost(self: *const Stage, source_node: usize) ?Host {
+        for (self.entries()) |host| if (host.source_node == source_node) return host;
+        return null;
+    }
+
+    pub fn addHost(self: *Stage, host: Host) !void {
+        if (self.host_count == self.hosts.len or host.width.generation != self.generation or host.width.owner_id == 0 or
+            host.width.owner_id - 1 != host.source_node)
             return error.UnprovenContainerFrame;
-        return .{ .generation = self.generation, .owner = host.width.owner_id, .used_inline_px64 = host.width.content_px64, .applied = self.applied, .not_matched = self.not_matched, .compiler_sha256 = self.compiler_sha256 };
+        if (self.host_count != 0) {
+            const prior = self.hosts[self.host_count - 1];
+            if (prior.source_node >= host.source_node or prior.width.flow_index >= host.width.flow_index)
+                return error.UnprovenContainerFrame;
+        }
+        self.hosts[self.host_count] = host;
+        self.host_count += 1;
+    }
+
+    pub fn confirm(self: *const Stage, measurements: []const layout.InlineMeasurement) !Receipt {
+        if (self.host_count == 0) return error.UnprovenContainerFrame;
+        // No selected ancestor may publish from an early sizing estimate.
+        // Validate all registered hosts, including those with no leaf match.
+        for (self.entries()) |host| {
+            if (host.width.flow_index >= measurements.len or !host.width.confirms(measurements[host.width.flow_index]))
+                return error.UnprovenContainerFrame;
+        }
+        // Keep the existing first-host receipt schema. Other hosts must
+        // agree too even though they are not exposed in the summary fields.
+        const first = self.hosts[0].width;
+        return .{ .generation = self.generation, .owner = first.owner_id, .used_inline_px64 = first.content_px64, .applied = self.applied, .not_matched = self.not_matched, .compiler_sha256 = self.compiler_sha256 };
     }
 };
 
@@ -110,3 +142,21 @@ pub const Subject = struct {
         return .eligible;
     }
 };
+
+test "every registered source witness must match, even if the first agrees" {
+    var stage: Stage = .{ .generation = 9, .compiler_sha256 = @splat('0'), .count = 0 };
+    const a: layout.InlineMeasurement = .{ .generation = 9, .owner_id = 10, .flow_index = 0, .content_px64 = 160 * 64, .border_box_px64 = 160 * 64 };
+    const b: layout.InlineMeasurement = .{ .generation = 9, .owner_id = 12, .flow_index = 1, .content_px64 = 80 * 64, .border_box_px64 = 90 * 64 };
+    try std.testing.expectError(error.UnprovenContainerFrame, stage.addHost(.{ .source_node = 8, .width = a }));
+    try stage.addHost(.{ .source_node = 9, .width = a });
+    try stage.addHost(.{ .source_node = 11, .width = b });
+    try std.testing.expectEqual(b, stage.sourceHost(11).?.width);
+    try std.testing.expect(stage.sourceHost(10) == null);
+    try std.testing.expectError(error.UnprovenContainerFrame, stage.addHost(.{ .source_node = 11, .width = b }));
+    try std.testing.expectEqual(@as(usize, 2), stage.entries().len);
+    try std.testing.expectError(error.UnprovenContainerFrame, stage.confirm(&.{a}));
+    var shifted = b;
+    shifted.content_px64 += 1;
+    try std.testing.expectError(error.UnprovenContainerFrame, stage.confirm(&.{ a, shifted }));
+    try std.testing.expectEqual(a.owner_id, (try stage.confirm(&.{ a, b })).owner);
+}

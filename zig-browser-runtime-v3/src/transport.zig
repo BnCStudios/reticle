@@ -81,6 +81,29 @@ pub fn fetchDocumentAt(io: std.Io, port: u16, path: []const u8, body: []u8) ![]c
     return fetchBounded(io, port, path, .document, false, body);
 }
 
+pub const DocumentResponse = struct {
+    body: []const u8,
+    charset_storage: [64]u8 = @splat(0),
+    charset_len: usize = 0,
+    charset_present: bool = false,
+
+    /// This slice borrows the caller-owned, by-value response, never the
+    /// client's header scratch. An empty present label remains inspectable.
+    pub fn charset(self: *const DocumentResponse) ?[]const u8 {
+        if (!self.charset_present) return null;
+        return self.charset_storage[0..self.charset_len];
+    }
+};
+
+/// Distinct metadata-aware response contract. None of the legacy HTML or CSS
+/// fetches opt in to the additional header semantics.
+pub fn fetchDocumentWithMetadataAt(io: std.Io, port: u16, path: []const u8, body: []u8) !DocumentResponse {
+    if (!validDocumentPath(path)) return error.InvalidDocumentPath;
+    var result: DocumentResponse = .{ .body = &.{} };
+    result.body = try fetchResponse(io, port, path, .document, false, body, &result);
+    return result;
+}
+
 pub fn fetchStylesheet(io: std.Io, port: u16, href: []const u8, body: []u8) ![]const u8 {
     return fetchStylesheetAt(io, port, fixture_path, href, body);
 }
@@ -257,12 +280,16 @@ fn stylesheetPath(document_path: []const u8, href: []const u8, storage: *[513]u8
 }
 
 fn fetchBounded(io: std.Io, port: u16, path: []const u8, kind: Kind, capture_public_cors: bool, body: []u8) ![]const u8 {
+    return fetchResponse(io, port, path, kind, capture_public_cors, body, null);
+}
+
+fn fetchResponse(io: std.Io, port: u16, path: []const u8, kind: Kind, capture_public_cors: bool, body: []u8, document_meta: ?*DocumentResponse) ![]const u8 {
     if (port < 1024) return error.InvalidPort;
     var host_buf: [21]u8 = undefined;
     const host = try std.fmt.bufPrint(&host_buf, "127.0.0.1:{d}", .{port});
     var request_scratch: [8192]u8 = undefined;
     var header_scratch: [wire.header_bytes_max]u8 = undefined;
-    var sink: DocumentSink = .{ .writer = .fixed(body), .kind = kind, .capture_public_cors = capture_public_cors };
+    var sink: DocumentSink = .{ .writer = .fixed(body), .kind = kind, .capture_public_cors = capture_public_cors, .document_meta = document_meta };
     const response = client.requestHttp1(
         io,
         .{ .ip_v4 = .{ 127, 0, 0, 1 }, .port = port },
@@ -296,10 +323,26 @@ const DocumentSink = struct {
     writer: std.Io.Writer,
     kind: Kind,
     capture_public_cors: bool,
+    document_meta: ?*DocumentResponse,
 
     fn select(ctx: *anyopaque, head: *const client.ResponseHead) anyerror!*std.Io.Writer {
         const self: *DocumentSink = @ptrCast(@alignCast(ctx));
         try checkContent(head, self.kind);
+        if (self.document_meta) |meta| {
+            var content_type: ?[]const u8 = null;
+            var encoding_seen = false;
+            for (head.parsed.headers[0..head.parsed.header_count]) |header| {
+                if (std.ascii.eqlIgnoreCase(header.name, "Content-Type")) {
+                    if (content_type != null) return error.AmbiguousDocumentMediaType;
+                    content_type = header.value;
+                }
+                if (std.ascii.eqlIgnoreCase(header.name, "Content-Encoding")) {
+                    if (encoding_seen) return error.ContentEncodingNotAllowed;
+                    encoding_seen = true;
+                }
+            }
+            try documentCharset(content_type orelse return error.NotHtml, meta);
+        }
         if (self.capture_public_cors) {
             var proven = false;
             var mime_seen = false;
@@ -318,6 +361,81 @@ const DocumentSink = struct {
         return &self.writer;
     }
 };
+
+fn isMimeToken(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or switch (c) {
+        '!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~' => true,
+        else => false,
+    };
+}
+
+fn skipMimeWhitespace(header: []const u8, i: *usize) void {
+    while (i.* < header.len and (header[i.*] == ' ' or header[i.*] == '\t')) i.* += 1;
+}
+
+fn documentCharset(header: []const u8, out: *DocumentResponse) !void {
+    // The shared response gate has already verified text/html. This strict,
+    // bounded param parser applies only to the opt-in byte-aware profile.
+    var i = std.mem.indexOfScalar(u8, header, ';') orelse return;
+    while (i < header.len) {
+        if (header[i] != ';') return error.InvalidDocumentMediaType;
+        i += 1;
+        skipMimeWhitespace(header, &i);
+        const start = i;
+        while (i < header.len and isMimeToken(header[i])) i += 1;
+        if (start == i) return error.InvalidDocumentMediaType;
+        const charset = std.ascii.eqlIgnoreCase(header[start..i], "charset");
+        skipMimeWhitespace(header, &i);
+        if (i == header.len or header[i] != '=') return error.InvalidDocumentMediaType;
+        i += 1;
+        skipMimeWhitespace(header, &i);
+        if (i == header.len) return error.InvalidDocumentMediaType;
+        if (charset and out.charset_present) return error.AmbiguousDocumentCharset;
+        if (header[i] == '"') {
+            i += 1;
+            while (i < header.len and header[i] != '"') : (i += 1) {
+                if (header[i] == '\\') {
+                    i += 1;
+                    if (i == header.len) return error.InvalidDocumentMediaType;
+                }
+                const c = header[i];
+                if ((c < 0x20 and c != '\t') or c == 0x7f) return error.InvalidDocumentMediaType;
+                if (charset) {
+                    if (out.charset_len == out.charset_storage.len) return error.DocumentCharsetTooLong;
+                    out.charset_storage[out.charset_len] = c;
+                    out.charset_len += 1;
+                }
+            }
+            if (i == header.len) return error.InvalidDocumentMediaType;
+            i += 1;
+        } else {
+            const value = i;
+            while (i < header.len and isMimeToken(header[i])) i += 1;
+            if (i == value) return error.InvalidDocumentMediaType;
+            if (charset) {
+                const n = i - value;
+                if (n > out.charset_storage.len) return error.DocumentCharsetTooLong;
+                @memcpy(out.charset_storage[0..n], header[value..i]);
+                out.charset_len = n;
+            }
+        }
+        if (charset) out.charset_present = true;
+        skipMimeWhitespace(header, &i);
+    }
+}
+
+test "HTML document charset retains owned bytes and ignores other quoted parameters" {
+    var response: DocumentResponse = .{ .body = &.{} };
+    try documentCharset("text/html; other=\"keep; charset=ascii\"; CharSet = \"windows-1252\" ", &response);
+    try std.testing.expectEqualStrings("windows-1252", response.charset().?);
+    var empty: DocumentResponse = .{ .body = &.{} };
+    try documentCharset("text/html", &empty);
+    try std.testing.expect(empty.charset() == null);
+    var duplicate: DocumentResponse = .{ .body = &.{} };
+    try std.testing.expectError(error.AmbiguousDocumentCharset, documentCharset("text/html; charset=utf-8; CHARSET=windows-1252", &duplicate));
+    var bad: DocumentResponse = .{ .body = &.{} };
+    try std.testing.expectError(error.InvalidDocumentMediaType, documentCharset("text/html; charset=\"unfinished", &bad));
+}
 
 test "stylesheet capture origin selects only paths on the loopback replay listener" {
     const captured = try CaptureOrigin.parse("https://example.test");

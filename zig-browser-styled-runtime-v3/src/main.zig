@@ -1,6 +1,7 @@
 const std = @import("std");
 const paint = @import("painter");
 const transport = @import("transport");
+const html_bytes = @import("browser_tree").byte_input;
 const scripted = @import("scripted_page");
 const stable = @import("stable_page");
 const journey = @import("journey_http.zig");
@@ -13,7 +14,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -31,6 +32,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var saw_scroll = false;
     var use_scripted_view = false;
     var document_path: ?[]const u8 = null;
+    var http_html_bytes = false;
     var capture_origin: ?transport.CaptureOrigin = null;
     var capture_routes: [paint.max_expanded_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
@@ -74,6 +76,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--document-path") and document_path == null and i + 1 < args.len) {
             document_path = args[i + 1];
             i += 2;
+        } else if (std.mem.eql(u8, args[i], "--http-html-bytes") and !http_html_bytes) {
+            http_html_bytes = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--capture-origin") and capture_origin == null and i + 1 < args.len) {
             capture_origin = try transport.CaptureOrigin.parse(args[i + 1]);
             i += 2;
@@ -176,6 +181,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         options.padding = 0;
         options.gap = 0;
     }
+    if (http_html_bytes and (std.mem.eql(u8, args[1], "snapshot") or !certify_static or
+        use_scripted_view or use_stable_view or local_journey or count != 0 or recover_static_html or use_static_xhtml))
+        return error.InvalidViewportArgument;
     if (recover_static_html and use_static_xhtml) return error.InvalidViewportArgument;
     if ((recover_static_html or use_static_xhtml) and (!std.mem.eql(u8, args[1], "snapshot") or !standards_body_flow or
         !certify_static or fixed_first_frame or use_scripted_view or use_stable_view or count != 0))
@@ -248,6 +256,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         };
         return runJourney(&host, port.?, path);
     }
+    var decoded_document_utf8 = false;
     const html = if (port == null) blk: {
         var read_buffer: [4096]u8 = undefined;
         var stdin = std.Io.File.stdin().reader(init.io, &read_buffer);
@@ -261,7 +270,21 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     } else blk: {
         owned = try init.gpa.alloc(u8, paint.document_byte_limit);
         errdefer init.gpa.free(owned);
-        break :blk try transport.fetchDocumentAt(init.io, port.?, path, owned);
+        if (!http_html_bytes) break :blk try transport.fetchDocumentAt(init.io, port.?, path, owned);
+        const response = try transport.fetchDocumentWithMetadataAt(init.io, port.?, path, owned);
+        const decoded = try html_bytes.decodeDocument(init.arena.allocator(), response.body, .{
+            .transport_label = response.charset(),
+            .fallback = .@"windows-1252",
+            .max_decoded_bytes = paint.document_byte_limit,
+        });
+        decoded_document_utf8 = decoded.encoding == .@"utf-8";
+        diagnostics.print("HTML byte input: {s} via {s}; {d} response bytes, {d} UTF-8 bytes\n", .{
+            @tagName(decoded.encoding), @tagName(decoded.provenance), response.body.len, decoded.utf8.len,
+        }) catch {};
+        // Flush the opt-in evidence, not the snapshot. Errors after this
+        // point still leave stdout empty.
+        diagnostics.flush() catch {};
+        break :blk decoded.utf8;
     };
     defer init.gpa.free(owned);
     var snapshot: std.Io.Writer.Allocating = .init(init.gpa);
@@ -301,6 +324,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .reference_runtime = if (certify_static and standards_body_flow) .chromium_158_linux_headless_stock else .unspecified,
             .expanded_capture_css_budget = expanded_capture_css_budget,
             .authored_container_generation = if (container_first_frame) 1 else null,
+            .linked_css_byte_input = if (!http_html_bytes) .legacy else if (decoded_document_utf8) .utf8_document else .other_document_encoding,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {

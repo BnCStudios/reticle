@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "manifest_sha256": "70e40cd70ce9af4b8ed7c50723fe0709289f7a120a54b158f4d8396aa061ed01",
+  "baseline_sha256": "8160000bceedaebceb38a0243d32bf473980bd9cd0bceb74961f60daa4343662",
+  "candidate_sha256": "ab4e60b457d34d7de0f0e15c02a9911ac9a1baf09e17ae523f366edcefcb91d1",
+  "inputs": 10,
+  "unchanged": 10,
+  "rows": [
+    {
+      "url": "https://www.mozilla.org/en-US/",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://react.dev/",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://github.com/",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://tailwindcss.com/docs/installation/using-vite",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://threejs.org/examples/webgl_geometry_cube.html",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://www.openstreetmap.org/#map=11/37.7600/-122.4400",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://web.dev/blog",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    },
+    {
+      "url": "https://vercel.com/",
+      "baseline": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      },
+      "unchanged": true
+    }
+  ],
+  "baseline_counts": {
+    "rejected": 10
+  },
+  "candidate_counts": {
+    "rejected": 10
+  }
+}

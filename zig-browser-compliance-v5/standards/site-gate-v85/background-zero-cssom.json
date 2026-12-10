@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "scope": "Authored Chromium CSSOM witness, no native or conformance credit",
+  "chrome_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "fixture_sha256": "d3dd5c8b9af3059d181e0168a0c351d12e739a145e70fa49159a32ca4d0ed01d",
+  "evidence": {
+    "values": {
+      "reset": {
+        "color": "rgba(0, 0, 0, 0)",
+        "image": "none",
+        "position": "0px 0px",
+        "size": "auto",
+        "repeat": "repeat",
+        "attachment": "scroll",
+        "origin": "padding-box",
+        "clip": "border-box"
+      },
+      "cascade": {
+        "color": "rgb(0, 128, 0)",
+        "image": "none",
+        "position": "0px 0px",
+        "size": "auto",
+        "repeat": "repeat",
+        "attachment": "scroll",
+        "origin": "padding-box",
+        "clip": "border-box"
+      },
+      "invalid": {
+        "color": "rgb(255, 0, 0)",
+        "image": "none",
+        "position": "0% 0%",
+        "size": "auto",
+        "repeat": "repeat",
+        "attachment": "scroll",
+        "origin": "padding-box",
+        "clip": "border-box"
+      }
+    },
+    "fontWeight": "600",
+    "valid": true,
+    "invalid": false
+  }
+}

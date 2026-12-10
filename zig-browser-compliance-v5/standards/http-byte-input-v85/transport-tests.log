@@ -1,0 +1,3 @@
+1/2 transport.test.HTML document charset retains owned bytes and ignores other quoted parameters...OK
+2/2 transport.test.stylesheet capture origin selects only paths on the loopback replay listener...OK
+All 2 tests passed.

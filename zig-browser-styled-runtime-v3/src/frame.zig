@@ -253,7 +253,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             if (item.underline) {
                 const font = line.font orelse return error.UnboundTextDecoration;
                 const registered = fonts orelse return error.UnboundTextDecoration;
-                const underline_color = item.color orelse return error.UnsupportedTextDecorationColor;
+                const underline_color = item.underline_color orelse item.color orelse return error.UnsupportedTextDecorationColor;
                 if (underline_color.a != 0)
                     try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, colorOf(underline_color));
                 decorated = true;
@@ -784,7 +784,9 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writePoint64(w, u.x_64);
                     try w.print("\" y=\"{d}\" width=\"", .{u.y});
                     try writePoint64(w, u.width_64);
-                    try w.print("\" height=\"{d}\" fill=\"#{s}\"/>\n", .{ u.thickness, colorHex(u.color) });
+                    try w.print("\" height=\"{d}\" fill=\"#{s}\"", .{ u.thickness, colorHex(u.color) });
+                    try writeFillAlpha(w, u.color[3]);
+                    try w.writeAll("/>\n");
                 },
                 .rounded => |paint| {
                     try w.print("<path data-kind=\"rounded-box\" fill=\"#{s}\" fill-rule=\"evenodd\"", .{colorHex(paint.color)});

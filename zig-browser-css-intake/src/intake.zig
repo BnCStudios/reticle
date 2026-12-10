@@ -66,6 +66,9 @@ pub const Preferences = struct {
     capture_sheet_budget: bool = false,
     reference_runtime: viewport_media.ReferenceRuntime = .unspecified,
     expanded_capture_css_budget: bool = false,
+    // Only the bounded HTTP document-byte profile supplies this proof. A
+    // legacy document can set a non-UTF-8 fallback for external stylesheets.
+    linked_css_byte_input: enum { legacy, utf8_document, other_document_encoding } = .legacy,
     /// Opt-in authored one-sheet first frame, revision-bound end to end.
     authored_container_generation: ?u32 = null,
 };
@@ -135,6 +138,7 @@ pub const StyledBox = struct {
     used_padding: layout.Insets = .{},
     opacity: f64 = 1,
     underline: bool = false,
+    underline_color: ?cascade.Color = null,
     column_rule: ?ColumnRule = null,
     paint_order: i64 = 0,
 };
@@ -613,10 +617,19 @@ fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const 
     const element = indexes[index].element.?;
     const parents = ancestors[0..count];
     const resolved = if (stage) |current| computed: {
-        const host = current.host;
+        // Walk real DOM parents, not a paint parent or the most recently
+        // measured host. The subject itself is never its own candidate.
+        var nearest: ?stages.Host = null;
+        var ancestor = doc.nodes[index].parent;
+        while (ancestor) |p| : (ancestor = doc.nodes[p].parent) {
+            if (current.sourceHost(p)) |host| {
+                nearest = host;
+                break;
+            }
+        }
         var subject: stages.Subject = .{
             .stage = current,
-            .eligible_host = if (host != null and isDescendant(doc, index, host.?.source_node)) host else null,
+            .eligible_host = nearest,
             .root_font_px = inherited.root_font_px,
         };
         break :computed try program.computeAtFrontier(current.generation, subject.frontier(program), element, parents, inline_source, inherited, allocator, scratch_allocator);
@@ -1689,6 +1702,37 @@ fn legacySupportsDeclaration(raw: []const u8) bool {
     return cascade.supportsDeclaration(raw);
 }
 
+fn linkedCssPreamble(body: []const u8, profile: @FieldType(Preferences, "linked_css_byte_input")) !usize {
+    const legacy = "@charset \"UTF-8\";";
+    if (profile == .legacy) return if (std.mem.startsWith(u8, body, legacy)) legacy.len else 0;
+    const prefix = "@charset \"";
+    if (std.mem.startsWith(u8, body, prefix)) {
+        // Preserve the exact zero-offset CSS preamble grammar. Only the
+        // canonical UTF-8 label may differ in ASCII letter case.
+        if (body.len < legacy.len or
+            !std.ascii.eqlIgnoreCase(body[prefix.len..][0.."UTF-8".len], "UTF-8") or
+            !std.mem.eql(u8, body[prefix.len + "UTF-8".len ..][0..2], "\";"))
+            return error.UnsupportedStylesheetEncoding;
+        return legacy.len;
+    }
+    if (profile == .other_document_encoding) for (body) |byte| {
+        // Without a separate UTF-8 proof, a non-ASCII CSS byte can differ
+        // under the parent’s fallback code page. Refuse rather than guess.
+        if (byte >= 0x80) return error.UnsupportedStylesheetEncoding;
+    };
+    return 0;
+}
+
+test "only the exact linked UTF-8 preamble is admitted for encoded HTTP documents" {
+    try std.testing.expectEqual(@as(usize, "@charset \"UTF-8\";".len), try linkedCssPreamble("@charset \"utF-8\";div{}", .other_document_encoding));
+    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble("@charset \"utf-8\";div{}", .legacy));
+    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble(" @charset \"UTF-8\";div{}", .utf8_document));
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble("@charset \"utf8\";div{}", .utf8_document));
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble("@charset \"iso-8859-15\";div{}", .utf8_document));
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble(".café{}", .other_document_encoding));
+    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble(".café{}", .utf8_document));
+}
+
 fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan, container_source: ?*?[]const u8) !usize {
     std.debug.assert(ignored.len == doc.nodes.len);
     const imported_limit: usize = if (prefs.capture_sheet_budget) limit: {
@@ -1799,11 +1843,13 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         };
         if (body.len > remaining) return error.SourceLimit;
         raw_len += body.len;
-        const utf8_preamble = "@charset \"UTF-8\";";
-        if (matches) try admitted.append(scratch, if (link and std.mem.startsWith(u8, body, utf8_preamble))
-            body[utf8_preamble.len..]
-        else
-            body);
+        if (matches) {
+            var start: usize = 0;
+            if (link) {
+                start = try linkedCssPreamble(body, prefs.linked_css_byte_input);
+            }
+            try admitted.append(scratch, body[start..]);
+        }
     }
     // Resource admission is independent of the smaller supported cascade.
     // No stylesheet can be applied before all admitted bytes are verified.
@@ -2152,6 +2198,7 @@ pub fn buildTreeWithStyles(allocator: std.mem.Allocator, doc: dom.Document, attr
 
 const Presence = struct {
     nodes: []const NodeInfo,
+    topology: ?dom.Document = null,
     tags: certified.TypeAnchors,
     source: []const u8,
     classes: std.StringHashMapUnmanaged(void) = .empty,
@@ -2179,6 +2226,46 @@ const Presence = struct {
             if (element.id) |id| try add(allocator, &self.ids, &self.ids_unknown, id);
         }
         return self;
+    }
+
+    fn matchesBoundedChain(ptr: *const anyopaque, chain: @import("selector_reach.zig").BoundedChain) bool {
+        const self: *const Presence = @ptrCast(@alignCast(ptr));
+        const doc = self.topology orelse return true;
+        // A previous element stays under the same parent. A direct child
+        // step never searches higher or crosses a non-element tree root.
+        for (self.nodes, 0..) |node, i| {
+            if (node.element == null) continue;
+            var element = &self.nodes[i].element.?;
+            var parent = doc.nodes[i].parent;
+            var remaining = chain.count;
+            while (remaining != 0) {
+                remaining -= 1;
+                const part = chain.parts[remaining];
+                if (!matchesChainPart(element.*, part)) break;
+                switch (part.relation) {
+                    .root => return true,
+                    .adjacent => element = element.previous_element orelse break,
+                    .child => {
+                        const p = parent orelse break;
+                        if (self.nodes[p].element == null) break;
+                        element = &self.nodes[p].element.?;
+                        parent = doc.nodes[p].parent;
+                    },
+                }
+            }
+        }
+        return false;
+    }
+
+    fn matchesChainPart(element: cascade.Element, part: @import("selector_reach.zig").BoundedChain.Part) bool {
+        for (part.classes[0..part.class_count]) |name| {
+            for (element.classes) |value| {
+                if (std.ascii.eqlIgnoreCase(name, value)) break;
+            } else return false;
+        }
+        // Unmodeled radios/options are possible matches, not false.
+        if (part.state == .checked) return element.checked or element.checked_unproved;
+        return true;
     }
 
     fn containsAttributeName(ptr: *const anyopaque, name: []const u8) bool {
@@ -2994,10 +3081,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             return error.UncertifiedStylesheet;
         }
         const proof_allocator = proof_storage.allocator();
-        const selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html or prefs.recovered_static_xhtml, prefs.reference_runtime == .chromium_158_linux_headless_stock and
+        var selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html or prefs.recovered_static_xhtml, prefs.reference_runtime == .chromium_158_linux_headless_stock and
             prefs.scroll_behavior == .static_fixed_offset and
             prefs.body_geometry == .standards_block_fixture and attrs == null and
             initialFocusAbsent(prefs, source));
+        if (fixed_stock_interaction and implied_shell == .none and !selector_index.classes_unknown and
+            !prefs.recovered_static_html and !prefs.recovered_static_xhtml)
+            selector_index.topology = doc;
         const styles = try proof_allocator.alloc([]const u8, indexes.len);
         var count: usize = 0;
         for (indexes) |entry| if (entry.attrs.style) |style_attr| {
@@ -3010,6 +3100,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .containsExactAttribute = Presence.containsExactAttribute,
             .initial_pointer_outside = prefs.initial_pointer_outside,
             .initial_press_absent = fixed_stock_interaction,
+            .matchesBoundedChain = if (selector_index.topology != null) Presence.matchesBoundedChain else null,
             .initial_focus_absent = initialFocusAbsent(prefs, source),
             .stock_chromium_datetime_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
@@ -3210,8 +3301,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                const measured_parent = if (container_stage) |*sizing| host: {
+                    const raw_parent = node.parent orelse break :host null;
+                    const owner = state.owner orelse break :host null;
+                    const candidate_host = sizing.sourceHost(raw_parent) orelse break :host null;
+                    if (candidate_host.width.flow_index != owner or plans[owner].style.width == null or
+                        plans[owner].style.width.? != .px) break :host null;
+                    break :host candidate_host;
+                } else null;
                 if (style.container_type == .inline_size and (container_stage == null or node_attrs.hidden or style.display != .block or
-                    !normalBlockTag(tag) or !isDirectBodyChild(doc, i, body_index) or grid_item or flex_item or
+                    !normalBlockTag(tag) or (!isDirectBodyChild(doc, i, body_index) and measured_parent == null) or grid_item or flex_item or
                     (style.position orelse .static) != .static or (style.float orelse .none) != .none or
                     (style.clear orelse .none) != .none or style.hasColumns() or hasTranslation(style) or
                     (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
@@ -3243,9 +3342,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 state.hidden = node_attrs.hidden or style.display == .none;
                 const empty_element = i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i));
                 // Only an empty, completely styled button under the same
-                // measured fractional query owner can join this block path.
+                // measured query owner can join this block path.
                 // This is paint/action geometry, not nested form behavior.
-                const fractional_container_button = scoped: {
+                const container_button = scoped: {
                     if (!button or !fixed_author_control_scope or !empty_element or !ordinaryExplicitButton(indexes[i].element.?.attributes) or
                         generated.active() or generated.first_letter != null or style.appearance != .none or style.box_sizing == null or
                         paddingPixels(style.padding_top) == null or paddingPixels(style.padding_right) == null or
@@ -3253,14 +3352,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         !authorButtonPaintProven(style, tag, true))
                         break :scoped false;
                     const sizing = if (container_stage) |*active| active else break :scoped false;
-                    const host = sizing.host orelse break :scoped false;
                     const parent = node.parent orelse break :scoped false;
+                    const host = sizing.sourceHost(parent) orelse break :scoped false;
                     const owner = state.owner orelse break :scoped false;
-                    break :scoped host.source_node == parent and host.width.flow_index == owner and fractionalWidth(plans[owner].style.width) != null;
+                    break :scoped host.width.flow_index == owner;
                 };
                 if (style.appearance != null and style.display != .none) {
                     if (node_attrs.hidden or !authorButtonPaintProven(style, tag, fixed_author_control_scope and empty_element and
-                        (fractional_container_button or isDirectBodyChild(doc, i, body_index)) and !generated.active() and generated.first_letter == null))
+                        (container_button or isDirectBodyChild(doc, i, body_index)) and !generated.active() and generated.first_letter == null))
                         return error.UnsupportedAuthorAppearanceScope;
                 }
                 if (style.color_scheme) |scheme| {
@@ -3565,7 +3664,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const parent_tag = if (node.parent) |parent| doc.nodes[parent].value else break :parent null;
                         const owner_style = plans[owner].style;
                         if ((owner_style.float orelse .none) != .none) break :parent null;
-                        if (!standards_body or unproved_direction or state.button or (button and !fractional_container_button) or flex_item or state.within_flex_item or
+                        if (!standards_body or unproved_direction or state.button or (button and !container_button) or flex_item or state.within_flex_item or
                             position == .absolute or owner_style.position == .absolute or
                             (if (owner_style.z_index) |z| z == .level else false) or
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
@@ -3655,7 +3754,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (style.container_type == .inline_size) {
                             const sizing = if (container_stage) |*active| active else unreachable;
                             const flow = body_flow orelse return error.UnprovenContainerFrame;
-                            if (sizing.host != null or nested_parent != null or flex_item or grid_item or is_multicol or
+                            if (flex_item or grid_item or is_multicol or
                                 button or generated.active() or generated.first_letter != null or
                                 (style.width == null or switch (style.width.?) {
                                     .px, .fractional_px, .fractional_percent => false,
@@ -3664,10 +3763,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 return error.UnprovenContainerFrame;
                             const owner = state.owner.?;
                             const plan = plans[owner];
+                            const containing: @FieldType(layout.IndependentInlineScope, "containing") = if (nested_parent) |direct| nested: {
+                                const parent_host = measured_parent orelse return error.UnprovenContainerFrame;
+                                if (direct != parent_host.width.flow_index or style.width.? != .px)
+                                    return error.UnprovenContainerFrame;
+                                break :nested .{ .solved_parent = parent_host.width };
+                            } else if (isDirectBodyChild(doc, i, body_index))
+                                .{ .initial_containing_block_px = flow.width }
+                            else
+                                return error.UnprovenContainerFrame;
                             const authored = layout.Block{
                                 .id = plan.id,
                                 .text = "",
                                 .flow_root = true,
+                                .flow_parent = nested_parent,
                                 .content_width = if (style.width.? == .px) style.width.?.px else null,
                                 .fractional_width = fractionalWidth(style.width),
                                 .content_height = fixedHeight(style.height),
@@ -3689,10 +3798,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             const witness = (try layout.measureIndependentInline(authored, .{
                                 .generation = sizing.generation,
                                 .flow_index = owner,
-                                .containing = .{ .initial_containing_block_px = flow.width },
+                                .containing = containing,
                                 .ordinary_unfragmented_no_scrollbar = true,
                             })) orelse return error.UnprovenContainerFrame;
-                            sizing.host = .{ .source_node = i, .width = witness };
+                            try sizing.addHost(.{ .source_node = i, .width = witness });
                         }
                         if (is_multicol) plans[state.owner.?].columns = try mapColumns(style, computed.font_px);
                         plans[state.owner.?].flex_item = flex_item;
@@ -4223,7 +4332,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const confirmed = try sizing.confirm(actual[0..count]);
         // Empty formatting contexts can interact with the outer collapsing
         // sibling strut; do not certify that boundary in this profile.
-        if (geometry[sizing.host.?.width.flow_index].rect.height == 0) return error.UnprovenContainerFrame;
+        for (sizing.entries()) |host| {
+            if (geometry[host.width.flow_index].rect.height == 0) return error.UnprovenContainerFrame;
+        }
         receipt.?.container_frame = confirmed;
         next.certification = receipt.?.*;
         break :measured laid;
@@ -4305,6 +4416,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .used_padding = box.resolved_percent_padding orelse block.padding orelse .{ .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding },
             .opacity = plan.style.opacity orelse 1,
             .underline = plan.style.text_decoration_line == .underline,
+            .underline_color = if (plan.style.text_decoration_color) |ink| switch (ink) {
+                .current_color => null,
+                .rgba => |color| color,
+            } else null,
             .paint_order = if (hasTranslation(plan.style) and placements[i].position == .static)
                 1
             else if (placements[i].position == .static and plan.flow_parent != null)
