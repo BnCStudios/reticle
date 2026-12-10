@@ -156,6 +156,11 @@ pub const Registry = struct {
         return if (raw >= self.len) null else self.entries[raw].weight;
     }
 
+    pub fn preparedBytes(self: *const Registry, id: FaceId) ?[]const u8 {
+        const i = @backingInt(id);
+        return if (i < self.len) self.entries[i].owned_sfnt else null;
+    }
+
     pub fn faceAt(self: *const Registry, id: FaceId) ?*const StaticFace {
         const raw = @backingInt(id);
         return if (raw >= self.len) null else &self.entries[raw].static;

@@ -33,7 +33,7 @@ const muted = [4]f32{ 0.41, 0.47, 0.55, 1 };
 const white = [4]f32{ 1, 1, 1, 1 };
 const max_instances = 4096;
 
-const Action = struct { id: u32, name: []const u8, rect: layout.Rect, key: ?[]const u8 = null, vertical_64: ?layout.VerticalGeometry = null, href: ?[]const u8 = null };
+const Action = struct { id: u32, name: []const u8, rect: layout.Rect, key: ?[]const u8 = null, vertical_64: ?layout.VerticalGeometry = null, horizontal_64: ?layout.HorizontalGeometry = null, href: ?[]const u8 = null };
 pub const ActionIdentity = struct {
     state: *const anyopaque,
     lookup: *const fn (*const anyopaque, u32) ?[]const u8,
@@ -168,7 +168,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             if (page.hit(if (item.intrinsic_overlay) rect.x + rect.width / 2 else rect.x, hit_y) != box.id) return error.InconsistentHit;
             const identity = if (identities) |resolver| resolver.lookup(resolver.state, item.source_node) else null;
             if (identities == null or identity != null) {
-                actions[action_count] = .{ .id = box.id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .href = page.navigationHref(box_index) };
+                actions[action_count] = .{ .id = box.id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .horizontal_64 = if (item.control_group != null) box.horizontal else null, .href = page.navigationHref(box_index) };
                 action_count += 1;
             }
         }
@@ -183,17 +183,27 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         if (item.inset_shadow != null and (!cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or box.continuations != null))
             return error.UnsupportedInsetShadowScope;
         decorated = decorated or box.visible_precise != null;
-        if (!item.hidden_box_paint and box.visible != null and (!cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
-            if (control or box.actionable) return error.UnsupportedCornerPaintScope;
+        if (!item.hidden_box_paint and box.visible != null and (item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
+            if (control or (box.actionable and item.control_group == null)) return error.UnsupportedCornerPaintScope;
             const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y);
             decorated = decorated or painted_corners;
             // Admission proves the image does not meet either the borders
             // or a rounded corner, so this event cannot overpaint them.
             decorated = (try addBackgroundSvg(&events, allocator, instances.count, page, box_index, options.scroll_y)) or decorated;
         } else if (!item.hidden_box_paint and box.visible != null) {
+            const background_rect = if (item.snap_rectangular_css_paint and box.visible_precise != null)
+                box.visible_precise.?.snapRect(rect.x, rect.width)
+            else
+                rect;
+            const background_precise = if (item.snap_rectangular_css_paint) null else box.visible_precise;
+            const border_rect = if (item.snap_rectangular_css_paint and box.precise != null)
+                box.precise.?.snapRect(box.rect.x, box.rect.width)
+            else
+                box.rect;
+            const border_precise = if (item.snap_rectangular_css_paint) null else box.precise;
             if (item.background_color) |rgb| {
                 decorated = decorated or rgb.a != 255;
-                try instances.pushVerticalRect(rect, box.visible_precise, colorOf(rgb), box.id);
+                if (background_rect.height != 0) try instances.pushVerticalRect(background_rect, background_precise, colorOf(rgb), box.id);
             } else if (control) {
                 try instances.pushVerticalRect(rect, box.visible_precise, if (item.disabled) muted else primary, box.id);
             }
@@ -231,29 +241,35 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             }
             if (item.border_edges) |edges| {
                 const before = events.items.len;
-                try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, .{
+                try paintIndependentEdges(&events, allocator, instances.count, border_rect, border_precise, options.scroll_y, .{
                     paintEdge(edges.top), paintEdge(edges.right), paintEdge(edges.bottom), paintEdge(edges.left),
                 });
                 decorated = decorated or events.items.len != before;
             } else if (item.border_width != 0) {
                 const border = if (item.border_color) |rgb| colorOf(rgb) else if (item.color) |rgb| colorOf(rgb) else ink;
-                if (box.precise != null) {
+                if (border_precise != null) {
                     decorated = true;
                     const edge = PaintEdge{ .width = item.border_width, .color = border };
-                    try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, @splat(edge));
-                } else try paintBorder(&instances, box.rect, item.border_width, options, border, box.id);
+                    try paintIndependentEdges(&events, allocator, instances.count, border_rect, border_precise, options.scroll_y, @splat(edge));
+                } else try paintBorder(&instances, border_rect, item.border_width, options, border, box.id);
             }
         }
         if (page.svg_graphics[box_index]) |graphic| if (graphic.count != 0) {
             if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
-            if (box.visible == null or (box.horizontal != null and !item.intrinsic_overlay and !graphic.blockified_flex) or box.continuations != null or box.actionable)
+            if (box.visible == null or (box.horizontal != null and !item.intrinsic_overlay and !graphic.blockified_flex and item.inline_svg_line == null) or box.continuations != null or box.actionable)
                 return error.UnsupportedSvgGeometry;
+            var svg_vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            if (item.inline_svg_line) |line| {
+                svg_vertical.y_64 += line.offset_y_64;
+                svg_vertical.height_64 = line.svg_height_64;
+            }
             try addEvent(&events, allocator, instances.count, .{ .svg = .{
                 .graphic = graphic,
                 .page = page,
-                .rect = box.rect,
+                .rect = if (item.inline_svg_line) |line| svg_vertical.toRect(box.rect.x, line.width) else box.rect,
                 .horizontal = box.horizontal,
-                .vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect),
+                .vertical = svg_vertical,
+                .inline_strut = item.inline_svg_line != null,
                 .scroll_y = options.scroll_y,
             } });
             decorated = true;
@@ -331,6 +347,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                         .face_id = if (direct) |glyph| glyph.fallback_face_id orelse page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id) else page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id),
                         .font_px = page.inlineGlyphSize(box_index, line.byte_start + offset, font.font_px),
                         .x_64 = page.glyphX64(box_index, line.byte_start + offset),
+                        .x_sub64 = page.glyphDrawSub64(box_index, line.byte_start + offset),
                         .y_64 = font.baseline_64 - @as(i64, options.scroll_y) * 64 - page.inlineGlyphRaise(box_index, line.byte_start + offset),
                         .byte = byte,
                         .glyph_id = if (direct) |d| d.glyph_id else null,
@@ -430,6 +447,7 @@ const OutlinePlacement = struct {
     face_id: u32,
     font_px: f64,
     x_64: u32,
+    x_sub64: u16 = 0,
     y_64: i64,
     byte: u8,
     glyph_id: ?u16 = null,
@@ -445,6 +463,7 @@ const SvgPaint = struct {
     rect: layout.Rect,
     vertical: layout.VerticalGeometry,
     horizontal: ?layout.HorizontalGeometry = null,
+    inline_strut: bool = false,
     scroll_y: u32,
 };
 const PaintMaterial = union(enum) {
@@ -657,11 +676,21 @@ fn shadowChannel(src: u8, dst: u8, alpha: u8) u8 {
 
 fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, item: intake.StyledBox, scroll: u32) !bool {
     const box = item.geometry;
-    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-    const width: f64 = @floatFromInt(box.rect.width);
+    const original = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    const control_paint = if (item.control_group != null) value: {
+        const h = box.horizontal orelse return error.UnsupportedControlGroup;
+        const left = (h.x_px64 + 32) / 64;
+        const right = (h.x_px64 + h.width_px64 + 32) / 64;
+        break :value original.snapRect(left, right - left);
+    } else null;
+    const v = if (control_paint) |snap|
+        layout.VerticalGeometry.fromRect(snap)
+    else
+        original;
+    const width: f64 = @floatFromInt((control_paint orelse box.rect).width);
     const height = @as(f64, @floatFromInt(v.height_64)) / 64;
     const contour: RoundedContour = .{
-        .x = @floatFromInt(box.rect.x),
+        .x = @floatFromInt((control_paint orelse box.rect).x),
         .y = @as(f64, @floatFromInt(v.y_64)) / 64 - @as(f64, @floatFromInt(scroll)),
         .w = width,
         .h = height,
@@ -680,10 +709,11 @@ fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Al
     const bg = item.background_color;
     if (flat) {
         if (bg) |rgb| {
-            const clip = if (item.background_clip == .content_box) report_content else report_padding;
+            const clip = if (item.control_group != null) contour else if (item.background_clip == .content_box) report_content else report_padding;
             try addRounded(events, allocator, index, clip, null, colorOf(rgb));
         }
-        try paintIndependentEdges(events, allocator, index, box.rect, box.precise, scroll, edges);
+        const sharp_rect = control_paint orelse box.rect;
+        try paintIndependentEdges(events, allocator, index, sharp_rect, if (item.control_group != null) null else box.precise, scroll, edges);
         return events.items.len != before;
     }
 
@@ -1032,7 +1062,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
     try w.writeAll("<svg data-kind=\"svg-path-viewport\" x=\"");
     try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
     try w.writeAll("\" y=\"");
-    const snap_viewport = svg.horizontal != null or svg.graphic.blockified_flex;
+    const snap_viewport = svg.horizontal != null or svg.graphic.blockified_flex or svg.inline_strut;
     const py = if (snap_viewport) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
     const ph = if (snap_viewport) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
     try writePoint64(w, @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
@@ -1045,7 +1075,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
         try writePoint64(w, exact.x_px64);
         try w.writeAll("\" data-layout-y=\"");
         try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
-    } else if (svg.graphic.blockified_flex) {
+    } else if (svg.graphic.blockified_flex or svg.inline_strut) {
         try w.writeAll("\" data-layout-y=\"");
         try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
     }
@@ -1124,7 +1154,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     const face = (fonts orelse return error.TrustedFontBindingMissing).faceAt(g.face_id) orelse return error.TrustedFontBindingMissing;
                     const scale = g.font_px / (@as(f64, @floatFromInt(face.metrics.units_per_em)) * 2);
                     try w.print("<use data-kind=\"trusted-glyph\" href=\"#{s}{d}-{d}\" transform=\"translate({d:.5} {d:.5}) scale({d:.8} {d:.8})\" fill=\"#{s}\"", .{
-                        if (g.glyph_id != null) "nu" else "nt", g.face_id, g.glyph_id orelse @as(u16, g.byte), @as(f64, @floatFromInt(g.x_64)) / 64,
+                        if (g.glyph_id != null) "nu" else "nt", g.face_id, g.glyph_id orelse @as(u16, g.byte), @as(f64, @floatFromInt(g.x_64)) / 64 + @as(f64, @floatFromInt(g.x_sub64)) / 65536,
                         @as(f64, @floatFromInt(g.y_64)) / 64,   scale,     -scale,                             colorHex(g.color),
                     });
                     try writeFillAlpha(w, g.color[3]);

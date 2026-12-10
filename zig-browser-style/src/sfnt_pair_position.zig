@@ -58,6 +58,33 @@ fn sfntTable(sfnt: []const u8, tag: *const [4]u8) Error![]const u8 {
     return found orelse error.MissingPairTable;
 }
 
+/// The subtype's required input coverages are enough to prove absence.
+/// Never infer disjointness from backtrack/lookahead or from glyph names.
+fn contextualInactive(lookup: []const u8, glyphs: []const u16) Error!void {
+    if (glyphs.len == 0 or glyphs.len > 256 or try u16At(lookup, 2) != 0)
+        return error.UnsupportedPairTable;
+    for (0..try count16(lookup, 4, 2, 128)) |sub_ix| {
+        const sub = try off16(lookup, 6 + sub_ix * 2);
+        if (try u16At(sub, 0) != 3) return error.UnsupportedPairTable;
+        const back = try count16(sub, 2, 2, 128);
+        const input_at = 4 + back * 2;
+        const input = try count16(sub, input_at, 2, 128);
+        if (input == 0) return error.InvalidPairTable;
+        const after_at = input_at + 2 + input * 2;
+        const after = try count16(sub, after_at, 2, 128);
+        _ = try count16(sub, after_at + 2 + after * 2, 4, 128);
+        var absent = false;
+        for (0..input) |i| {
+            const covers = try off16(sub, input_at + 2 + i * 2);
+            const disjoint = for (glyphs) |g| {
+                if (try coverage(covers, g) != null) break false;
+            } else true;
+            absent = absent or disjoint;
+        }
+        if (!absent) return error.UnsupportedPairTable;
+    }
+}
+
 pub const PairTable = struct {
     lookups: []const u8,
     selected: [max_lookups]u16 = undefined,
@@ -70,6 +97,14 @@ pub const PairTable = struct {
     /// Only the default Latin language's horizontal kern feature.
     /// The caller must separately establish substitution/other feature scope.
     pub fn parse(gpos: []const u8) Error!PairTable {
+        return parseBound(gpos, null);
+    }
+
+    pub fn fromSfntForRun(sfnt: []const u8, glyphs: []const u16) Error!PairTable {
+        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs);
+    }
+
+    fn parseBound(gpos: []const u8, run: ?[]const u16) Error!PairTable {
         switch (try u32At(gpos, 0)) {
             0x00010000 => {},
             0x00010001 => if (try u32At(gpos, 10) != 0) return error.UnsupportedPairTable,
@@ -104,6 +139,10 @@ pub const PairTable = struct {
                 const lookup = try off16(lookups, 2 + @as(usize, ix) * 2);
                 const kind = try u16At(lookup, 0);
                 const flags = try u16At(lookup, 2);
+                if (kind == 8) {
+                    try contextualInactive(lookup, run orelse return error.UnsupportedPairTable);
+                    continue;
+                }
                 if ((kind != 2 and kind != 9) or (flags != 0 and flags != 8))
                     return error.UnsupportedPairTable;
                 out.selected[out.len] = ix;

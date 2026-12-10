@@ -7,6 +7,9 @@ const latin = @import("latin_runs.zig");
 const weight_match = @import("font_weight_match.zig");
 const outline = @import("sfnt_outline.zig");
 const capture = @import("capture_font_registry.zig");
+const ascii_identity = @import("sfnt_ascii_identity.zig");
+const ascii_run = @import("ascii_advance_run.zig");
+const pair_position = @import("sfnt_pair_position.zig");
 pub const CapturedFonts = struct {
     pub const max_faces = capture.max_faces;
     pub const max_compressed = capture.max_compressed;
@@ -221,6 +224,8 @@ pub const LatinResolution = union(enum) {
 
 pub const FontSet = struct {
     regular: ?Face,
+    regular_sfnt: ?[]const u8 = null,
+    bold_sfnt: ?[]const u8 = null,
     captured: ?*CapturedFonts = null,
     bold: ?Face,
     ahem: ?Face = null,
@@ -239,6 +244,8 @@ pub const FontSet = struct {
     pub fn initWithFallback(regular: []const u8, bold: ?[]const u8, ahem: ?[]const u8, punctuation_fallback: ?[]const u8) !FontSet {
         return .{
             .regular = try parseFace(regular, regular_sha),
+            .regular_sfnt = regular,
+            .bold_sfnt = bold,
             .bold = if (bold) |b| try parseFace(b, bold_sha) else null,
             .ahem = if (ahem) |a| try parseFace(a, ahem_sha) else null,
             .punctuation_fallback = if (punctuation_fallback) |f| try RegisteredPunctuation.parse(f) else null,
@@ -334,7 +341,13 @@ pub const FontSet = struct {
     }
 
     pub fn provider(self: *const FontSet) intake.TextMetricsProvider {
-        return .{ .ctx = self, .resolve = resolve, .punctuation_fallback = self.punctuation_fallback != null };
+        return .{
+            .ctx = self,
+            .resolve = resolve,
+            .position_ascii = if (self.captured != null) positionAscii else null,
+            .position_local_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalAscii else null,
+            .punctuation_fallback = self.punctuation_fallback != null,
+        };
     }
 
     /// Scoped to an explicit-line-height regular-weight LTR punctuation
@@ -450,6 +463,86 @@ pub const FontSet = struct {
         return true;
     }
 
+    fn positionAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        const captured = self.captured orelse return null;
+        if (req.text.len < 2 or req.text.len > ascii_run.limit or req.text.len != out.len or
+            !std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96 or req.font_px != @floor(req.font_px) or
+            req.allow_latin or req.allow_ahem) return null;
+        const first = for (req.text, 0..) |c, i| {
+            if (std.ascii.isAlphabetic(c)) break i;
+        } else return null;
+        var representative = req;
+        representative.text = req.text[first..][0..1];
+        const positioned_metrics = resolve(ctx, representative) orelse return null;
+        const id = positioned_metrics.face_id - CapturedFonts.first_id;
+        const font = captured.nativeFace(positioned_metrics.face_id) orelse return null;
+        const sfnt = captured.registry.preparedBytes(@fromBackingInt(@intCast(id))) orelse return null;
+        var glyphs: [ascii_run.limit]u16 = undefined;
+        var steps: [ascii_run.limit]ascii_run.Step = undefined;
+        var slots: [ascii_run.limit]ascii_run.Slot = undefined;
+        for (req.text, 0..) |byte, i| {
+            if (byte < ' ' or byte > '~') return null;
+            if (byte != ' ') {
+                representative.text = req.text[i..][0..1];
+                if (captured.select(representative) != positioned_metrics.face_id) return null;
+            }
+            glyphs[i] = font.glyph(byte) catch return null;
+        }
+        ascii_identity.verify(sfnt, glyphs[0..out.len]) catch return null;
+        const pairs = pair_position.PairTable.fromSfnt(sfnt) catch return null;
+        for (req.text, 0..) |byte, i| {
+            steps[i] = .{
+                .hmtx_advance = font.metrics.advanceForCodepoint(byte) orelse return null,
+                .gpos_delta = if (i + 1 == out.len) 0 else pairs.adjustment(glyphs[i], glyphs[i + 1]) catch return null,
+            };
+        }
+        _ = ascii_run.positionTracked(steps[0..out.len], font.metrics.units_per_em, @intFromFloat(req.font_px), req.letter_spacing_px, slots[0..out.len]) catch return null;
+        for (out, slots[0..out.len]) |*glyph, slot| glyph.* = .{
+            .layout_advance_64 = slot.layout_advance_64,
+            .draw_pen_65536 = slot.draw_pen_65536,
+        };
+        return positioned_metrics;
+    }
+
+    fn positionLocalAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        if (self.captured != null) return null;
+        if (req.text.len == 0 or req.text.len > ascii_run.limit or req.text.len != out.len or
+            !std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96 or req.font_px != @floor(req.font_px) or
+            req.allow_latin or req.allow_ahem or req.allow_punctuation_fallback or req.letter_spacing_px != 0) return null;
+        var saw_alpha = false;
+        for (req.text) |byte| {
+            if (byte < ' ' or byte > '~') return null;
+            saw_alpha = saw_alpha or std.ascii.isAlphabetic(byte);
+        }
+        if (!saw_alpha) return null;
+        const metrics_for_run = resolve(ctx, req) orelse return null;
+        const sfnt = switch (metrics_for_run.face_id) {
+            1 => self.regular_sfnt orelse return null,
+            2 => self.bold_sfnt orelse return null,
+            else => return null,
+        };
+        const font = self.faceAt(metrics_for_run.face_id) orelse return null;
+        var glyphs: [ascii_run.limit]u16 = undefined;
+        for (req.text, 0..) |byte, i| glyphs[i] = font.glyph(byte) catch return null;
+        const proven = glyphs[0..out.len];
+        ascii_identity.verifyPinnedLocalNoto(sfnt, proven) catch return null;
+        const pairs = pair_position.PairTable.fromSfntForRun(sfnt, proven) catch return null;
+        var steps: [ascii_run.limit]ascii_run.Step = undefined;
+        for (proven, 0..) |g, i| steps[i] = .{
+            .hmtx_advance = font.metrics.advanceForGlyph(g) orelse return null,
+            .gpos_delta = if (i + 1 == proven.len) 0 else pairs.adjustment(g, proven[i + 1]) catch return null,
+        };
+        var slots: [ascii_run.limit]ascii_run.Slot = undefined;
+        _ = ascii_run.positionLocalNoto(steps[0..out.len], font.metrics.units_per_em, @intFromFloat(req.font_px), slots[0..out.len]) catch return null;
+        for (out, slots[0..out.len]) |*glyph, slot| glyph.* = .{
+            .layout_advance_64 = slot.layout_advance_64,
+            .draw_pen_65536 = slot.draw_pen_65536,
+        };
+        return metrics_for_run;
+    }
+
     fn resolve(ctx: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96) return null;
@@ -489,6 +582,8 @@ pub const FontSet = struct {
                 slot.* = fixed(scale * @as(f64, @floatFromInt(advance)));
         }
         if (id == 1 or id == 2) {
+            var above: u32 = 0;
+            var below: u32 = 0;
             out.ordinary_cell_ink = for (req.text) |c| {
                 if (c == ' ' or c == '\n') continue;
                 if (!std.ascii.isAlphanumeric(c)) break false;
@@ -503,7 +598,10 @@ pub const FontSet = struct {
                 if (ink.x_min < 0 or x_right > @as(f64, @floatFromInt(advance)) or
                     y_upper > @as(f64, @floatFromInt(out.ascent_64)) or
                     y_lower > @as(f64, @floatFromInt(out.descent_64))) break false;
+                above = @max(above, @as(u32, @intFromFloat(@ceil(@max(0, y_upper)))));
+                below = @max(below, @as(u32, @intFromFloat(@ceil(@max(0, y_lower)))));
             } else true;
+            if (out.ordinary_cell_ink) out.ordinary_cell_extents_64 = .{ .above = above, .below = below };
         }
         if (req.allow_latin) {
             if (id == ahem_face_id and bindAhemCanonicalPairs(face, req, &out)) return out;

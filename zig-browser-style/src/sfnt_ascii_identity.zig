@@ -1,0 +1,247 @@
+//! Bounded positive default-Latin glyph identity proof. No substitution,
+//! contextual application, alternate-language shaping, or script guessing.
+const std = @import("std");
+pub const Error = error{ InvalidIdentityTable, UnsupportedIdentityTable, SubstitutionNeeded };
+const limit = 4096;
+
+fn tail(b: []const u8, at: usize) Error![]const u8 {
+    return if (at <= b.len) b[at..] else error.InvalidIdentityTable;
+}
+fn u(b: []const u8, at: usize) Error!u16 {
+    const s = try tail(b, at);
+    return if (s.len >= 2) std.mem.readInt(u16, s[0..2], .big) else error.InvalidIdentityTable;
+}
+fn big(b: []const u8, at: usize) Error!u32 {
+    const s = try tail(b, at);
+    return if (s.len >= 4) std.mem.readInt(u32, s[0..4], .big) else error.InvalidIdentityTable;
+}
+fn off(b: []const u8, at: usize) Error![]const u8 {
+    const value = try u(b, at);
+    return if (value != 0) tail(b, value) else error.InvalidIdentityTable;
+}
+fn len(b: []const u8, i: usize, stride: usize) Error!usize {
+    const n = try u(b, i);
+    return if (n <= limit and (try tail(b, i + 2)).len >= @as(usize, n) * stride) n else error.InvalidIdentityTable;
+}
+fn tag(b: []const u8, at: usize) Error![]const u8 {
+    const s = try tail(b, at);
+    return if (s.len >= 4) s[0..4] else error.InvalidIdentityTable;
+}
+fn eq(b: []const u8, key: []const u8) bool {
+    return std.mem.eql(u8, b, key);
+}
+fn oneOf(b: []const u8, values: []const []const u8) bool {
+    for (values) |v| if (eq(b, v)) return true;
+    return false;
+}
+fn table(font: []const u8, name: []const u8) Error![]const u8 {
+    const n = try u(font, 4);
+    if (try big(font, 0) != 0x00010000 or n == 0 or n > 256 or font.len < 12 + @as(usize, n) * 16) return error.UnsupportedIdentityTable;
+    var found: ?[]const u8 = null;
+    for (0..n) |i| {
+        const at = 12 + i * 16;
+        const field = try tag(font, at);
+        if (oneOf(field, &.{ "morx", "mort", "kerx", "trak", "fvar", "avar", "HVAR", "gvar", "Silf" })) return error.UnsupportedIdentityTable;
+        if (!eq(field, name)) continue;
+        const start = try big(font, at + 8);
+        const data = try tail(font, start);
+        const size = try big(font, at + 12);
+        if (start < 12 + @as(usize, n) * 16 or size > data.len or found != null) return error.InvalidIdentityTable;
+        found = data[0..size];
+    }
+    return found orelse error.UnsupportedIdentityTable;
+}
+fn covering(b: []const u8, g: u16, class_def: bool) Error!?usize {
+    switch (try u(b, 0)) {
+        1 => {
+            if (class_def) {
+                const start = try u(b, 2);
+                const n = try len(b, 4, 2);
+                if (g >= start and g - start < n) return try u(b, 6 + 2 * @as(usize, g - start));
+            } else {
+                for (0..try len(b, 2, 2)) |i| if (try u(b, 4 + i * 2) == g) return i;
+            }
+        },
+        2 => for (0..try len(b, 2, 6)) |i| {
+            const at = 4 + 6 * i;
+            const lo = try u(b, at);
+            const hi = try u(b, at + 2);
+            if (hi < lo) return error.InvalidIdentityTable;
+            if (lo <= g and g <= hi) return @as(usize, try u(b, at + 4)) + if (class_def) @as(usize, 0) else g - lo;
+        },
+        else => return error.UnsupportedIdentityTable,
+    }
+    return null;
+}
+fn extension(sub: []const u8, lookup_kind: u16, ext: u16) Error!struct { body: []const u8, kind: u16 } {
+    if (lookup_kind != ext) return .{ .body = sub, .kind = lookup_kind };
+    if (try u(sub, 0) != 1) return error.UnsupportedIdentityTable;
+    const inner = try u(sub, 2);
+    const offset = try big(sub, 4);
+    if (inner == ext or offset < 8) return error.InvalidIdentityTable;
+    return .{ .body = try tail(sub, offset), .kind = inner };
+}
+fn chain(b: []const u8, run: []const u16, i: usize) Error!bool {
+    if (try u(b, 0) != 3) return error.UnsupportedIdentityTable;
+    var at: usize = 2;
+    const before = try len(b, at, 2);
+    var hit = i >= before;
+    at += 2;
+    if (hit) for (0..before) |j| {
+        if (try covering(try off(b, at + j * 2), run[i - j - 1], false) == null) {
+            hit = false;
+            break;
+        }
+    };
+    at += before * 2;
+    const middle = try len(b, at, 2);
+    if (middle == 0) return error.InvalidIdentityTable;
+    at += 2;
+    hit = hit and middle <= run.len - i;
+    if (hit) for (0..middle) |j| {
+        if (try covering(try off(b, at + j * 2), run[i + j], false) == null) {
+            hit = false;
+            break;
+        }
+    };
+    at += middle * 2;
+    const after = try len(b, at, 2);
+    at += 2;
+    hit = hit and after <= run.len - i - middle;
+    if (hit) for (0..after) |j| {
+        if (try covering(try off(b, at + j * 2), run[i + middle + j], false) == null) {
+            hit = false;
+            break;
+        }
+    };
+    _ = try len(b, at + after * 2, 4);
+    return hit;
+}
+fn ligature(b: []const u8, run: []const u16, i: usize) Error!bool {
+    if (try u(b, 0) != 1) return error.UnsupportedIdentityTable;
+    const k = (try covering(try off(b, 2), run[i], false)) orelse return false;
+    if (k >= try len(b, 4, 2)) return error.InvalidIdentityTable;
+    const sets = try off(b, 6 + k * 2);
+    for (0..try len(sets, 0, 2)) |j| {
+        const sub = try off(sets, 2 + j * 2);
+        const n = try u(sub, 2);
+        if (n < 2 or n > 256 or (try tail(sub, 4)).len < 2 * (@as(usize, n) - 1)) return error.InvalidIdentityTable;
+        if (n > run.len - i) continue;
+        const hit = for (1..n) |m| {
+            if (try u(sub, 4 + 2 * (m - 1)) != run[i + m]) break false;
+        } else true;
+        if (hit) return true;
+    }
+    return false;
+}
+fn verifyLookup(lookup: []const u8, run: []const u16, mark: bool, local_noto: bool) Error!void {
+    const flags = try u(lookup, 2);
+    if (flags != 0 and flags != 8 and !(mark and local_noto and flags == 16)) return error.UnsupportedIdentityTable;
+    const outer = try u(lookup, 0);
+    for (0..try len(lookup, 4, 2)) |i| {
+        const x = try extension(try off(lookup, 6 + 2 * i), outer, if (mark) 9 else 7);
+        if (mark) {
+            if (flags == 16 and x.kind != 6) return error.UnsupportedIdentityTable;
+            if (x.kind < 4 or x.kind > 6 or try u(x.body, 0) != 1) return error.UnsupportedIdentityTable;
+            const covers = try off(x.body, 2);
+            for (run) |g| if (try covering(covers, g, false) != null) return error.UnsupportedIdentityTable;
+            continue;
+        }
+        switch (x.kind) {
+            1, 2, 3 => {
+                const format = try u(x.body, 0);
+                if (format != 1 and !(x.kind == 1 and format == 2)) return error.UnsupportedIdentityTable;
+                const covers = try off(x.body, 2);
+                for (run) |g| if (try covering(covers, g, false) != null) return error.SubstitutionNeeded;
+            },
+            4, 6 => for (0..run.len) |j| {
+                if (if (x.kind == 4) try ligature(x.body, run, j) else try chain(x.body, run, j)) return error.SubstitutionNeeded;
+            },
+            else => return error.UnsupportedIdentityTable,
+        }
+    }
+}
+fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_noto: bool) Error!void {
+    switch (try big(data, 0)) {
+        0x00010000 => {},
+        0x00010001 => if (try big(data, 10) != 0) return error.UnsupportedIdentityTable,
+        else => return error.UnsupportedIdentityTable,
+    }
+    const scripts = try off(data, 4);
+    const features = try off(data, 6);
+    const lookups = try off(data, 8);
+    const latin = for (0..try len(scripts, 0, 6)) |i| {
+        const j = 2 + i * 6;
+        if (eq(try tag(scripts, j), "latn")) break try off(scripts, j + 4);
+    } else return error.UnsupportedIdentityTable;
+    const languages = 1 + try len(latin, 2, 6);
+    for (1..languages) |i| {
+        if (oneOf(try tag(latin, 4 + 6 * (i - 1)), &.{ "ENG ", "ENU " })) return error.UnsupportedIdentityTable;
+    }
+    const nf = try len(features, 0, 6);
+    const nl = try len(lookups, 0, 2);
+    var standard: [64]u16 = undefined;
+    var nstandard: usize = 0;
+    for (0..if (positioning and !local_noto) languages else 1) |j| {
+        const lang = try off(latin, if (j == 0) 0 else 8 + 6 * (j - 1));
+        if (try u(lang, 0) != 0 or try u(lang, 2) != 0xffff) return error.UnsupportedIdentityTable;
+        var selected: [64]u16 = undefined;
+        var n: usize = 0;
+        for (0..try len(lang, 4, 2)) |i| {
+            const index = try u(lang, 6 + 2 * i);
+            if (index >= nf) return error.InvalidIdentityTable;
+            const at = 2 + @as(usize, index) * 6;
+            const name = try tag(features, at);
+            const mark = positioning and oneOf(name, &.{ "mark", "mkmk" });
+            if (positioning) {
+                if (!mark and !eq(name, "kern")) return error.UnsupportedIdentityTable;
+            } else {
+                if (oneOf(name, &.{ "aalt", "case", "dlig", "frac", "ordn", "sinf", "ss01", "ss02", "ss03", "ss04", "subs", "sups", "zero" })) continue;
+                if (local_noto and oneOf(name, &.{ "c2sc", "dnom", "lnum", "numr", "onum", "pnum", "rtlm", "salt", "smcp", "tnum" })) continue;
+                if (!oneOf(name, &.{ "ccmp", "locl", "liga", "clig", "calt", "rvrn", "rlig", "rclt" })) return error.UnsupportedIdentityTable;
+            }
+            const feat = try off(features, at + 4);
+            if (try u(feat, 0) != 0) return error.UnsupportedIdentityTable;
+            for (0..try len(feat, 2, 2)) |k| {
+                const index_lookup = try u(feat, 4 + k * 2);
+                if (index_lookup >= nl) return error.InvalidIdentityTable;
+                const lookup = try off(lookups, 2 + @as(usize, index_lookup) * 2);
+                if (mark) {
+                    try verifyLookup(lookup, run, true, local_noto);
+                    continue;
+                }
+                if (std.mem.indexOfScalar(u16, selected[0..n], index_lookup) != null) continue;
+                if (n == selected.len) return error.UnsupportedIdentityTable;
+                selected[n] = index_lookup;
+                n += 1;
+                if (!positioning) try verifyLookup(lookup, run, false, local_noto);
+            }
+        }
+        if (j == 0) {
+            @memcpy(standard[0..n], selected[0..n]);
+            nstandard = n;
+        } else if (!std.mem.eql(u16, standard[0..nstandard], selected[0..n])) return error.UnsupportedIdentityTable;
+    }
+}
+/// Caller binds a complete mark-free ASCII Latin run to explicit English.
+pub fn verify(font: []const u8, run: []const u16) Error!void {
+    return verifyBound(font, run, false);
+}
+
+/// Caller has verified the exact immutable Noto face and English/default
+/// feature scope. Optional alternates are inactive; mark filtering sets
+/// can never position this proved GDEF mark-free run.
+pub fn verifyPinnedLocalNoto(font: []const u8, run: []const u16) Error!void {
+    return verifyBound(font, run, true);
+}
+
+fn verifyBound(font: []const u8, run: []const u16, local_noto: bool) Error!void {
+    if (run.len == 0 or run.len > 256) return error.UnsupportedIdentityTable;
+    const gdef = try table(font, "GDEF");
+    const version = try big(gdef, 0);
+    if (version != 0x00010000 and version != 0x00010002 and version != 0x00010003) return error.UnsupportedIdentityTable;
+    const classes = try off(gdef, 4);
+    for (run) |g| if (g == 0 or (try covering(classes, g, true) orelse 0) > 1) return error.UnsupportedIdentityTable;
+    try verifyLayout(try table(font, "GSUB"), run, false, local_noto);
+    try verifyLayout(try table(font, "GPOS"), run, true, local_noto);
+}

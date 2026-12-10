@@ -245,7 +245,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         if (project_hover or project_press) {
             if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
             const projected_rule = rule_scratch.?;
-            if (reach.projectInitialInteractionListFor(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector, project_hover, project_press, index.initial_focus_absent, css_profile == .certified_linked)) |projection| {
+            if (reach.projectInitialInteractionListFor(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector, project_hover, project_press, index.initial_focus_absent, css_profile.certifiedLinked())) |projection| {
                 if (projection.written == 0) {
                     receipt.rules_proven_absent += 1;
                     if (projection.hover != 0) receipt.rules_requiring_initial_pointer_absence += 1;

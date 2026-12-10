@@ -1,0 +1,222 @@
+1/221 cascade.test.higher specificity wins independently per property...OK
+2/221 cascade.test.source order breaks equal specificity and text-identities case stays significant...OK
+3/221 cascade.test.compounds require all terms and same id is case sensitive...OK
+4/221 cascade.test.CSS outside this subset is rejected with explicit category errors...OK
+5/221 cascade.test.invalid replacement never publishes a partial stylesheet...OK
+6/221 cascade.test.exact bounds succeed and excess stops with named errors...OK
+7/221 cascade.test.deterministic repetition across full rule and class tables...OK
+8/221 cascade.test.descendant matching can retain a farther ancestor that has the correct parent...OK
+9/221 cascade.test.child does not skip a level and selector universal requires no type...OK
+10/221 cascade.test.selector lists use maximum matching specificity, not the largest unconditionally...OK
+11/221 cascade.test.attribute presence, exact quoted value, and ASCII case flags are independent...OK
+12/221 cascade.test.document state pseudo classes are explicit and contribute class specificity...OK
+13/221 cascade.test.important stylesheet declarations override normal inline; important inline wins within same origin...OK
+14/221 cascade.test.shorthand expansion competes with side declarations and preserves per-side importance...OK
+15/221 cascade.test.background and border contributions cascade separately from text color...OK
+16/221 cascade.test.complex selectors, invalid branches, and unsupported units reject within explicit limits...OK
+17/221 cascade.test.attribute token, language tag, prefix, suffix and substring operators...OK
+18/221 cascade.test.16 named RGB colors and shortened hex are case-insensitive opaque colors...OK
+19/221 cascade.test.top-level comments can contain punctuation without creating or splitting rules...OK
+20/221 cascade.test.all inherit participates per longhand in source order and importance...OK
+21/221 cascade.test.relative and absolute widths share a declaration slot and cascade normally...OK
+22/221 cascade.test.color-only background shorthand has the longhand's cascade slot and importance...OK
+23/221 cascade.test.custom names, priority, values and unused fallbacks are resolved before inheritance...OK
+24/221 cascade.test.active variable cycles invalidate cycle members only, and losing declarations stay lost...OK
+25/221 cascade.test.CSS supports validates actual variable grammar and bounded value syntax...OK
+26/221 cascade.test.CDO and CDC are component tokens in supports expressions...OK
+27/221 cascade.test.invalid variable declaration does not replace an earlier cascade winner...OK
+28/221 cascade.test.compound variable expansion preserves tokens and inherited value storage...OK
+29/221 cascade.test.font cascade computes inherited values before geometry and preserves root basis...OK
+30/221 cascade.test.relative overflow and subpixel errors apply only to cascade winners...OK
+31/221 cascade.test.quoted and nested custom values cannot terminate a rule body...OK
+32/221 cascade.test.used color scheme controls system color after importance and variable substitution...OK
+33/221 cascade.test.text declarations distinguish explicit inheritance even if absent in parent...OK
+34/221 cascade.test.mixed compact declarations retain ordinary priorities and deferred custom references...OK
+35/221 cascade.test.mixed compact declarations retain independent ordinary and custom caps...OK
+36/221 cascade.test.mixed compact declarations reject unsupported ordinary declarations after the legacy limit...OK
+37/221 cascade.test.generated targets have isolated selector lists, terminal grammar and type specificity...OK
+38/221 cascade.test.generated content inherits variable environment but not origin content by default...OK
+39/221 cascade.test.line-height defaults to unauthored normal and explicit normal stays metric dependent...OK
+40/221 cascade.test.line-height unitless multiplier inherits and uses the child's own font...OK
+41/221 cascade.test.line-height percentages resolve after local font-size and inherit frozen pixels...OK
+42/221 cascade.test.line-height em rem and absolute units use independent font bases...OK
+43/221 cascade.test.line-height CSS wide inheritance initial unset and author-origin revert...OK
+44/221 cascade.test.line-height revert-layer rolls inline back to stylesheet and unlayered stylesheet back to inherited...OK
+45/221 cascade.test.line-height variable winners and missing or negative substitutions inherit without restoring losers...OK
+46/221 cascade.test.line-height malformed direct values do not replace a winner and supports stays truthful...OK
+47/221 cascade.test.line-height specificity importance inline overrides and computed bounds...OK
+48/221 cascade.test.line-height generated styles inherit the origin and use pseudo-local font-size...OK
+49/221 cascade.test.font-family cascades exact Bootstrap body variable stack and value owns expansion bytes...OK
+50/221 cascade.test.font-family priority rollback and initial preserve authored effects without selecting a face...OK
+51/221 cascade.test.font-family declaration boundaries protect comment and escaped punctuation without ignoring actual declarations...OK
+52/221 cascade.test.frozen Bootstrap body font-weight variable computes 400 and undefined alignment inherits...OK
+53/221 cascade.test.font-weight relative and text-align inherit across normal, pseudo and variable scopes...OK
+54/221 cascade.test.font-weight and text-align priority CSS wide fallback and rollback honor author-only cascade...OK
+55/221 cascade.test.font-weight rejects invalid candidates and text-align rejects unsupported typography...OK
+56/221 cascade.test.static touch and text-inflation identities preserve exact frozen Bootstrap body declaration envelope...OK
+57/221 cascade.test.static identities do not admit other values, conditional capabilities or extra ordinary declarations...OK
+58/221 cascade.test.exact Bootstrap hr border reset top variable currentColor and opacity compute together...OK
+59/221 cascade.test.border longhands share independent per-side winners with symmetric shorthands...OK
+60/221 cascade.test.borders keep contextual color and style certainty separate from legacy symmetric values...OK
+61/221 cascade.test.border unsupported styles and subpixel geometry are never silently painted...OK
+62/221 cascade.test.painted double and bevel sides keep independent styles and used widths...OK
+63/221 cascade.test.opacity clamps CSS numbers and percentages and is not inherited by default...OK
+64/221 cascade.test.frozen Bootstrap heading selector list admits all twelve alternatives with branch-specific specificity...OK
+65/221 cascade.test.sixteen alternatives are exact and aggregate selector and invalid-list bounds remain strict...OK
+66/221 cascade.test.responsive Bootstrap font-size cascade uses the requested viewport and fractional inherited metrics...OK
+67/221 cascade.test.font-size calc variables and parent/root/viewport bases compute before dependent longhands...OK
+68/221 cascade.test.font-size invalid direct math loses and invalid substitution inherits; unsupported dimensions fail closed...OK
+69/221 cascade.test.authored weight provenance separates universal own weight explicit inheritance and UA rollback...OK
+70/221 cascade.test.exact Bootstrap link rule computes opaque RGB and authored underline from its variable triplet...OK
+71/221 cascade.test.RGB cascade recovers from invalid syntax but refuses actual translucent colors instead of inheriting them...OK
+72/221 cascade.test.decoration values cascade across shorthand longhand and variables without pretending paint inheritance...OK
+73/221 cascade.test.negated attribute selectors use actual absence, not empty values, and compose by class specificity...OK
+74/221 cascade.test.negated attributes honor case flags and do not broaden unsupported argument lists or functions...OK
+75/221 cascade.test.bounded flex row declaration computes gap shorthand longhand precedence and alignment components...OK
+76/221 cascade.test.flex and gap shorthands resolve variables as one recipe with real font bases and independent winners...OK
+77/221 cascade.test.unsupported flex properties and gap effects refuse rather than falling through ordinary layout...OK
+78/221 cascade.test.siblings are constrained by their parent and structural positions count elements...OK
+79/221 cascade.test.nth rejects unsupported or malformed grammar and wrong negative progressions do not match...OK
+80/221 cascade.test.compound is where not choose cascade specificity and preserve conjunction...OK
+81/221 cascade.test.flex shorthand resolves independently, honors CSS-wide resets, and computes negative order...OK
+82/221 cascade.test.margin shorthand retains auto, signed percentages and computed font lengths...OK
+83/221 cascade.test.block height and its constraints retain independent typed bases and CSS-wide resets...OK
+84/221 cascade.test.XML type and attribute names are case-sensitive without changing HTML...OK
+85/221 cascade.test.physical lengths compute actual dimensions, borders, signed margins and insets...OK
+86/221 cascade.test.font shorthand resets only represented font longhands and preserves priority per field...OK
+87/221 cascade.test.font shorthand checks all components before changing any inherited state...OK
+88/221 cascade.test.font shorthand CSS-wide resets and author rollback are per-longhand...OK
+89/221 cascade.test.font shorthand uses quote-aware boundaries and percent-leading context...OK
+90/221 cascade.test.word-wrap aliases overflow-wrap in one inherited cascade lane...OK
+91/221 cascade.test.overflow shorthand and physical longhands retain priority and couple computed axes...OK
+92/221 cascade.test.functional complex lists carry real parent and sibling scopes and correct specificity...OK
+93/221 cascade.test.filtered nth scans the element siblings in both directions and requires the subject to match...OK
+94/221 cascade.test.has follows scoped initial and chained relations without matching the anchor or leaking through the subtree...OK
+95/221 cascade.test.language, direction and empty derive from real markup state rather than style values...OK
+96/221 cascade.test.paint currentcolor uses inherited text color and rebinds an explicitly inherited background...OK
+97/221 cascade.test.compact ordinary declarations preserve ranking beyond legacy cap and retain the exact bound...OK
+98/221 cascade.test.columns shorthand resets omitted components and fragment line counts inherit...OK
+99/221 cascade.test.solid CSS background alpha remains distinct from opaque text and borders...OK
+100/221 cascade.test.invisible foreground preserves currentcolor channels without admitting partial paint...OK
+101/221 cascade.test.invalid literal sizes never displace an earlier cascade winner or claim feature support...OK
+102/221 cascade.test.fractional preferred height stays exact through the cascade rather than becoming a rounded box...OK
+103/221 cascade.test.zero distances need no runtime metric, while zero percentages keep their containing-block type...OK
+104/221 cascade.test.padding percentage longhands are resolved late and mixed shorthands retain reset and precedence...OK
+105/221 cascade.test.selector comments preserve token boundaries and Unicode names...OK
+106/221 cascade.test.style-list recovery never treats unimplemented selectors as malformed...OK
+107/221 cascade.test.bounded forgiving selectors discard only proven invalid arms and preserve specificity...OK
+108/221 cascade.test.webkit match-parent computes from parent direction and retains absolute inherited values...OK
+109/221 cascade.test.appearance spellings share a cascade slot for order importance and resolved variables...OK
+110/221 cascade.test.deferred padding shorthand is cascaded before rem/px expansion and longhand overrides...OK
+111/221 cascade.test.transparent background reset participates in normal and important author order...OK
+112/221 cascade.test.none is the only proven filter value, even after variable substitution...OK
+113/221 cascade.test.decoration ink has independent alpha and shorthand priority, and no Chromium vendor alias...OK
+114/221 cascade.test.focus selectors retain exact specificity and require an observed state...OK
+115/221 cascade.test.last line alignment inherits, resets, and retains earlier values after invalid direct syntax...OK
+116/221 cascade.test.bounded captured aggregate retains the same winner beyond the legacy array...OK
+117/221 cascade.test.direction inherits HTML hints unless CSS direction explicitly wins, and all does not reset it...OK
+118/221 cascade.test.WebKit box-sizing alias uses the canonical cascade slot without registering other prefixes...OK
+119/221 cascade.test.substituted spacing calc keeps dimensions and resets an invalid winning declaration...OK
+120/221 cascade.test.spacing calc does not guess unresolved mixed or fractional geometry...OK
+121/221 cascade.test.certified linked selector lists keep later branches and specificity...OK
+122/221 cascade.test.exact captures extend only the compact ordinary declaration budget...OK
+123/221 cascade.test.one-value text overflow participates in priority reset and explicit inheritance...OK
+124/221 cascade.test.direct spacing math uses element and root bases without losing priority...OK
+125/221 cascade.test.legacy MS select glyph is malformed only in stock reference profile...OK
+126/221 cascade.test.box size calc resolves viewport lengths without inventing a containing-block basis...OK
+127/221 cascade.test.history-free selector state stays inside explicit capture profile and nested cascade...OK
+128/221 cascade.test.list style routes type and position independently through shorthand and inheritance...OK
+129/221 font_length.test.decimal CSS numbers, exponent, zero and rejected spellings...OK
+130/221 font_length.test.typed font calc adds length-percentage terms, preserves multiplication precedence and resolves real bases...OK
+131/221 font_length.test.typed font calc rejects mixed numbers, forged token whitespace and missing or unsupported bases...OK
+132/221 font_length.test.signed position calc does not resolve the layout percentage against font size...OK
+133/221 font_length.test.CSS physical dimensions share canonical conversion with position math...OK
+134/221 font_length.test.equivalent decimal physical tokens do not cross pixel quantum boundaries...OK
+135/221 color_scheme.test.normal, ordered lists, inert future identifiers, and optional only...OK
+136/221 color_scheme.test.invalid, ambiguous or escaped lexical forms fail explicitly...OK
+137/221 color_scheme.test.preference intersection, support mask, and first supported fallback...OK
+138/221 color_scheme.test.only prevents forced adjustment, not a declared preference...OK
+139/221 color_scheme.test.normal participates in host color schemes when declared...OK
+140/221 paint_radius.test.four corner slash expansion preserves axis bases and one global scale...OK
+141/221 static_background.test.data SVG syntax has no fetch path and rejects non-solid second images...OK
+142/221 translate_values.test.translate lists preserve independent typed coefficients and order-neutral translation sums...OK
+143/221 generated_content.test.recognizes suppression, empty CSS string, and unsupported standalone content...OK
+144/221 grid_values.test.exact fixed-point Track syntax and positive authored lines...OK
+145/221 grid_values.test.fixed repeats expand bounded lists without conflating automatic repeat or track minima...OK
+146/221 flex_values.test.flex-flow selects defaults and rejects two keywords of the same category...OK
+147/221 text_style.test.font-weight full numeric range, CSS number tokens, and relative weights at exact thresholds...OK
+148/221 text_style.test.text-align stays logical until layout and unsupported effects never alias to implemented modes...OK
+149/221 font_family.test.ordered font-family lists keep quoted generic names distinct and preserve string whitespace...OK
+150/221 font_family.test.font-family CSS escapes decode before keyword interpretation...OK
+151/221 font_family.test.font-family rejects malformed lists and has exact bounded byte and list capacities...OK
+152/221 font_family.test.font registrar uses only provided ordered choices and leaves unregistered text unresolved...OK
+153/221 line_height.test.inherit numbers without freezing the used value; freeze lengths and percentages...OK
+154/221 line_height.test.numeric grammar distinguishes exponent and em and accepts CSS signed zero...OK
+155/221 line_height.test.source and geometry bounds reject overflow and invalidate only required font bases...OK
+156/221 aspect_ratio.test.non-replaced preferred ratios normalize exact decimals and auto alternatives...OK
+157/221 outline_value.test.outline dimensions retain signed offsets and canonicalize inherited lengths...OK
+158/221 system_color.test.deprecated colors share the canonical system token rather than freezing a palette...OK
+159/221 variables.test.wide keyword substitution uses the parent value of the receiving property...OK
+160/221 variables.test.CDO keeps its exclamation mark out of priority and var fallback parsing...OK
+161/221 variables.test.compact resolver preserves computed parent values and late priority past 117 entries...OK
+162/221 variables.test.compact insertion limit and separate legacy insertion limit are exact...OK
+163/221 variables.test.compact allocation and finish fail without leaking or publishing scratch...OK
+164/221 variables.test.compact computed expansion storage bounds exact bytes before publishing overflow...OK
+165/221 variables.test.finish publishes null for a cycle even when raw tokens remain in scratch...OK
+166/221 language_range.test.language range is case insensitive, honors skipped subtags and cannot skip across extension keys...OK
+167/221 rule_boundary.test.boundaries ignore strings, escaped delimiters, and comments...OK
+168/221 rule_boundary.test.component-value blocks can nest while rule scanning remains local...OK
+169/221 rule_boundary.test.unterminated and crossing structures fail closed...OK
+170/221 rule_boundary.test.escaped newlines are admitted only inside strings...OK
+171/221 rgb.test.opaque RGB accepts both syntax forms without accepting unrenderable colors...OK
+172/221 rgb.test.RGB classification never rounds just-sub-opaque alpha up and never concatenates commented tokens...OK
+173/221 color_cssom.test.specified clamps legacy channels, keeps modern missing components and resolves typed math separately...OK
+174/221 color_cssom.test.real sRGB premultiplied mixing preserves missing alpha, opacity scale and endpoints...OK
+175/221 color_cssom.test.wide-gamut and polar mixing use typed components rather than clipped RGB...OK
+176/221 color_cssom.test.nested relative components, alpha and selected contrast are computed...OK
+177/221 color_cssom.test.specified relative alpha retains a bounded direct custom property without inventing its value...OK
+178/221 color_cssom.test.light-dark is a computed color, not a serialized paint substitute...OK
+179/221 absolute_color.test.native absolute color uses real color spaces, not sRGB interpretation of source channels...OK
+180/221 absolute_color.test.extended RGB and Lab transforms round trip outside the sRGB cube...OK
+181/221 absolute_color.test.opaque Lab-family output clips only after converting to linear device sRGB...OK
+182/221 absolute_color.test.opaque predefined colors clip only at the SDR device output...OK
+183/221 cylindrical_color.test.opaque colors normalize hue, clamp negative saturation, and normalize gray HWB...OK
+184/221 cylindrical_color.test.extended HSL saturation is applied before clipping at the SDR surface...OK
+185/221 named_colors.test.opaque aliases and uppercase spellings share exact RGB...OK
+186/221 named_colors.test.contextual or malformed tokens are not treated as opaque colors...OK
+187/221 cssom_values.test.font stretch grammar retains percentage math without admitting dimensional results...OK
+188/221 cssom_values.test.container declarations keep name case and duplicates and order independent types...OK
+189/221 cssom_values.test.specified flex CSSOM canonicalizes values without depending on render limits...OK
+190/221 cssom_values.test.content alignment and display use independent canonical grammar...OK
+191/221 cssom_values.test.invalid and unrepresented values remain different, including typed calculations...OK
+192/221 cssom_values.test.typed symbolic sign products serialize without evaluating relative inputs...OK
+193/221 cssom_values.test.commas and signed outline lengths keep their own property grammar...OK
+194/221 cssom_values.test.calc specified serialization preserves zero unit terms and normalizes absolute units...OK
+195/221 cssom_values.test.animation time lists, blending, opacity and snap pairs follow distinct grammars...OK
+196/221 cssom_values.test.multicol dimensions parse by type and serialize shorthand components canonically...OK
+197/221 cssom_values.test.physical border radii compact independent sides without conflating axes...OK
+198/221 cssom_values.test.border-image optional fill is directional grammar, not a generic token...OK
+199/221 cssom_values.test.font adjustment and preferred color-scheme parsing preserve complete semantics...OK
+200/221 cssom_values.test.ordered independent CSSOM grammars normalize only equivalent forms...OK
+201/221 cssom_values.test.physical borders serialize edges and default-free canonical shorthand...OK
+202/221 cssom_values.test.physical scroll edges distinguish relative padding from absolute margin...OK
+203/221 cssom_values.test.specified glyph names, hyphenation strings and rectangular clipping are typed...OK
+204/221 cssom_values.test.typed scrollbar, accent colors and text decoration composition...OK
+205/221 cssom_values.test.grid declaration tracks distinguish fixed repeat and intrinsic lists from painted layout...OK
+206/221 cssom_values.test.CSSOM motion paths, segmented curves and dimensional math remain typed...OK
+207/221 cssom_values.test.shortest serialization preserves grammar-specific distinctions...OK
+208/221 cssom_values.test.tree counting is symbolic until a reviewed target's sibling context is available...OK
+209/221 cssom_values.test.calculation type inference rejects inverse lengths without inventing their values...OK
+210/221 cssom_values.test.scalar math normalizes only computed stages that have a real context...OK
+211/221 cssom_values.test.anchor fallback grammar keeps ordered tactic lists and rejects mixed groups...OK
+212/221 cssom_values.test.nested HDR metadata weights normalize separately before mixing...OK
+213/221 cssom_values.test.image value coordinates resolve without flattening color-stop order...OK
+214/221 cssom_values.test.angular percentage hint applies to conic stops, not angles or ordinary lengths...OK
+215/221 cssom_values.test.filter lists keep CSS token order and refuse unresolved URI computation...OK
+216/221 cssom_values.test.authored transform grammar distinguishes typed slots and alias compatibility...OK
+217/221 cssom_values.test.grid placement validates adjacent span operands and expands shorthand defaults...OK
+218/221 cssom_values.test.generated content preserves quote pairs, typed counters and separate alternative text...OK
+219/221 cssom_values.test.font variants keep mutually exclusive groups and outline shorthand follows pinned CSSOM order...OK
+220/221 cssom_values.test.gap-decorations typed list boundaries and CSSOM normalized defaults...OK
+221/221 cssom_values.test.new geometry and zoom declarations preserve typed syntax...OK
+All 221 tests passed.
