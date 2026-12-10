@@ -85,7 +85,11 @@ pub const Borders = struct {
     }
 };
 
-pub const Width = union(enum) { px: u32, percent: u32, min_content, max_content, fit_content, stretch };
+pub const DecimalWidth = struct {
+    significand: u64,
+    scale: u8,
+};
+pub const Width = union(enum) { px: u32, percent: u32, fractional_px: DecimalWidth, fractional_percent: DecimalWidth, min_content, max_content, fit_content, stretch };
 pub const PaddingLength = union(enum) { px: u32, percent: f64 };
 pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, auto, none, stretch };
 
@@ -1699,8 +1703,31 @@ fn pixels(value: []const u8, allow_zero: bool) ParseError!u32 {
 }
 
 fn widthValue(value: []const u8) ParseError!Width {
-    if (value.len < 2 or value[value.len - 1] != '%') return .{ .px = try pixels(value, true) };
-    const numeric = font.number(value[0 .. value.len - 1]) orelse return error.UnsupportedValue;
+    const percent = value.len >= 2 and value[value.len - 1] == '%';
+    if (!percent and (value.len < 3 or !std.ascii.eqlIgnoreCase(value[value.len - 2 ..], "px")))
+        return .{ .px = try pixels(value, true) };
+    const number = value[0 .. value.len - @as(usize, if (percent) 1 else 2)];
+    if (std.mem.indexOfScalar(u8, number, '.')) |dot| {
+        const places = number.len - dot - 1;
+        if (places > 0 and places <= 12 and dot <= 5) {
+            var significand: u64 = 0;
+            var divisor: u64 = 1;
+            const decimal: ?DecimalWidth = parse: {
+                for (number, 0..) |c, i| {
+                    if (i == dot) continue;
+                    if (!std.ascii.isDigit(c)) break :parse null;
+                    significand = significand * 10 + (c - '0');
+                    if (i > dot) divisor *= 10;
+                }
+                if (significand > 32768 * divisor) break :parse null;
+                if (significand % divisor == 0) break :parse null;
+                break :parse .{ .significand = significand, .scale = @intCast(places) };
+            };
+            if (decimal) |d| return if (percent) .{ .fractional_percent = d } else .{ .fractional_px = d };
+        }
+    }
+    if (!percent) return .{ .px = try pixels(value, true) };
+    const numeric = font.number(number) orelse return error.UnsupportedValue;
     if (numeric < 0 or numeric > 32768 or numeric != @floor(numeric)) return error.UnsupportedValue;
     return .{ .percent = @intFromFloat(numeric) };
 }
@@ -1833,6 +1860,17 @@ pub fn declarationEvidence(raw: []const u8) DeclarationEvidence {
 pub fn supportsDeclaration(raw: []const u8) bool {
     const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
     const name = canonicalProperty(trim(raw[0..sep]));
+    // Preserve feature-query behavior of the general profile. This
+    // grammar is not a blanket renderer capability.
+    if (std.mem.eql(u8, name, "width") or std.mem.eql(u8, name, "min-width") or std.mem.eql(u8, name, "max-width")) {
+        const raw_value = trim(raw[sep + 1 ..]);
+        const bang = declarationImportantAt(raw_value) catch return false;
+        const value = if (bang) |i| trim(raw_value[0..i]) else raw_value;
+        if (widthValue(value)) |width| switch (width) {
+            .fractional_px, .fractional_percent => return false,
+            else => {},
+        } else |_| {}
+    }
     if (std.ascii.eqlIgnoreCase(name, "container-type")) return false;
     if (std.ascii.eqlIgnoreCase(name, "font")) {
         _ = FontShorthand.parse(trim(raw[sep + 1 ..])) catch return false;
@@ -2065,6 +2103,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             break :blk switch (try widthValue(value)) {
                 .px => |px| .{ .px = px },
                 .percent => |percent| .{ .percent = percent },
+                .fractional_px, .fractional_percent => return error.UnsupportedValue,
                 .min_content, .max_content, .fit_content, .stretch => unreachable,
             };
         },

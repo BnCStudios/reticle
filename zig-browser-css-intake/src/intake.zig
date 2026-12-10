@@ -1302,6 +1302,7 @@ fn widthBound(width: ?cascade.Width) !?layout.Width {
         .px => |n| .{ .px = n },
         .percent => |n| .{ .percent = n },
         .min_content, .max_content, .fit_content => error.UnsupportedIntrinsicInlineSize,
+        .fractional_px, .fractional_percent => error.UnsupportedFractionalWidthScope,
         .stretch => null,
     };
 }
@@ -2263,7 +2264,7 @@ const BodyFlow = struct {
                 std.math.sub(u32, px, extra_width) catch return error.UnsupportedBodyGeometry
             else
                 px,
-            .min_content, .max_content, .fit_content, .stretch => return error.UnsupportedBodyGeometry,
+            .min_content, .max_content, .fit_content, .stretch, .fractional_px, .fractional_percent => return error.UnsupportedBodyGeometry,
         } else @as(u32, @intCast(available));
         if (width == 0 or width > available) return error.UnsupportedBodyGeometry;
         const auto: layout.AutoMargins = .{ .left = marginIsAuto(style.margin_left), .right = marginIsAuto(style.margin_right) };
@@ -2321,6 +2322,7 @@ const BodyFlow = struct {
                 return error.UnsupportedBodyGeometry;
             vertical.y_64 += y * scale;
             box.precise = vertical.optional();
+            if (box.horizontal) |*h| h.x_px64 += x * scale;
             box.rect = vertical.toRect(box.rect.x + x, box.rect.width);
             const visible = layout.clipVertical(box.rect, box.precise, opt.height, opt.scroll_y);
             box.visible = if (visible) |clip| clip.rect else null;
@@ -3675,7 +3677,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .min_content => .min_content,
             .max_content => .max_content,
             .fit_content => .fit_content,
-            .px, .percent, .stretch => null,
+            .px, .percent, .stretch, .fractional_px, .fractional_percent => null,
         } else null;
         if (intrinsic != null) {
             if (!standards_body or plan.block or plan.flex_item or plan.grid_template != null or
@@ -3840,11 +3842,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .disabled = plan.disabled,
             .content_width = if (plan.style.width) |w| switch (w) {
                 .px => |n| n,
-                .percent, .min_content, .max_content, .fit_content, .stretch => null,
+                else => null,
             } else null,
             .relative_width = if (plan.style.width) |w| switch (w) {
                 .percent => |n| n,
-                .px, .min_content, .max_content, .fit_content, .stretch => null,
+                else => null,
+            } else null,
+            .fractional_width = if (plan.style.width) |w| switch (w) {
+                .fractional_px => |d| .{ .significand = d.significand, .scale = d.scale, .unit = .px },
+                .fractional_percent => |d| .{ .significand = d.significand, .scale = d.scale, .unit = .percent },
+                else => null,
             } else null,
             .intrinsic_width = intrinsic,
             .min_width = try widthBound(plan.style.min_width),
@@ -3887,6 +3894,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     for (plans[0..count], placements[0..count]) |plan, *placement| {
         placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
         any_positioned = any_positioned or placement.position != .static;
+    }
+    const fractional_document = for (blocks[0..count]) |block| {
+        if (block.fractional_width != null) break true;
+    } else false;
+    if (fractional_document) {
+        if (!standards_body or any_positioned or receipt == null or !prefs.initial_pointer_outside or
+            prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock)
+            return error.UnsupportedFractionalWidthScope;
+        for (plans[0..count]) |plan| if (hasTranslation(plan.style)) return error.UnsupportedFractionalWidthScope;
     }
     if (any_positioned) for (plans[0..count]) |plan| {
         if (plan.generated or plan.columns != null or plan.flow_root or (plan.style.float orelse .none) != .none or

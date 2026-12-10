@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "scope": "Authored Chromium-only shadow paint/hit ordering",
+  "body_sha256": "c8fe39f63c0ff53c652df0cbcd29e5261d84a198eb64a99dbf3fadacea981af5",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "rgb_sha256": "4c5a5c0d853c4c966f41a5a889abadcfb96fa0bef310948b30bf8ef1abc59c66",
+  "rows": [
+    {
+      "id": "plain",
+      "x": 0,
+      "y": 2,
+      "width": 32,
+      "height": 24,
+      "target": "#plain",
+      "shadow": "none",
+      "border": [
+        0,
+        0,
+        255
+      ],
+      "padding": [
+        255,
+        255,
+        255
+      ],
+      "content": [
+        255,
+        255,
+        255
+      ],
+      "child": [
+        255,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "striped",
+      "x": 0,
+      "y": 28,
+      "width": 32,
+      "height": 24,
+      "target": "#striped",
+      "shadow": "rgba(0, 0, 0, 0.05) 0px 0px 0px 9999px inset",
+      "border": [
+        0,
+        0,
+        255
+      ],
+      "padding": [
+        242,
+        242,
+        242
+      ],
+      "content": [
+        242,
+        242,
+        242
+      ],
+      "child": [
+        255,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "transparent",
+      "x": 0,
+      "y": 54,
+      "width": 32,
+      "height": 24,
+      "target": "#transparent",
+      "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 9999px inset",
+      "border": [
+        0,
+        0,
+        255
+      ],
+      "padding": [
+        255,
+        255,
+        255
+      ],
+      "content": [
+        255,
+        255,
+        255
+      ],
+      "child": [
+        255,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "partial",
+      "x": 0,
+      "y": 80,
+      "width": 32,
+      "height": 24,
+      "target": "#partial",
+      "shadow": "rgb(0, 0, 0) 0px 0px 0px 2px inset",
+      "border": [
+        0,
+        0,
+        255
+      ],
+      "padding": [
+        0,
+        0,
+        0
+      ],
+      "content": [
+        255,
+        255,
+        255
+      ],
+      "child": [
+        255,
+        0,
+        0
+      ]
+    }
+  ]
+}

@@ -452,6 +452,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const path = try makePath(ctx);
     const transform = values.isTransformList(prop.name) or values.isTransformOrigin(prop.name);
     const active_filter = values.isFilterProperty(prop.name);
+    const physical_inset = word(prop.name, "top right bottom left") != null;
     const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
     const query_basis = active_filter or transform or contextual_timing or word(prop.name, "perspective -webkit-perspective") != null;
     // Each helper leaves a target inline declaration behind. An admitted family
@@ -485,6 +486,9 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 (same(d.property, "width") or same(d.property, "container-type"))) continue;
             if (transform and word(d.property, "width height") != null) continue;
             if (Extra.needsContainingInline(prop.name) and word(d.property, "width will-change position") != null) continue;
+            // CSSOM on static elements exposes the computed value. Do not
+            // invent a used offset for any positioning scheme in this lane.
+            if (physical_inset and same(d.property, "position") and same(input(d.value), "static")) continue;
             if (same(prop.name, "z-index") and same(d.property, "position") and word(d.value, "static relative absolute fixed sticky") != null) continue;
             return error.Unsupported;
         }
@@ -949,4 +953,29 @@ test "animation timing lists retain fractions and resolve container-scoped signs
     try check("-webkit-line-clamp", "calc(2.5)", .{}, "3");
     try check("-webkit-line-clamp", "none", .{}, "none");
     try check("text-overflow", "ellipsis", .{}, "ellipsis");
+}
+
+test "physical inset computed values reuse signed length and symbolic percentages" {
+    const ctx: Context = .{ .setup = &.{
+        .{ .selector = "#target", .property = "font-size", .value = "40px" },
+        .{ .selector = "#target", .property = "position", .value = "static" },
+        .{ .selector = "body", .property = "top", .value = "12.25px" },
+    } };
+    // Narrow the context for testing each offset independently.
+    var static_ctx = ctx;
+    static_ctx.setup = ctx.setup[0..2];
+    for ([_][]const u8{ "top", "right", "bottom", "left" }) |name| {
+        try check(name, "AUTO", static_ctx, "auto");
+        try check(name, "-2em", static_ctx, "-80px");
+        try check(name, "calc(50% - 2em)", static_ctx, "calc(50% - 80px)");
+        try check(name, "-40%", static_ctx, "-40%");
+        try std.testing.expectEqual(Status.invalid, computed(name, "6px 7px", static_ctx).status);
+    }
+    try check("top", "inherit", ctx, "12.25px");
+    try check("top", "unset", ctx, "auto");
+    for ([_][]const u8{ "relative", "absolute", "fixed", "sticky", "var(--pos)" }) |pos| {
+        const declaration = [_]Declaration{.{ .selector = "#target", .property = "position", .value = pos }};
+        try std.testing.expectEqual(Status.unsupported, computed("left", "10%", .{ .setup = &declaration }).status);
+    }
+    try std.testing.expectEqual(Status.unsupported, computed("inset-left", "10px", .{}).status);
 }

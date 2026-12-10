@@ -100,6 +100,30 @@ pub const MarginStrut = struct {
 };
 
 pub const Width = union(enum) { px: u32, percent: u32 };
+
+/// A bounded base-ten authored coefficient. Convert once at used sizing,
+/// not during parsing or certificate admission.
+pub const FractionalWidth = struct {
+    significand: u64,
+    scale: u8,
+    unit: enum { px, percent },
+
+    pub fn resolve(self: FractionalWidth, containing_px64: u32) LayoutError!u32 {
+        @setFloatMode(.strict);
+        if (self.scale == 0 or self.scale > 12) return error.InvalidMetrics;
+        var divisor: u64 = 1;
+        for (0..self.scale) |_| divisor *= 10;
+        if (self.significand > max_viewport_axis * divisor) return error.InvalidMetrics;
+        var spelling: [32]u8 = undefined;
+        const decimal = std.fmt.bufPrint(&spelling, "{d}e-{d}", .{ self.significand, self.scale }) catch unreachable;
+        const magnitude = std.fmt.parseFloat(f32, decimal) catch return error.InvalidMetrics;
+        const basis: f32 = @as(f32, @floatFromInt(containing_px64)) / subpixels_per_px;
+        const used = if (self.unit == .px) magnitude else (magnitude * basis) / 100;
+        const scaled = used * subpixels_per_px;
+        if (!std.math.isFinite(scaled) or scaled > max_viewport_axis * subpixels_per_px) return error.InvalidMetrics;
+        return @intFromFloat(scaled);
+    }
+};
 pub const FlexOverflow = enum { visible, clip, scrollable };
 pub const IntrinsicWidth = enum { min_content, max_content, fit_content };
 
@@ -290,6 +314,7 @@ pub const Block = struct {
     disabled: bool = false,
     content_width: ?u32 = null,
     relative_width: ?u32 = null,
+    fractional_width: ?FractionalWidth = null,
     intrinsic_width: ?IntrinsicWidth = null,
     min_width: ?Width = null,
     max_width: ?Width = null,
@@ -509,6 +534,22 @@ pub const ColumnDecoration = struct {
     height_64: u32,
 };
 
+/// Exact horizontal border box and content width from native layout.
+pub const HorizontalGeometry = struct {
+    x_px64: u32,
+    width_px64: u32,
+    content_px64: u32,
+
+    pub fn project(self: HorizontalGeometry, vertical: VerticalGeometry) Rect {
+        const x = snapEdge(self.x_px64);
+        return vertical.toRect(x, snapEdge(self.x_px64 + self.width_px64) - x);
+    }
+};
+
+fn snapEdge(px64: u32) u32 {
+    return (px64 + subpixels_per_px / 2) / subpixels_per_px;
+}
+
 pub const Box = struct {
     id: u32,
     rect: Rect,
@@ -522,6 +563,7 @@ pub const Box = struct {
     column_decoration: ?ColumnDecoration = null,
     precise: ?VerticalGeometry = null,
     visible_precise: ?VerticalGeometry = null,
+    horizontal: ?HorizontalGeometry = null,
 
     pub fn containsVisible(self: Box, x: u32, y: u32) bool {
         const rect = self.visible orelse return false;
@@ -572,6 +614,7 @@ pub const LayoutError = error{
     DuplicateNode,
     UnsupportedText,
     UnsupportedTextWrapping,
+    UnsupportedFractionalWidthScope,
     UnsupportedIntrinsicInlineSize,
     UnsupportedAspectRatio,
     InputLimit,
@@ -601,8 +644,8 @@ fn inlineMeasurement(generation: u64, owner: u32, flow_index: usize, model: BoxM
         .generation = generation,
         .owner_id = owner,
         .flow_index = flow_index,
-        .content_px64 = model.content_width * subpixels_per_px,
-        .border_box_px64 = (model.content_width + model.content_inset.horizontal()) * subpixels_per_px,
+        .content_px64 = model.exactWidth(),
+        .border_box_px64 = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px,
     };
 }
 
@@ -728,7 +771,12 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             accumulated_y_64 += line_height_64;
         }
         const vertical: VerticalGeometry = .{ .y_64 = y_64, .height_64 = box_height_64 };
-        const rect = vertical.toRect(box_x, model.content_width + model.content_inset.horizontal());
+        const horizontal: ?HorizontalGeometry = if (model.inline_px64 != null or placed.inline_offset_px64 != 0) .{
+            .x_px64 = box_x * subpixels_per_px + placed.inline_offset_px64,
+            .width_px64 = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px,
+            .content_px64 = model.exactWidth(),
+        } else null;
+        const rect = if (horizontal) |h| h.project(vertical) else vertical.toRect(box_x, model.content_width + model.content_inset.horizontal());
         const visible = clipVertical(rect, vertical.optional(), opt.height, opt.scroll_y);
         boxes[index] = .{
             .id = block.id,
@@ -742,6 +790,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             .continuations = placed.continuations,
             .column_decoration = placed.column_decoration,
             .precise = vertical.optional(),
+            .horizontal = horizontal,
             .visible_precise = if (visible) |clipped| clipped.precise else null,
         };
     }
@@ -766,6 +815,7 @@ const DeferredClear = struct { clearer: usize, floating_child: usize };
 const Prepared = struct {
     deferred_root: ?DeferredClear = null,
     deferred_member: bool = false,
+    inline_offset_px64: u6 = 0,
     model: BoxModel,
     x: u32 = 0,
     y_64: u32 = 0,
@@ -796,10 +846,25 @@ const Prepared = struct {
 fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
+    const fractional = blocks[container].fractional_width != null or for (blocks[start..end]) |block| {
+        if (block.fractional_width != null) break true;
+    } else false;
+    if (fractional) {
+        if (row.direction != .row or row.wrap_reverse or row.justify != .start or row.alignment == .baseline)
+            return error.UnsupportedFractionalWidthScope;
+        for (blocks[start..end]) |block| {
+            const sizing = block.flex_sizing orelse FlexSizing{};
+            if (block.text.len != 0 or sizing.basis != .auto or sizing.grow != 0 or sizing.shrink != 0 or
+                block.min_width != null or block.max_width != null or block.aspect_ratio != null or block.intrinsic_width != null or
+                block.percent_padding.any() or block.flex_overflow != .visible)
+                return error.UnsupportedFractionalWidthScope;
+        }
+        return finishAdvancedFlex(container, end, blocks, prepared, opt, true);
+    }
     const extended = for (blocks[start..end], prepared[start..end]) |block, item| {
         if (item.flex_inline != null or block.flex_sizing != null or (block.content_width == null and block.relative_width == null)) break true;
     } else row.direction != .row or row.wrap_reverse or row.align_content != null or row.alignment == .baseline;
-    if (extended) return finishAdvancedFlex(container, end, blocks, prepared, opt);
+    if (extended) return finishAdvancedFlex(container, end, blocks, prepared, opt, false);
     var items: [max_blocks]flex_rows.Item = undefined;
     var slots: [max_blocks]flex_rows.Slot = undefined;
     for (blocks[start..end], prepared[start..end], items[0 .. end - start]) |block, item, *input| {
@@ -902,7 +967,7 @@ const FlexCrossMeasurement = struct {
     }
 };
 
-fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
+fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options, fractional: bool) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
     const container_model = prepared[container].model;
@@ -915,12 +980,14 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     for (blocks[start..end], prepared[start..end], inputs[0 .. end - start]) |block, item, *input| {
         const sizing = block.flex_sizing orelse FlexSizing{};
         const inset = if (vertical) item.model.content_inset.vertical() else item.model.content_inset.horizontal();
-        const specified = if (vertical) item.model.content_height else try normalWidth(block, container_model.content_width, inset);
+        const specified = if (vertical) item.model.content_height else if (fractional) null else try normalWidth(block, container_model.content_width, inset);
         const natural_height = item.height_64 - item.model.content_inset.vertical() * subpixels_per_px;
         const auto_main = if (block.text.len == 0) @as(u32, 0) else if (vertical) (natural_height + subpixels_per_px - 1) / subpixels_per_px else item.model.content_width;
         const auto_main_64 = if (item.flex_inline) |inline_sizes| inline_sizes.max_64 else auto_main * subpixels_per_px;
         const inner_64 = switch (sizing.basis) {
-            .auto => if (specified) |px| px * subpixels_per_px else auto_main_64,
+            .auto => if (fractional and (block.content_width != null or block.relative_width != null or block.fractional_width != null))
+                item.model.exactWidth()
+            else if (specified) |px| px * subpixels_per_px else auto_main_64,
             .content => auto_main_64,
             .px => |value| (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px,
             .percent => |ratio| if (main_size) |size| basis: {
@@ -985,7 +1052,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .space_evenly => .space_evenly,
     };
     const planned = try advanced_flex.placeMeasured(inputs[0 .. end - start], .{
-        .main = if (main_size) |size| size * subpixels_per_px else null,
+        .main = if (fractional) container_model.exactWidth() else if (main_size) |size| size * subpixels_per_px else null,
         .cross = if (cross_size) |size| size * subpixels_per_px else null,
         .main_gap = (if (vertical) row.row_gap else row.column_gap) * subpixels_per_px,
         .cross_gap = (if (vertical) row.column_gap else row.row_gap) * subpixels_per_px,
@@ -1000,11 +1067,15 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     for (blocks[start..end], prepared[start..end], positions[0 .. end - start]) |block, *item, slot| {
         const x_64 = if (vertical) slot.cross else slot.main;
         const width_64 = if (vertical) slot.cross_size else slot.main_size;
-        if (x_64 % subpixels_per_px != 0 or width_64 % subpixels_per_px != 0) return error.UnsupportedFractionalFlexGap;
-        const width = width_64 / subpixels_per_px;
-        const inset = item.model.content_inset.horizontal();
-        if (width < inset) return error.InvalidFlex;
-        const used_content_width = width - inset;
+        if (!fractional and (x_64 % subpixels_per_px != 0 or width_64 % subpixels_per_px != 0)) return error.UnsupportedFractionalFlexGap;
+        const inset = item.model.content_inset.horizontal() * subpixels_per_px;
+        if (width_64 < inset) return error.InvalidFlex;
+        const used_content_64 = width_64 - inset;
+        const used_content_width = used_content_64 / subpixels_per_px;
+        if (fractional) {
+            item.model.inline_px64 = used_content_64;
+            item.inline_offset_px64 = @intCast(x_64 % subpixels_per_px);
+        }
         const height = if (vertical) slot.main_size else slot.cross_size;
         if (block.text.len != 0 and (item.model.content_width != used_content_width or item.height_64 > height))
             return error.InvalidFlex;
@@ -1141,9 +1212,20 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         opt.cell_width == 0 or opt.cell_width > max_metric or opt.line_height == 0 or opt.line_height > max_metric or
         opt.width < 2 * (opt.outer + opt.padding) + opt.cell_width) return error.InvalidMetrics;
     if (blocks.len > max_blocks) return error.InputLimit;
+    const fractional_document = for (blocks) |block| {
+        if (block.fractional_width != null) break true;
+    } else false;
+    if (fractional_document) for (blocks) |block| {
+        // Geometry paths which infer positions from whole pixels must not
+        // see a fractional inline result until ported to the same model.
+        if (block.flow_parent != null or block.grid_template != null or block.grid_item != null or
+            block.columns != null or block.floating != null or block.clear_float != .none)
+            return error.UnsupportedFractionalWidthScope;
+    };
     var bytes: usize = 0;
     if (opt.margin_collapse != null and (opt.gap != 0 or opt.outer != 0)) return error.InvalidMetrics;
     var container: ?usize = null;
+    var fractional_flex_row = false;
     var grid_areas: [max_blocks]grid.Placed = undefined;
     for (blocks, 0..) |specified, i| {
         var grid_area: ?grid.Rect = null;
@@ -1151,6 +1233,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (!block.flex_item) {
             if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, i, blocks, prepared, opt);
             container = null;
+            fractional_flex_row = false;
         }
         if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
         var local = opt;
@@ -1193,6 +1276,12 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             if (block.kind != .text or block.text.len != 0 or block.font != null)
                 return error.InvalidFlex;
             container = i;
+            if (fractional_document and block.flex_row != null) {
+                fractional_flex_row = block.fractional_width != null or for (blocks[i + 1 ..]) |child| {
+                    if (!child.flex_item) break false;
+                    if (child.fractional_width != null) break true;
+                } else false;
+            }
         }
         for (blocks[0..i]) |previous| {
             if (previous.id == block.id) return error.DuplicateNode;
@@ -1287,7 +1376,14 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             block.intrinsic_width = null;
         }
         if (block.stretch.any()) try resolveNormalStretch(blocks, prepared, i, local, &block);
-        const model = try modelFor(local, block);
+        const flex_basis_64: ?u32 = if (block.flex_item and grid_area == null and fractional_flex_row)
+            prepared[container.?].model.exactWidth()
+        else
+            null;
+        const model = if (block.fractional_width != null or flex_basis_64 != null)
+            try modelForFractional(local, block, flex_basis_64)
+        else
+            try modelFor(local, block);
         const columns: ?multicol.Geometry = if (block.columns) |configuration| blk: {
             if (block.flex_item or block.flex_row != null or block.grid_template != null or block.kind != .text or
                 block.aspect_ratio != null or opt.margin_collapse == null or
@@ -2018,12 +2114,17 @@ const MarginFlow = struct {
 };
 
 const BoxModel = struct {
+    inline_px64: ?u32 = null,
+
     x: u32 = 0,
     content_inset: Insets,
     content_width: u32,
     content_height: ?u32,
     height_bounds: HeightBounds = .{},
     ratio_auto_min: bool = false,
+    fn exactWidth(self: BoxModel) u32 {
+        return self.inline_px64 orelse self.content_width * subpixels_per_px;
+    }
 
     fn boxHeight64(model: BoxModel, content_64: u32) LayoutError!u32 {
         // For this admitted normal-flow profile the measured in-flow
@@ -2119,7 +2220,36 @@ fn resolveMarginPercentage(length: anytype, percent: @TypeOf(length), width: u32
     return @intCast(used);
 }
 
+fn modelForFractional(opt: Options, block: Block, containing_px64: ?u32) LayoutError!BoxModel {
+    if (block.text.len != 0 or block.auto_margin.left or block.auto_margin.right or
+        block.min_width != null or block.max_width != null or block.aspect_ratio != null or
+        block.stretch.any() or block.intrinsic_width != null or block.percent_padding.any())
+        return error.UnsupportedFractionalWidthScope;
+    const basis = containing_px64 orelse (opt.width - 2 * opt.outer) * subpixels_per_px;
+    const authored: ?u32 = if (block.fractional_width) |width| blk: {
+        if (block.content_width != null or block.relative_width != null) return error.InvalidMetrics;
+        break :blk try width.resolve(basis);
+    } else if (block.relative_width) |percent| (try (FractionalWidth{ .significand = @as(u64, percent) * 10, .scale = 1, .unit = .percent }).resolve(basis)) else null;
+    var projected = block;
+    projected.fractional_width = null;
+    if (authored) |raw| {
+        projected.relative_width = null;
+        projected.content_width = raw / subpixels_per_px;
+    }
+    var model = try modelFor(opt, projected);
+    if (authored) |raw| {
+        const inset = model.content_inset.horizontal() * subpixels_per_px;
+        const width = if (block.box_sizing == .border_box) raw -| inset else raw;
+        const available_px64 = @as(i64, basis) -
+            (@as(i64, model.content_inset.horizontal()) + block.margin.left + block.margin.right) * subpixels_per_px;
+        if (!block.flex_item and width > available_px64) return error.InvalidMetrics;
+        model.inline_px64 = width;
+    }
+    return model;
+}
+
 fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
+    if (block.fractional_width != null) return error.UnsupportedFractionalWidthScope;
     const pads = block.padding orelse Insets.uniform(opt.padding);
     const edges = block.border_edges orelse Insets.uniform(block.border_width);
     if (!pads.bounded() or !block.margin.bounded() or !edges.bounded()) return error.InvalidMetrics;
@@ -3339,4 +3469,59 @@ test "independent inline witness requires actual same-generation parent and reje
     impossible.content_width = 181;
     try std.testing.expectError(error.InvalidMetrics, layoutWithInlineMeasurements(&.{ root, impossible }, opt, &boxes, &.{}, 17, &final));
     try std.testing.expectEqualDeep(before, final);
+}
+
+test "fractional inline sizes preserve content geometry and snap shared action edges" {
+    const width: FractionalWidth = .{ .significand = 1666666667, .scale = 8, .unit = .percent };
+    const opts: Options = .{ .width = 1280, .height = 160, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const items = [_]Block{
+        .{ .id = 1, .text = "", .flex_row = .{} },
+        .{ .id = 2, .text = "", .kind = .link, .flex_item = true, .flex_sizing = .{ .shrink = 0 }, .fractional_width = width, .content_height = 20 },
+        .{ .id = 3, .text = "", .kind = .link, .flex_item = true, .flex_sizing = .{ .shrink = 0 }, .fractional_width = width, .content_height = 20 },
+        .{ .id = 4, .text = "", .kind = .link, .flex_item = true, .flex_sizing = .{ .shrink = 0 }, .fractional_width = width, .content_height = 20 },
+    };
+    var boxes: [items.len]Box = undefined;
+    var witnesses: [items.len]InlineMeasurement = undefined;
+    var lines: [0]Line = .{};
+    _ = try layoutWithInlineMeasurements(&items, opts, &boxes, &lines, 17, &witnesses);
+    const expected_x = [_]u32{ 0, 213, 427 };
+    const expected_width = [_]u32{ 213, 214, 213 };
+    for (boxes[1..], witnesses[1..], expected_x, expected_width, 0..) |box, witness, x, w, i| {
+        try std.testing.expectEqual(@as(u32, 13653), witness.content_px64);
+        try std.testing.expectEqual(@as(u32, 13653), witness.border_box_px64);
+        try std.testing.expectEqual(@as(u32, @intCast(i)) * 13653, box.horizontal.?.x_px64);
+        try std.testing.expectEqual(x, box.rect.x);
+        try std.testing.expectEqual(w, box.rect.width);
+        try std.testing.expectEqual(box.id, hitAction(&boxes, x, 10));
+        try std.testing.expectEqual(box.id, hitAction(&boxes, x + w - 1, 10));
+    }
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 640, 10));
+}
+
+test "fractional flex basis and content-box witness do not round the query threshold" {
+    const opts: Options = .{ .width = 400, .height = 160, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    for ([_]bool{ false, true }) |padded| {
+        for ([_]bool{ false, true, false }) |wide| {
+            const width_px64: u64 = (if (padded) @as(u64, 18700) else @as(u64, 16700)) + if (wide) @as(u64, 25) else 0;
+            var items = [_]Block{
+                .{ .id = 1, .text = "", .flex_row = .{}, .fractional_width = .{ .significand = width_px64, .scale = 2, .unit = .px } },
+                .{ .id = 2, .text = "", .kind = .link, .flex_item = true, .flex_sizing = .{ .shrink = 0 }, .relative_width = 60, .content_height = 20, .box_sizing = .border_box },
+                .{ .id = 3, .text = "", .kind = .link, .flex_item = true, .flex_sizing = .{ .shrink = 0 }, .content_width = 30, .content_height = 20 },
+            };
+            if (padded) {
+                items[1].padding = .{ .left = 4, .right = 4 };
+                items[1].border_edges = .{ .left = 2, .right = 2 };
+            }
+            var boxes: [items.len]Box = undefined;
+            var witnesses: [items.len]InlineMeasurement = undefined;
+            var lines: [0]Line = .{};
+            _ = try layoutWithInlineMeasurements(&items, opts, &boxes, &lines, 18, &witnesses);
+            const expected: u32 = if (wide) 6422 else 6412;
+            try std.testing.expectEqual(expected, witnesses[1].content_px64);
+            try std.testing.expectEqual(expected + @as(u32, if (padded) 768 else 0), witnesses[1].border_box_px64);
+            try std.testing.expectEqual(wide, witnesses[1].content_px64 >= 6416);
+            try std.testing.expectEqual(boxes[1].rect.x + boxes[1].rect.width, boxes[2].rect.x);
+            try std.testing.expectEqual(@as(?u32, 3), hitAction(&boxes, boxes[2].rect.x, 10));
+        }
+    }
 }

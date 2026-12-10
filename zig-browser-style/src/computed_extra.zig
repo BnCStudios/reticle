@@ -30,6 +30,9 @@ fn borderStyle(name: []const u8) ?Scope {
     return null;
 }
 fn boxKind(name: []const u8) ?Box {
+    // Physical inset longhands use their own CSS property names; unlike
+    // margin and padding, there are no inset-top etc. declarations.
+    if (word(name, "top right bottom left") != null) return .{ .group = .inset, .scope = .one };
     if (borderStyle(name)) |scope| return .{ .group = .border_style, .scope = scope };
     const roots = [_]struct { []const u8, Group }{ .{ "scroll-margin", .scroll_margin }, .{ "scroll-padding", .scroll_padding }, .{ "margin", .margin }, .{ "padding", .padding }, .{ "inset", .inset } };
     for (roots) |entry| {

@@ -1213,7 +1213,7 @@ const Parser = struct {
             .@"if" => {
                 _ = try self.advance();
                 _ = try self.need(.lparen);
-                const decision = try self.expression(1, active);
+                const decision = try self.sequenceExpression(active);
                 _ = try self.need(.rparen);
                 const selected = active and decision.truthy();
                 const yes = try self.singleStatement(selected);
@@ -1229,7 +1229,7 @@ const Parser = struct {
             .throw => {
                 _ = try self.advance();
                 if (self.tok.newline_before) return error.InvalidSyntax;
-                const value = try self.expression(1, active);
+                const value = try self.sequenceExpression(active);
                 try self.terminator();
                 if (active) {
                     self.thrown = value;
@@ -1246,7 +1246,7 @@ const Parser = struct {
                 const value: Value = if (self.tok.newline_before or self.tok.kind == .semicolon or self.tok.kind == .rbrace or self.tok.kind == .eof)
                     .undefined
                 else
-                    try self.expression(1, active);
+                    try self.sequenceExpression(active);
                 try self.terminator();
                 if (active) {
                     self.return_value = value;
@@ -1269,7 +1269,7 @@ const Parser = struct {
             },
             else => {},
         }
-        const result = try self.expression(1, active);
+        const result = try self.sequenceExpression(active);
         try self.terminator();
         return result;
     }
@@ -1717,7 +1717,7 @@ const Parser = struct {
 
     fn cycleCondition(self: *Parser, active: bool, empty: bool) Error!bool {
         if (empty and self.tok.kind == .semicolon) return active;
-        const value = try self.expression(1, active);
+        const value = try self.sequenceExpression(active);
         return active and value.truthy();
     }
 
@@ -1919,7 +1919,7 @@ const Parser = struct {
             try self.declarations.predeclare(self.scope, self.state);
             for (self.state.items[bottom..self.state.len]) |*item| item.enumeration_lexical = true;
         }
-        const source = try self.expression(1, active);
+        const source = if (head.kind == .properties) try self.sequenceExpression(active) else try self.expression(1, active);
         _ = try self.need(.rparen);
         if (!active) return self.singleStatement(false);
         // The head environment existed only while evaluating the RHS. At
@@ -2027,14 +2027,14 @@ const Parser = struct {
                 if (lexical or self.tok.kind == .@"var") {
                     try self.declare(active);
                 } else if (self.tok.kind != .semicolon) {
-                    _ = try self.expression(1, active);
+                    _ = try self.sequenceExpression(active);
                 }
                 _ = try self.need(.semicolon);
                 const before_condition = self.mark();
                 var run_body = try self.cycleCondition(active, true);
                 _ = try self.need(.semicolon);
                 const before_update = self.mark();
-                if (self.tok.kind != .rparen) _ = try self.expression(1, false);
+                if (self.tok.kind != .rparen) _ = try self.sequenceExpression(false);
                 _ = try self.need(.rparen);
                 const before_body = self.mark();
                 while (true) {
@@ -2048,7 +2048,7 @@ const Parser = struct {
                     // Even an empty-body, empty-condition loop consumes fuel.
                     if (lexical) self.disconnectCells(binding_count);
                     self.rewind(before_update);
-                    if (self.tok.kind != .rparen) _ = try self.expression(1, true);
+                    if (self.tok.kind != .rparen) _ = try self.sequenceExpression(true);
                     self.rewind(before_condition);
                     run_body = try self.cycleCondition(true, true);
                     self.rewind(before_body);
@@ -2518,7 +2518,7 @@ const Parser = struct {
     fn switchStatement(self: *Parser, active: bool) Error!Value {
         _ = try self.need(.@"switch");
         _ = try self.need(.lparen);
-        const discriminant = try self.expression(1, active);
+        const discriminant = try self.sequenceExpression(active);
         _ = try self.need(.rparen);
         const opening = try self.need(.lbrace);
 
@@ -2547,7 +2547,7 @@ const Parser = struct {
                 .case => {
                     const evaluate = active and match == null;
                     try self.charge(evaluate);
-                    const term = try self.expression(1, evaluate);
+                    const term = try self.sequenceExpression(evaluate);
                     _ = try self.need(.colon);
                     if (evaluate and (try self.bin(.eq, discriminant, term)).boolean) match = self.mark();
                 },
@@ -2566,7 +2566,7 @@ const Parser = struct {
         var result: Value = .undefined;
         while (self.tok.kind != .rbrace) {
             if (try self.eat(.case)) {
-                _ = try self.expression(1, false);
+                _ = try self.sequenceExpression(false);
                 _ = try self.need(.colon);
             } else if (try self.eat(.default)) {
                 _ = try self.need(.colon);
@@ -2747,6 +2747,19 @@ const Parser = struct {
 
     const MixedShortCircuit = enum { none, logical, nullish };
 
+    // Grammar Expression (as distinct from AssignmentExpression). Each
+    // operand is read before advancing to the next; this never returns
+    // a Reference, including when the result is a callable property value.
+    fn sequenceExpression(self: *Parser, active: bool) Error!Value {
+        var value = try self.expression(1, active);
+        while (self.tok.kind == .comma) {
+            try self.charge(active);
+            _ = try self.advance();
+            value = try self.expression(1, active);
+        }
+        return value;
+    }
+
     fn expression(self: *Parser, min: u8, active: bool) Error!Value {
         var short_circuit: MixedShortCircuit = .none;
         return self.expressionChain(min, active, &short_circuit);
@@ -2914,7 +2927,7 @@ const Parser = struct {
                 break :blk self.update(operand.bytes, tok.kind, true, active);
             },
             .lparen => blk: {
-                const result = try self.expression(1, active);
+                const result = try self.sequenceExpression(active);
                 _ = try self.need(.rparen);
                 break :blk self.valuePostfix(result, active);
             },
@@ -3284,7 +3297,7 @@ const Parser = struct {
         if (self.tok.kind == .class or self.tok.kind == .lparen) {
             const is_class_expression = self.tok.kind == .class;
             _ = try self.advance();
-            const target = if (is_class_expression) try self.classExpression(active) else try self.expression(1, active);
+            const target = if (is_class_expression) try self.classExpression(active) else try self.sequenceExpression(active);
             if (!is_class_expression) _ = try self.need(.rparen);
             var storage: [max_args]Value = undefined;
             const arguments = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
@@ -4115,12 +4128,10 @@ const Parser = struct {
             if (std.meta.stringToEnum(IntegrityOperation, path["Object.".len..])) |operation|
                 return try self.objectIntegrity(first, operation);
         }
-        if (std.mem.eql(u8, path, "Object.prototype.propertyIsEnumerable.call") or
-            std.mem.eql(u8, path, "Object.prototype.hasOwnProperty.call"))
-            return try self.ownDescriptorPredicate(first, second, std.mem.endsWith(u8, path, "propertyIsEnumerable.call"));
         if (std.mem.eql(u8, path, "Object.hasOwn")) {
-            if (first != .object) return error.UnsupportedSyntax;
-            return .{ .boolean = try self.propertyHas(.{ .object = first.object, .key = try self.propertyKey(second) }, true) };
+            // Unlike the prototype methods, ToObject precedes ToPropertyKey.
+            if (first == .undefined or first == .null) return try self.raiseNative(.TypeError);
+            return try self.ownPropertyPredicate(first, try self.propertyKey(second), false);
         }
         if (std.mem.eql(u8, path, "Boolean")) return .{ .boolean = first.truthy() };
         if (std.mem.eql(u8, path, "Object.is")) return .{ .boolean = try (View{ .store = store }).same(first, second) };
@@ -4401,7 +4412,7 @@ const Parser = struct {
             return heap.Key.fromAscii(name.bytes);
         }
         _ = try self.need(.lbracket);
-        const key = try self.expression(1, active);
+        const key = try self.sequenceExpression(active);
         _ = try self.need(.rbracket);
         if (!active) return .{ .index = 0 };
         return self.propertyKey(key);
@@ -4484,14 +4495,7 @@ const Parser = struct {
                 .object, .callable => receiver,
                 else => .{ .object = try self.state.objects.createBox(receiver) },
             },
-            .hasOwnProperty, .propertyIsEnumerable => blk: {
-                const ref = try self.arrayReceiver(receiver);
-                const key = try self.propertyKey(first);
-                if (op == .hasOwnProperty) break :blk .{ .boolean = try self.propertyHas(.{ .object = ref, .key = key }, true) };
-                const data = try self.state.objects.descriptor(ref, key);
-                const enumerable = if (data) |d| d.attributes.enumerable else key == .index and try self.boxedStringOwn(ref, key);
-                break :blk .{ .boolean = enumerable };
-            },
+            .hasOwnProperty, .propertyIsEnumerable => self.ownPropertyPredicate(receiver, try self.propertyKey(first), op == .propertyIsEnumerable),
             .isPrototypeOf => blk: {
                 if (first != .object) break :blk .{ .boolean = false };
                 const ref = try self.arrayReceiver(receiver);
@@ -5296,11 +5300,24 @@ const Parser = struct {
         return objects.descriptor(owner, key);
     }
 
-    fn ownDescriptorPredicate(self: *Parser, target: Value, property: Value, enumerable: bool) Error!Value {
-        // This lane does not box primitives or model exotic array length here.
-        if (target != .object and target != .undefined and target != .null) return error.UnsupportedSyntax;
-        const owner = try self.ordinaryDescriptorTarget(target);
-        const desc = try self.ownDescriptor(owner, try self.propertyKey(property));
+    fn ownPropertyPredicate(self: *Parser, target: Value, key: heap.Key, enumerable: bool) Error!Value {
+        const desc = switch (target) {
+            .undefined, .null => return self.raiseNative(.TypeError),
+            .boolean, .number, .bigint => null, // wrappers for these primitives have no own properties
+            .string => try stringOwnDescriptor(target.string, key),
+            .object => blk: {
+                if (try self.state.objects.boxedPrimitive(target.object)) |primitive| {
+                    if (primitive == .string) {
+                        if (try stringOwnDescriptor(primitive.string, key)) |own| break :blk own;
+                    }
+                }
+                break :blk try self.ownDescriptor(target.object, key);
+            },
+            .callable => blk: {
+                const owner = (try self.reflectFunctionProperties(target.callable)) orelse return error.UnsupportedSyntax;
+                break :blk try self.ownDescriptor(owner, key);
+            },
+        };
         return .{ .boolean = if (desc) |value| !enumerable or value.attributes.enumerable else false };
     }
 
@@ -9688,4 +9705,55 @@ test "Object.prototype.valueOf preserves receiver identity and distinct wrapper 
     try std.testing.expect(result == .boolean and result.boolean);
     const bad = try vm.run("let rejected=false;try{Object.prototype.valueOf.call(null);}catch(e){rejected=e instanceof TypeError;}rejected;", null);
     try std.testing.expect(bad == .boolean and bad.boolean);
+}
+
+test "sequence expressions preserve operand order and keep argument separator grammar" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let seq=0;function f(a,b){return a*100+b;}function g(){return seq=seq+1,seq=seq*2;}" ++
+            "const a=[(seq=1,seq+4),6];const o={key:7};" ++
+            "const n=f((seq=seq+1,8),9);const x=o[(seq=seq+1,'key')];const y=g();" ++
+            "a.length===2&&a[0]===5&&a[1]===6&&n===809&&x===7&&y===8&&seq===8;",
+        null,
+    );
+    try std.testing.expect(result == .boolean and result.boolean);
+    const loop = try vm.run(
+        "let i=0,j=0,r=0;for(i=0,j=1;r=i,i<3;i++,j+=2){r+=99;}" ++
+            "if(false){i=9,j=9;}switch((r=3,j)){case (r=4,7):r++;break;}i===3&&j===7&&r===5;",
+        null,
+    );
+    try std.testing.expect(loop == .boolean and loop.boolean);
+    const abrupt = try vm.run(
+        "let seen=0;let rejected=false;function fail(){throw 7;}" ++
+            "try{seen=1,fail(),seen=2;}catch(e){rejected=e===7;}" ++
+            "try{throw seen+=3,9;}catch(e){rejected=rejected&&e===9;}seen===4&&rejected;",
+        null,
+    );
+    try std.testing.expect(abrupt == .boolean and abrupt.boolean);
+    try std.testing.expectError(error.InvalidSyntax, vm.run("(1,);", null));
+}
+
+test "own-property predicates read exotic own descriptors without invoking accessors" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "const has=Object.prototype.hasOwnProperty;const enumerable=Object.prototype.propertyIsEnumerable;" ++
+            "const a=[,7];const box=Object('abc');let reads=0;" ++
+            "const own={};Object.defineProperty(own,'getter',{get:function(){reads++;return 4;},enumerable:true});" ++
+            "const inherited=Object.create(own);" ++
+            "has.call(a,'length')&&!enumerable.call(a,'length')&& !has.call(a,0)&&has.call(a,1)&&" ++
+            "has.call('abc','length')&&!enumerable.call('abc','length')&&enumerable.call(box,'1')&&" ++
+            "Object.hasOwn('abc',1)&&!Object.hasOwn(1,'length')&&!Object.hasOwn(true,'valueOf')&&" ++
+            "Object.hasOwn(own,'getter')&&own.propertyIsEnumerable('getter')&&!Object.hasOwn(inherited,'getter')&&reads===0;",
+        null,
+    );
+    try std.testing.expect(result == .boolean and result.boolean);
+    const order = try vm.run(
+        "let called=0;const key={toString:function(){called++;return 'a';}};" ++
+            "let rejected=0;try{Object.hasOwn(null,key);}catch(e){if(e instanceof TypeError)rejected++;}" ++
+            "try{Object.prototype.hasOwnProperty.call(null,key);}catch(e){if(e instanceof TypeError)rejected++;}" ++
+            "try{Object.prototype.propertyIsEnumerable.call(null,key);}catch(e){if(e instanceof TypeError)rejected++;}" ++
+            "called===2&&rejected===3;",
+        null,
+    );
+    try std.testing.expect(order == .boolean and order.boolean);
 }

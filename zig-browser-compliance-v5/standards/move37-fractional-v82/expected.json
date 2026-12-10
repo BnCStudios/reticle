@@ -1,0 +1,140 @@
+[
+  {
+    "containerContentPx64": 6412,
+    "contentLeftPx64": 0,
+    "hostBorderPx64": 6412,
+    "insideHit": "host",
+    "nearEdgeHits": [
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor"
+    ],
+    "neighborHit": "neighbor",
+    "neighborLeftPx64": 6412,
+    "padded": false,
+    "paint": "rgb(255, 0, 0)",
+    "pointer": "none",
+    "step": 0,
+    "viewport": [
+      400,
+      160
+    ]
+  },
+  {
+    "containerContentPx64": 6422,
+    "contentLeftPx64": 0,
+    "hostBorderPx64": 6422,
+    "insideHit": "target",
+    "nearEdgeHits": [
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor"
+    ],
+    "neighborHit": "neighbor",
+    "neighborLeftPx64": 6422,
+    "padded": false,
+    "paint": "rgb(0, 255, 0)",
+    "pointer": "auto",
+    "step": 1,
+    "viewport": [
+      400,
+      160
+    ]
+  },
+  {
+    "containerContentPx64": 6412,
+    "contentLeftPx64": 0,
+    "hostBorderPx64": 6412,
+    "insideHit": "host",
+    "nearEdgeHits": [
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor"
+    ],
+    "neighborHit": "neighbor",
+    "neighborLeftPx64": 6412,
+    "padded": false,
+    "paint": "rgb(255, 0, 0)",
+    "pointer": "none",
+    "step": 0,
+    "viewport": [
+      400,
+      160
+    ]
+  },
+  {
+    "containerContentPx64": 6412,
+    "contentLeftPx64": 384,
+    "hostBorderPx64": 7180,
+    "insideHit": "host",
+    "nearEdgeHits": [
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor"
+    ],
+    "neighborHit": "neighbor",
+    "neighborLeftPx64": 7180,
+    "padded": true,
+    "paint": "rgb(255, 0, 0)",
+    "pointer": "none",
+    "step": 0,
+    "viewport": [
+      400,
+      160
+    ]
+  },
+  {
+    "containerContentPx64": 6422,
+    "contentLeftPx64": 384,
+    "hostBorderPx64": 7190,
+    "insideHit": "target",
+    "nearEdgeHits": [
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor"
+    ],
+    "neighborHit": "neighbor",
+    "neighborLeftPx64": 7190,
+    "padded": true,
+    "paint": "rgb(0, 255, 0)",
+    "pointer": "auto",
+    "step": 1,
+    "viewport": [
+      400,
+      160
+    ]
+  },
+  {
+    "containerContentPx64": 6412,
+    "contentLeftPx64": 384,
+    "hostBorderPx64": 7180,
+    "insideHit": "host",
+    "nearEdgeHits": [
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor",
+      "neighbor"
+    ],
+    "neighborHit": "neighbor",
+    "neighborLeftPx64": 7180,
+    "padded": true,
+    "paint": "rgb(255, 0, 0)",
+    "pointer": "none",
+    "step": 0,
+    "viewport": [
+      400,
+      160
+    ]
+  }
+]

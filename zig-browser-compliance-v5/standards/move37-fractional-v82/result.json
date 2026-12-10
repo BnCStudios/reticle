@@ -1,0 +1,81 @@
+{
+  "authored_dynamic_observations": 6,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "independent_static_chromium_captures": 4,
+  "native_frames_verified": 8,
+  "scope": "authored detached lab, not production or WPT",
+  "transactions": [
+    {
+      "contentPx64": 6412,
+      "dirty_evaluations": 0,
+      "insideHit": "host",
+      "neighborHit": "neighbor",
+      "padded": false,
+      "rgb_sha256": "bc11d2d502c7157b47c617018548aff0df8b0887fbc48fb8a92b38b1050c2ec4",
+      "seq": 1
+    },
+    {
+      "contentPx64": 6422,
+      "dirty_evaluations": 1,
+      "insideHit": "target",
+      "neighborHit": "neighbor",
+      "padded": false,
+      "rgb_sha256": "b80188add3b921a2277d3e69a2760ced49d791323cfacc997ac7782ae87f271c",
+      "seq": 2
+    },
+    {
+      "contentPx64": 6412,
+      "dirty_evaluations": 1,
+      "insideHit": "host",
+      "neighborHit": "neighbor",
+      "padded": false,
+      "rgb_sha256": "bc11d2d502c7157b47c617018548aff0df8b0887fbc48fb8a92b38b1050c2ec4",
+      "seq": 3
+    },
+    {
+      "contentPx64": 6412,
+      "dirty_evaluations": 0,
+      "insideHit": "host",
+      "neighborHit": "neighbor",
+      "padded": false,
+      "rgb_sha256": "bc11d2d502c7157b47c617018548aff0df8b0887fbc48fb8a92b38b1050c2ec4",
+      "seq": 4
+    },
+    {
+      "contentPx64": 6412,
+      "dirty_evaluations": 0,
+      "insideHit": "host",
+      "neighborHit": "neighbor",
+      "padded": true,
+      "rgb_sha256": "7f4646f5d7e744570eedc54d1240ba457208cd3c55a0b427c4d9544033918298",
+      "seq": 1
+    },
+    {
+      "contentPx64": 6422,
+      "dirty_evaluations": 1,
+      "insideHit": "target",
+      "neighborHit": "neighbor",
+      "padded": true,
+      "rgb_sha256": "85589ec1b1669a6bc18de1961757af82448bbde84817ba569105d3dd1c704017",
+      "seq": 2
+    },
+    {
+      "contentPx64": 6412,
+      "dirty_evaluations": 1,
+      "insideHit": "host",
+      "neighborHit": "neighbor",
+      "padded": true,
+      "rgb_sha256": "7f4646f5d7e744570eedc54d1240ba457208cd3c55a0b427c4d9544033918298",
+      "seq": 3
+    },
+    {
+      "contentPx64": 6412,
+      "dirty_evaluations": 0,
+      "insideHit": "host",
+      "neighborHit": "neighbor",
+      "padded": true,
+      "rgb_sha256": "7f4646f5d7e744570eedc54d1240ba457208cd3c55a0b427c4d9544033918298",
+      "seq": 4
+    }
+  ]
+}
