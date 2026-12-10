@@ -1,0 +1,353 @@
+{
+  "renderer_sha256": "f1943a2ef8b7bf2db8bdfa2e0fd054a18427965370ae145865b9012cfcaf45a8",
+  "results": {
+    "base-200": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            100,
+            0
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            120,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 0,
+      "source_sha256": "e134b77e207ecf38d8a157a01818ee8123e2f31c07665d6aea8fbf3da76da45e",
+      "adjacent_native_paint": {
+        "#ff0000": [
+          0.0,
+          0.0,
+          20.0,
+          16.0
+        ],
+        "#0000ff": [
+          120.0,
+          0.0,
+          20.0,
+          16.0
+        ]
+      },
+      "native_output_sha256": "27d9ddce3c758db91c94cdf86ef06d0ee97e896a92601355e816ecb369a507af"
+    },
+    "width-change-200": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            71,
+            0
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            91,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 0,
+      "source_sha256": "8323d7e91ca44f1a8abf48c6472a712bd1cb9af6b83b000188893f81213e3baf",
+      "adjacent_native_paint": {
+        "#ff0000": [
+          0.0,
+          0.0,
+          20.0,
+          16.0
+        ],
+        "#0000ff": [
+          91.0,
+          0.0,
+          20.0,
+          16.0
+        ]
+      },
+      "native_output_sha256": "6b16c716776e56b7680dd515d972a2b433c47f663567506dff6de69506bc7d48"
+    },
+    "base-120": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            80,
+            0
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            100,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 0,
+      "source_sha256": "e134b77e207ecf38d8a157a01818ee8123e2f31c07665d6aea8fbf3da76da45e",
+      "adjacent_native_paint": {
+        "#ff0000": [
+          0.0,
+          0.0,
+          20.0,
+          16.0
+        ],
+        "#0000ff": [
+          100.0,
+          0.0,
+          20.0,
+          16.0
+        ]
+      },
+      "native_output_sha256": "fc1d90ea80589989e0c159f104bf49c474271f2d3e5352b492ca6931691dad86"
+    },
+    "focusable-200": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            100,
+            0
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            120,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "3578f0d4c78f930b211691713b00ec40e8a428bbc0fa1bbcae9775288be63bc8",
+      "guard": "zig-styled-browser: UnsupportedDisplay"
+    },
+    "event-200": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            100,
+            0
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            120,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "5db74fb32a31691e22af10d3dba8cafda5d8fc7eb0d371e8bfb944afa1854f99",
+      "guard": "zig-styled-browser: UnsupportedDisplay"
+    },
+    "child-200": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            100,
+            18
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            120,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "de0fa22fc68cec64064232d14e159f12474e0affef056f5767da1bd0791e6294",
+      "guard": "zig-styled-browser: UnsupportedDisplay"
+    },
+    "paint-200": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            100,
+            0
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            120,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "ae63eeeb6ba9789737e369da549dc79b20631ccf016abb72f7a8cd8a911c2385",
+      "guard": "zig-styled-browser: UnsupportedDisplay"
+    },
+    "constraints-200": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            100,
+            0
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            120,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "3504760c85aa13996ac4c0cfda6755a19ad004075617d789ec44f32ab1f00621",
+      "guard": "zig-styled-browser: UnsupportedDisplay"
+    },
+    "generated-200": {
+      "chromium": {
+        "a": {
+          "rect": [
+            0,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        },
+        "probe": {
+          "rect": [
+            20,
+            0,
+            100,
+            18
+          ],
+          "display": "block"
+        },
+        "b": {
+          "rect": [
+            120,
+            0,
+            20,
+            16
+          ],
+          "display": "block"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "4403e052af03ba0fc87b079930c27d5f578f4e569e1dfebfbe188ded3ffd31f0",
+      "guard": "zig-styled-browser: UnsupportedGeneratedBox"
+    }
+  }
+}

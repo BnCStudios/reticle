@@ -1,0 +1,243 @@
+{
+  "sha256": "6f1e9f190d0600934e8048f9f6b23009aefc00f0d5a64542f9ab14909aed4689",
+  "results": {
+    "base-120": {
+      "chromium": {
+        "grid": {
+          "rect": [
+            0,
+            0,
+            120,
+            20
+          ],
+          "display": "grid",
+          "position": "relative",
+          "z": "auto"
+        },
+        "a": {
+          "rect": [
+            2,
+            2,
+            56,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        },
+        "b": {
+          "rect": [
+            62,
+            2,
+            56,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        }
+      },
+      "native_exit": 0,
+      "source_sha256": "0c59ae3749a20958ebe5fa8d227cde8188d52ade174c7b46b45aa63838455ebc",
+      "native_rect_paint": {
+        "#eeeeee": [
+          0.0,
+          0.0,
+          120.0,
+          20.0
+        ],
+        "#ff0000": [
+          2.0,
+          2.0,
+          56.0,
+          16.0
+        ],
+        "#0000ff": [
+          62.0,
+          2.0,
+          56.0,
+          16.0
+        ]
+      }
+    },
+    "base-160": {
+      "chromium": {
+        "grid": {
+          "rect": [
+            6,
+            0,
+            148,
+            20
+          ],
+          "display": "grid",
+          "position": "relative",
+          "z": "auto"
+        },
+        "a": {
+          "rect": [
+            8,
+            2,
+            70,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        },
+        "b": {
+          "rect": [
+            82,
+            2,
+            70,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        }
+      },
+      "native_exit": 0,
+      "source_sha256": "0c59ae3749a20958ebe5fa8d227cde8188d52ade174c7b46b45aa63838455ebc",
+      "native_rect_paint": {
+        "#eeeeee": [
+          0.0,
+          0.0,
+          160.0,
+          20.0
+        ],
+        "#ff0000": [
+          8.0,
+          2.0,
+          70.0,
+          16.0
+        ],
+        "#0000ff": [
+          82.0,
+          2.0,
+          70.0,
+          16.0
+        ]
+      }
+    },
+    "offset-120": {
+      "chromium": {
+        "grid": {
+          "rect": [
+            0,
+            9,
+            120,
+            20
+          ],
+          "display": "grid",
+          "position": "relative",
+          "z": "auto"
+        },
+        "a": {
+          "rect": [
+            2,
+            11,
+            56,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        },
+        "b": {
+          "rect": [
+            62,
+            11,
+            56,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "3c24393b9ba83f45c253d58c272063cfc5a6061ced5fc588683b6abb634af017",
+      "guard": "zig-styled-browser: UnsupportedPositionScope"
+    },
+    "abs-120": {
+      "chromium": {
+        "grid": {
+          "rect": [
+            0,
+            0,
+            120,
+            20
+          ],
+          "display": "grid",
+          "position": "relative",
+          "z": "auto"
+        },
+        "a": {
+          "rect": [
+            9,
+            1,
+            20,
+            16
+          ],
+          "display": "block",
+          "position": "absolute",
+          "z": "auto"
+        },
+        "b": {
+          "rect": [
+            2,
+            2,
+            56,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "27e97f26803b64c82cd0dcd1599cdbf57ab79b94c7346afb26c8b2b7cad4503b",
+      "guard": "zig-styled-browser: UnsupportedPositionScope"
+    },
+    "stacked-120": {
+      "chromium": {
+        "grid": {
+          "rect": [
+            0,
+            0,
+            120,
+            20
+          ],
+          "display": "grid",
+          "position": "relative",
+          "z": "3"
+        },
+        "a": {
+          "rect": [
+            2,
+            2,
+            56,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        },
+        "b": {
+          "rect": [
+            62,
+            2,
+            56,
+            16
+          ],
+          "display": "block",
+          "position": "static",
+          "z": "auto"
+        }
+      },
+      "native_exit": 1,
+      "source_sha256": "4ad1811c9b03572f180dcac0fe3c94dde9e26812b90ff5e4c00c52ad92d8b1ac",
+      "guard": "zig-styled-browser: UnsupportedGridScope"
+    }
+  }
+}

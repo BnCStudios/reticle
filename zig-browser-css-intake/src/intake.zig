@@ -916,9 +916,19 @@ fn indexElements(
             if (dom.eq(node.value, "legend") and indexes[parent].first_legend == null)
                 indexes[parent].first_legend = i;
         }
+        // Text/element nesting alone is not a complete foreign-content
+        // namespace oracle (e.g. HTML at SVG integration points). Keep that
+        // subtree unknown for case-only outcomes; ordinary HTML is proven.
+        const dir_values = if (xml_names) .exact else if (dom.eq(node.value, "svg") or dom.eq(node.value, "math"))
+            .unknown
+        else if (node.parent) |up|
+            if (indexes[up].element) |parent_info| parent_info.html_dir_values else .unknown
+        else
+            .folded;
         info.element = .{
             .tag = node.value,
             .xml_names = xml_names,
+            .html_dir_values = dir_values,
             .relational_tree_complete = implied_shell == .none,
             .id = info.attrs.id,
             .classes = class_slots[0..n],
@@ -1166,6 +1176,8 @@ const State = struct {
     admitted_flex_parent: ?usize = null,
     grid_parent: ?usize = null,
     within_flex_item: bool = false,
+    /// The direct ordinary chain is provisional until the layout owner checks every emitted child.
+    owned_auto_flex_host: ?usize = null,
     positioned_parent: ?usize = null,
     mixed_size: bool = false,
 };
@@ -1592,6 +1604,15 @@ const Plan = struct {
     fixed_nested_row: bool = false,
     max_content_toolbar: bool = false,
     fixed_intrinsic_flex: bool = false,
+    owned_intrinsic_row: bool = false,
+    owned_intrinsic_inner: bool = false,
+    /// Scoped in-flow grid container with no current relative displacement.
+    /// Its author relative positioning remains intact.
+    owned_zero_offset_grid: bool = false,
+    owned_relative_title: bool = false,
+    /// Positive z-index on an intake-proved static item of a source-owned
+    /// intrinsic row. Kept on its authored style and staged as a group.
+    owned_flex_stack: bool = false,
     flex_main_scrollable: ?bool = null,
     navigation_href: ?[]const u8 = null,
     clipped_action_name: ?[]const u8 = null,
@@ -5253,6 +5274,135 @@ fn isAnyFlexJustify(value: cascade.JustifyContent) bool {
     return value == .flex_start or value == .start or value == .space_between;
 }
 
+fn flatFlexStackPosition(style: cascade.Style) bool {
+    const pos = style.position orelse .static;
+    return pos == .static or (pos == .relative and
+        (style.z_index == null or style.z_index.? == .auto) and
+        isAutoPositionInset(style.top) and isAutoPositionInset(style.right) and
+        isAutoPositionInset(style.bottom) and isAutoPositionInset(style.left));
+}
+
+/// Pinned Chromium treats the legacy blink element as an inert, unreplaced
+/// HTMLElement. A proved empty leaf can therefore use ordinary flex
+/// blockification, without changing its source ID, width or flex factors.
+fn inertLegacyFlexLeaf(doc: dom.Document, i: usize, attrs: []const cascade.Attribute, style: cascade.Style) bool {
+    if (doc.nodes[i].kind != .element or !dom.eq(doc.nodes[i].value, "blink") or
+        (i + 1 < doc.nodes.len and doc.nodes[i + 1].parent == @as(u16, @intCast(i))) or
+        style.display != .inline_block or style.width == null or style.width.? != .px or
+        style.width.?.px == 0 or style.width.?.px > layout.max_viewport_axis or style.height != null or
+        style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+        style.aspect_ratio != null or style.z_index != null or !staticFlexStackStyle(style) or
+        !stickyViewportVisible(style) or hiddenVisibility(style) or style.box_shadow != null or
+        style.outline_style != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
+        hasBackgroundImage(style) or (style.background_color != null and style.background_color.?.a != 0) or
+        !std.meta.eql(paddingFor(style, 0) orelse layout.Insets{}, layout.Insets{}) or percentagePaddingFor(style).any() or
+        !zeroRowMargins(style) or style.hasColumns())
+        return false;
+    for (attrs) |attr| {
+        if (!isAny(attr.name, &.{ "id", "class" }) and !std.ascii.startsWithIgnoreCase(attr.name, "data-"))
+            return false;
+    }
+    return true;
+}
+
+fn staticFlexStackStyle(style: cascade.Style) bool {
+    const caps = style.contain orelse cascade.Containment{};
+    return (style.opacity orelse 1) == 1 and style.isolation != .isolate and
+        style.transform == null and style.translate == null and !hasTranslation(style) and
+        !sizeContainer(style) and !caps.paint and !caps.layout and
+        style.clip == null and style.clip_path == null and
+        (style.filter == null or style.filter.? == .none) and style.backdrop_filter == null and
+        (style.float orelse .none) == .none;
+}
+
+/// Temporary flat order represents this real context only while its own
+/// positive level has no competing scoped-effect hierarchy. Its source-owned
+/// children inherit one rank, with stable preorder among those primitives.
+/// No CSS declaration is removed and no compositor-reference bounds are read.
+fn buildOwnedFlexStack(plans: []const Plan, placements: []const positioned.Placement, doc: dom.Document, ranks: *[layout.max_blocks]?i64) !void {
+    const needed = for (plans) |plan| {
+        if (plan.owned_flex_stack) break true;
+    } else false;
+    if (!needed) return;
+    var first_group: ?usize = null;
+    var groups: usize = 0;
+    for (plans, placements, 0..) |plan, placement, i| {
+        const parent = plan.flow_parent orelse plan.admitted_flex_owner;
+        if (parent) |at| if (at >= i) return error.UnsupportedPositionScope;
+        const inherited = if (parent) |at| ranks[at] else null;
+        if (plan.owned_flex_stack) {
+            const row = plan.admitted_flex_owner orelse return error.UnsupportedPositionScope;
+            const level = placement.level orelse return error.UnsupportedPositionScope;
+            if (groups == 8 or level <= 0 or inherited != null or placement.position != .static or
+                plan.flow_parent != null or !plan.flex_item or plan.flex_row != null or !plans[row].owned_intrinsic_inner or
+                (first_group != null and first_group.? != row))
+                return error.UnsupportedPositionScope;
+            first_group = row;
+            groups += 1;
+            ranks[i] = @as(i64, level) * 2 + 1;
+        } else if (inherited) |rank| {
+            // One relative auto-offset title is already neutralized by its
+            // own structural proof. An absolute, transformed, or nested
+            // stacking descendant requires full context paint phases.
+            const at = parent.?;
+            if ((!plan.owned_relative_title and !plans[at].owned_relative_title) or placement.position != .static or
+                placement.level != null or plan.navigation_href != null or plan.block or plan.generated or
+                !staticFlexStackStyle(plan.style))
+                return error.UnsupportedPositionScope;
+            if (plan.id == 0 or plan.id > doc.nodes.len or plans[at].id == 0 or
+                doc.nodes[plan.id - 1].parent != @as(?u16, @intCast(plans[at].id - 1)))
+                return error.UnsupportedPositionScope;
+            ranks[i] = rank;
+        } else {
+            // Refuse competing non-flat effects instead of allowing the
+            // new group rank to leap across an unrelated stack boundary.
+            if (!staticFlexStackStyle(plan.style) or (placement.level != null and
+                (placement.position != .static or plan.flex_item or plan.grid_item != null)))
+                return error.UnsupportedPositionScope;
+            // A position-auto wrapper with an independent paint subtree
+            // is a different phase; do not infer its hierarchy from rank.
+            if (placement.position != .static) {
+                if (!flatFlexStackPosition(plan.style) or plan.id == 0 or plan.id > doc.nodes.len)
+                    return error.UnsupportedPositionScope;
+                const contains_group = for (plans) |candidate| {
+                    if (candidate.owned_flex_stack and candidate.id != 0 and candidate.id <= doc.nodes.len and
+                        isDescendant(doc, candidate.id - 1, plan.id - 1)) break true;
+                } else false;
+                if (!contains_group and !plan.owned_zero_offset_grid) return error.UnsupportedPositionScope;
+            }
+        }
+    }
+    // Reject unattached DOM descendants (e.g. a newly live absolute panel)
+    // even if withholding a flow edge would otherwise hide their identity.
+    for (plans, 0..) |plan, i| {
+        if (plan.id == 0 or plan.id > doc.nodes.len) return error.UnsupportedPositionScope;
+        for (plans, 0..) |root, j| {
+            if (!root.owned_flex_stack or i == j or
+                !isDescendant(doc, plan.id - 1, @intCast(root.id - 1))) continue;
+            if (ranks[i] != ranks[j]) return error.UnsupportedPositionScope;
+        }
+    }
+}
+
+fn validateZeroOffsetGridPaint(plans: []const Plan, placements: []const positioned.Placement, doc: dom.Document) !void {
+    for (plans, placements, 0..) |grid, p, index| {
+        if (!grid.owned_zero_offset_grid) continue;
+        if (p.position != .relative or p.level != null or grid.id == 0 or grid.id > doc.nodes.len)
+            return error.UnsupportedPositionScope;
+        for (plans[index + 1 ..], placements[index + 1 ..], index + 1 ..) |child, place, j| {
+            if (child.id == 0 or child.id > doc.nodes.len)
+                return error.UnsupportedPositionScope;
+            if (!isDescendant(doc, child.id - 1, grid.id - 1)) continue;
+            if ((child.grid_owner != null and child.grid_owner.? != index) or place.position != .static or
+                place.level != null or child.navigation_href != null or child.block or child.generated or
+                !staticFlexStackStyle(child.style))
+                return error.UnsupportedPositionScope;
+            const parent = child.grid_owner orelse child.flow_parent orelse return error.UnsupportedPositionScope;
+            if (parent < index or parent >= j) return error.UnsupportedPositionScope;
+        }
+    }
+}
+
 fn ownedIntrinsicFlowStyle(style: cascade.Style) bool {
     return (style.position orelse .static) == .static and (style.float orelse .none) == .none and
         (style.opacity orelse 1) == 1 and !hasTranslation(style) and !style.hasCornerPaint() and
@@ -5977,7 +6127,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         prefs.body_geometry != .standards_block_fixture or attrs != null))
         return error.UnsupportedPlaceholderScope;
     sheet.certify_values = receipt != null;
-    sheet.border_device_snap_1x = fixed_stock_interaction;
+    // DPR-one desktop border snapping is a geometry property of the
+    // fixed comparator, independent of pointer, focus and after spacing.
+    const quiet_stock_geometry = loader != null and receipt != null and attrs == null and candidate == null and
+        prefs.plain_root_programmatic and prefs.reference_runtime == .chromium_158_linux_headless_stock and
+        prefs.body_geometry == .standards_block_fixture and prefs.scroll_behavior == .static_fixed_offset;
+    sheet.border_device_snap_1x = fixed_stock_interaction or
+        (quiet_stock_geometry and prefs.allowsProgrammaticCss(.immutable_html));
+    // Only :after receives this canonical px64 representation. General
+    // generated plans still refuse unless a typed inline consumer owns it;
+    // do not round ordinary margin-left to the border grid.
+    sheet.generated_after_inline_margin_64 = fixed_stock_interaction or
+        (quiet_stock_geometry and prefs.allowsProgrammaticCss(.literal_inert_metadata));
     sheet.stock_legacy_rgba_foreground = fixed_stock_interaction and prefs.text_metrics != null;
     if (fixed_stock_interaction and fixed_capture_attributes) if (prefs.text_metrics) |provider| {
         if (provider.font_zero_advance_64) |measure|
@@ -6955,9 +7116,32 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p" }))
                             return error.UnsupportedTranslationScope;
                     }
+                    const owned_flex_stack = stack: {
+                        if (!flex_item or grid_item or is_flex or button or !fixed_stock_interaction or
+                            !standards_body or prefs.navigation_links or position != .static or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0)
+                            break :stack false;
+                        const row = admitted_flex_owner orelse break :stack false;
+                        if (!plans[row].owned_intrinsic_inner or node.parent == null or plans[row].id != node.parent.? + 1)
+                            break :stack false;
+                        const z = style.z_index orelse break :stack false;
+                        if (z != .level or z.level <= 0 or !staticFlexStackStyle(style))
+                            break :stack false;
+                        // A hoisted positive level is correct only when
+                        // its original ancestors introduce no real context.
+                        var ancestor = node.parent;
+                        while (ancestor) |parent| : (ancestor = doc.nodes[parent].parent) {
+                            const host = states[parent].computed.style;
+                            if (!staticFlexStackStyle(host) or
+                                !flatFlexStackPosition(host) or
+                                (host.z_index != null and host.z_index.? == .level))
+                                break :stack false;
+                        }
+                        break :stack true;
+                    };
                     if (flex_item and style.z_index != null) {
                         const stacking = style.z_index.?;
-                        if (stacking == .level) return error.UnsupportedPositionScope;
+                        if (stacking == .level and !owned_flex_stack) return error.UnsupportedPositionScope;
                     }
                     var position_parent: ?usize = null;
                     var static_position_parent: ?usize = null;
@@ -7067,6 +7251,69 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             break :ornament false;
                         break :ornament true;
                     };
+                    // Relative zero-offset title remains its own box; the
+                    // single anonymous text contribution is emitted below,
+                    // at its own source ID and after used-width feedback.
+                    const owned_title_parent: ?usize = title: {
+                        if (!is_flex or is_grid or flex_item or grid_item or !state.within_flex_item or
+                            position != .relative or !fixed_stock_interaction or !standards_body or !trusted or
+                            unproved_direction or prefs.navigation_links or generated.active() or
+                            generated.first_letter != null or generated_scope_count != 0 or
+                            !isAny(tag, &.{ "a", "div" }) or style.width == null or style.width.? != .percent or
+                            style.width.?.percent != 100 or style.text_decoration_line == .underline or
+                            !isAutoPositionInset(style.left) or !isAutoPositionInset(style.right) or
+                            !isAutoPositionInset(style.top) or !isAutoPositionInset(style.bottom) or
+                            hasPhysicalBorder(style) or style.background_color != null or hiddenVisibility(style))
+                            break :title null;
+                        const owner = state.owner orelse break :title null;
+                        const dom_parent = node.parent orelse break :title null;
+                        const item = plans[owner];
+                        const row = item.admitted_flex_owner orelse break :title null;
+                        if (item.id != dom_parent + 1 or !item.flex_item or !plans[row].owned_intrinsic_inner or
+                            item.navigation_href != null or item.generated) break :title null;
+                        // A source-owned relative leaf with auto offsets
+                        // has no displaced or positioned descendants. Keep
+                        // its authored plan, then use normal flow for its
+                        // paint placement rather than flagging the whole page
+                        // as needing an out-of-flow positioning pass.
+                        var text_nodes: usize = 0;
+                        for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
+                            if (!isDescendant(doc, j, i)) break;
+                            if (child.kind == .element) break :title null;
+                            if (child.kind == .text and dom.trim(child.value).len != 0) text_nodes += 1;
+                        }
+                        if (text_nodes != 1) break :title null;
+                        var neutral = style;
+                        neutral.position = .static;
+                        neutral.width = null;
+                        if (!ownedIntrinsicFlowStyle(neutral)) break :title null;
+                        for ([_]?cascade.PaddingLength{ style.padding_top, style.padding_right, style.padding_bottom, style.padding_left }) |edge| {
+                            if (edge) |e| if (e != .px or e.px != 0) break :title null;
+                        }
+                        const group = try mapFlexRow(style);
+                        if (group.direction != .row or group.wrap or group.justify != .start or group.alignment != .center or
+                            group.column_gap != 0 or group.row_gap != 0)
+                            break :title null;
+                        break :title owner;
+                    };
+                    if (owned_title_parent) |parent| {
+                        const slot = try addPlan(plans, &count, i, state, false, style);
+                        plans[slot].owned_relative_title = true;
+                        plans[slot].flow_parent = parent;
+                        plans[slot].flex_row = try mapFlexRow(style);
+                        state.owner = null;
+                        state.positioned_parent = slot;
+                        state.admitted_flex_parent = slot;
+                        state.flex_parent = true;
+                        state.within_flex_item = false;
+                        states[i] = state;
+                        continue;
+                    }
+                    const zero_offset_relative_grid = is_grid and !flex_item and !grid_item and !state.within_flex_item and
+                        fixed_stock_interaction and standards_body and position == .relative and flatFlexStackPosition(style) and
+                        staticFlexStackStyle(style) and stickyViewportVisible(style) and !hiddenVisibility(style) and
+                        !prefs.navigation_links and !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                        !is_float and !clear and !is_flow_root and !unproved_direction and !button;
                     if (position != .static) {
                         const absolute_clipped_control = clipped_control_label and position == .absolute and
                             !isDirectBodyChild(doc, i, body_index) and state.positioned_parent != null and
@@ -7078,7 +7325,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             isAutoPositionInset(style.left) and isAutoPositionInset(style.bottom) and
                             style.z_index == null and options.scroll_y == 0;
                         if (absolute_clipped_control) style.display = .block;
-                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or flex_item or (is_flex and !sticky_flex_host) or
+                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or flex_item or (is_flex and !sticky_flex_host and !zero_offset_relative_grid) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
                             (!absolute_clipped_control and !absolute_svg_leaf and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
                             return error.UnsupportedPositionScope;
@@ -7154,7 +7401,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (position.outOfFlow() and style.display == .inline_box) style.display = .block;
                     }
                     const grid_holder: ?usize = holder: {
-                        if (!is_grid or !standards_body or position != .static or flex_item or state.within_flex_item or
+                        if (!is_grid or !standards_body or (position != .static and !zero_offset_relative_grid) or flex_item or state.within_flex_item or
                             grid_item or is_float or clear or generated.active()) break :holder null;
                         const owner = state.owner orelse break :holder null;
                         const parent = node.parent orelse break :holder null;
@@ -7162,8 +7409,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (plan.id != parent + 1 or plan.block or plan.anonymous_body or plan.flex_item or plan.flex_row != null or
                             plan.grid_template != null or plan.columns != null or plan.generated or plan.navigation_href != null or
                             !normalBlockTag(doc.nodes[parent].value) or (plan.style.position orelse .static) != .static or
-                            (plan.style.display != null and plan.style.display != .block) or plan.style.width == null or
-                            plan.style.width.? != .px or (plan.style.opacity orelse 1) != 1 or
+                            (plan.style.display != null and plan.style.display != .block) or
+                            !(if (plan.style.width) |width| width == .px else
+                                zero_offset_relative_grid and staticFlexStackStyle(plan.style) and
+                                plan.style.min_width == null and plan.style.max_width == null and
+                                plan.style.aspect_ratio == null and stickyViewportVisible(plan.style)) or
+                            (plan.style.opacity orelse 1) != 1 or
                             (plan.style.float orelse .none) != .none or (plan.style.clear orelse .none) != .none)
                             break :holder null;
                         break :holder owner;
@@ -7352,12 +7603,44 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const owner = plans[admitted_flex_owner orelse break :measured false];
                         break :measured owner.fixed_nested_row and node.parent != null and owner.id == node.parent.? + 1;
                     };
+                    // A dedicated owner-graph lane admits neither selector
+                    // exceptions nor layout guesses. The outer auto item,
+                    // intermediate wrappers, row and row members all retain
+                    // separate plan IDs; layout validates the complete graph.
+                    const owned_flex_chain: ?usize = chain: {
+                        if (!state.within_flex_item or !standards_body or receipt == null or !trusted or
+                            !fixed_stock_interaction or flex_item or grid_item or is_grid or is_float or clear or
+                            is_flow_root or unproved_direction or generated.active() or generated.first_letter != null or
+                            generated_scope_count != 0 or !ownedIntrinsicFlowStyle(style)) break :chain null;
+                        const owner = state.owner orelse break :chain null;
+                        const parent = node.parent orelse break :chain null;
+                        const given = plans[owner];
+                        if (given.id != parent + 1 or given.block or given.generated or !ownedIntrinsicFlowStyle(given.style))
+                            break :chain null;
+                        const host = state.owned_auto_flex_host orelse earliest: {
+                            if (is_flex or !given.flex_item or given.flex_row != null or given.style.width != null or
+                                (given.style.flex_basis orelse .auto) != .auto) break :chain null;
+                            const row = given.admitted_flex_owner orelse break :chain null;
+                            const outer = plans[row].flex_row orelse break :chain null;
+                            if (outer.direction != .row or outer.wrap) break :chain null;
+                            break :earliest owner;
+                        };
+                        if (is_flex) {
+                            if (!isAny(tag, &.{ "div", "section", "ul", "ol", "nav" }) or
+                                (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+                                !isAnyFlexJustify(style.justify_content orelse .flex_start)) break :chain null;
+                        } else if (!normalBlockTag(tag) or (style.display != null and style.display != .block)) {
+                            break :chain null;
+                        }
+                        break :chain host;
+                    };
+                    const owned_intrinsic_inner = owned_flex_chain != null and is_flex;
                     const nested_column_subgrid = is_grid and flex_item and grid_parent != null and
                         standards_body and receipt != null and position == .static and !generated.active() and opacity == 1 and
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and !nested_column_subgrid and !nested_flex_item and !max_content_toolbar and !fixed_intrinsic_flex and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and !nested_column_subgrid and !nested_flex_item and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -7366,7 +7649,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const ordinary_heading = heading and trusted and style.font_size != null and computed.font_weight_authored and
                         style.margin_top != null and style.margin_bottom != null and
                         !generated.active() and generated.first_letter == null and hasOnlyInlineChildren(doc, i);
-                    const ordinary_flex_descendant = scope: {
+                    const ordinary_flex_descendant = (owned_flex_chain != null and !is_flex) or scope: {
                         if (!state.within_flex_item or !standards_body or receipt == null or is_flex or is_float or clear or
                             is_flow_root or position != .static or generated.active() or generated_scope_count != 0 or
                             opacity != 1 or hasTranslation(style) or style.hasCornerPaint() or style.hasColumns() or
@@ -7382,7 +7665,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             break :scope false;
                         break :scope true;
                     };
-                    if (state.within_flex_item and anchor_flex_holder == null and primary_flex_holder == null and !ordinary_flex_descendant and
+                    if (state.within_flex_item and anchor_flex_holder == null and primary_flex_holder == null and !owned_intrinsic_inner and !ordinary_flex_descendant and
                         !(if (state.owner) |owner| plans[owner].inline_svg_child == i else false) and !isAny(tag, &.{ "span", "br" }))
                         return error.UnsupportedFlexItem;
                     if (opacity != 1 and (!standards_body or state.owner != null or generated.active()))
@@ -7701,10 +7984,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     // apply an outer inline baseline to these boxes, but leave
                     // ordinary in-flow atomic inline-blocks on the existing
                     // fail-closed path until their line layout is measured.
+                    const inert_legacy_flex_leaf = fixed_stock_interaction and standards_body and
+                        !prefs.navigation_links and flex_item and !grid_item and position == .static and
+                        !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                        (if (admitted_flex_owner) |owner|
+                            plans[owner].flex_row != null and node.parent != null and plans[owner].id == node.parent.? + 1
+                        else false) and
+                        inertLegacyFlexLeaf(doc, i, indexes[i].element.?.attributes, style);
                     const blockified_inline_block = style.display == .inline_block and
                         standards_body and receipt != null and !generated.active() and
                         generated.first_letter == null and generated_scope_count == 0 and
-                        isAny(tag, &.{ "div", "span" }) and
+                        (isAny(tag, &.{ "div", "span" }) or inert_legacy_flex_leaf) and
                         ((flex_item and !position.outOfFlow() and (admitted_flex_owner != null or grid_item)) or
                             (position.outOfFlow() and !flex_item and !grid_item and state.owner == null and
                                 (isDirectBodyChild(doc, i, body_index) or
@@ -7758,6 +8048,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (is_grid) {
                             plans[owner].grid_template = try mapGridTemplate(variable_storage.allocator(), style, standards_body and receipt != null and position == .static);
                             plans[owner].flow_parent = grid_holder;
+                            plans[owner].owned_zero_offset_grid = zero_offset_relative_grid;
+                            if (zero_offset_relative_grid) state.positioned_parent = owner;
                             if (nested_column_subgrid) {
                                 const parent = grid_parent.?;
                                 if (node.parent == null or plans[parent].id != node.parent.? + 1 or plans[parent].grid_template == null)
@@ -7799,6 +8091,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 state.owner = null;
                                 state.within_flex_item = false;
                             }
+                            if (owned_intrinsic_inner) {
+                                plans[owned_flex_chain.?].owned_intrinsic_row = true;
+                                plans[owner].owned_intrinsic_inner = true;
+                                plans[owner].flow_parent = state.owner orelse return error.UnsupportedFlexItem;
+                                state.owner = null;
+                                state.owned_auto_flex_host = null;
+                                state.within_flex_item = false;
+                            }
                             if (primary_flex_holder) |parent| {
                                 plans[owner].flow_parent = parent;
                                 plans[owner].primary_flex_row = true;
@@ -7811,7 +8111,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         continue;
                     }
                     const nested_marker_free_item = if (admitted_flex_owner) |owner|
-                        plans[owner].flex_item and plans[owner].flex_row != null and
+                        (plans[owner].flex_item or plans[owner].owned_intrinsic_inner) and plans[owner].flex_row != null and
                             plans[owner].style.list_style == .none and dom.eq(tag, "li") and style.list_style == .none
                     else
                         false;
@@ -7820,7 +8120,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     else
                         false;
                     if (flex_item and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right) or
-                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button) and !nested_marker_free_item and !passive_flex_rule and !primary_flex_heading and !blockified_inline_grid)))
+                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button) and !nested_marker_free_item and !passive_flex_rule and !primary_flex_heading and !blockified_inline_grid and !inert_legacy_flex_leaf)))
                         return error.UnsupportedFlexItem;
                     var href: ?[]const u8 = null;
                     const local_anchor = prefs.navigation_links and dom.eq(tag, "a");
@@ -7884,7 +8184,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -7947,6 +8247,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.owner = try addPlan(plans, &count, i, state, button, style);
                         plans[state.owner.?].orthogonal_overlay = clipped_before;
                         plans[state.owner.?].terminal_block_height_64 = terminal_block_height_64;
+                        plans[state.owner.?].owned_flex_stack = owned_flex_stack;
                         if (closed_select) {
                             const label = try closedSelectLabel(doc, indexes, i);
                             var option_generated: GeneratedBoxes = .{};
@@ -8072,7 +8373,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         plans[state.owner.?].static_position_parent = static_position_parent;
                         plans[state.owner.?].inline_static_block_start = inline_static_block_start;
                         if (position == .relative or position.outOfFlow()) state.positioned_parent = state.owner;
-                        state.within_flex_item = flex_item;
+                        state.owned_auto_flex_host = if (!flex_item) owned_flex_chain else null;
+                        if (state.owned_auto_flex_host) |host| plans[host].owned_intrinsic_row = true;
+                        state.within_flex_item = flex_item or state.owned_auto_flex_host != null;
                         if (standards_body and receipt != null and trusted and container_stage == null and
                             options.padding == 0 and options.gap == 0 and options.scroll_y == 0 and
                             !prefs.navigation_links and !prefs.plain_root_wheel and !is_float and !clear and
@@ -8831,13 +9134,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .fractional_track_leaf = fractional_track_leaf,
             .nested_max_row = plan.max_content_toolbar or plan.fixed_intrinsic_flex,
             .fixed_intrinsic_flex = plan.fixed_intrinsic_flex,
+            .owned_intrinsic_row = plan.owned_intrinsic_row,
+            .owned_relative_title = plan.owned_relative_title,
             .replaced_line = if (plan.inline_svg_line) |line| .{ .width_64 = line.width64(), .height_64 = line.line_height_64 } else null,
             .precise_inline_replaced = if (plan.inline_svg_line) |line| line.image_width_64 != null else false,
             .flex_precise_text = plan.anonymous_flex_text or (plan.flex_item and text.len > 0 and
                 metrics != null and (metrics.?.face.tight_cell_ink or metrics.?.face.ordinary_cell_ink) and
                 !plan.generated and plan.navigation_href == null and plan.admitted_flex_owner != null and
                 (plans[plan.admitted_flex_owner.?].primary_flex_row or plans[plan.admitted_flex_owner.?].max_content_toolbar or
-                    plans[plan.admitted_flex_owner.?].fixed_intrinsic_flex)) or (plan.flex_item and text.len > 0 and
+                    plans[plan.admitted_flex_owner.?].fixed_intrinsic_flex or plans[plan.admitted_flex_owner.?].owned_intrinsic_inner)) or (plan.flex_item and text.len > 0 and
                 metrics != null and (metrics.?.face.tight_cell_ink or metrics.?.face.ordinary_cell_ink) and
                 !plan.generated and plan.navigation_href == null and plan.admitted_flex_owner != null and
                 plans[plan.admitted_flex_owner.?].flex_item and plans[plan.admitted_flex_owner.?].flex_row != null and
@@ -8926,10 +9231,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var any_positioned = false;
     for (plans[0..count], placements[0..count]) |plan, *placement| {
         placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
+        if (plan.owned_relative_title) placement.position = .static;
         placement.static_position_parent = plan.static_position_parent;
         placement.inline_static_block_start = plan.inline_static_block_start;
         any_positioned = any_positioned or placement.position != .static;
     }
+    var owned_static_stack: [layout.max_blocks]?i64 = @splat(null);
+    try buildOwnedFlexStack(plans[0..count], placements[0..count], doc, &owned_static_stack);
+    try validateZeroOffsetGridPaint(plans[0..count], placements[0..count], doc);
     const any_sticky = for (placements[0..count]) |p| {
         if (p.position == .sticky) break true;
     } else false;
@@ -9002,7 +9311,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             false;
         require_single_run_ink[i] = inside_auto_scroll_fit[i] and block.text.len != 0 and !cell_fit and run_fit;
         if (placement.position != .static or
-            (placement.sticky_port != .visible and !block.fit_auto_scroll and !(if (responsive_table) |t| t.plan == i else false)) or placement.level != null or
+            (placement.sticky_port != .visible and !block.fit_auto_scroll and !(if (responsive_table) |t| t.plan == i else false)) or
+            (placement.level != null and !plan.owned_flex_stack) or
             plan.generated or plan.navigation_href != null or ((plan.style.opacity orelse 1) != 1 and !plan.passive_flex_rule) or
             hasTranslation(plan.style) or plan.style.hasCornerPaint() or plan.style.box_shadow != null or
             (inside_auto_scroll_fit[i] and (plan.style.outline_style != null or
@@ -9724,6 +10034,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
             if (!local) return error.UnsupportedInlineUnderlineScope;
         }
+        const relative_grid_parent = parent: {
+            const owner = plan.grid_owner orelse break :parent null;
+            break :parent if (plans[owner].owned_zero_offset_grid) owner else null;
+        };
         const capped_paint_parent = paint: {
             const owner = plan.admitted_flex_owner orelse break :paint null;
             break :paint if (plans[owner].capped_nested_row) owner else null;
@@ -9772,13 +10086,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .rgba => |color| color,
             } else null,
             .cursor = plan.style.cursor,
-            .paint_order = if (inFixedGroup(fixed_group, i))
+            .paint_order = if (owned_static_stack[i]) |rank|
+                rank
+            else if (inFixedGroup(fixed_group, i))
                 placements[fixed_group.?.first].paintOrder()
             else if (hasTranslation(plan.style) and placements[i].position == .static)
                 1
             else if (sticky_flex_owners[i]) |owner|
                 next.boxes[owner].paint_order
             else if (capped_paint_parent) |owner|
+                next.boxes[owner].paint_order
+            else if (relative_grid_parent) |owner|
                 next.boxes[owner].paint_order
             else if (placements[i].position == .static and plan.flow_parent != null)
                 next.boxes[plan.flow_parent.?].paint_order
@@ -14845,4 +15163,87 @@ test "quiet linked placeholder scope keeps its live generated paint refusal" {
     receipt = .{};
     try std.testing.expectError(error.UnsupportedVisiblePlaceholder, buildWithPreferences(a, visible, body_fixture_options, prefs, loader, &receipt, frame));
     try std.testing.expectEqualDeep(old, frame.result);
+}
+
+test "owned static flex levels carry directly owned titles as indivisible paint groups" {
+    const dom_doc = try dom.parse(a, "<main><section><div><a>North</a></div><div><a>South</a></div></section><p>Later</p></main>", .{});
+    defer dom_doc.deinit(a);
+    const seed: Plan = .{ .id = 0, .color = null, .block = false, .disabled = false, .white_space = .normal, .style = .{} };
+    var plans: [10]Plan = @splat(seed);
+    for (&plans, 0..) |*plan, i| plan.id = @intCast(i + 1);
+    plans[1].owned_intrinsic_inner = true;
+    plans[0].style.position = .relative; // position-auto no-inset ancestor is not a context
+    for ([_]usize{ 2, 5 }, [_]i32{ 4, 2 }) |item, level| {
+        plans[item].flex_item = true;
+        plans[item].admitted_flex_owner = 1;
+        plans[item].owned_flex_stack = true;
+        plans[item].style.z_index = .{ .level = level };
+        plans[item + 1].flow_parent = item;
+        plans[item + 1].owned_relative_title = true;
+        plans[item + 1].style.position = .relative;
+        plans[item + 2].admitted_flex_owner = item + 1;
+        plans[item + 2].flex_item = true;
+    }
+    var places: [plans.len]positioned.Placement = undefined;
+    for (plans, &places) |plan, *place| {
+        place.* = positioned.Placement.fromStyle(plan.style, null);
+        if (plan.owned_relative_title) place.position = .static;
+    }
+    var ranks: [layout.max_blocks]?i64 = @splat(null);
+    try buildOwnedFlexStack(&plans, &places, dom_doc, &ranks);
+    try std.testing.expectEqualDeep([_]?i64{ null, null, 9, 9, 9, 5, 5, 5, null, null }, ranks[0..plans.len].*);
+    ranks = @splat(null);
+    places[4].position = .absolute;
+    try std.testing.expectError(error.UnsupportedPositionScope, buildOwnedFlexStack(&plans, &places, dom_doc, &ranks));
+    ranks = @splat(null);
+    places[4].position = .static;
+    plans[0].style.top = .{ .px = 3 };
+    try std.testing.expectError(error.UnsupportedPositionScope, buildOwnedFlexStack(&plans, &places, dom_doc, &ranks));
+    plans[0].style.top = null;
+    ranks = @splat(null);
+    places[8].position = .relative;
+    try std.testing.expectError(error.UnsupportedPositionScope, buildOwnedFlexStack(&plans, &places, dom_doc, &ranks));
+    ranks = @splat(null);
+    places[8].position = .static;
+    plans[4].admitted_flex_owner = null; // non-flow subtree cannot evade the DOM ownership check
+    try std.testing.expectError(error.UnsupportedPositionScope, buildOwnedFlexStack(&plans, &places, dom_doc, &ranks));
+}
+test "inert legacy flex leaf retains its real node and rejects interactive or painted variants" {
+    const before = "<!doctype html><html><head><style>body{margin:0}main{display:flex;align-items:flex-start}" ++
+        ".a,.b{width:20px;height:16px;flex-shrink:0}.a{background:red}.b{background:blue}.probe{display:inline-block;width:100px}" ++
+        "</style></head><body><main><div class=a></div>";
+    const after = "<div class=b></div></main></body></html>";
+    const source = before ++ "<blink class=probe></blink>" ++ after;
+    var prefs = body_fixture_preferences;
+    prefs.scroll_behavior = .static_fixed_offset;
+    prefs.initial_pointer_outside = true;
+    prefs.initial_focus = .fresh_scripts_off;
+    prefs.reference_runtime = .chromium_158_linux_headless_stock;
+    var opt = body_fixture_options;
+    opt.width = 200;
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, source, opt, prefs, null, &receipt, &frame);
+    const original = try dom.parse(a, source, .{});
+    defer original.deinit(a);
+    var found = false;
+    for (frame.boxes[0..frame.result.boxes_written]) |box| {
+        if (box.source_node == 0 or !dom.eq(original.nodes[box.source_node - 1].value, "blink")) continue;
+        try std.testing.expect(!box.geometry.actionable and !box.control and !box.disabled);
+        try std.testing.expectEqual(layout.Rect{ .x = 20, .y = 0, .width = 100, .height = 0 }, box.geometry.rect);
+        found = true;
+    }
+    try std.testing.expect(found);
+    const prior = frame;
+    for ([_][]const u8{
+        "<blink class=probe tabindex=0></blink>",
+        "<blink class=probe onclick='void(0)'></blink>",
+        "<blink class=probe><span>Text</span></blink>",
+        "<blink class=probe style='width:70px'></blink>",
+    }) |bad| {
+        const modified = try std.fmt.allocPrint(a, "{s}{s}{s}", .{ before, bad, after });
+        defer a.free(modified);
+        try std.testing.expectError(error.UnsupportedDisplay, buildWithPreferences(a, modified, opt, prefs, null, &receipt, &frame));
+        try std.testing.expectEqualDeep(prior.boxes[0..prior.result.boxes_written], frame.boxes[0..frame.result.boxes_written]);
+    }
 }

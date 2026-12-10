@@ -1,0 +1,64 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "html_sha256": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+  "css_sha256": "06357322880878857a585dd29a81d8d3d7f32875f39532d903d39557d1c96c45",
+  "raw_offset": 96547,
+  "rule": ".ltr\\:lg\\:bg-\\[length\\:60\\%_100\\%\\]:where([dir=ltr],[dir=ltr] *){background-size:60% 100%}",
+  "archive": {
+    "matching": [
+      {
+        "tag": "DIV",
+        "class": "flex-col gap-0 lg:gap-5 lg:rounded-2xl lg:bg-gray-10 lg:dark:bg-gray-70 shadow-inner-border dark:shadow-inner-border-dark lg:flex-row flex grow w-full mx-auto items-center bg-cover bg-center lg:bg-right ltr:lg:bg-[length:60%_100%] bg-no-repeat bg-meta-gradient dark:bg-meta-gradient-dark",
+        "position": [
+          40,
+          1032.265625,
+          1220,
+          323
+        ],
+        "size": "60% 100%",
+        "background": "url(\"https://react.dev/images/meta-gradient.png\")",
+        "direction": "ltr"
+      },
+      {
+        "tag": "DIV",
+        "class": "flex-col gap-0 lg:gap-5 lg:rounded-2xl lg:bg-gray-10 lg:dark:bg-gray-70 shadow-inner-border dark:shadow-inner-border-dark lg:flex-row flex grow w-full mx-auto items-center bg-cover bg-center lg:bg-right ltr:lg:bg-[length:60%_100%] bg-no-repeat bg-meta-gradient dark:bg-meta-gradient-dark",
+        "position": [
+          40,
+          2129.65625,
+          1220,
+          419
+        ],
+        "size": "60% 100%",
+        "background": "url(\"https://react.dev/images/meta-gradient.png\")",
+        "direction": "ltr"
+      },
+      {
+        "tag": "DIV",
+        "class": "flex-col gap-0 lg:gap-5 lg:rounded-2xl lg:bg-gray-10 lg:dark:bg-gray-70 shadow-inner-border dark:shadow-inner-border-dark lg:flex-row flex grow w-full mx-auto items-center bg-cover bg-center lg:bg-right ltr:lg:bg-[length:60%_100%] bg-no-repeat bg-meta-gradient dark:bg-meta-gradient-dark",
+        "position": [
+          40,
+          3261.25,
+          1220,
+          419
+        ],
+        "size": "60% 100%",
+        "background": "url(\"https://react.dev/images/meta-gradient.png\")",
+        "direction": "ltr"
+      },
+      {
+        "tag": "DIV",
+        "class": "flex-col gap-0 lg:gap-5 lg:rounded-2xl lg:bg-gray-10 lg:dark:bg-gray-70 shadow-inner-border dark:shadow-inner-border-dark lg:flex-row flex grow w-full mx-auto items-center bg-cover bg-center lg:bg-right ltr:lg:bg-[length:60%_100%] bg-no-repeat bg-meta-gradient dark:bg-meta-gradient-dark",
+        "position": [
+          40,
+          4446.84375,
+          1220,
+          491
+        ],
+        "size": "60% 100%",
+        "background": "url(\"https://react.dev/images/meta-gradient.png\")",
+        "direction": "ltr"
+      }
+    ],
+    "hosts": 4
+  }
+}

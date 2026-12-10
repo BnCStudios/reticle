@@ -281,6 +281,18 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 }
             }
         }
+        if (escaped and css_profile.archiveEscapes() and index.stock_html_rtl_attr_absent and
+            cascade.archiveAllArmsRequireRtlAttribute(selector))
+        {
+            // This certificate already binds the complete frozen HTML. No
+            // event or class absence is deduced from authored direction.
+            receipt.rules_proven_absent += 1;
+            if (receipt.absent_count < receipt.absent.len) {
+                receipt.absent[receipt.absent_count] = trace;
+                receipt.absent_count += 1;
+            }
+            continue;
+        }
         if (css_profile.archiveEscapes() and index.initial_pointer_outside and
             ((if (escaped) cascade.archiveAllArmsRequireInput(selector, .hover) else cascade.archivePositiveHoverFor(selector, false)) or
                 cascade.archiveRequiredNestedHover(selector) or cascade.archiveRequiredFileButtonHostHover(selector)))
@@ -1281,5 +1293,31 @@ test "typed escaped hover lists require positive input in every arm" {
     r = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
         a, a, pair, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+    ));
+}
+
+test "archive RTL certificate requires exact frozen source evidence for escaped selectors" {
+    const Present = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = Present.contains, .stock_html_rtl_attr_absent = true };
+    const rule = ".rtl\\:-rotate-90:where([dir=rtl],[dir=rtl] *){transform:rotate(-90deg)}";
+    const retained = "p{color:blue}";
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var r: Receipt = .{};
+    try std.testing.expectEqualStrings(retained, try projectLayeredWithOffsets(
+        a, a, rule ++ retained, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+    ));
+    try std.testing.expectEqual(@as(usize, 1), r.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 0), r.rules_requiring_initial_pointer_absence);
+    idx.stock_html_rtl_attr_absent = false;
+    r = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
+        a, a, rule ++ retained, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
     ));
 }

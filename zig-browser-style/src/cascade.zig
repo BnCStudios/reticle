@@ -536,6 +536,9 @@ pub const FormRequirement = enum { required, optional, not_applicable };
 pub const Element = struct {
     tag: []const u8,
     xml_names: bool = false,
+    /// HTML's enumerated dir value folding requires a known HTML namespace
+    /// in an HTML document, not merely an ASCII-insensitive element name.
+    html_dir_values: enum { unknown, folded, exact } = .unknown,
     id: ?[]const u8 = null,
     classes: []const []const u8 = &.{},
     attributes: []const Attribute = &.{},
@@ -645,12 +648,21 @@ const AttrTest = struct {
         return if (t.nocase) std.ascii.eqlIgnoreCase(a, b) else std.mem.eql(u8, a, b);
     }
 
-    fn matches(t: AttrTest, e: Element) bool {
+    fn matches(t: AttrTest, e: Element) ParseError!bool {
         const value = e.attr(t.name) orelse return false;
         const want = t.value;
         return switch (t.operator) {
             .present => true,
-            .exact => t.eq(value, want),
+            .exact => result: {
+                const sensitive = t.eq(value, want);
+                if (sensitive or t.case_explicit or !std.ascii.eqlIgnoreCase(t.name, "dir")) break :result sensitive;
+                if (!std.ascii.eqlIgnoreCase(value, want)) break :result false;
+                break :result switch (if (e.xml_names) .exact else e.html_dir_values) {
+                    .folded => true,
+                    .exact => false,
+                    .unknown => error.UnsupportedSelector,
+                };
+            },
             .includes => blk: {
                 if (want.len == 0) break :blk false;
                 var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
@@ -762,8 +774,8 @@ const Compound = struct {
         }
         for (self.tests[0..self.tests_count]) |test_| {
             if (!switch (test_) {
-                .attr => |a| a.matches(element),
-                .not_attr => |a| !a.matches(element),
+                .attr => |a| try a.matches(element),
+                .not_attr => |a| !try a.matches(element),
                 .pseudo => |p| switch (p) {
                     .root => element.root,
                     .archive_document_unmatched_host => false,
@@ -1100,6 +1112,7 @@ pub const FontZeroMeasure = struct {
 pub const Program = struct {
     certify_values: bool = false,
     border_device_snap_1x: bool = false,
+    generated_after_inline_margin_64: bool = false,
     stock_legacy_rgba_foreground: bool = false,
     has_generated: bool = false,
     has_first_letter: bool = false,
@@ -1495,7 +1508,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.border_device_snap_1x and target == .after, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -2422,6 +2435,7 @@ fn logicalArgumentSafe(arg: Compound) bool {
     for (arg.tests[0..arg.tests_count]) |test_| switch (test_) {
         .attr => |attr| {
             if (attr.case_explicit and !attr.nocase) return false;
+            if (attr.operator == .exact and !attr.case_explicit and std.ascii.eqlIgnoreCase(attr.name, "dir")) continue;
             // ARIA states use literal attribute selector comparison; they
             // are not in HTML's default case-insensitive value list. An
             // explicit ASCII i modifier still changes the comparison.
@@ -2789,6 +2803,62 @@ pub fn archiveAllArmsRequireInput(source: []const u8, witness: ArchivedInputStat
     }
     return count != 0;
 }
+
+fn rtlAttributeTest(attr: AttrTest) bool {
+    return attr.operator == .exact and !attr.case_explicit and
+        std.ascii.eqlIgnoreCase(attr.name, "dir") and std.ascii.eqlIgnoreCase(attr.value, "rtl");
+}
+
+/// Parse proof syntax using the same selector parser, but require a known
+/// frozen exact [dir=rtl] witness for every outer arm. Only a direct
+/// positive :is() or :where() may supply it; never rewrite its alternatives.
+pub fn archiveAllArmsRequireRtlAttribute(source: []const u8) bool {
+    const scope: ParsedScope = .{ .escaped_classes = true };
+    var at: usize = 0;
+    var count: usize = 0;
+    while (at < source.len) {
+        if (count == max_archive_positive_class_arms) return false;
+        const arm = nextArchivePositiveClassArm(source, &at) orelse return false;
+        var parts: [max_selector_parts]Compound = undefined;
+        var off: usize = 0;
+        const parsed = readFunctionalBranch(arm, &off, false, scope, &parts) catch return false;
+        if (off != arm.len) return false;
+        var pinned = false;
+        for (parsed) |part| {
+            for (part.tests[0..part.tests_count]) |qualifier| {
+                if (qualifier != .logical or (qualifier.logical.kind != .any and qualifier.logical.kind != .where)) continue;
+                if (rtlLogicalArms(qualifier.logical.args)) pinned = true;
+            }
+        }
+        if (!pinned) return false;
+        count += 1;
+    }
+    return count != 0;
+}
+
+fn rtlLogicalArms(args: FunctionalArgs) bool {
+    var at: usize = 0;
+    var count: usize = 0;
+    while (at < args.source.len) {
+        if (count == max_logical_args) return false;
+        const arm = nextArchivePositiveClassArm(args.source, &at) orelse return false;
+        var parts: [max_selector_parts]Compound = undefined;
+        var off: usize = 0;
+        const parsed = readFunctionalBranch(arm, &off, false, args.scope, &parts) catch return false;
+        if (off != arm.len or parsed.len > 2) return false;
+        const first = parsed[0];
+        if (first.tag != null or first.id != null or first.class_count != 0 or first.tests_count != 1 or
+            first.tests[0] != .attr or !rtlAttributeTest(first.tests[0].attr)) return false;
+        if (parsed.len == 2) {
+            const last = parsed[1];
+            if (last.previous != .descendant or last.tag != null or last.id != null or last.class_count != 0 or last.tests_count != 0)
+                return false;
+        }
+        count += 1;
+    }
+    return count != 0;
+}
+
 
 fn archivePositiveInputArm(source: []const u8, escaped_classes: bool, witness: ArchivedInputState) bool {
     if (source.len == 0 or source.len > max_selector_bytes) return false;
@@ -6726,6 +6796,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.border_device_snap_1x = false;
+    program.generated_after_inline_margin_64 = false;
     program.has_generated = false;
     program.has_first_letter = false;
     program.has_placeholder = false;
@@ -9934,4 +10005,66 @@ test "typed hover witness retains originating ancestor on terminal generated box
     try std.testing.expect(!archivePositiveHover(".group:hover .item::before"));
     try std.testing.expect(!archiveAllArmsRequireInput(".group:focus-visible .item::before", .focus_visible));
     try std.testing.expect(!archiveAllArmsRequireInput(".group:active .item::before", .active));
+}
+
+test "DPR one border snapping stays independent from fractional generated spacing" {
+    const dpr: FontBases = .{ .em = 16, .rem = 16, .border_device_snap_1x = true };
+    const ordinary: FontBases = .{ .em = 16, .rem = 16 };
+    const short: font.Length = .{ .unit = .em, .magnitude = 0.3 };
+    const hairline: font.Length = .{ .unit = .px, .magnitude = 0.1 };
+    try std.testing.expectEqual(@as(u32, 4), try computedLength("border_width", short, dpr));
+    try std.testing.expectEqual(@as(u32, 1), try computedLength("border_width", hairline, dpr));
+    try std.testing.expectEqual(@as(u32, 0), try computedLength("border_width", .{ .unit = .px, .magnitude = 0 }, dpr));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, computedLength("border_width", short, ordinary));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, computedLength("margin_left", short, dpr));
+    var inline_only = ordinary;
+    inline_only.retain_generated_inline_margin = true;
+    try std.testing.expectEqual(MarginLength{ .px64 = 307 }, try computedLength("margin_left", short, inline_only));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, computedLength("border_width", short, inline_only));
+}
+
+test "typed static RTL witness survives escaped classes without rewriting any logical arm" {
+    try std.testing.expect(archiveAllArmsRequireRtlAttribute(".rtl\\:-rotate-90:where([dir=rtl],[dir=rtl] *)"));
+    try std.testing.expect(archiveAllArmsRequireRtlAttribute(".rtl\\:rotate-0:is([DIR='RtL'],[dir=rtl] *)"));
+    try std.testing.expect(archiveAllArmsRequireRtlAttribute("[class*=space-x-]:where([dir=rtl],[dir=rtl] *)>:not([hidden])~:not([hidden])"));
+    for ([_][]const u8{
+        ".rtl\\:a:where([dir=rtl],.live)", ".rtl\\:a:where([dir=rtl],[dir=ltr])",
+        ".rtl\\:a:not(:where([dir=rtl]))", ".rtl\\:a:where(:dir(rtl))",
+        ".rtl\\:a:where([dir=rtl i])", ".rtl\\:a:where([dir=rtl] > *)",
+        ".rtl\\:a:where([dir=rtl]), .live", ".rtl\\:a:where([dir=rtl],)",
+        ".rtl\\:a:where([dir=rtl])::before",
+    }) |s_| try std.testing.expect(!archiveAllArmsRequireRtlAttribute(s_));
+    const wants = try parse(".a:where([dir=rtl]){color:red}");
+    const mixed = &.{Attribute{ .name = "dir", .value = "RtL" }};
+    try std.testing.expectError(error.UnsupportedSelector, wants.compute(.{ .tag = "div", .classes = &.{"a"}, .attributes = mixed }));
+}
+
+test "case-folded exact dir is real cascade semantics with bounded namespace evidence" {
+    const raw = ".ltr\\:lg\\:bg-\\[length\\:60\\%_100\\%\\]:where([dir=ltr],[dir=ltr] *){background-size:60% 100%}";
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const p = try a.create(Program);
+    try parseInto(raw, .archive_certified_linked, p);
+    const hit: Element = .{ .tag = "div", .classes = &.{"ltr:lg:bg-[length:60%_100%]"} };
+    const mixed = &.{Attribute{ .name = "dir", .value = "LtR" }};
+    const lower = &.{Attribute{ .name = "dir", .value = "ltr" }};
+    const parent: Element = .{ .tag = "html", .attributes = mixed, .html_dir_values = .folded };
+    const inherited = try p.computeWithContext(hit, &.{parent}, null);
+    try std.testing.expectEqualStrings("60% 100%", inherited.background_size.?.raw);
+    var direct = hit;
+    direct.attributes = lower;
+    try std.testing.expectEqualStrings("60% 100%", (try p.compute(direct)).background_size.?.raw);
+    direct.attributes = mixed;
+    try std.testing.expectError(error.UnsupportedSelector, p.compute(direct));
+    direct.html_dir_values = .exact;
+    try std.testing.expectEqual(@as(?StaticBackground.Decl, null), (try p.compute(direct)).background_size);
+    direct.html_dir_values = .folded;
+    try std.testing.expectEqualStrings("60% 100%", (try p.compute(direct)).background_size.?.raw);
+    direct.xml_names = true;
+    try std.testing.expectEqual(@as(?StaticBackground.Decl, null), (try p.compute(direct)).background_size);
+    const explicit = try parse(".a[dir=ltr i]{color:red}.a[dir=ltr s]{background-color:blue}");
+    const result = try explicit.compute(.{ .tag = "g", .classes = &.{"a"}, .attributes = mixed, .html_dir_values = .exact });
+    try std.testing.expectEqual(Color{ .r = 255, .g = 0, .b = 0 }, result.color.?);
+    try std.testing.expectEqual(@as(?Color, null), result.background_color);
 }

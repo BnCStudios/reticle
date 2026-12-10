@@ -1,0 +1,199 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "archive": [
+    {
+      "body": null,
+      "n": "bd-theme",
+      "font": "16px",
+      "top": "4px",
+      "left": "4px",
+      "right": "4px",
+      "align": "4.08px",
+      "margin": "4.08px"
+    },
+    {
+      "body": null,
+      "n": "",
+      "font": "14px",
+      "top": "4px",
+      "left": "4px",
+      "right": "4px",
+      "align": "3.57px",
+      "margin": "3.57px"
+    }
+  ],
+  "after_boxes": {
+    "#bd-theme": {
+      "content": [
+        1247,
+        765,
+        1247,
+        765,
+        1247,
+        765,
+        1247,
+        765
+      ],
+      "border": [
+        1243,
+        761,
+        1251,
+        761,
+        1251,
+        765,
+        1243,
+        765
+      ],
+      "margin": [
+        1238.921875,
+        761,
+        1251,
+        761,
+        1251,
+        765,
+        1238.921875,
+        765
+      ],
+      "width": 8,
+      "height": 4
+    },
+    ".btn-toolbar .dropdown-toggle": {
+      "content": [
+        1243,
+        89.1875,
+        1243,
+        89.1875,
+        1243,
+        89.1875,
+        1243,
+        89.1875
+      ],
+      "border": [
+        1239,
+        85.1875,
+        1247,
+        85.1875,
+        1247,
+        89.1875,
+        1239,
+        89.1875
+      ],
+      "margin": [
+        1235.4375,
+        85.1875,
+        1247,
+        85.1875,
+        1247,
+        89.1875,
+        1235.4375,
+        89.1875
+      ],
+      "width": 8,
+      "height": 4
+    }
+  },
+  "requests": [
+    "/docs/5.3/examples/dashboard/",
+    "/docs/5.3/dist/css/bootstrap.min.css",
+    "/docs/5.3/examples/dashboard/dashboard.css"
+  ],
+  "authored": {
+    "1": {
+      "values": [
+        "0px",
+        "0.1px",
+        "0.9px",
+        "1.9px",
+        "4.8px",
+        ".3em"
+      ],
+      "geometry": [
+        [
+          "0px",
+          "4.8px",
+          8,
+          4.796875
+        ],
+        [
+          "1px",
+          "4.8px",
+          9,
+          4.796875
+        ],
+        [
+          "1px",
+          "4.8px",
+          9,
+          4.796875
+        ],
+        [
+          "1px",
+          "4.8px",
+          9,
+          4.796875
+        ],
+        [
+          "4px",
+          "4.8px",
+          12,
+          4.796875
+        ],
+        [
+          "4px",
+          "4.8px",
+          12,
+          4.796875
+        ]
+      ]
+    },
+    "2": {
+      "values": [
+        "0px",
+        "0.1px",
+        "0.9px",
+        "1.9px",
+        "4.8px",
+        ".3em"
+      ],
+      "geometry": [
+        [
+          "0px",
+          "4.8px",
+          8,
+          4.796875
+        ],
+        [
+          "1px",
+          "4.8px",
+          9,
+          4.796875
+        ],
+        [
+          "1px",
+          "4.8px",
+          9,
+          4.796875
+        ],
+        [
+          "1px",
+          "4.8px",
+          9,
+          4.796875
+        ],
+        [
+          "4px",
+          "4.8px",
+          12,
+          4.796875
+        ],
+        [
+          "4px",
+          "4.8px",
+          12,
+          4.796875
+        ]
+      ]
+    }
+  },
+  "scope": "Exact archived pseudo computed values and fixed-DPR authored controls; no linked frame parity claim."
+}

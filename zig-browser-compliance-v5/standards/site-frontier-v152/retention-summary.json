@@ -1,0 +1,22 @@
+{
+  "baseline_exit_codes": {
+    "0": 1852,
+    "1": 215
+  },
+  "baseline_sha256": "862f2faf3782a1e1ef30c25795718a980fa3f1d45ff73ad9f7d3778f715de085",
+  "candidate_sha256": "9a78e1169fb67196e358bb608800895e0e93ebe8c1b06d6a9d5b2ea4c6fb6c42",
+  "changes": [],
+  "files": 2067,
+  "flags": [
+    "--certify-static",
+    "--standards-body-flow",
+    "--viewport",
+    "800",
+    "600",
+    "--font-regular",
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "--font-bold",
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
+  ],
+  "ledger_sha256": "071ab5f6e22297b1d445be2b87dbe4c061f620533ab6c7b2e28fde2a2596e543"
+}
