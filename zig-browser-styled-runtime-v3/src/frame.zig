@@ -392,6 +392,14 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                     try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, colorOf(underline_color), item.underline_offset, item.underline_thickness);
                 decorated = true;
             }
+            if (item.inline_underline) |run| if (line.byte_start <= run.start and run.end <= line.byte_end) {
+                const font = line.font orelse return error.UnboundTextDecoration;
+                const registered = fonts orelse return error.UnboundTextDecoration;
+                if (run.color.a != 0)
+                    try addInlineUnderline(&events, allocator, instances.count, registered, page, box_index, font,
+                        label, line.byte_end, run, options.scroll_y);
+                decorated = true;
+            };
             var cursor: usize = 0;
             while (cursor < line_text.len) {
                 const offset = cursor;
@@ -626,6 +634,24 @@ fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloc
         },
     }
     return true;
+}
+
+fn addInlineUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, fonts: *const TrustedFonts, page: *const intake.Frame, box_index: usize, original: layout.LineFont, label: []const u8, line_end: usize, run: intake.InlineUnderline, scroll: u32) !void {
+    var partial = original;
+    partial.x_64 = page.glyphX64(box_index, run.start);
+    const right = if (run.end == line_end) original.x_64 + original.advance_64 else page.glyphX64(box_index, run.end);
+    if (right <= partial.x_64) return error.UnsupportedInlineUnderlineScope;
+    partial.advance_64 = right - partial.x_64;
+    partial.face_id = page.inlineGlyphFace(box_index, run.start, original.face_id);
+    // Validate the run against its own actual glyph binding. A uniform-size
+    // face change at the fragment boundary is permitted; substitutions,
+    // fallback, mixed-baseline and multiglyph interactions remain held.
+    for (label[run.start..run.end], run.start..) |byte, at| {
+        if (byte >= 0x80 or page.unicodeGlyphAt(box_index, at) != null or page.asciiGlyphSubstitute(box_index, at) != null or
+            page.inlineGlyphRaise(box_index, at) != 0 or page.inlineGlyphSize(box_index, at, original.font_px) != original.font_px or
+            page.inlineGlyphFace(box_index, at, original.face_id) != partial.face_id) return error.UnsupportedInlineUnderlineScope;
+    }
+    try addUnderline(events, allocator, index, fonts, partial, label[run.start..run.end], scroll, colorOf(run.color), run.offset, run.thickness);
 }
 
 /// Bound automatic horizontal underline in the pinned font profile. Glyph

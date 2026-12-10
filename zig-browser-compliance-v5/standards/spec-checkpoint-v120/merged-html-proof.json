@@ -1,0 +1,84 @@
+{
+  "prior_verified": 1952,
+  "population": 1973,
+  "new_original_passes": {
+    "scripted_adoption01.dat:0001": {
+      "source_sha256": "860d900da65d5fba204bf3446a0a318c139416a2aaf47f42ef44ae929dde139e",
+      "upstream_tree_sha256": "9bac56303076fd1fe02b7e8d2cebb00c1369c4399324869942e69bd404087fc3",
+      "chromium_tree_sha256": "9bac56303076fd1fe02b7e8d2cebb00c1369c4399324869942e69bd404087fc3",
+      "zig_tree_sha256": "9bac56303076fd1fe02b7e8d2cebb00c1369c4399324869942e69bd404087fc3"
+    },
+    "scripted_ark.dat:0001": {
+      "source_sha256": "3f16c37d5baf050d2de9198e91fbdff4b3410ea7c704c3edadd03541b252cf7e",
+      "upstream_tree_sha256": "2ba9e5341a440c7019510874d1d14b6f11e6b0293bae161b79635b61432bb3be",
+      "chromium_tree_sha256": "2ba9e5341a440c7019510874d1d14b6f11e6b0293bae161b79635b61432bb3be",
+      "zig_tree_sha256": "2ba9e5341a440c7019510874d1d14b6f11e6b0293bae161b79635b61432bb3be"
+    },
+    "scripted_foster01.dat:0001": {
+      "source_sha256": "3e3751b135e245a72e493bf0f3a4b10fb06adf1900c8357295f88b61c113074f",
+      "upstream_tree_sha256": "deff16230a512acf7194c668db6226c514708d0fa7645bd44bb53791d6c6c450",
+      "chromium_tree_sha256": "deff16230a512acf7194c668db6226c514708d0fa7645bd44bb53791d6c6c450",
+      "zig_tree_sha256": "deff16230a512acf7194c668db6226c514708d0fa7645bd44bb53791d6c6c450"
+    },
+    "scripted_foster01.dat:0002": {
+      "source_sha256": "733a43224d4408344ae6add1ea6cbbe7c8c8dc33d5b72021430f848ca80e649f",
+      "upstream_tree_sha256": "deff16230a512acf7194c668db6226c514708d0fa7645bd44bb53791d6c6c450",
+      "chromium_tree_sha256": "deff16230a512acf7194c668db6226c514708d0fa7645bd44bb53791d6c6c450",
+      "zig_tree_sha256": "deff16230a512acf7194c668db6226c514708d0fa7645bd44bb53791d6c6c450"
+    }
+  },
+  "authored": {
+    "reflected-identity": {
+      "source_sha256": "6a304fefc51bc8f9831b0b2eb98dac87864ebaa37a93a14e7e78bd37b4ca557c",
+      "tree_sha256": "4f5d1c64350cb640fc893e27a545d15f395fa8588ce4332177716b71d8712d5a"
+    },
+    "named-collection-identity": {
+      "source_sha256": "2616f5c850a931aaa1c2f6d64f4e9c8322a532e6fc9920136566f89318a7b07c",
+      "tree_sha256": "c150e9a82cb78adf80b9a7ab34093ae70b5899cbaca17049f00cc36f6972d047"
+    },
+    "live-index-and-length": {
+      "source_sha256": "5abb8de52a2b59b29e0527a59d18634df5bbfa529757db3197ece09f62f15421",
+      "tree_sha256": "bd2fa7dd61b134b293cf123a7fcb00ec09c91f4a96004de339e02dc3169b0277"
+    },
+    "template-index-excludes-detached-fragment": {
+      "source_sha256": "1dcd5c2a811f6a197ee0cc2f74b6d421a9558206aee51102ed255af8f64340f2",
+      "tree_sha256": "e0bc332034ab6c9bad2d1190c2f27fc3f53fc334d186e4487a454940cada70f1"
+    },
+    "stable-ancestor-reparented-identity": {
+      "source_sha256": "f460733dffe4d9cdd1620802ec08c72cecec2bd973e168c0c191d45502fa9116",
+      "tree_sha256": "8749817c929695fbe2432ffcf5b843aa869a2f1ec406d59aeb41b71adcd6511c"
+    },
+    "display-attribute-and-evaluation-order": {
+      "source_sha256": "a10f0d565c0bd90a59e60ed697736d9b317a9f4538b4d648b2ca9591a209ae3d",
+      "tree_sha256": "8031ae6bfaf03a39ed9462a274302c23e344c5c3749f95aac951791cd5274b3e"
+    },
+    "computed-property-reference": {
+      "source_sha256": "f3398473b626ae0243dada3d8a136cea11cd8c109e98a84dd01bb4a4e01e23bd",
+      "tree_sha256": "7e6a9ee49f2fdd5faf68b7fbb2e452e101cfd29d4181aafee1efd063ef8a5d8a"
+    },
+    "live-query-and-linked-brand": {
+      "source_sha256": "1060fadc9ea0688731ac2b9f0e38821f95ba6db32f0aec6656caad95300fbaf0",
+      "tree_sha256": "3c112b0b1fa2e601d1d079d1456ce2c93b6297a89780dfed75bd4c2b0da35802"
+    },
+    "lexical-rhs-and-no-get-before-set": {
+      "source_sha256": "63e7eb89da0da7fa05afd7bf504a19f69dcfd5370acc8c985a9f35cd698b3e18",
+      "tree_sha256": "54e9c572a6c8ddb3ae9dbd688e1a109102f82ab43db422e9b4b7ba5d1cb22814"
+    }
+  },
+  "holds": {
+    "unsupported-selector-atomic": "HostRejected",
+    "unsupported-attr-atomic": "HostRejected",
+    "cross-script-global-realm": "UnsupportedCrossScriptDomRealm",
+    "document-write-separate-profile": "HostRejected",
+    "external-script-attribute": "UnsupportedParserScriptAttributes",
+    "second-document-element": "HostRejected",
+    "unsupported-bad-target": "InvalidSyntax",
+    "no-fake-own-descriptors": "HostRejected",
+    "no-fake-member-delete": "HostRejected",
+    "malformed-after-first-call": "InvalidSyntax"
+  },
+  "verified": 1956,
+  "percentage": 99.13836796756209,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "6dd8d7faab5e9765fea589f68a82f17bff00a40f72438db664ddea8c5162cb87"
+}

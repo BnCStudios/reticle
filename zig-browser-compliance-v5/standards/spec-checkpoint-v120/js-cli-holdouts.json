@@ -1,0 +1,198 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cli_sha256": "97813a44a1f6defb22dc170f508b7dbe5adfb6ad44c288737a24ca4458bfeebe",
+  "authored_total": 10,
+  "authored_matches": 10,
+  "rows": [
+    {
+      "id": "same-looking objects are distinct",
+      "source": "let a={q:1};let b={q:1};let m=new WeakMap([[a,5]]);m.get(a)===5&&m.get(b)===undefined&&m.delete(a)&&!m.has(a);",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "same-looking objects are distinct",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "callable identity",
+      "source": "let f=function(){};let g=function(){};let s=new WeakSet([f]);s.has(f)&&!s.has(g)&&!s.has(null);",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "callable identity",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "registered symbols rejected",
+      "source": "let m=new WeakMap();let k=Symbol.for('x');let e=false;try{m.set(k,1);}catch(x){e=x instanceof TypeError;}e&&!m.has(k)&&m.get(k)===undefined&&!m.delete(k);",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "registered symbols rejected",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "unique and well-known symbols accepted",
+      "source": "let a=Symbol('s');let b=Symbol('s');let s=new WeakSet([a,Symbol.iterator]);s.has(a)&&!s.has(b)&&s.has(Symbol.iterator);",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "unique and well-known symbols accepted",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "weak methods have no construct",
+      "source": "let m=new WeakMap();let n=0;try{new m.set({},1);}catch(x){if(x instanceof TypeError)n++;}try{Reflect.construct(WeakMap.prototype.get,[]);}catch(x){if(x instanceof TypeError)n++;}n===2;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "weak methods have no construct",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "prototype change dispatched once",
+      "source": "let p=WeakSet.prototype.add;let n=0;WeakSet.prototype.add=function(key){n++;return p.call(this,key);};let a={};let b={};let s=new WeakSet([a,b]);n===2&&s.has(a)&&s.has(b);",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "prototype change dispatched once",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "getter identity and callback reentrancy",
+      "source": "let k={};let m=new WeakMap();let n=0;m.getOrInsertComputed(k,function(x){n++;m.set(k,8);return x===k?10:11;})===10&&m.getOrInsertComputed(k,function(){n++;return 13;})===10&&n===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "getter identity and callback reentrancy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "custom iterable next and ordered close",
+      "source": "let original={};let counter=0;let source={};source[Symbol.iterator]=function(){return {next:function(){return {done:false,value:2};},return:function(){counter++;throw original;}};};let e;try{new WeakSet(source);}catch(x){e=x;}counter===1&&e!==original&&e instanceof TypeError;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "custom iterable next and ordered close",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "reflect new-target preserves requested prototype",
+      "source": "function C(){} Object.setPrototypeOf(C.prototype,WeakMap.prototype);let a={};let m=Reflect.construct(WeakMap,[[[a,3]]],C);Object.getPrototypeOf(m)===C.prototype;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "reflect new-target preserves requested prototype",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "no public enumeration or size",
+      "source": "let m=new WeakMap();let k={};m.set(k,3);Reflect.ownKeys(m).length===0&&m.size===undefined&&m.entries===undefined&&Object.prototype.toString.call(m)==='[object WeakMap]';",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "no public enumeration or size",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    }
+  ]
+}

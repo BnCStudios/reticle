@@ -188,7 +188,16 @@ pub const BorderImagePaint = struct {
     color: cascade.Color,
 };
 
+pub const InlineUnderline = struct {
+    start: usize,
+    end: usize,
+    color: cascade.Color,
+    offset: cascade.UnderlineLength,
+    thickness: cascade.UnderlineLength,
+};
+
 pub const StyledBox = struct {
+    inline_underline: ?InlineUnderline = null,
     border_image: ?BorderImagePaint = null,
     inline_bands: ?cascade.StaticBackground.HorizontalBands.PaintList = null,
     orthogonal_overlay: ?OrthogonalOverlay = null,
@@ -954,6 +963,15 @@ fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const 
             if (!normalBlockTag(element.tag) or positionForHeightProjection(computed.style)) return error.UnprovenContainerFrame;
             computed.style.height = .{ .px = try subject.height(h.container_length) };
         };
+        if (computed.style.margin_bottom) |margin| if (margin == .cqw) {
+            if (!normalBlockTag(element.tag) or positionForHeightProjection(computed.style))
+                return error.UnprovenContainerFrame;
+            const small = if (program.font_viewport) |viewport|
+                (if (viewport.small) |fixed| fixed.width else null)
+            else
+                null;
+            computed.style.margin_bottom = .{ .px = try subject.marginForWidth(margin.cqw, small) };
+        };
         break :computed computed;
     } else try program.computeResolvedWithScratch(element, parents, inline_source, inherited, allocator, scratch_allocator);
     if (!indexes[index].attrs.hidden and resolved.style.display != .none) {
@@ -1083,6 +1101,7 @@ const State = struct {
 
 const Plan = struct {
     inline_bands_anchor: ?u16 = null,
+    inline_underline_anchor: ?u16 = null,
     orthogonal_overlay: ?OrthogonalOverlayPlan = null,
     flow_parent: ?usize = null,
     id: u32,
@@ -1532,7 +1551,7 @@ fn marginIsAuto(value: ?cascade.MarginLength) bool {
 fn marginIsNegative(value: ?cascade.MarginLength) bool {
     return switch (value orelse return false) {
         .px, .px64, .percent => |n| n < 0,
-        .auto => false,
+        .auto, .cqw => false,
     };
 }
 
@@ -1582,6 +1601,7 @@ fn resolveMargin(value: ?cascade.MarginLength, fallback: i32, containing_width: 
         .auto => 0,
         .px => |px| px,
         .px64 => error.UnsupportedFractionalMargin,
+        .cqw => error.UnprovenContainerFrame,
         .percent => |percent| blk: {
             if (percent == 0) break :blk 0;
             const width = containing_width orelse return error.UnsupportedMarginContainingBlock;
@@ -4083,6 +4103,29 @@ fn ordinaryExplicitButton(attrs: []const cascade.Attribute) bool {
     return explicit_type;
 }
 
+/// Stock Chromium reports the specified appearance but suppresses
+/// native drawing for this independently styled, enabled button. This
+/// receipt is paint-only: placement, label clipping, resources and input
+/// behavior must still pass their own validation.
+fn stockAuthorAbsoluteButton(style: cascade.Style, attrs: []const cascade.Attribute) bool {
+    if (style.appearance != .auto or !ordinaryExplicitButton(attrs) or style.position != .absolute or
+        (style.display != null and style.display != .block and style.display != .inline_block) or
+        (style.box_sizing orelse .border_box) != .border_box or style.width == null or style.width.? != .px or style.width.?.px == 0 or
+        fixedHeight(style.height) == null or fixedHeight(style.height).? == 0 or
+        style.background_color == null or style.background_color.?.a != 0 or
+        style.hasCornerPaint() or style.box_shadow != null or hasTranslation(style) or
+        (style.opacity orelse 1) != 1 or style.outline_style != null or
+        paddingPixels(style.padding_top) == null or paddingPixels(style.padding_right) == null or
+        paddingPixels(style.padding_bottom) == null or paddingPixels(style.padding_left) == null)
+        return false;
+    const borders = style.borders orelse return false;
+    if (borders.style_explicit_mask != 0b1111) return false;
+    const first = borders.edges[0];
+    if (first.style != .solid) return false;
+    for (borders.edges[1..]) |edge| if (!std.meta.eql(first, edge)) return false;
+    return first.width != 0 and (first.color == .transparent or (first.color == .rgb and first.color.rgb.a == 0));
+}
+
 fn authorButtonPaintProven(style: cascade.Style, tag: []const u8, fixed: bool) bool {
     if (style.appearance == null or style.display == .none) return true;
     if (!fixed or !dom.eq(tag, "button") or style.display != .block or
@@ -5118,8 +5161,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // browser chrome. Do not impute those sizes in other host configurations.
     const fixed_viewport_modes = authenticated_archive and prefs.scroll_behavior == .static_fixed_offset and
         prefs.authored_container_generation == null;
+    // An opted-in static, unscrolled authored headless frame has the
+    // same small viewport as its ordinary viewport. It is only used by
+    // cqw fallback here; arbitrary future chrome is not measured.
+    const fixed_viewport_for_margin = candidate != null and fixed_stock_interaction and options.scroll_y == 0;
     sheet.font_viewport = if (fixed_viewport_modes)
         cascade.fixedFontViewport(options.width, options.height)
+    else if (fixed_viewport_for_margin)
+        .{ .width = options.width, .height = options.height, .small = .{ .width = options.width, .height = options.height } }
     else
         .{ .width = options.width, .height = options.height };
     sheet.color_scheme_options.preferred = switch (prefs.color) {
@@ -5620,7 +5669,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         continue;
                     }
                 }
-                if (style.appearance != null and style.display != .none and !closed_select) {
+                const author_absolute_button = button and !state.hidden and !element.disabled and
+                    fixed_stock_interaction and fixed_author_control_scope and !prefs.navigation_links and !flex_item and !grid_item and
+                    !generated.active() and generated.first_letter == null and
+                    stockAuthorAbsoluteButton(style, indexes[i].element.?.attributes);
+                if (author_absolute_button) {
+                    // Both stock automatic appearance and the unthemed
+                    // author-painted HTML button use the UA border-box default.
+                    if (style.box_sizing == null) style.box_sizing = .border_box;
+                }
+                if (style.appearance != null and style.display != .none and !closed_select and !author_absolute_button) {
                     if (node_attrs.hidden or !authorButtonPaintProven(style, tag, fixed_author_control_scope and empty_element and
                         (container_button or isDirectBodyChild(doc, i, body_index)) and !generated.active() and generated.first_letter == null))
                         return error.UnsupportedAuthorAppearanceScope;
@@ -5770,12 +5828,31 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     };
                     const sole_inline_picture = only_inline_svg orelse sole_replaced_image;
                     if (sole_replaced_image != null) style.display = .block;
-                    if (style.text_decoration_line == .underline and sole_inline_picture == null and (!trusted or !standards_body or
+                    const inline_underline_anchor = inline_underline: {
+                        if (style.text_decoration_line != .underline or !trusted or !standards_body or receipt == null or
+                            prefs.navigation_links or !dom.eq(tag, "a") or hasBoxStyle(style) or generated.active() or
+                            (style.display != null and style.display != .inline_box) or
+                            (style.opacity orelse 1) != 1 or hiddenVisibility(style) or style.direction == .rtl)
+                            break :inline_underline false;
+                        const owner = state.owner orelse break :inline_underline false;
+                        const host = &plans[owner];
+                        if (host.generated or host.block or host.inline_underline_anchor != null or
+                            host.style.text_decoration_line == .underline or host.style.direction == .rtl or
+                            host.navigation_href != null or host.first_letter != null or
+                            (host.style.text_align orelse .start) == .justify or
+                            i + 1 >= doc.nodes.len or doc.nodes[i + 1].kind != .text or
+                            doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or
+                            (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i))))
+                            break :inline_underline false;
+                        host.inline_underline_anchor = @intCast(i);
+                        break :inline_underline true;
+                    };
+                    if (style.text_decoration_line == .underline and !inline_underline_anchor and sole_inline_picture == null and (!trusted or !standards_body or
                         !isAny(tag, &.{ "p", "div", "h1", "h2", "h3", "h4", "h5", "h6" })))
                         return error.UnsupportedTextDecorationScope;
                     if (state.owner) |owner| {
                         if ((plans[owner].style.text_decoration_line == .underline and plans[owner].inline_svg_child != i) or
-                            style.text_decoration_line == .underline)
+                            (style.text_decoration_line == .underline and !inline_underline_anchor))
                             return error.UnsupportedTextDecorationScope;
                     }
                     const opacity = style.opacity orelse 1;
@@ -6671,7 +6748,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -6845,7 +6922,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         plans[state.owner.?].static_position_parent = static_position_parent;
                         if (position == .relative or position.outOfFlow()) state.positioned_parent = state.owner;
                         state.within_flex_item = flex_item;
-                    } else if (style.text_decoration_line == .underline) {
+                    } else if (style.text_decoration_line == .underline and !inline_underline_anchor) {
                         return error.UnsupportedTextDecorationScope;
                     } else if (opacity != 1) {
                         return error.UnsupportedOpacityGroup;
@@ -6987,6 +7064,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // guarantees ordered, contiguous owners; reject before crossing owners.
     const blocks = try allocator.create([layout.max_blocks]layout.Block);
     defer allocator.destroy(blocks);
+    var inline_underline_runs: ?[]?InlineUnderline = null;
     const geometry = try allocator.create([layout.max_blocks]layout.Box);
     defer allocator.destroy(geometry);
     var spans: [layout.max_blocks]Span = @splat(.{});
@@ -7053,6 +7131,31 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             const old_pending = spans[owner].pending;
             const old_weight = spans[owner].pending_weight;
             try normalize(next.labels[next.used..], &spans[owner], value, if (select_label != null) .normal else plans[owner].white_space, attrs != null, prefs.html_character_reference);
+            if (plans[owner].inline_underline_anchor) |anchor| if (node.parent == anchor) {
+                const end = next.used + spans[owner].len;
+                const first = start + @as(usize, @intFromBool(old_pending and start < end and next.labels[start] == ' '));
+                if (first >= end or spans[owner].pending or hiddenVisibility(state.computed.style) or
+                    state.computed.font_px != owner_computed.font_px or weightFor(state.computed) != weightFor(owner_computed))
+                    return error.UnsupportedInlineUnderlineScope;
+                const scopes = inline_underline_runs orelse allocate: {
+                    const slots = try variable_storage.allocator().alloc(?InlineUnderline, count);
+                    @memset(slots, null);
+                    inline_underline_runs = slots;
+                    break :allocate slots;
+                };
+                if (scopes[owner] != null) return error.UnsupportedInlineUnderlineScope;
+                const ink = if (state.computed.style.text_decoration_color) |color| switch (color) {
+                    .current_color => state.color orelse state.ua_text_color,
+                    .rgba => |rgba| rgba,
+                } else state.color orelse state.ua_text_color;
+                scopes[owner] = .{
+                    .start = first - next.used,
+                    .end = end - next.used,
+                    .color = ink orelse return error.UnsupportedTextDecorationColor,
+                    .offset = state.computed.style.text_underline_offset orelse .auto,
+                    .thickness = state.computed.style.text_decoration_thickness orelse .auto,
+                };
+            };
             const previous = if (start == next.used) null else next.labels[start - 1];
             try mapVisualText(next.labels[start .. next.used + spans[owner].len], state.computed.style.text_transform orelse .none, state.turkic_case, previous, state.latin_title_case);
             // The fixed glyph rasterizer has no authored font metrics. Do not
@@ -7825,7 +7928,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     return error.UnprovenContainerFrame;
             }
         }
-        if (candidate.?.original_guard_candidates == 0 and !has_size) return error.UnprovenContainerFrame;
+        if (candidate.?.original_guard_candidates == 0 and !has_size and sizing.margin_width_uses == 0)
+            return error.UnprovenContainerFrame;
         receipt.?.container_frame = confirmed;
         next.certification = receipt.?.*;
         break :measured laid;
@@ -8181,7 +8285,21 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 } };
             },
         } else null;
+        const inline_underline = if (inline_underline_runs) |scopes| scopes[i] else null;
+        if (plan.inline_underline_anchor != null) {
+            const run = inline_underline orelse return error.UnsupportedInlineUnderlineScope;
+            // This renderer represents a single continuous physical inline
+            // fragment. Never extend a stroke across a wrap or across the
+            // preceding/succeeding owner's content.
+            var local = false;
+            for (next.lines[box.first_line..][0..box.line_count]) |line| {
+                if (line.byte_start <= run.start and line.byte_end >= run.end and line.font != null and
+                    line.font.?.justification_slots == 0 and !box.visible_text_overflow and box.continuations == null) local = true;
+            }
+            if (!local) return error.UnsupportedInlineUnderlineScope;
+        }
         next.boxes[i] = .{
+            .inline_underline = inline_underline,
             .border_image = border_image,
             .inline_bands = inline_bands,
             .orthogonal_overlay = orthogonal_overlay,

@@ -109,6 +109,7 @@ pub const CallableRef = struct {
     const boolean_native_base: u16 = 0xe400;
     const static_native_base: u16 = 0xe500;
     const symbol_native_base: u16 = 0xe600;
+    const parser_dom_native_base: u16 = 0xe700;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -164,9 +165,26 @@ pub const Value = union(enum) {
     }
 };
 
+/// Script tree capabilities for an explicit, synchronous parser diagnostic.
+pub const ParserDom = struct {
+    ctx: *anyopaque,
+    root: *const fn (*anyopaque) ?u16,
+    by_id: *const fn (*anyopaque, []const u8) ?u16,
+    by_tag: *const fn (*anyopaque, []const u8, u32) ?u16,
+    count: *const fn (*anyopaque, []const u8) usize,
+    attribute: *const fn (*anyopaque, u16, []const u8) anyerror!?[]const u8,
+    set_attribute: *const fn (*anyopaque, u16, []const u8, []const u8) anyerror!void,
+    remove: *const fn (*anyopaque, u16) anyerror!void,
+    append_to_document: *const fn (*anyopaque, u16) anyerror!void,
+};
+
+const ParserDomMethod = enum { getElementById, getElementsByTagName, querySelector, appendChild, getAttribute, setAttribute, remove, item };
+const ParserDomObject = union(enum) { document, element: u16, named_collection: String };
+
 /// Host callbacks must stage their own effects. State only commits its own bindings.
 pub const Host = struct {
     ctx: *anyopaque,
+    parser_dom: ?ParserDom = null,
     // Only the isolated standards runner may install its specified fixture constructor.
     test262_errors: bool = false,
     // Only an exact propertyHelper fixture admission enables this ordinary-data subset.
@@ -207,7 +225,26 @@ const Binding = struct {
 /// phase means an input/work budget rejection (or successful evaluation).
 pub const FailurePhase = enum { parse, setup, runtime };
 
-const CollectionKind = enum { Map, Set };
+const CollectionKind = enum {
+    Map,
+    Set,
+    WeakMap,
+    WeakSet,
+    fn weak(kind: CollectionKind) bool {
+        return kind == .WeakMap or kind == .WeakSet;
+    }
+    fn pairs(kind: CollectionKind) bool {
+        return kind == .Map or kind == .WeakMap;
+    }
+    fn constructor(kind: CollectionKind) CollectionOp {
+        return switch (kind) {
+            .Map => .Map,
+            .Set => .Set,
+            .WeakMap => .WeakMap,
+            .WeakSet => .WeakSet,
+        };
+    }
+};
 const CollectionOp = enum {
     Map,
     Set,
@@ -238,6 +275,31 @@ const CollectionOp = enum {
     mapGetOrInsertComputed,
     setIteratorNext,
     mapIteratorNext,
+    WeakMap,
+    WeakSet,
+    weakGet,
+    weakSet,
+    weakMapHas,
+    weakMapDelete,
+    weakAdd,
+    weakSetHas,
+    weakSetDelete,
+    weakGetOrInsert,
+    weakGetOrInsertComputed,
+
+    fn weakMethod(op: CollectionOp) bool {
+        return @backingInt(op) >= @backingInt(CollectionOp.weakGet);
+    }
+
+    fn constructorKind(op: CollectionOp) ?CollectionKind {
+        return switch (op) {
+            .Map => .Map,
+            .Set => .Set,
+            .WeakMap => .WeakMap,
+            .WeakSet => .WeakSet,
+            else => null,
+        };
+    }
 };
 
 const CollectionIteration = enum { key, value, map_pair, set_pair };
@@ -307,7 +369,7 @@ pub const State = struct {
     json_namespace: ?heap.Ref = null,
     static_functions: [@typeInfo(StaticBuiltin).@"enum".field_names.len]?heap.Ref = @splat(null),
     object_functions: [@typeInfo(Parser.ObjectIntrinsic).@"enum".field_names.len]?heap.Ref = @splat(null),
-    collection_prototypes: [2]?heap.Ref = @splat(null),
+    collection_prototypes: [@typeInfo(CollectionKind).@"enum".field_names.len]?heap.Ref = @splat(null),
     collection_iterator_prototypes: [2]?heap.Ref = @splat(null),
     collection_iterators: [heap.max_objects]?CollectionCursor = @splat(null),
     collection_function_properties: [@typeInfo(CollectionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
@@ -402,15 +464,27 @@ pub const State = struct {
         const strict = try strictDirective(source);
         var scratch = self.*;
         var declarations: Declarations = .{};
-        var validate = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = &scratch, .host = null, .declarations = &declarations, .validating = true };
+        const parser_dom_syntax = if (host) |h| h.parser_dom != null else false;
+        var validate = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = &scratch, .host = null, .declarations = &declarations, .validating = true, .parser_dom_syntax = parser_dom_syntax };
         try validate.start();
         _ = try validate.program(false);
         try declarations.validateVarScopes();
         try declarations.validateFunctionBindings(&scratch);
         phase.* = .setup;
+        var execute = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = &scratch, .host = host, .declarations = &declarations, .budget = steps, .parser_dom_syntax = parser_dom_syntax };
+        if (parser_dom_syntax) {
+            const profile = host.?;
+            if (profile.call != null or profile.call_with_view != null or profile.fixture_heap_verdict != null or
+                profile.test262_errors or profile.test262_property_helper or profile.inspect_js_code_units)
+                return error.HostRejected;
+            // The parser adapter gets a fresh JS realm for its one synchronous
+            // invocation. No DOM wrapper can be moved to a later transaction.
+            if (scratch.len != 0 or scratch.objects.object_count != 0) return error.HostRejected;
+            try scratch.predeclare("document", false);
+            execute.setBinding(0, try execute.domObject(.document));
+        }
         try declarations.predeclareScriptVars(&scratch);
         try declarations.predeclare(0, &scratch);
-        var execute = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = &scratch, .host = host, .declarations = &declarations, .budget = steps };
         execute.global_limit = scratch.len;
         if (scratch.callable_epoch == std.math.maxInt(u64)) return error.CallableLimit;
         scratch.callable_epoch += 1;
@@ -419,8 +493,9 @@ pub const State = struct {
         var result = try execute.program(true);
         execute.disconnectCells(0);
         try scratch.compact(&result);
-        self.* = scratch;
         phase.* = null;
+        if (parser_dom_syntax) return .undefined;
+        self.* = scratch;
         return result;
     }
 };
@@ -1084,6 +1159,8 @@ const Parser = struct {
     depth: usize = 0,
     declarations: *Declarations,
     validating: bool = false,
+    parser_dom_syntax: bool = false,
+    dom_objects: [heap.max_objects]?ParserDomObject = @splat(null),
     scope: usize = 0,
     budget: usize = 0,
     loop_depth: usize = 0,
@@ -1928,6 +2005,7 @@ const Parser = struct {
             if ((try self.state.objects.kind(value.object)) == .array and (try self.actualPrototypeRoots(value.object)).array)
                 return .{ .array = .{ .ref = value.object } };
             if (self.state.collections[value.object.slot]) |col| {
+                if (col.brand.weak()) return self.raiseNativeException(.TypeError);
                 const proto = try self.collectionPrototype(col.brand);
                 if (!(try self.objectIntrinsic(.isPrototypeOf, .{ .object = proto }, &.{value.*})).truthy()) return self.raiseNativeException(.TypeError);
                 return .{ .collection = .{ .owner = value.object, .kind = if (col.brand == .Set) .key else .map_pair } };
@@ -2354,7 +2432,19 @@ const Parser = struct {
         return error.DepthLimit;
     }
 
+    fn weakCollectionKind(name: []const u8) ?CollectionKind {
+        const kind = std.meta.stringToEnum(CollectionKind, name) orelse return null;
+        return if (kind.weak()) kind else null;
+    }
+
+    fn weakConstructor(callable: CallableRef) ?CollectionKind {
+        const op = callable.methodAs(CollectionOp, CallableRef.collection_native_base) orelse return null;
+        const kind = op.constructorKind() orelse return null;
+        return if (kind.weak()) kind else null;
+    }
+
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
+        if (weakConstructor(callable) != null) return;
         if (isClassCallable(callable)) {
             _ = try self.classRecord(callable);
             return;
@@ -2365,7 +2455,7 @@ const Parser = struct {
     }
 
     fn functionPrototypeValue(self: *Parser, callable: CallableRef) Error!Value {
-        if (callable.epoch == 0 and !isClassCallable(callable)) return error.UnsupportedSyntax;
+        if (callable.epoch == 0 and !isClassCallable(callable) and weakConstructor(callable) == null) return error.UnsupportedSyntax;
         const props = (try self.reflectFunctionProperties(callable)).?;
         const key = try heap.Key.fromAscii("prototype");
         const found = (try self.locateProperty(.{ .object = props, .key = key }, true)) orelse return .undefined;
@@ -2382,6 +2472,7 @@ const Parser = struct {
         try self.requireConstructor(new_target);
         const proto = try self.functionPrototypeValue(new_target);
         if (proto == .callable) return error.UnsupportedSyntax;
+        if (weakConstructor(target)) |kind| return self.makeCollectionWithPrototype(kind, args, if (proto == .object) proto.object else null);
         const instance = try self.state.objects.create(.ordinary);
         if (proto == .object) try self.state.objects.setPrototype(instance, .{ .object = proto.object });
         const object: Value = .{ .object = instance };
@@ -2528,7 +2619,135 @@ const Parser = struct {
         return .undefined;
     }
 
+    fn domObject(self: *Parser, object: ParserDomObject) Error!Value {
+        for (self.dom_objects, 0..) |prior, slot| {
+            const candidate = prior orelse continue;
+            const same = switch (object) {
+                .document => candidate == .document,
+                .element => |id| candidate == .element and candidate.element == id,
+                .named_collection => |name| candidate == .named_collection and std.mem.eql(u8, candidate.named_collection.slice(), name.slice()),
+            };
+            if (same) return .{ .object = .{ .slot = @intCast(slot), .epoch = self.state.objects.epoch } };
+        }
+        const ref = try self.state.objects.create(.ordinary);
+        self.dom_objects[ref.slot] = object;
+        return .{ .object = ref };
+    }
+
+    fn domElement(self: *Parser, id: ?u16, empty: Value) Error!Value {
+        return if (id) |value| self.domObject(.{ .element = value }) else empty;
+    }
+
+    fn domBrand(self: *const Parser, ref: heap.Ref) ?ParserDomObject {
+        if (!self.parser_dom_syntax or ref.slot >= self.dom_objects.len or ref.epoch != self.state.objects.epoch) return null;
+        return self.dom_objects[ref.slot];
+    }
+
+    fn domMember(self: *Parser, owner: ParserDomObject, key: heap.Key) Error!Value {
+        const dom = (self.host orelse return error.HostRejected).parser_dom orelse return error.HostRejected;
+        if (key == .index and owner == .named_collection)
+            return self.domElement(dom.by_tag(dom.ctx, owner.named_collection.slice(), key.index), .undefined);
+        if (key != .name) return error.HostRejected;
+        const name = key.name.slice();
+        if (owner == .document and std.mem.eql(u8, name, "documentElement"))
+            return self.domElement(dom.root(dom.ctx), .null);
+        if (owner == .named_collection and std.mem.eql(u8, name, "length"))
+            return .{ .number = @floatFromInt(dom.count(dom.ctx, owner.named_collection.slice())) };
+        if (owner == .element and std.mem.eql(u8, name, "id")) {
+            const value = dom.attribute(dom.ctx, owner.element, "id") catch return error.HostRejected;
+            return .{ .string = try String.init(value orelse "") };
+        }
+        const method = std.meta.stringToEnum(ParserDomMethod, name) orelse return error.HostRejected;
+        const allowed = switch (method) {
+            .getElementById, .getElementsByTagName, .querySelector, .appendChild => owner == .document,
+            .getAttribute, .setAttribute, .remove => owner == .element,
+            .item => owner == .named_collection,
+        };
+        if (!allowed) return error.HostRejected;
+        return .{ .callable = CallableRef.method(ParserDomMethod, method, CallableRef.parser_dom_native_base) };
+    }
+
+    fn domString(self: *Parser, value: Value) Error!String {
+        const string = try self.jsString(value);
+        if (!std.unicode.utf8ValidateSlice(string.slice())) return error.HostRejected;
+        return string;
+    }
+
+    fn domSimpleSelector(selector: []const u8) bool {
+        if (selector.len == 0 or !std.ascii.isAlphabetic(selector[0])) return false;
+        for (selector[1..]) |c| if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_') return false;
+        return true;
+    }
+
+    fn domInvoke(self: *Parser, method: ParserDomMethod, receiver: Value, args: []const Value) Error!Value {
+        const dom = (self.host orelse return error.HostRejected).parser_dom orelse return error.HostRejected;
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        const owner = self.domBrand(receiver.object) orelse return self.raiseNative(.TypeError);
+        const required: usize = switch (method) {
+            .remove => 0,
+            .setAttribute => 2,
+            else => 1,
+        };
+        if (args.len < required) return self.raiseNative(.TypeError);
+        switch (method) {
+            .getElementById, .getElementsByTagName, .querySelector => {
+                if (owner != .document) return self.raiseNative(.TypeError);
+                const key = try self.domString(args[0]);
+                return switch (method) {
+                    .getElementById => self.domElement(dom.by_id(dom.ctx, key.slice()), .null),
+                    .getElementsByTagName => self.domObject(.{ .named_collection = key }),
+                    .querySelector => query: {
+                        const query = std.mem.trim(u8, key.slice(), " \t\r\n\x0c");
+                        if (std.mem.eql(u8, query, "*")) break :query self.domElement(dom.by_tag(dom.ctx, query, 0), .null);
+                        if (query.len > 1 and query[0] == '#' and domSimpleSelector(query[1..]))
+                            break :query self.domElement(dom.by_id(dom.ctx, query[1..]), .null);
+                        if (!domSimpleSelector(query)) return error.HostRejected;
+                        break :query self.domElement(dom.by_tag(dom.ctx, query, 0), .null);
+                    },
+                    else => unreachable,
+                };
+            },
+            .appendChild => {
+                if (owner != .document or args[0] != .object) return self.raiseNative(.TypeError);
+                const child = self.domBrand(args[0].object) orelse return self.raiseNative(.TypeError);
+                if (child != .element) return self.raiseNative(.TypeError);
+                dom.append_to_document(dom.ctx, child.element) catch return error.HostRejected;
+                return args[0];
+            },
+            .getAttribute, .setAttribute, .remove => {
+                if (owner != .element) return self.raiseNative(.TypeError);
+                if (method == .remove) {
+                    dom.remove(dom.ctx, owner.element) catch return error.HostRejected;
+                    return .undefined;
+                }
+                const name = try self.domString(args[0]);
+                if (method == .getAttribute) {
+                    const value = (dom.attribute(dom.ctx, owner.element, name.slice()) catch return error.HostRejected) orelse return .null;
+                    return .{ .string = try String.init(value) };
+                }
+                const value = try self.domString(args[1]);
+                dom.set_attribute(dom.ctx, owner.element, name.slice(), value.slice()) catch return error.HostRejected;
+                return .undefined;
+            },
+            .item => {
+                if (owner != .named_collection) return self.raiseNative(.TypeError);
+                const n = try self.ordinaryNumber(args[0]);
+                return self.domElement(dom.by_tag(dom.ctx, owner.named_collection.slice(), @bitCast(toInt32(n))), .null);
+            },
+        }
+    }
+
     fn callFunction(self: *Parser, ref: CallableRef, args: []const Value, receiver: Value) Error!Value {
+        if (ref.methodAs(ParserDomMethod, CallableRef.parser_dom_native_base)) |method| {
+            try self.charge(true);
+            return self.domInvoke(method, receiver, args);
+        }
+        // The diagnostic does not claim WebIDL prototypes or reflective
+        // property descriptors for these exotic host wrappers.
+        if (self.parser_dom_syntax and ref.epoch == 0) {
+            if (receiver == .object and self.domBrand(receiver.object) != null) return error.HostRejected;
+            for (args) |value| if (value == .object and self.domBrand(value.object) != null) return error.HostRejected;
+        }
         if (isClassCallable(ref)) {
             _ = try self.classRecord(ref);
             return self.raiseNative(.TypeError);
@@ -2803,7 +3022,7 @@ const Parser = struct {
             else => 0,
         };
     }
-    const AssignTarget = struct { groups: usize, kind: Kind, members: usize, base_this: bool = false };
+    const AssignTarget = struct { groups: usize, kind: Kind, members: usize, base_this: bool = false, calls: usize = 0 };
 
     fn assignmentTarget(self: *const Parser) Error!?AssignTarget {
         var lexer = self.tokens;
@@ -2816,15 +3035,36 @@ const Parser = struct {
         if (token.kind != .name and token.kind != .this) return null;
         const base_this = token.kind == .this;
         token = try lexer.next();
-        const members = try scanMembers(&lexer, &token);
+        var members = try scanMembers(&lexer, &token);
+        var calls: usize = 0;
+        var last_call = false;
+        if (self.parser_dom_syntax) while (token.kind == .lparen) {
+            calls += 1;
+            if (members + calls > max_depth) return error.DepthLimit;
+            var depth: usize = 1;
+            while (depth != 0) {
+                token = try lexer.next();
+                switch (token.kind) {
+                    .lparen => depth += 1,
+                    .rparen => depth -= 1,
+                    .eof => return error.InvalidSyntax,
+                    else => {},
+                }
+                if (depth > max_depth) return error.DepthLimit;
+            }
+            token = try lexer.next();
+            const suffix = try scanMembers(&lexer, &token);
+            members += suffix;
+            last_call = suffix == 0;
+        };
         for (0..groups) |_| {
             if (token.kind != .rparen) return null;
             token = try lexer.next();
         }
         if (token.kind != .assign and token.kind != .and_assign and token.kind != .or_assign and
             token.kind != .nullish_assign and compoundOperation(token.kind) == null) return null;
-        if (base_this and members == 0) return null;
-        return .{ .groups = groups, .kind = token.kind, .members = members, .base_this = base_this };
+        if (last_call or (base_this and members == 0)) return null;
+        return .{ .groups = groups, .kind = token.kind, .members = members, .base_this = base_this, .calls = calls };
     }
 
     fn scanMembers(lexer: *Lexer, token: *Token) Error!usize {
@@ -2891,9 +3131,11 @@ const Parser = struct {
                 try self.bindingValue(index)
             else if (self.declarations.findFunction(name)) |fun|
                 .{ .callable = try self.closure(fun, true) }
+            else if (weakCollectionKind(name)) |kind|
+                collectionIntrinsic(kind.constructor())
             else
                 return error.MissingBinding;
-            property = try self.memberReference(base, target.members, active);
+            property = if (target.calls == 0) try self.memberReference(base, target.members, active) else try self.callingMemberReference(base, target.members, target.calls, active);
         }
         for (0..target.groups) |_| _ = try self.need(.rparen);
         _ = try self.need(target.kind);
@@ -3243,6 +3485,7 @@ const Parser = struct {
                 for (0..groups) |_| _ = try self.need(.rparen);
                 if (!active) return .undefined;
                 if (property) |p| {
+                    if (self.domBrand(p.object) != null) return error.HostRejected;
                     if (p.primitive_receiver != null) return .{ .boolean = true };
                     const string_fixed = try self.boxedStringOwn(p.object, p.key);
                     const removed = if (string_fixed) false else try self.state.objects.delete(p.object, p.key);
@@ -3723,20 +3966,30 @@ const Parser = struct {
         const parent = try self.prototypeRoot(.ordinary);
         const ref = try self.state.objects.create(.ordinary);
         try self.state.objects.setPrototype(ref, .{ .object = parent });
-        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), collectionIntrinsic(if (kind == .Map) .Map else .Set));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), collectionIntrinsic(kind.constructor()));
         const Method = struct { []const u8, CollectionOp };
-        const methods: []const Method = if (kind == .Map)
-            &.{
+        const methods: []const Method = switch (kind) {
+            .Map => &.{
                 .{ "get", .mapGet },         .{ "set", .mapSet },                 .{ "has", .mapHas },                                 .{ "delete", .mapDelete },
                 .{ "clear", .mapClear },     .{ "forEach", .mapForEach },         .{ "keys", .mapKeys },                               .{ "values", .mapValues },
                 .{ "entries", .mapEntries }, .{ "getOrInsert", .mapGetOrInsert }, .{ "getOrInsertComputed", .mapGetOrInsertComputed },
-            }
-        else
-            &.{
+            },
+            .Set => &.{
                 .{ "add", .setAdd },                 .{ "has", .setHas },           .{ "delete", .setDelete },         .{ "clear", .setClear },                             .{ "forEach", .setForEach },
                 .{ "keys", .setValues },             .{ "values", .setValues },     .{ "entries", .setEntries },       .{ "difference", .setDifference },                   .{ "intersection", .setIntersection },
                 .{ "isDisjointFrom", .setDisjoint }, .{ "isSubsetOf", .setSubset }, .{ "isSupersetOf", .setSuperset }, .{ "symmetricDifference", .setSymmetricDifference }, .{ "union", .setUnion },
-            };
+            },
+            .WeakMap => &.{
+                .{ "get", .weakGet },                 .{ "set", .weakSet },                                 .{ "has", .weakMapHas }, .{ "delete", .weakMapDelete },
+                .{ "getOrInsert", .weakGetOrInsert }, .{ "getOrInsertComputed", .weakGetOrInsertComputed },
+            },
+            .WeakSet => &.{ .{ "add", .weakAdd }, .{ "has", .weakSetHas }, .{ "delete", .weakSetDelete } },
+        };
+        if (kind.weak()) try self.applyOwnDescriptor(ref, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
+            .value = .{ .string = try String.init(@tagName(kind)) },
+            .configurable = true,
+        });
+
         for (methods) |method|
             try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(method[0]), collectionIntrinsic(method[1]));
         self.state.collection_prototypes[index] = ref;
@@ -3776,20 +4029,50 @@ const Parser = struct {
     }
 
     fn makeCollection(self: *Parser, kind: CollectionKind, args: []const Value) Error!Value {
-        const prototype = try self.collectionPrototype(kind);
+        return self.makeCollectionWithPrototype(kind, args, null);
+    }
+
+    fn makeCollectionWithPrototype(self: *Parser, kind: CollectionKind, args: []const Value, derived: ?heap.Ref) Error!Value {
+        const prototype = derived orelse try self.collectionPrototype(kind);
         const instance = try self.state.objects.create(.ordinary);
         try self.state.objects.setPrototype(instance, .{ .object = prototype });
         self.state.collections[instance.slot] = .{ .brand = kind };
         const receiver: Value = .{ .object = instance };
         const input = if (args.len == 0) .undefined else args[0];
         if (input == .undefined or input == .null) return receiver;
-        const adder = try self.propertyGet(.{ .object = instance, .key = try heap.Key.fromAscii(if (kind == .Map) "set" else "add") });
+        const adder = try self.propertyGet(.{ .object = instance, .key = try heap.Key.fromAscii(if (kind.pairs()) "set" else "add") });
         if (adder != .callable) return self.raiseNative(.TypeError);
+        if (kind.weak() and input == .object) {
+            const symbol = Property{ .object = input.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } };
+            if (try self.locateProperty(symbol, false) != null) {
+                const method = try self.propertyGet(symbol);
+                if (method != .callable) return self.raiseNative(.TypeError);
+                const iterator = try self.iteratorFromCall(method.callable, input);
+                while (try self.setKeysStep(iterator)) |item| {
+                    self.weakConstructorStep(kind, adder.callable, receiver, item) catch |err| {
+                        // IteratorClose on a throw retains the original error
+                        // even if retrieving or calling return throws.
+                        if (err == error.ScriptThrow or err == error.BigIntTypeError or err == error.SymbolTypeError) {
+                            const held = self.thrown;
+                            self.setKeysClose(iterator) catch |closing| switch (closing) {
+                                error.ScriptThrow, error.BigIntTypeError, error.SymbolTypeError => {},
+                                else => return closing,
+                            };
+                            self.thrown = held;
+                        }
+                        return err;
+                    };
+                }
+                return receiver;
+            }
+        }
         // Real bounded Array, String, Set and Map built-in iteration.
         var text: String = undefined;
         var walk = try self.makeEnumeration(&input, .values, &text);
         while (try self.nextEnumeration(&walk)) |item| {
-            if (kind == .Set) {
+            if (kind.weak()) {
+                try self.weakConstructorStep(kind, adder.callable, receiver, item);
+            } else if (!kind.pairs()) {
                 _ = try self.callFunction(adder.callable, &.{item}, receiver);
             } else {
                 if (item != .object) return self.raiseNative(.TypeError);
@@ -3801,15 +4084,29 @@ const Parser = struct {
         return receiver;
     }
 
+    fn weakConstructorStep(self: *Parser, kind: CollectionKind, adder: CallableRef, receiver: Value, item: Value) Error!void {
+        if (kind == .WeakSet) {
+            _ = try self.callFunction(adder, &.{item}, receiver);
+            return;
+        }
+        const owner = switch (item) {
+            .object => item.object,
+            .callable => (try self.reflectFunctionProperties(item.callable)) orelse return error.UnsupportedSyntax,
+            else => return self.raiseNativeException(.TypeError),
+        };
+        const key = try self.propertyGet(.{ .object = owner, .key = .{ .index = 0 }, .primitive_receiver = if (item == .callable) item else null });
+        const value = try self.propertyGet(.{ .object = owner, .key = .{ .index = 1 }, .primitive_receiver = if (item == .callable) item else null });
+        _ = try self.callFunction(adder, &.{ key, value }, receiver);
+    }
+
     fn collectionMetadata(op: CollectionOp) struct { name: []const u8, length: f64 } {
         return .{ .name = switch (op) {
-            .Map => "Map",
-            .Set => "Set",
-            .mapGet => "get",
-            .mapSet => "set",
-            .setAdd => "add",
-            .mapHas, .setHas => "has",
-            .mapDelete, .setDelete => "delete",
+            .Map, .Set, .WeakMap, .WeakSet => @tagName(op),
+            .mapGet, .weakGet => "get",
+            .mapSet, .weakSet => "set",
+            .setAdd, .weakAdd => "add",
+            .mapHas, .setHas, .weakMapHas, .weakSetHas => "has",
+            .mapDelete, .setDelete, .weakMapDelete, .weakSetDelete => "delete",
             .mapClear, .setClear => "clear",
             .mapForEach, .setForEach => "forEach",
             .setDifference => "difference",
@@ -3822,12 +4119,12 @@ const Parser = struct {
             .mapKeys => "keys",
             .setValues, .mapValues => "values",
             .setEntries, .mapEntries => "entries",
-            .mapGetOrInsert => "getOrInsert",
-            .mapGetOrInsertComputed => "getOrInsertComputed",
+            .mapGetOrInsert, .weakGetOrInsert => "getOrInsert",
+            .mapGetOrInsertComputed, .weakGetOrInsertComputed => "getOrInsertComputed",
             .setIteratorNext, .mapIteratorNext => "next",
         }, .length = switch (op) {
-            .Map, .Set, .mapClear, .setClear, .mapKeys, .mapValues, .mapEntries, .setValues, .setEntries, .setIteratorNext, .mapIteratorNext => 0,
-            .mapSet, .mapGetOrInsert, .mapGetOrInsertComputed => 2,
+            .Map, .Set, .WeakMap, .WeakSet, .mapClear, .setClear, .mapKeys, .mapValues, .mapEntries, .setValues, .setEntries, .setIteratorNext, .mapIteratorNext => 0,
+            .mapSet, .mapGetOrInsert, .mapGetOrInsertComputed, .weakSet, .weakGetOrInsert, .weakGetOrInsertComputed => 2,
             else => 1,
         } };
     }
@@ -3910,7 +4207,11 @@ const Parser = struct {
     }
 
     fn setKeysIterator(self: *Parser, other: SetRecord) Error!IteratorRecord {
-        const iterator = try self.callFunction(other.keys, &.{}, other.object);
+        return self.iteratorFromCall(other.keys, other.object);
+    }
+
+    fn iteratorFromCall(self: *Parser, method: CallableRef, receiver: Value) Error!IteratorRecord {
+        const iterator = try self.callFunction(method, &.{}, receiver);
         if (iterator == .callable) return error.UnsupportedSyntax;
         if (iterator != .object) return self.raiseNativeException(.TypeError);
         const next = try self.propertyGet(.{ .object = iterator.object, .key = try heap.Key.fromAscii("next") });
@@ -4021,10 +4322,25 @@ const Parser = struct {
         return if (result) |r| .{ .object = r } else .{ .boolean = true };
     }
 
+    // No GC/WeakRef hooks are exposed by this bounded VM. Only object and
+    // non-registered symbol identity can be weakly held within its state.
+    fn canBeHeldWeakly(self: *const Parser, value: Value) bool {
+        return switch (value) {
+            .object, .callable => true,
+            .symbol => |id| if (id < first_dynamic_symbol)
+                std.enums.fromInt(SymbolName, id) != null
+            else
+                id - first_dynamic_symbol < self.state.symbol_count and !self.state.symbols[id - first_dynamic_symbol].registered,
+            else => false,
+        };
+    }
+
     fn collectionCall(self: *Parser, op: CollectionOp, receiver: Value, args: []const Value) Error!Value {
         try self.charge(true);
         const brand: CollectionKind = switch (op) {
-            .Map, .Set => return self.raiseNative(.TypeError),
+            .Map, .Set, .WeakMap, .WeakSet => return self.raiseNative(.TypeError),
+            .weakGet, .weakSet, .weakMapHas, .weakMapDelete, .weakGetOrInsert, .weakGetOrInsertComputed => .WeakMap,
+            .weakAdd, .weakSetHas, .weakSetDelete => .WeakSet,
             .setIteratorNext => return self.collectionNextResult(.Set, receiver),
             .mapIteratorNext => return self.collectionNextResult(.Map, receiver),
             .mapGet, .mapSet, .mapHas, .mapDelete, .mapClear, .mapForEach, .mapKeys, .mapValues, .mapEntries, .mapGetOrInsert, .mapGetOrInsertComputed => .Map,
@@ -4036,14 +4352,19 @@ const Parser = struct {
         if (state.brand != brand) return self.raiseNative(.TypeError);
         const first = if (args.len > 0) args[0] else .undefined;
         const second = if (args.len > 1) args[1] else .undefined;
+        if (brand.weak() and !self.canBeHeldWeakly(first)) return switch (op) {
+            .weakGet => .undefined,
+            .weakMapHas, .weakMapDelete, .weakSetHas, .weakSetDelete => .{ .boolean = false },
+            else => self.raiseNative(.TypeError),
+        };
         switch (op) {
             .setDifference, .setIntersection, .setDisjoint, .setSubset, .setSuperset, .setSymmetricDifference, .setUnion => return self.setOperation(op, owner, first),
             .mapKeys, .setValues => return self.makeCollectionIterator(owner, .key),
             .mapValues => return self.makeCollectionIterator(owner, .value),
             .mapEntries => return self.makeCollectionIterator(owner, .map_pair),
             .setEntries => return self.makeCollectionIterator(owner, .set_pair),
-            .mapGetOrInsert, .mapGetOrInsertComputed => {
-                const computed = op == .mapGetOrInsertComputed;
+            .mapGetOrInsert, .mapGetOrInsertComputed, .weakGetOrInsert, .weakGetOrInsertComputed => {
+                const computed = op == .mapGetOrInsertComputed or op == .weakGetOrInsertComputed;
                 if (computed and second != .callable) return self.raiseNative(.TypeError);
                 const key: Value = if (first == .number and first.number == 0) .{ .number = 0 } else first;
                 if (try self.collectionFind(owner, key)) |i| return self.state.collection_entries[i].?.value;
@@ -4053,14 +4374,14 @@ const Parser = struct {
                 try self.collectionInsert(owner, key, value);
                 return value;
             },
-            .mapSet, .setAdd => {
-                try self.collectionInsert(owner, first, if (brand == .Map) second else .undefined);
+            .mapSet, .setAdd, .weakSet, .weakAdd => {
+                try self.collectionInsert(owner, first, if (brand.pairs()) second else .undefined);
                 return receiver;
             },
-            .mapGet, .mapHas, .setHas, .mapDelete, .setDelete => {
+            .mapGet, .mapHas, .setHas, .mapDelete, .setDelete, .weakGet, .weakMapHas, .weakMapDelete, .weakSetHas, .weakSetDelete => {
                 const found = try self.collectionFind(owner, first);
-                if (op == .mapGet) return if (found) |i| self.state.collection_entries[i].?.value else .undefined;
-                if ((op == .mapDelete or op == .setDelete) and found != null) {
+                if (op == .mapGet or op == .weakGet) return if (found) |i| self.state.collection_entries[i].?.value else .undefined;
+                if ((op == .mapDelete or op == .setDelete or op == .weakMapDelete or op == .weakSetDelete) and found != null) {
                     self.state.collection_entries[found.?] = null;
                     self.state.collections[owner.slot].?.len -= 1;
                 }
@@ -4098,7 +4419,7 @@ const Parser = struct {
         var current: ?heap.Ref = p.object;
         for (0..heap.max_objects + 1) |_| {
             const ref = current orelse return null;
-            for (self.state.collection_prototypes, 0..) |slot, i| {
+            for (self.state.collection_prototypes[0..2], 0..) |slot, i| {
                 if (slot) |prototype| if (ref.identity(prototype)) return @fromBackingInt(@intCast(i));
             }
             current = try self.nextPrototype(ref);
@@ -4374,6 +4695,8 @@ const Parser = struct {
     }
 
     fn builtin(self: *Parser, path: []const u8, args: []const Value) Error!?Value {
+        if (self.parser_dom_syntax)
+            for (args) |value| if (value == .object and self.domBrand(value.object) != null) return error.HostRejected;
         if (std.mem.eql(u8, path, "String.fromCharCode")) return try self.constructStringUnits(args, false);
         if (std.mem.eql(u8, path, "String.fromCodePoint")) return try self.constructStringUnits(args, true);
         if (std.mem.eql(u8, path, "assert.throws")) return try self.fixtureAssertThrows(args);
@@ -4867,7 +5190,7 @@ const Parser = struct {
                 const ref = receiver.object;
                 if (self.state.math_namespace) |math| if (math.identity(ref)) break :tag "Math";
                 if (self.state.json_namespace) |json| if (json.identity(ref)) break :tag "JSON";
-                if (self.state.collections[ref.slot] != null or try self.hasCollectionTagPrototype(ref))
+                if ((self.state.collections[ref.slot] != null and !self.state.collections[ref.slot].?.brand.weak()) or try self.hasCollectionTagPrototype(ref))
                     return error.UnsupportedSyntax;
                 if (try self.state.objects.kind(ref) == .array) break :tag "Array";
                 if (try self.state.objects.errorClass(ref) != null) break :tag "Error";
@@ -4890,7 +5213,7 @@ const Parser = struct {
         if (self.state.collection_prototypes[0] == null and self.state.collection_prototypes[1] == null) return false;
         var current = ref;
         for (0..heap.max_objects + 1) |_| {
-            for (self.state.collection_prototypes) |maybe| if (maybe) |prototype| {
+            for (self.state.collection_prototypes[0..2]) |maybe| if (maybe) |prototype| {
                 if (current.identity(prototype)) return true;
             };
             current = (try self.nextPrototype(current)) orelse return false;
@@ -4901,7 +5224,9 @@ const Parser = struct {
 
     fn objectBaseString(self: *Parser, receiver: Value) Error!Value {
         var result = try String.init("[object ");
-        const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol) blk: {
+        const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol or
+            self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null)
+        blk: {
             const owner = switch (receiver) {
                 .symbol => try self.symbolPrototype(),
                 .object => receiver.object,
@@ -5152,6 +5477,7 @@ const Parser = struct {
     }
 
     fn propertyGet(self: *Parser, p: Property) Error!Value {
+        if (self.domBrand(p.object)) |owner| return self.domMember(owner, p.key);
         if (try self.locateProperty(p, false)) |present| {
             if (p.key == .name and std.mem.eql(u8, p.key.name.slice(), "valueOf") and
                 try self.hasVirtualPrimitiveMethod(p.object, present)) return self.boxedValueMethod(p.object);
@@ -5532,6 +5858,7 @@ const Parser = struct {
             ref.methodAs(NumberMember, CallableRef.number_native_base) != null or
             ref.methodAs(StaticBuiltin, CallableRef.static_native_base) != null or
             (if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |method| method != .Object and method != .Array else false) or
+            (if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| op.weakMethod() else false) or
             ref.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base) != null or
             (ref.epoch == 0 and ref.index == CallableRef.boolean_native_base);
     }
@@ -5621,6 +5948,9 @@ const Parser = struct {
                 const meta = collectionMetadata(native);
                 try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("length"), .{ .value = .{ .number = meta.length }, .configurable = true });
                 try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("name"), .{ .value = .{ .string = try String.init(meta.name) }, .configurable = true });
+                if (native.constructorKind()) |kind| try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("prototype"), .{
+                    .value = .{ .object = try self.collectionPrototype(kind) },
+                });
                 self.state.collection_function_properties[i] = obj;
                 return obj;
             }
@@ -5657,7 +5987,7 @@ const Parser = struct {
             if (nonConstructibleIntrinsic(target.callable) or nonConstructibleIntrinsic(new_target.callable))
                 return self.raiseNative(.TypeError);
             for ([_]CallableRef{ target.callable, new_target.callable }) |ref| if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| {
-                if (op != .Map and op != .Set) return self.raiseNative(.TypeError);
+                if (op.constructorKind() == null) return self.raiseNative(.TypeError);
             };
             // Validate that target and newTarget are constructors before
             // CreateListFromArrayLike can start invoking user getters.
@@ -5749,6 +6079,7 @@ const Parser = struct {
     }
 
     fn propertyHas(self: *Parser, p: Property, own: bool) Error!bool {
+        if (self.domBrand(p.object) != null) return error.HostRejected;
         if (try self.locateProperty(p, own) != null) return true;
         if (try self.collectionSizeBrand(p)) |brand| {
             if (!own or p.object.identity(self.state.collection_prototypes[@backingInt(brand)].?)) return true;
@@ -5757,6 +6088,13 @@ const Parser = struct {
     }
 
     fn propertySet(self: *Parser, p: Property, value: Value) Error!void {
+        if (self.domBrand(p.object)) |owner| {
+            if (owner != .element or p.key != .name or !std.mem.eql(u8, p.key.name.slice(), "id")) return error.HostRejected;
+            const dom = (self.host orelse return error.HostRejected).parser_dom orelse return error.HostRejected;
+            const string = try self.domString(value);
+            dom.set_attribute(dom.ctx, owner.element, "id", string.slice()) catch return error.HostRejected;
+            return;
+        }
         if (p.primitive_receiver) |primitive| {
             if (try self.locateProperty(p, false)) |found| {
                 if (found.accessor and found.setter != .undefined) {
@@ -6379,6 +6717,32 @@ const Parser = struct {
 
     fn putOwn(self: *Parser, target: heap.Ref, key: heap.Key, value: Value) Error!void {
         try self.state.objects.put(target, key, value);
+    }
+
+    fn callingMemberReference(self: *Parser, base: Value, parts: usize, calls: usize, active: bool) Error!?Property {
+        var current = base;
+        var this_arg: Value = .undefined;
+        for (0..parts + calls) |position| {
+            try self.charge(active);
+            if (try self.eat(.lparen)) {
+                var args: [max_args]Value = undefined;
+                const actual = try self.callArgs(&args, active);
+                if (active) {
+                    if (current != .callable) return self.raiseNativeException(.TypeError);
+                    current = try self.callFunction(current.callable, actual, this_arg);
+                    this_arg = .undefined;
+                }
+                continue;
+            }
+            const key = try self.nextPropertyKey(active);
+            if (!active) continue;
+            if (current != .object) return self.raiseNativeException(.TypeError);
+            const member: Property = .{ .object = current.object, .key = key };
+            if (position + 1 == parts + calls) return member;
+            this_arg = current;
+            current = try self.propertyGet(member);
+        }
+        return null;
     }
 
     fn memberReference(self: *Parser, base: Value, count: usize, active: bool) Error!?Property {
@@ -7362,8 +7726,12 @@ const Parser = struct {
                 }
                 if (active and receiver == .object) {
                     const ref = receiver.object;
-                    const located = try self.locateProperty(.{ .object = ref, .key = key }, false);
-                    const member: ?Value = if (located) |present| try self.getLocated(present, ref) else try self.standardMember(.{ .object = ref, .key = key });
+                    const member: ?Value = if (self.domBrand(ref)) |owner|
+                        try self.domMember(owner, key)
+                    else receiver_method: {
+                        const located = try self.locateProperty(.{ .object = ref, .key = key }, false);
+                        break :receiver_method if (located) |present| try self.getLocated(present, ref) else try self.standardMember(.{ .object = ref, .key = key });
+                    };
                     if (entered_optional and (member == null or member.? != .callable)) {
                         _ = try self.advance();
                         var arguments: [max_args]Value = undefined;
@@ -7514,8 +7882,8 @@ const Parser = struct {
                             receiver = .{ .number = meta.length };
                         } else if (std.mem.eql(u8, key.name.slice(), "name")) {
                             receiver = .{ .string = try String.init(meta.name) };
-                        } else if (std.mem.eql(u8, key.name.slice(), "prototype") and (native == .Map or native == .Set)) {
-                            receiver = .{ .object = try self.collectionPrototype(if (native == .Map) .Map else .Set) };
+                        } else if (std.mem.eql(u8, key.name.slice(), "prototype") and native.constructorKind() != null) {
+                            receiver = .{ .object = try self.collectionPrototype(native.constructorKind().?) };
                         } else return error.UnsupportedSyntax;
                         continue;
                     }
@@ -8214,6 +8582,12 @@ const Parser = struct {
         if (active and self.tok.kind == .dot) {
             if (self.findBinding(initial)) |i| {
                 const base = try self.bindingValue(i);
+                if (base == .object) if (self.state.collections[base.object.slot]) |col| {
+                    if (col.brand.weak()) {
+                        const key = try self.nextPropertyKey(true);
+                        return try self.propertyGet(.{ .object = base.object, .key = key });
+                    }
+                };
                 if (base == .symbol) {
                     const key = try self.nextPropertyKey(true);
                     const proto = try self.symbolPrototype();
@@ -8235,6 +8609,12 @@ const Parser = struct {
                 return try self.propertyGet(.{ .object = first_value.object, .key = key });
             }
             return first_value;
+        }
+        if (weakCollectionKind(initial)) |kind| {
+            const member = (try self.prototypeMemberLookahead()) orelse return null;
+            for (0..4) |_| _ = try self.advance();
+            if (!active) return .undefined;
+            return try self.propertyGet(.{ .object = try self.collectionPrototype(kind), .key = try heap.Key.fromAscii(member) });
         }
         if (globalStaticMember(initial)) |op| return staticCallable(op);
         if (try self.staticMemberLookahead()) |member| {
@@ -8293,7 +8673,7 @@ const Parser = struct {
             if (std.mem.eql(u8, initial, "Reflect"))
                 return self.valuePostfix(try self.reflectNamespace(), true);
             if (std.meta.stringToEnum(CollectionKind, initial)) |kind|
-                return self.valuePostfix(collectionIntrinsic(if (kind == .Map) .Map else .Set), true);
+                return self.valuePostfix(collectionIntrinsic(kind.constructor()), true);
             const ctor: ?ObjectIntrinsic = if (std.mem.eql(u8, initial, "Object")) .Object else if (std.mem.eql(u8, initial, "Array")) .Array else null;
             if (ctor) |native| {
                 var look = self.tokens;

@@ -4,7 +4,7 @@ const std = @import("std");
 const Values = @import("cssom_values.zig");
 const Decl = @import("cssom_declarations.zig");
 
-pub const Fault = error{ TypeError, SyntaxError, Unsupported };
+pub const Fault = error{ TypeError, SyntaxError, RangeError, Unsupported };
 pub const Base = enum { length, angle, time, frequency, resolution, flex, percent };
 pub const Type = struct {
     powers: [7]i8 = @splat(0),
@@ -276,6 +276,91 @@ const Node = struct {
     numeric_type: Type,
 };
 
+/// A polynomial over *specific* retained units. Relative units never acquire
+/// a contextual length; compatible absolute units share the canonical unit.
+const UnitMap = [std.enums.values(Unit).len]i8;
+const Term = struct {
+    number: f64,
+    units: UnitMap = @splat(0),
+
+    fn primitive(v: Value) Term {
+        var term: Term = .{ .number = v.magnitude };
+        if (v.unit == .number) return term;
+        const normalized: Unit = if (v.unit.factor()) |factor| canon: {
+            term.number *= factor;
+            break :canon switch (v.unit.base().?) {
+                .length => .px,
+                .angle => .deg,
+                .time => .s,
+                .frequency => .hz,
+                .resolution => .dppx,
+                .flex => .fr,
+                .percent => .percent,
+            };
+        } else v.unit;
+        term.units[@backingInt(normalized)] = 1;
+        return term;
+    }
+
+    fn primitiveValue(t: Term) Fault!Value {
+        var unit: Unit = .number;
+        for (t.units, 0..) |power, i| {
+            if (power == 0) continue;
+            if (power != 1 or unit != .number) return error.TypeError;
+            unit = @fromBackingInt(@intCast(i));
+        }
+        return .{ .magnitude = t.number, .unit = unit };
+    }
+
+    fn equalMap(a: Term, b: Term) bool {
+        return std.mem.eql(i8, &a.units, &b.units);
+    }
+};
+
+const Polynomial = struct {
+    items: [16]Term = undefined,
+    len: usize = 0,
+
+    fn collect(self: *Polynomial, item: Term) Fault!void {
+        if (!std.math.isFinite(item.number)) return error.TypeError;
+        for (self.items[0..self.len]) |*existing| {
+            if (existing.equalMap(item)) {
+                const next = existing.number + item.number;
+                if (!std.math.isFinite(next)) return error.TypeError;
+                existing.number = next;
+                return;
+            }
+        }
+        if (self.len == self.items.len) return error.Unsupported;
+        self.items[self.len] = item;
+        self.len += 1;
+    }
+
+    fn product(a: Polynomial, b: Polynomial) Fault!Polynomial {
+        var out: Polynomial = .{};
+        for (a.items[0..a.len]) |x| for (b.items[0..b.len]) |y| {
+            var q: Term = .{ .number = x.number * y.number };
+            for (&q.units, x.units, y.units) |*u, m, n|
+                u.* = std.math.add(i8, m, n) catch return error.Unsupported;
+            try out.collect(q);
+        };
+        return out;
+    }
+};
+
+pub const ConvertedSum = struct {
+    items: [16]Value = undefined,
+    len: usize = 0,
+
+    pub fn values(self: *const ConvertedSum) []const Value {
+        return self.items[0..self.len];
+    }
+
+    fn byUnit(_: void, a: Value, b: Value) bool {
+        return std.mem.order(u8, @tagName(a.unit), @tagName(b.unit)) == .lt;
+    }
+};
+
 pub const Store = struct {
     nodes: [96]Node = undefined,
     len: usize = 0,
@@ -351,6 +436,175 @@ pub const Store = struct {
         return self.append(acc);
     }
 
+    fn polynomial(self: *const Store, at: Index, budget: *usize) Fault!Polynomial {
+        if (at >= self.len) return error.TypeError;
+        if (budget.* == 0) return error.Unsupported;
+        budget.* -= 1;
+        const n = &self.nodes[at];
+        if (n.kind == .unit) {
+            var out: Polynomial = .{};
+            try out.collect(Term.primitive(n.value));
+            return out;
+        }
+        var out = try self.polynomial(n.args[0], budget);
+        switch (n.kind) {
+            .unit => unreachable,
+            .negate => for (out.items[0..out.len]) |*t| {
+                t.number = -t.number;
+            },
+            .invert => {
+                if (out.len != 1 or out.items[0].number == 0) return error.TypeError;
+                const t = &out.items[0];
+                t.number = 1 / t.number;
+                if (!std.math.isFinite(t.number)) return error.TypeError;
+                for (&t.units) |*p| p.* = std.math.negate(p.*) catch return error.Unsupported;
+            },
+            .product, .sum => for (n.args[1..n.len]) |next| {
+                const rhs = try self.polynomial(next, budget);
+                if (n.kind == .product) {
+                    out = try out.product(rhs);
+                } else {
+                    for (rhs.items[0..rhs.len]) |t| try out.collect(t);
+                }
+            },
+            .min, .max, .clamp => {
+                if (out.len != 1) return error.TypeError;
+                const first = out.items[0].number;
+                var middle: f64 = 0;
+                for (n.args[1..n.len], 0..) |next, i| {
+                    const rhs = try self.polynomial(next, budget);
+                    if (rhs.len != 1 or !out.items[0].equalMap(rhs.items[0])) return error.TypeError;
+                    const v = rhs.items[0].number;
+                    switch (n.kind) {
+                        .min => out.items[0].number = @min(out.items[0].number, v),
+                        .max => out.items[0].number = @max(out.items[0].number, v),
+                        .clamp => if (i == 0) {
+                            middle = v;
+                        } else {
+                            out.items[0].number = @max(first, @min(middle, v));
+                        },
+                        else => unreachable,
+                    }
+                }
+            },
+        }
+        return out;
+    }
+
+    pub fn to(self: *const Store, value_index: Index, target: []const u8) Fault!Value {
+        _ = Unit.lookup(target) orelse return error.SyntaxError;
+        if (try self.kind(value_index) == .unit) return (try self.value(value_index)).to(target);
+        var budget: usize = 4096;
+        const normal = try self.polynomial(value_index, &budget);
+        if (normal.len != 1) return error.TypeError;
+        return (try normal.items[0].primitiveValue()).to(target);
+    }
+
+    pub fn toSum(self: *const Store, value_index: Index, order: []const []const u8) Fault!ConvertedSum {
+        if (order.len > 16) return error.Unsupported;
+        var target: [16]Unit = undefined;
+        for (order, target[0..order.len]) |name, *unit|
+            unit.* = Unit.lookup(name) orelse return error.SyntaxError;
+        var budget: usize = 4096;
+        const normal = try self.polynomial(value_index, &budget);
+        var pending: ConvertedSum = .{ .len = normal.len };
+        for (normal.items[0..normal.len], pending.items[0..pending.len]) |t, *v|
+            v.* = try t.primitiveValue();
+        if (order.len == 0) {
+            std.mem.sort(Value, pending.items[0..pending.len], {}, ConvertedSum.byUnit);
+            return pending;
+        }
+        var result: ConvertedSum = .{ .len = order.len };
+        var used: u16 = 0;
+        var type_: ?Type = null;
+        for (target[0..order.len], result.items[0..order.len]) |unit, *out| {
+            out.* = .{ .magnitude = 0, .unit = unit };
+            const ty = out.numericType();
+            type_ = if (type_) |earlier| try earlier.add(ty) else ty;
+            for (pending.values(), 0..) |term, j| {
+                const bit = @as(u16, 1) << @as(u4, @intCast(j));
+                if (used & bit != 0) continue;
+                const converted = term.to(@tagName(unit)) catch |err| switch (err) {
+                    error.TypeError => continue,
+                    else => return err,
+                };
+                out.magnitude += converted.magnitude;
+                if (!std.math.isFinite(out.magnitude)) return error.TypeError;
+                used |= bit;
+            }
+        }
+        if (@popCount(used) != pending.len) return error.TypeError;
+        return result;
+    }
+
+    pub const Method = enum { add, sub, mul, div, min, max };
+
+    /// Numeric object methods differ from constructors: rectified RHS
+    /// arguments are transformed, the receiver's matching list is expanded
+    /// once, then compatible primitive operands may simplify.
+    pub fn apply(self: *Store, method: Method, receiver: Index, arguments: []const Index) Fault!Index {
+        _ = try self.kind(receiver);
+        if (arguments.len == 0) return receiver;
+        if (arguments.len >= 8) return error.Unsupported;
+        const checkpoint = self.len;
+        errdefer self.len = checkpoint;
+        const op: Op = switch (method) {
+            .add, .sub => .sum,
+            .mul, .div => .product,
+            .min => .min,
+            .max => .max,
+        };
+        const first = &self.nodes[receiver];
+        var values: [8]Index = undefined;
+        var n: usize = 1;
+        values[0] = receiver;
+        if (first.kind == op) {
+            n = first.len;
+            @memcpy(values[0..n], first.args[0..n]);
+        }
+        if (n + arguments.len > values.len) return error.Unsupported;
+        for (arguments, values[n..][0..arguments.len]) |a, *v| {
+            const kind_ = try self.kind(a);
+            v.* = switch (method) {
+                .add, .mul, .min, .max => a,
+                .sub => switch (kind_) {
+                    .negate => self.nodes[a].args[0],
+                    .unit => negate: {
+                        var number = try self.value(a);
+                        number.magnitude = -number.magnitude;
+                        break :negate try self.append(number);
+                    },
+                    else => try self.make(.negate, &.{a}),
+                },
+                .div => switch (kind_) {
+                    .invert => self.nodes[a].args[0],
+                    .unit => invert: {
+                        var number = try self.value(a);
+                        if (number.unit != .number) break :invert try self.make(.invert, &.{a});
+                        if (number.magnitude == 0) return error.RangeError;
+                        number.magnitude = 1 / number.magnitude;
+                        break :invert try self.append(number);
+                    },
+                    else => try self.make(.invert, &.{a}),
+                },
+            };
+        }
+        n += arguments.len;
+        if (op == .sum or op == .product) return self.arithmetic(op, values[0..n]);
+        var result = self.value(values[0]) catch return self.make(op, values[0..n]);
+        for (values[1..n]) |a| {
+            const term = self.value(a) catch return self.make(op, values[0..n]);
+            if (term.unit != result.unit) return self.make(op, values[0..n]);
+            result.magnitude = if (op == .min) @min(term.magnitude, result.magnitude) else @max(term.magnitude, result.magnitude);
+        }
+        return self.append(result);
+    }
+
+    pub fn childIndexes(self: *const Store, at: Index) Fault![]const Index {
+        _ = try self.kind(at);
+        return self.nodes[at].args[0..self.nodes[at].len];
+    }
+
     pub fn equals(self: *const Store, left: Index, right: Index) bool {
         // Trees are immutable, and earlier nodes can be shared. A pair
         // table bounds work for heavily shared DAGs without losing semantics.
@@ -408,4 +662,54 @@ test "typed declaration reads are isolated snapshots" {
     try a.set(3.14);
     try std.testing.expectEqual(@as(f64, 1), (try fromDeclaration(&block, "width")).magnitude);
     try std.testing.expectEqual(@as(f64, 3.14), a.magnitude);
+}
+
+test "to preserves actual compound units through cancellation" {
+    var s: Store = .{};
+    const centimeters = try s.append(try Value.factory("cm", 2));
+    const millis = try s.append(try Value.factory("ms", 2000));
+    const twice = try s.make(.product, &.{ centimeters, millis });
+    const inch = try s.append(try Value.factory("in", 1));
+    const inverse = try s.make(.invert, &.{inch});
+    const q = try s.make(.product, &.{ twice, inverse });
+    try std.testing.expectApproxEqAbs(@as(f64, 4000.0 / 2.54), (try s.to(q, "ms")).magnitude, 1e-9);
+    try std.testing.expectError(error.TypeError, s.to(twice, "ms"));
+    try std.testing.expectError(error.SyntaxError, s.to(twice, "banana"));
+}
+
+test "toSum retains relative dimensions, sorted and greedy requested units" {
+    var s: Store = .{};
+    const px = try s.append(try Value.factory("px", 5));
+    const em = try s.append(try Value.factory("em", 2));
+    const vw = try s.append(try Value.factory("vw", 3));
+    const mixed = try s.make(.sum, &.{ px, vw, em });
+    const sorted = try s.toSum(mixed, &.{});
+    try std.testing.expectEqualSlices(Value, &.{ .{ .magnitude = 2, .unit = .em }, .{ .magnitude = 5, .unit = .px }, .{ .magnitude = 3, .unit = .vw } }, sorted.values());
+    try std.testing.expectError(error.TypeError, s.toSum(mixed, &.{"px"}));
+    try std.testing.expectError(error.TypeError, s.toSum(px, &.{ "px", "s" }));
+    const cm = try s.append(try Value.factory("cm", 2));
+    const greedy = try s.toSum(cm, &.{ "em", "mm", "cm" });
+    try std.testing.expectEqual(@as(Unit, .em), greedy.items[0].unit);
+    try std.testing.expectEqual(@as(f64, 0), greedy.items[0].magnitude);
+    try std.testing.expectApproxEqAbs(@as(f64, 20), greedy.items[1].magnitude, 1e-12);
+    try std.testing.expectEqual(@as(f64, 0), greedy.items[2].magnitude);
+}
+
+test "typed arithmetic methods transform rhs without mutating a failed store" {
+    var s: Store = .{};
+    const two = try s.append(try Value.factory("number", 2));
+    const zero = try s.append(try Value.factory("number", 0));
+    const width = try s.append(try Value.factory("px", 12));
+    const before = s.len;
+    try std.testing.expectError(error.RangeError, s.apply(.div, two, &.{ width, zero }));
+    try std.testing.expectEqual(before, s.len);
+    const difference = try s.apply(.sub, width, &.{width});
+    try std.testing.expectEqual(Value{ .magnitude = 0, .unit = .px }, try s.value(difference));
+    const product = try s.apply(.mul, width, &.{width});
+    try std.testing.expectEqual(Op.product, try s.kind(product));
+    try std.testing.expectEqualSlices(Index, &.{ width, width }, try s.childIndexes(product));
+    const inverted = try s.apply(.div, width, &.{two});
+    try std.testing.expectEqual(Value{ .magnitude = 6, .unit = .px }, try s.value(inverted));
+    try std.testing.expectEqual(product, try s.apply(.mul, product, &.{}));
+    try std.testing.expectError(error.TypeError, s.apply(.min, width, &.{two}));
 }

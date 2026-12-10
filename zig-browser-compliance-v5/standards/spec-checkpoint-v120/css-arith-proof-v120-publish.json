@@ -1,0 +1,645 @@
+{
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "population": 40514,
+  "prior_count": 2818,
+  "prior_sha": "41de14abedb1c84868025056d7b28b27fd5075f6f91d32d79389bb0d8eaccf5f",
+  "native": "f1df65877e525cb7f0d5c422f652f7d24886a7bb9c75acb75ecb06e5f0a16c7f",
+  "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "verified_ids": [
+    "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.html"
+  ],
+  "results": [
+    {
+      "id": "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.html",
+      "path": "css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.js",
+      "sha256": "a3564cb1f7e399376f4a7237688fe2a87ef353dd415dca98e995d1673f63c957",
+      "blob": "c242bc4ca6cfdb5727f8c543b459312a43af4a96",
+      "upstream_variants": [
+        "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.html",
+        "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.serviceworker.html",
+        "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.sharedworker.html",
+        "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.worker.html"
+      ],
+      "served_paths": [
+        "/css/css-typed-om/resources/testhelper.js",
+        "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.html",
+        "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.js",
+        "/resources/testharness.js",
+        "/resources/testharnessreport.js"
+      ],
+      "native": {
+        "tests": [
+          {
+            "name": "Calling CSSUnitValue.add with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSMathValue.add with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.add with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathValue.add with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.add with more than one number CSSNumericValues returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.add can take numberish values",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathSum.add with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.add with incompatible types throws TypeError",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSUnitValue.sub with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSMathValue.sub with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.sub with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathValue.sub with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.sub with more than one number CSSNumericValues returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.sub can take numberish values",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathSum.sub with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.sub with incompatible types throws TypeError",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSUnitValue.mul with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSMathValue.mul with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.mul with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathValue.mul with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.mul with more than one number CSSNumericValues returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.mul can take numberish values",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathProduct.mul with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.mul with incompatible types throws TypeError",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSUnitValue.div with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSMathValue.div with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.div with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathValue.div with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.div with more than one number CSSNumericValues returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.div can take numberish values",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathProduct.div with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.div with incompatible types throws TypeError",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSUnitValue.min with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSMathValue.min with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.min with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathValue.min with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.min with more than one number CSSNumericValues returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.min can take numberish values",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathMin.min with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.min with incompatible types throws TypeError",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSUnitValue.max with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSMathValue.max with no arguments returns itself",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.max with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathValue.max with a single CSSNumericValue returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.max with more than one number CSSNumericValues returns correct type",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSNumericValue.max can take numberish values",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSMathMax.max with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.max with incompatible types throws TypeError",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSUnitValue.add with CSSUnitValues with same unit simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "Calling CSSUnitValue.sub with CSSUnitValues with same unit simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "Calling CSSUnitValue.mul with all numbers simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "Calling CSSUnitValue.mul with only one non-number simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "Calling CSSUnitValue.mul with more than one non-number does not simplify to a CSSUnitValue",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSUnitValue.div with all numbers simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "Calling CSSUnitValue.div on a non-number value simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "Calling CSSUnitValue.div with a non-number value in the arguments does not simplify to a CSSUnitValue",
+            "status": 0,
+            "calls": 1
+          },
+          {
+            "name": "Calling CSSUnitValue.min with CSSUnitValues with same unit simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "Calling CSSUnitValue.max with CSSUnitValues with same unit simplifies to a CSSUnitValue",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "Calling CSSNumericValue.sub negates all argument values",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Calling CSSNumericValue.div inverts all argument values",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "Can not divide with CSSUnitValue which has zero value and number type",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "CSSNumericValue.add should throw TypeError when the types are different.",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "CSSNumericValue.sub should throw TypeError when the types are different.",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "CSSNumericValue.max should throw TypeError when the types are different.",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "CSSNumericValue.min should throw TypeError when the types are different.",
+            "status": 0,
+            "calls": 2
+          },
+          {
+            "name": "CSSNumericValue.mul should throw TypeError when the types are different.",
+            "status": 0,
+            "calls": 3
+          },
+          {
+            "name": "CSSNumericValue.div should throw TypeError when the types are different.",
+            "status": 0,
+            "calls": 3
+          }
+        ],
+        "requests": 113
+      },
+      "chromium": {
+        "status": 0,
+        "tests": [
+          {
+            "name": "Calling CSSUnitValue.add with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.add with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.add with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.add with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.add with more than one number CSSNumericValues returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.add can take numberish values",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathSum.add with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.add with incompatible types throws TypeError",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.sub with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.sub with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.sub with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.sub with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.sub with more than one number CSSNumericValues returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.sub can take numberish values",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathSum.sub with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.sub with incompatible types throws TypeError",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.mul with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.mul with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.mul with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.mul with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.mul with more than one number CSSNumericValues returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.mul can take numberish values",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathProduct.mul with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.mul with incompatible types throws TypeError",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.div with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.div with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.div with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.div with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.div with more than one number CSSNumericValues returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.div can take numberish values",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathProduct.div with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.div with incompatible types throws TypeError",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.min with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.min with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.min with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.min with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.min with more than one number CSSNumericValues returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.min can take numberish values",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathMin.min with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.min with incompatible types throws TypeError",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.max with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.max with no arguments returns itself",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.max with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathValue.max with a single CSSNumericValue returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.max with more than one number CSSNumericValues returns correct type",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.max can take numberish values",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSMathMax.max with number CSSUnitValues simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.max with incompatible types throws TypeError",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.add with CSSUnitValues with same unit simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.sub with CSSUnitValues with same unit simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.mul with all numbers simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.mul with only one non-number simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.mul with more than one non-number does not simplify to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.div with all numbers simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.div on a non-number value simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.div with a non-number value in the arguments does not simplify to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.min with CSSUnitValues with same unit simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSUnitValue.max with CSSUnitValues with same unit simplifies to a CSSUnitValue",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.sub negates all argument values",
+            "status": 0
+          },
+          {
+            "name": "Calling CSSNumericValue.div inverts all argument values",
+            "status": 0
+          },
+          {
+            "name": "Can not divide with CSSUnitValue which has zero value and number type",
+            "status": 0
+          },
+          {
+            "name": "CSSNumericValue.add should throw TypeError when the types are different.",
+            "status": 0
+          },
+          {
+            "name": "CSSNumericValue.sub should throw TypeError when the types are different.",
+            "status": 0
+          },
+          {
+            "name": "CSSNumericValue.max should throw TypeError when the types are different.",
+            "status": 0
+          },
+          {
+            "name": "CSSNumericValue.min should throw TypeError when the types are different.",
+            "status": 0
+          },
+          {
+            "name": "CSSNumericValue.mul should throw TypeError when the types are different.",
+            "status": 0
+          },
+          {
+            "name": "CSSNumericValue.div should throw TypeError when the types are different.",
+            "status": 0
+          }
+        ]
+      }
+    }
+  ]
+}

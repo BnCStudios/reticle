@@ -300,6 +300,11 @@ pub const ScriptTree = struct {
         return null;
     }
 
+    fn matchesTagQuery(node: Node, name: []const u8) bool {
+        return node.kind == .element and (std.mem.eql(u8, name, "*") or
+            (if (node.ns == .html) eq(node.value, name) else std.mem.eql(u8, node.value, name)));
+    }
+
     /// Ordered nth match of the document-wide HTML tag-name collection at
     /// access time, not a persisted snapshot of a live HTMLCollection.
     pub fn elementByTag(self: ScriptTree, name: []const u8, index: usize) ?ScriptNode {
@@ -308,15 +313,25 @@ pub const ScriptTree = struct {
         var remaining = index;
         while (child) |id| {
             const node = self.builder.nodes.items[id];
-            if (node.kind == .element and (std.mem.eql(u8, name, "*") or
-                (if (node.ns == .html) eq(node.value, name) else std.mem.eql(u8, node.value, name))))
-            {
+            if (matchesTagQuery(node, name)) {
                 if (remaining == 0) return @fromBackingInt(@intCast(id));
                 remaining -= 1;
             }
             child = self.builder.nextDescendant(root, id, node.ns == .html and eq(node.value, "template"));
         }
         return null;
+    }
+
+    pub fn countElementsByTag(self: ScriptTree, name: []const u8) usize {
+        const root = self.builder.document_root orelse return 0;
+        var child: ?Id = root;
+        var count: usize = 0;
+        while (child) |id| {
+            const node = self.builder.nodes.items[id];
+            if (matchesTagQuery(node, name)) count += 1;
+            child = self.builder.nextDescendant(root, id, node.ns == .html and eq(node.value, "template"));
+        }
+        return count;
     }
 
     pub fn getAttribute(self: ScriptTree, handle: ScriptNode, name: []const u8) !?[]const u8 {

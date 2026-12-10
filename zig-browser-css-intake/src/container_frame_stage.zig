@@ -36,6 +36,8 @@ pub const Stage = struct {
     host_count: usize = 0,
     applied: usize = 0,
     not_matched: usize = 0,
+    margin_width_uses: usize = 0,
+    fallback_small_width: ?u32 = null,
 
     pub fn init(candidate: *const collector.Candidate, raw: []const u8, sheet: *const cascade.Program, generation: u32) !Stage {
         if (generation == 0 or candidate.generation != generation or sheet.has_generated or
@@ -93,7 +95,14 @@ pub const Stage = struct {
     }
 
     pub fn confirm(self: *const Stage, measurements: []const layout.InlineMeasurement) !Receipt {
-        if (self.host_count == 0) return error.UnprovenContainerFrame;
+        if (self.host_count == 0) {
+            // An owner ID of zero names no DOM node: this proof came
+            // from the fixed small viewport, never a manufactured host.
+            if (self.count != 0 or self.margin_width_uses == 0) return error.UnprovenContainerFrame;
+            const small = self.fallback_small_width orelse return error.UnprovenContainerFrame;
+            return .{ .generation = self.generation, .owner = 0, .used_inline_px64 = small * layout.subpixels_per_px,
+                .applied = 0, .not_matched = 0, .compiler_sha256 = self.compiler_sha256 };
+        }
         // No selected ancestor may publish from an early sizing estimate.
         // Validate all registered hosts, including those with no leaf match.
         for (self.entries()) |host| {
@@ -142,6 +151,23 @@ pub const Subject = struct {
         const rounded: f32 = @as(f32, @floatCast(used)) * @as(f32, @floatCast(length.units)) / 100;
         if (!std.math.isFinite(exact) or exact < 0 or exact > layout.max_viewport_axis or
             @trunc(exact) != exact or exact != @as(f64, rounded)) return error.UnprovenContainerFrame;
+        return @intFromFloat(exact);
+    }
+
+    /// Horizontal writing-mode only. Existing independent layout witnesses
+    /// prove content width, not padding/border, and remain tied to generation.
+    pub fn marginForWidth(self: *Subject, units: f32, small: ?u32) !i32 {
+        const width: f64 = if (self.eligible_host) |host| measured: {
+            if (host.width.generation != self.stage.generation) return error.UnprovenContainerFrame;
+            break :measured @as(f64, @floatFromInt(host.width.content_px64)) / layout.subpixels_per_px;
+        } else @floatFromInt(small orelse return error.UnprovenContainerFrame);
+        const exact = width * @as(f64, units) / 100;
+        const stock: f32 = @as(f32, @floatCast(width)) * units / 100;
+        // Do not silently truncate at the old physical margin interface.
+        if (!std.math.isFinite(exact) or exact < 0 or exact > layout.max_viewport_axis or
+            @trunc(exact) != exact or exact != @as(f64, stock)) return error.UnprovenContainerFrame;
+        if (self.eligible_host == null) self.stage.fallback_small_width = small.?;
+        self.stage.margin_width_uses += 1;
         return @intFromFloat(exact);
     }
 

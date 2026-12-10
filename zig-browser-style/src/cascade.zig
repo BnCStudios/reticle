@@ -292,6 +292,7 @@ pub const MarginLength = union(enum) {
     px64: i32,
     percent: i32,
     auto,
+    cqw: f32,
 
     pub fn isZero(value: ?MarginLength) bool {
         const length = value orelse return true;
@@ -299,6 +300,7 @@ pub const MarginLength = union(enum) {
             .px, .px64 => |px| px == 0,
             .percent => |percent| percent == 0,
             .auto => false,
+            .cqw => false, // must bind the stage witness before use
         };
     }
 };
@@ -1894,12 +1896,39 @@ pub fn archiveRequiredDeepPositiveClass(source: []const u8, decoded: []u8) ?[]co
     if (source.len < 7 or source.len > max_selector_bytes or source[0] != '.') return null;
     var at: usize = 1;
     const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
-    if (!std.ascii.startsWithIgnoreCase(source[at..], ":is(")) return null;
-    const start = at + 4;
-    const branch = forgivingBranch(source, start, true) catch return null;
-    if (branch.end != source.len - 1 or source[branch.end] != ')' or branch.has_pseudo_element or trim(source[start..branch.end]).len == 0)
-        return null;
+    // Consecutive positive filters are conjunctive. A class token is still
+    // necessary with multiple :is()s or with commas nested inside an arm.
+    var filters: usize = 0;
+    while (at < source.len) {
+        if (filters == 4 or !std.ascii.startsWithIgnoreCase(source[at..], ":is(")) return null;
+        const start = at + 4;
+        const branch = forgivingBranch(source, start, true) catch return null;
+        if (branch.end == source.len or source[branch.end] != ')' or branch.has_pseudo_element or trim(source[start..branch.end]).len == 0)
+            return null;
+        at = branch.end + 1;
+        filters += 1;
+    }
+    if (filters == 0) return null;
     return decodeClassProofToken(token, decoded);
+}
+
+/// One whole raw outer arm. The depth-aware CSS scanner must distinguish
+/// escaped commas, quoted attributes, and nested functional lists.
+pub const max_archive_positive_class_arms: usize = 12;
+
+pub fn nextArchivePositiveClassArm(source: []const u8, at: *usize) ?[]const u8 {
+    if (source.len > max_selector_bytes * max_archive_positive_class_arms or at.* >= source.len) return null;
+    const begin = at.*;
+    const branch = forgivingBranch(source, begin, true) catch return null;
+    if (branch.has_pseudo_element) return null;
+    const arm = trim(source[begin..branch.end]);
+    if (arm.len == 0 or arm.len > max_selector_bytes) return null;
+    if (branch.end == source.len) {
+        at.* = source.len;
+    } else if (source[branch.end] == ',' and trim(source[branch.end + 1 ..]).len != 0) {
+        at.* = branch.end + 1;
+    } else return null;
+    return arm;
 }
 
 fn skipSelectorComments(s: []const u8, i: *usize) ParseError!void {
@@ -2449,6 +2478,28 @@ pub fn archivePositiveHover(source: []const u8) bool {
         if (i == source.len) return found;
         if (source[i] == ',' or source[i] == ')') return false;
         relation = takeCombinator(source, &i, .descendant);
+    }
+    return false;
+}
+
+/// The whole outer compound contains a positive functional filter with
+/// exactly one branch, and a necessary element in that branch directly
+/// requires :hover. No truth inference through :not/:has or alternatives.
+pub fn archiveRequiredNestedHover(source: []const u8) bool {
+    if (source.len == 0 or source.len > max_selector_bytes) return false;
+    var end: usize = 0;
+    var generated: ?GeneratedTarget = null;
+    const outer = parseCompoundDepth(source, &end, .start, &generated, .{ .escaped_classes = true, .proof_allow_hover = true }) catch return false;
+    if (end != source.len or generated != null or outer.class_count == 0) return false;
+    for (outer.tests[0..outer.tests_count]) |test_| {
+        if (test_ != .logical or (test_.logical.kind != .any and test_.logical.kind != .where)) continue;
+        const args = test_.logical.args;
+        var storage: [max_selector_parts]Compound = undefined;
+        var i: usize = 0;
+        const parts = readFunctionalBranch(args.source, &i, false, args.scope, &storage) catch continue;
+        if (i != args.source.len) continue; // another forgiving arm can match without hover
+        for (parts) |part| for (part.tests[0..part.tests_count]) |required|
+            if (required == .pseudo and required.pseudo == .proof_hover) return true;
     }
     return false;
 }
@@ -5148,7 +5199,8 @@ noinline fn sampleInitialAnimation(raw: []const u8, sampler: InitialKeyframeSamp
 }
 
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool) ParseError!Declarations {
-    @setEvalBranchQuota(16000);
+    // Compile-time work for the fixed property table; runtime declaration caps are unchanged.
+    @setEvalBranchQuota(24000);
     var declarations: Declarations = .{};
     var entries: DeclarationEntries = .{ .rest = body };
     var ordinary_or_legacy_count: usize = 0;
@@ -5304,6 +5356,19 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             continue;
         }
         if (!containers and std.ascii.eqlIgnoreCase(name, "container-type")) return error.UnsupportedProperty;
+        if (containers and !deferred and (std.ascii.eqlIgnoreCase(name, "margin-bottom") or std.ascii.eqlIgnoreCase(name, "margin-block-end"))) {
+            const token = LineHeight.singleToken(value) catch return error.UnsupportedValue;
+            if (token.len > 3 and std.ascii.eqlIgnoreCase(token[token.len - 3 ..], "cqw")) {
+                const n = font.number(token[0 .. token.len - 3]) orelse return error.UnsupportedValue;
+                const quantized: f32 = @floatCast(n);
+                if (n < 0 or n > 32768 or n != @as(f64, quantized)) return error.UnsupportedValue;
+                if (std.ascii.eqlIgnoreCase(name, "margin-bottom"))
+                    declarations.put("margin_bottom", fieldIndex("margin_bottom"), MarginLength{ .cqw = quantized }, important)
+                else
+                    declarations.put("margin_block_end", fieldIndex("margin_block_end"), MarginLength{ .cqw = quantized }, important);
+                continue;
+            }
+        }
         if (containers and !deferred and std.ascii.eqlIgnoreCase(name, "height")) {
             if (containerLength(value)) |cq| {
                 declarations.put("height", fieldIndex("height"), Height{ .container_length = cq }, important);
@@ -8785,4 +8850,13 @@ test "ARIA value comparison stays literal through nested selector functions" {
     const explicit = try parse("section:is([aria-selected$=true i]){display:none}");
     try std.testing.expectEqual(@as(?Display, .none), (try explicit.compute(group)).display);
     try std.testing.expectError(error.UnsupportedSelector, parse("input:is([type=hidden]){display:none}"));
+}
+
+test "archive group hover needs a parsed positive singleton functional witness" {
+    try std.testing.expect(archiveRequiredNestedHover(".group-hover\\:bg-sky-400\\/15:is(:where(.group):hover *)"));
+    try std.testing.expect(archiveRequiredNestedHover(".x:where(.group:hover *)"));
+    for ([_][]const u8{ ".x:is(.group:hover *, .always)", ".x:not(.group:hover *)", ".x:is(:not(:hover) *)",
+        ".x:is(:where(.group:hover) *)", ".x:is(.group:hover *),.always", ".x:is([data-label=':hover'])",
+        ".x:is(.group:hover *)::before", ".x:is(.group:hover *) .child",
+    }) |selector| try std.testing.expect(!archiveRequiredNestedHover(selector));
 }

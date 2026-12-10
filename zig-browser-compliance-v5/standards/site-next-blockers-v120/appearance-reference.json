@@ -1,0 +1,183 @@
+{
+  "accepted_boundary_cases": [
+    {
+      "case": "ua-box-sizing",
+      "width": 240,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 208,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "2473814118bc3734cc6e16c4b24052e4e2055d6a7ed738a5b28f9b90c3df40dd"
+    },
+    {
+      "case": "ua-box-sizing",
+      "width": 380,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 348,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "f21e7d8d72d36c270dc1fb20e0b9f5531ad1a245befd8540d3a4ca616c69c604"
+    },
+    {
+      "case": "ua-box-sizing",
+      "width": 720,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 688,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "25fae80fbde15a2a379b4d9cf6c263551befc0745be6db03990f9de260fadb02"
+    },
+    {
+      "case": "explicit-box-sizing",
+      "width": 240,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 208,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "2473814118bc3734cc6e16c4b24052e4e2055d6a7ed738a5b28f9b90c3df40dd"
+    },
+    {
+      "case": "explicit-box-sizing",
+      "width": 380,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 348,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "f21e7d8d72d36c270dc1fb20e0b9f5531ad1a245befd8540d3a4ca616c69c604"
+    },
+    {
+      "case": "explicit-box-sizing",
+      "width": 720,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 688,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "25fae80fbde15a2a379b4d9cf6c263551befc0745be6db03990f9de260fadb02"
+    },
+    {
+      "case": "other-dimensions",
+      "width": 240,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 206,
+        "y": 15,
+        "width": 26,
+        "height": 24
+      },
+      "stock_hash": "2473814118bc3734cc6e16c4b24052e4e2055d6a7ed738a5b28f9b90c3df40dd"
+    },
+    {
+      "case": "other-dimensions",
+      "width": 380,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 346,
+        "y": 15,
+        "width": 26,
+        "height": 24
+      },
+      "stock_hash": "f21e7d8d72d36c270dc1fb20e0b9f5531ad1a245befd8540d3a4ca616c69c604"
+    },
+    {
+      "case": "other-dimensions",
+      "width": 720,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 686,
+        "y": 15,
+        "width": 26,
+        "height": 24
+      },
+      "stock_hash": "25fae80fbde15a2a379b4d9cf6c263551befc0745be6db03990f9de260fadb02"
+    },
+    {
+      "case": "blockify-inline-block",
+      "width": 240,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 203,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "2473814118bc3734cc6e16c4b24052e4e2055d6a7ed738a5b28f9b90c3df40dd"
+    },
+    {
+      "case": "blockify-inline-block",
+      "width": 380,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 343,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "f21e7d8d72d36c270dc1fb20e0b9f5531ad1a245befd8540d3a4ca616c69c604"
+    },
+    {
+      "case": "blockify-inline-block",
+      "width": 720,
+      "native": "zig-styled-browser: UnsupportedTextIndent",
+      "geometry": {
+        "x": 683,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "stock_hash": "25fae80fbde15a2a379b4d9cf6c263551befc0745be6db03990f9de260fadb02"
+    }
+  ],
+  "refused_scope_cases": [
+    {
+      "case": "non-explicit-type",
+      "result": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    },
+    {
+      "case": "disabled",
+      "result": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    },
+    {
+      "case": "different-box-sizing",
+      "result": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    },
+    {
+      "case": "different-appearance",
+      "result": "zig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "case": "non-transparent-border",
+      "result": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    },
+    {
+      "case": "unreset-border",
+      "result": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    },
+    {
+      "case": "shadow",
+      "result": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    },
+    {
+      "case": "out-of-profile-static",
+      "result": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    }
+  ],
+  "renderer": "1b624ccb502517f555efb3fdc20f7bb00927ddbb9b0ef4dc29fbbc6e0982e5bd"
+}

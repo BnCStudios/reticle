@@ -8,11 +8,15 @@ const Request = struct {
     unit: []const u8 = "number",
     assign: ?f64 = null,
     to: ?[]const u8 = null,
+    to_sum: ?[]const []const u8 = null,
     property: []const u8 = "",
     source: []const u8 = "",
     entries: []const Entry = &.{},
     equals: []const u8 = &.{},
     target: ?u8 = null,
+    method: ?typed.Store.Method = null,
+    arguments: []const u8 = &.{},
+    export_tree: bool = false,
 };
 const Entry = struct {
     op: typed.Op,
@@ -31,14 +35,49 @@ const Response = struct {
     percent_hint: ?typed.Base = null,
     serialized: ?[]const u8 = null,
     equal: ?bool = null,
+    terms: ?[]const typed.Value = null,
+    tree: ?[]const Object = null,
 };
 
+const Object = struct {
+    op: typed.Op,
+    value: ?f64 = null,
+    unit: ?typed.Unit = null,
+    powers: [7]i8,
+    percent_hint: ?typed.Base = null,
+    args: [8]u16 = @splat(0),
+    len: usize = 0,
+};
+const Graph = struct {
+    objects: [96]Object = undefined,
+    len: usize = 0,
+    budget: usize = 192,
+    fn build(g: *Graph, s: *const typed.Store, at: u8) typed.Fault!u8 {
+        if (g.len == g.objects.len or g.budget == 0) return error.Unsupported;
+        g.budget -= 1;
+        const id: u8 = @intCast(g.len);
+        g.len += 1;
+        const typ = try s.numericType(at);
+        const shape = try s.kind(at);
+        var out: Object = .{ .op = shape, .powers = typ.powers, .percent_hint = typ.percent_hint };
+        if (shape == .unit) {
+            const n = try s.value(at);
+            out.value = n.magnitude;
+            out.unit = n.unit;
+        }
+        const children = try s.childIndexes(at);
+        for (children, out.args[0..children.len]) |a, *dest| dest.* = try g.build(s, a);
+        out.len = children.len;
+        g.objects[id] = out;
+        return id;
+    }
+};
 pub fn main(init: std.process.Init) u8 {
     run(init) catch return 2;
     return 0;
 }
 
-fn result(r: Request, serial: *[256]u8) typed.Fault!Response {
+fn result(r: Request, serial: *[256]u8, terms: *typed.ConvertedSum, graph: *Graph) typed.Fault!Response {
     if (r.mode == .math) {
         if (r.entries.len > 64 or r.entries.len == 0) return error.Unsupported;
         var s: typed.Store = .{};
@@ -50,7 +89,18 @@ fn result(r: Request, serial: *[256]u8) typed.Fault!Response {
             else
                 try s.make(node.op, node.args);
         }
-        const chosen = r.target orelse @as(u8, @intCast(s.len - 1));
+        const receiver = r.target orelse @as(u8, @intCast(s.len - 1));
+        const chosen = if (r.method) |m| try s.apply(m, receiver, r.arguments) else receiver;
+        if (r.to_sum) |order| {
+            terms.* = try s.toSum(chosen, order);
+            var ty = terms.items[0].numericType();
+            for (terms.values()[1..]) |entry| ty = try ty.add(entry.numericType());
+            return .{ .op = .sum, .powers = ty.powers, .percent_hint = ty.percent_hint, .terms = terms.values() };
+        }
+        if (r.to) |unit| {
+            const v = try s.to(chosen, unit);
+            return .{ .op = .unit, .value = v.magnitude, .unit = @tagName(v.unit), .powers = v.numericType().powers };
+        }
         const op = try s.kind(chosen);
         const numeric_type = try s.numericType(chosen);
         var out: Response = .{ .op = op, .powers = numeric_type.powers, .percent_hint = numeric_type.percent_hint };
@@ -62,6 +112,10 @@ fn result(r: Request, serial: *[256]u8) typed.Fault!Response {
         if (r.equals.len > 0) {
             out.equal = true;
             for (r.equals) |other| out.equal = out.equal.? and s.equals(chosen, other);
+        }
+        if (r.export_tree) {
+            _ = try graph.build(&s, chosen);
+            out.tree = graph.objects[0..graph.len];
         }
         return out;
     }
@@ -89,8 +143,24 @@ fn run(init: std.process.Init) !void {
     const bytes = try input.interface.allocRemaining(init.arena.allocator(), .limited(32768));
     const json = try std.json.parseFromSliceLeaky(Request, init.arena.allocator(), bytes, .{ .max_value_len = 4096, .allocate = .alloc_always });
     var scratch: [256]u8 = undefined;
-    const reply = result(json, &scratch) catch |err| Response{ .fault = @errorName(err) };
+    var terms: typed.ConvertedSum = undefined;
+    var graph: Graph = .{};
+    const reply = result(json, &scratch, &terms, &graph) catch |err| Response{ .fault = @errorName(err) };
     var output = std.Io.File.stdout().writer(init.io, &output_buffer);
-    try std.json.Stringify.value(reply, .{}, &output.interface);
+    if (reply.terms != null or reply.tree != null) {
+        try std.json.Stringify.value(reply, .{}, &output.interface);
+    } else {
+        // Preserve the existing probe's exact result schema for old modes.
+        try std.json.Stringify.value(.{
+            .fault = reply.fault,
+            .op = reply.op,
+            .value = reply.value,
+            .unit = reply.unit,
+            .powers = reply.powers,
+            .percent_hint = reply.percent_hint,
+            .serialized = reply.serialized,
+            .equal = reply.equal,
+        }, .{}, &output.interface);
+    }
     try output.interface.flush();
 }

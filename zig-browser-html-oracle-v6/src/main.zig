@@ -4,6 +4,7 @@ const browser = @import("browser_tree.zig");
 const serializer = @import("serialize.zig");
 const html_bytes = @import("html_bytes.zig");
 const parser_writes = @import("parser_writes.zig");
+const parser_dom = @import("parser_dom.zig");
 
 const limits: dom.Limits = .{ .nodes = 4096, .depth = 128 };
 const Row = struct { kind: dom.Kind, parent: ?u16, value: []const u8 };
@@ -37,7 +38,8 @@ fn run(init: std.process.Init) !void {
     const detailed = fragment or std.mem.eql(u8, args[1], "snapshot-dom");
     const scripting_enabled = std.mem.eql(u8, args[1], "snapshot-parse-scripting-enabled");
     const execute_writes = std.mem.eql(u8, args[1], "snapshot-parser-writes");
-    const observe_document = execute_writes or scripting_enabled or std.mem.eql(u8, args[1], "snapshot-parse-inert");
+    const execute_dom = std.mem.eql(u8, args[1], "snapshot-parser-dom");
+    const observe_document = execute_dom or execute_writes or scripting_enabled or std.mem.eql(u8, args[1], "snapshot-parse-inert");
     if (!strict and !detailed and !observe_document and !std.mem.eql(u8, args[1], "snapshot")) return error.ExpectedSnapshot;
     const allocator = init.arena.allocator();
     var in_buffer: [4096]u8 = undefined;
@@ -54,6 +56,8 @@ fn run(init: std.process.Init) !void {
         const scripting: browser.ParserScripting = if (scripting_enabled) .enabled else .disabled;
         const observed = (if (execute_writes)
             parser_writes.observe(allocator, bytes, limits)
+        else if (execute_dom)
+            parser_dom.observe(allocator, bytes, limits)
         else
             browser.observeDocumentWithParserScripting(allocator, bytes, limits, scripting)) catch |err| {
             if (err == error.OutOfMemory) return err;
