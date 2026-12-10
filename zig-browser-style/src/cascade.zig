@@ -115,6 +115,7 @@ pub const FontFeatures = @import("font_feature_settings.zig").Settings;
 pub const FontNumeric = enum { normal, tabular };
 pub const FontVariations = enum { normal };
 pub const TextOverflow = enum { clip, ellipsis };
+pub const ObjectFit = enum { fill, cover };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
 pub const Outline = @import("outline_value.zig");
@@ -182,7 +183,7 @@ pub const GeneratedContent = @import("generated_content.zig").Value;
 const TextStyle = @import("text_style.zig");
 pub const TextAlign = TextStyle.Align;
 pub const TextAlignLast = TextStyle.LastAlign;
-pub const TextTransform = enum { none, uppercase, lowercase };
+pub const TextTransform = enum { none, uppercase, lowercase, capitalize };
 pub const TextDecorationLine = enum { none, underline };
 pub const UnderlineLength = union(enum) { auto, px: i8, fractional_px: f64 };
 pub const TextDecorationColor = union(enum) { current_color, rgba: Color };
@@ -314,6 +315,8 @@ pub const Style = struct {
     background_clip: ?BackgroundClip = null,
     background_attachment: ?BackgroundAttachment = null,
     background_image: ?StaticBackground.Decl = null,
+    border_image_source: ?BorderImageSource = null,
+    border_image_slice: ?BorderImageSlice = null,
     background_position: ?StaticBackground.Decl = null,
     background_repeat: ?StaticBackground.Decl = null,
     background_size: ?StaticBackground.Decl = null,
@@ -452,6 +455,7 @@ pub const Style = struct {
     margin_inline_end: ?MarginLength = null,
     margin_block_start: ?MarginLength = null,
     margin_block_end: ?MarginLength = null,
+    object_fit: ?ObjectFit = null,
     box_sizing: ?BoxSizing = null,
 
     pub fn hasColumns(style: Style) bool {
@@ -824,7 +828,10 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
+pub const BorderImageBands = @import("border_image_bands.zig");
+pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
+pub const BorderImageSlice = union(enum) { percent100, number: u32 };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -2828,6 +2835,17 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime @FieldType(Style, field) == ?BorderImageSource) {
+        if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
+        return .{ .bands = BorderImageBands.parse(value) catch return error.UnsupportedValue };
+    }
+    if (comptime @FieldType(Style, field) == ?BorderImageSlice) {
+        if (std.mem.eql(u8, value, "100%")) return .percent100;
+        const n = font.number(value) orelse return error.UnsupportedValue;
+        if (!std.math.isFinite(n) or n < 1 or n > 64 or @trunc(n) != n) return error.UnsupportedValue;
+        return .{ .number = @intFromFloat(n) };
+    }
+    if (comptime std.mem.eql(u8, field, "object_fit")) return keyword(value, ObjectFit, &.{ .{ "fill", .fill }, .{ "cover", .cover } });
     if (comptime std.mem.eql(u8, field, "text_box_trim")) return textBoxTrim(value);
     if (comptime std.mem.eql(u8, field, "text_box_edge")) return textBoxEdge(value);
     if (comptime std.mem.eql(u8, field, "box_decoration_break")) return keyword(value, BoxDecorationBreak, &.{ .{ "slice", .slice }, .{ "clone", .clone } });
@@ -2906,7 +2924,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     }
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return switch (T) {
-        TextTransform => try keyword(value, TextTransform, &.{ .{ "none", .none }, .{ "uppercase", .uppercase }, .{ "lowercase", .lowercase } }),
+        TextTransform => try keyword(value, TextTransform, &.{ .{ "none", .none }, .{ "uppercase", .uppercase }, .{ "lowercase", .lowercase }, .{ "capitalize", .capitalize } }),
         Float => try keyword(value, Float, &.{ .{ "none", .none }, .{ "left", .left }, .{ "right", .right } }),
         Clear => try keyword(value, Clear, &.{ .{ "none", .none }, .{ "left", .left }, .{ "right", .right }, .{ "both", .both } }),
         Columns.Count => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .integer = try Columns.integer(value) },
@@ -3864,6 +3882,16 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         };
         return AnimationDelay.parse(raw) catch return error.UncertifiedComputedValue;
     }
+    if (deferred == .border_image_reset) {
+        if (comptime @FieldType(Style, field) != ?BorderImageSource and @FieldType(Style, field) != ?BorderImageSlice) unreachable;
+        if (deferred.border_image_reset.len != 0) {
+            var border_scratch: [vars.max_tokens]u8 = undefined;
+            const resolved = (try resolver.resolve(deferred.border_image_reset, 0, &border_scratch)) orelse return null;
+            if (std.ascii.eqlIgnoreCase(resolved, "inherit")) return @field(parent.style, field);
+            // The companion border declarations certify the shorthand grammar.
+        }
+        return null;
+    }
     if (deferred == .background_reset) {
         if (comptime @FieldType(Style, field) != ?StaticBackground.Decl) unreachable;
         return null;
@@ -4240,6 +4268,13 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
     if (comptime std.mem.eql(u8, field, "appearance")) {
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return error.UnsupportedValue;
     }
+    if (comptime @FieldType(Style, field) == ?BorderImageSource or @FieldType(Style, field) == ?BorderImageSlice) {
+        if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putDeferred(field, index, .{ .border_image_reset = "" }, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime @FieldType(Style, field) == ?StaticBackground.Decl) {
         // The published style may borrow authored stylesheet bytes, but
         // never the transient var() resolver buffer.
@@ -4357,6 +4392,13 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, initialLonghand(field).?, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
+    if (comptime std.mem.eql(u8, field, "object_fit")) {
+        if (deferred) return error.UnsupportedValue;
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, ObjectFit.fill, important);
         return declarations.put(field, index, try parseLonghand(field, value), important);
     }
     if (comptime @FieldType(Style, field) == ?FontLigatures) {
@@ -5014,6 +5056,13 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         if (value.len == 0) return error.InvalidSyntax;
         if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
+        // Opera's obsolete prefix is not recognized by the reference
+        // browser and must not override the modern property, even !important.
+        if (std.ascii.eqlIgnoreCase(name, "-o-object-fit")) {
+            if (deferred) return error.UnsupportedValue;
+            _ = try parseLonghand("object_fit", value);
+            continue;
+        }
         if (!deferred and try definitelyInvalidBoxSize(name, value)) continue;
         const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
         if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "box-shadow") and
@@ -5276,6 +5325,15 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             const legacy = try legacyBorder(&declarations, property, value, deferred, important);
             if (!deferred) _ = try parseBorder(property, value);
             declarations.borders.add(property, value, deferred, important, !legacy, declarations.source_declaration);
+            if (property.group == .full) {
+                inline for (.{ "border_image_source", "border_image_slice" }) |field| {
+                    const index = comptime fieldIndex(field);
+                    if (inherits and !deferred)
+                        declarations.putInherit(field, index, important)
+                    else
+                        declarations.putDeferred(field, index, .{ .border_image_reset = if (deferred) value else "" }, important);
+                }
+            }
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "background")) {

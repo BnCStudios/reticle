@@ -177,7 +177,13 @@ const OrthogonalOverlayPlan = struct {
     height: u32,
 };
 
+pub const BorderImagePaint = struct {
+    edges: [2]cascade.BorderImageBands.Rect,
+    color: cascade.Color,
+};
+
 pub const StyledBox = struct {
+    border_image: ?BorderImagePaint = null,
     inline_bands: ?cascade.StaticBackground.HorizontalBands.PaintList = null,
     orthogonal_overlay: ?OrthogonalOverlay = null,
     geometry: layout.Box,
@@ -232,6 +238,7 @@ pub const SvgPath = struct {
 pub const SvgGraphic = struct {
     view_box: SvgViewport,
     blockified_flex: bool = false,
+    cover: bool = false,
     start: u8,
     count: u8,
 };
@@ -1046,6 +1053,7 @@ const State = struct {
     ua_text_color: ?cascade.Color = null,
     ws: ?cascade.WhiteSpace = null,
     turkic_case: bool = false,
+    latin_title_case: bool = true,
     english_default_latin: bool = false,
     hidden: bool = false,
     paint_clipped: bool = false,
@@ -2006,7 +2014,32 @@ fn turkicLanguage(lang: []const u8) bool {
 /// fragments, DOM source and ownership remain unchanged. Layout and paint
 /// consume these same mapped glyphs. Multi-byte and locale-specific casing
 /// are not approximated by the admitted ASCII typography path.
-fn mapVisualText(bytes: []u8, transform: cascade.TextTransform, turkic: bool) !void {
+/// The conservative English subset covers alphabetic runs separated by
+/// CSS whitespace. The prior normalized byte carries word context across
+/// eligible inline fragments. Unknown punctuation, digits, Unicode, and
+/// locale-specific title casing cannot be safely changed by this lane.
+fn capitalizeAscii(bytes: []u8, previous: ?u8, english: bool) !void {
+    if (bytes.len == 0) return;
+    if (!english) return error.UnsupportedUnicodeTextTransform;
+    if (previous) |ch| {
+        if (!whitespace(ch) and !std.ascii.isAlphabetic(ch)) return error.UnsupportedUnicodeTextTransform;
+    }
+    for (bytes) |ch| {
+        if (!whitespace(ch) and !std.ascii.isAlphabetic(ch)) return error.UnsupportedUnicodeTextTransform;
+    }
+    var at_start = if (previous) |ch| whitespace(ch) else true;
+    for (bytes) |*ch| {
+        if (whitespace(ch.*)) {
+            at_start = true;
+        } else {
+            if (at_start) ch.* = std.ascii.toUpper(ch.*);
+            at_start = false;
+        }
+    }
+}
+
+fn mapVisualText(bytes: []u8, transform: cascade.TextTransform, turkic: bool, previous: ?u8, english: bool) !void {
+    if (transform == .capitalize) return capitalizeAscii(bytes, previous, english);
     if (transform == .none) return;
     for (bytes) |ch| {
         if (ch > 0x7f or (turkic and ((transform == .uppercase and ch == 'i') or
@@ -2014,7 +2047,7 @@ fn mapVisualText(bytes: []u8, transform: cascade.TextTransform, turkic: bool) !v
             return error.UnsupportedUnicodeTextTransform;
     }
     for (bytes) |*ch| ch.* = switch (transform) {
-        .none => unreachable,
+        .none, .capitalize => unreachable,
         .uppercase => std.ascii.toUpper(ch.*),
         .lowercase => std.ascii.toLower(ch.*),
     };
@@ -5227,6 +5260,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const lang = languageAttribute(element, prefs.recovered_static_xhtml);
                 if (lang) |local| {
                     state.turkic_case = turkicLanguage(local);
+                    const primary = local[0 .. std.mem.indexOfScalar(u8, local, '-') orelse local.len];
+                    state.latin_title_case = local.len == 0 or dom.eq(primary, "en");
                     state.english_default_latin = englishDefaultLatin(local);
                 }
                 for (element.attributes) |attr| {
@@ -6274,6 +6309,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const bytes = prefs.offline_images.?.availableSrc(src orelse return error.UnprovedHtmlImageResource) orelse
                             return error.UnprovedHtmlImageResource;
                         const art = try static_svg_background.readHostedSvg(bytes, null);
+                        if (style.object_fit == .cover and art.dimensions_present) {
+                            const vb = art.picture.view_box;
+                            // The hosted SVG's internal (meet) viewport maps
+                            // onto the object-fit cover viewport only when the
+                            // natural aspect ratio and viewBox agree.
+                            if (vb.width * art.height != vb.height * art.width)
+                                return error.UnsupportedHtmlImageScope;
+                        }
+
                         const dims = try html_image.resolve(w, h, style.max_width, (body_flow orelse return error.UnsupportedHtmlImageScope).width, .{
                             .w = art.width, .h = art.height, .has_dimensions = art.dimensions_present,
                         });
@@ -6853,7 +6897,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             const old_pending = spans[owner].pending;
             const old_weight = spans[owner].pending_weight;
             try normalize(next.labels[next.used..], &spans[owner], value, if (select_label != null) .normal else plans[owner].white_space, attrs != null, prefs.html_character_reference);
-            try mapVisualText(next.labels[start .. next.used + spans[owner].len], state.computed.style.text_transform orelse .none, state.turkic_case);
+            const previous = if (start == next.used) null else next.labels[start - 1];
+            try mapVisualText(next.labels[start .. next.used + spans[owner].len], state.computed.style.text_transform orelse .none, state.turkic_case, previous, state.latin_title_case);
             // The fixed glyph rasterizer has no authored font metrics. Do not
             // return a convincing-looking but wrongly sized text frame.
             if (start != next.used + spans[owner].len) {
@@ -7948,7 +7993,36 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 placed.items[0].rect.w != inline_box.w)) return error.UnsupportedInlineBandScope;
             break :bands placed;
         } else null;
+        const border_image: ?BorderImagePaint = if (plan.style.border_image_source) |image_source| switch (image_source) {
+            .none => null,
+            .bands => |recipe| parse_image: {
+                const slice = plan.style.border_image_slice orelse return error.UnsupportedBorderImageGeometry;
+                if (slice != .number or plan.generated or plan.block or box.continuations != null or
+                    box.horizontal != null or hasTranslation(plan.style) or !cascade.PaintRadius.squareAll(plan.style.paintRadii()) or
+                    (plan.style.background_clip orelse .border_box) != .border_box or plan.style.box_shadow != null)
+                    return error.UnsupportedBorderImageGeometry;
+                const full = if (box.precise) |v| v.snapRect(box.rect.x, box.rect.width) else box.rect;
+                const e = if (plan.border_edges) |edges| edges.widths() else layout.Insets{
+                    .top = plan.style.border_width orelse 0,
+                    .right = plan.style.border_width orelse 0,
+                    .bottom = plan.style.border_width orelse 0,
+                    .left = plan.style.border_width orelse 0,
+                };
+                const edges = cascade.BorderImageBands.edgeRects(recipe, .{
+                    .x = @intCast(full.x),
+                    .y = @intCast(full.y),
+                    .width = full.width,
+                    .height = full.height,
+                }, .{ e.top, e.right, e.bottom, e.left }, slice.number) catch return error.UnsupportedBorderImageGeometry;
+                break :parse_image .{ .edges = edges, .color = .{
+                    .r = recipe.ink[0],
+                    .g = recipe.ink[1],
+                    .b = recipe.ink[2],
+                } };
+            },
+        } else null;
         next.boxes[i] = .{
+            .border_image = border_image,
             .inline_bands = inline_bands,
             .orthogonal_overlay = orthogonal_overlay,
             .geometry = if (plan.style.pointer_events == .none or hiddenVisibility(plan.style)) noPointerAction(box) else box,
@@ -8027,6 +8101,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (width != expected_width or height != expected_height) return error.UnsupportedSvgFlexViewport;
             }
             try next.appendSvg(i, picture, plan.flex_item and plan.inline_svg_line == null);
+            if (plan.replaced_block_size != null and plan.style.object_fit == .cover)
+                next.svg_graphics[i].?.cover = true;
         }
     }
     if (responsive_table) |*table| {

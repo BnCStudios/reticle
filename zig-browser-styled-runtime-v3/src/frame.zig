@@ -263,7 +263,30 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                     }
                 }
             }
-            if (item.border_edges) |edges| {
+            if (item.border_image) |image| {
+                // Slice in the complete device-snapped image area; viewport
+                // and ancestor clipping apply to the two destination edges.
+                const image_clip = if (box.visible_precise) |v| v.snapRect(rect.x, rect.width) else rect;
+                for (image.edges) |edge| {
+                    const snapped: layout.Rect = .{
+                        .x = @intCast(edge.x),
+                        .y = @intCast(edge.y),
+                        .width = edge.width,
+                        .height = edge.height,
+                    };
+                    const active = layout.clipVertical(snapped, null, options.height, options.scroll_y) orelse continue;
+                    const x0 = @max(image_clip.x, active.rect.x);
+                    const x1 = @min(image_clip.x + image_clip.width, active.rect.x + active.rect.width);
+                    const y0 = @max(image_clip.y, active.rect.y);
+                    const y1 = @min(image_clip.y + image_clip.height, active.rect.y + active.rect.height);
+                    if (x0 < x1 and y0 < y1) try instances.pushRect(.{
+                        .x = x0,
+                        .y = y0,
+                        .width = x1 - x0,
+                        .height = y1 - y0,
+                    }, colorOf(image.color), box.id);
+                }
+            } else if (item.border_edges) |edges| {
                 const before = events.items.len;
                 try paintIndependentEdges(&events, allocator, instances.count, border_rect, border_precise, options.scroll_y, .{
                     paintEdge(edges.top), paintEdge(edges.right), paintEdge(edges.bottom), paintEdge(edges.left),
@@ -1223,14 +1246,25 @@ fn snapOverlayEdge(value: u32) u32 {
     return ((value + unit / 2) / unit) * unit;
 }
 
-fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
+fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize) !void {
     const v = svg.graphic.view_box;
-    try w.writeAll("<svg data-kind=\"svg-path-viewport\" x=\"");
-    try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
-    try w.writeAll("\" y=\"");
     const snap_viewport = svg.horizontal != null or svg.graphic.blockified_flex or svg.inline_strut;
     const py = if (snap_viewport) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
     const ph = if (snap_viewport) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
+    if (svg.graphic.cover) {
+        try w.print("<clipPath id=\"object-cover-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"", .{event_id});
+        try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
+        try w.writeAll("\" y=\"");
+        try writePoint64(w, @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
+        try w.writeAll("\" width=\"");
+        try writePoint64(w, svg.rect.width * layout.subpixels_per_px);
+        try w.writeAll("\" height=\"");
+        try writePoint64(w, ph);
+        try w.print("\"/></clipPath><g clip-path=\"url(#object-cover-{d})\">\n", .{event_id});
+    }
+    try w.writeAll("<svg data-kind=\"svg-path-viewport\" x=\"");
+    try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
+    try w.writeAll("\" y=\"");
     try writePoint64(w, @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
     try w.writeAll("\" width=\"");
     try writePoint64(w, svg.rect.width * layout.subpixels_per_px);
@@ -1245,6 +1279,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
         try w.writeAll("\" data-layout-y=\"");
         try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
     }
+    if (svg.graphic.cover) try w.writeAll("\" preserveAspectRatio=\"xMidYMid slice");
     try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"hidden\">\n", .{ v.x, v.y, v.width, v.height });
     for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count]) |path| {
         if (path.fill.a == 0 and path.stroke == null) continue;
@@ -1269,6 +1304,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
         try w.writeAll("\"/>\n");
     }
     try w.writeAll("</svg>\n");
+    if (svg.graphic.cover) try w.writeAll("</g>\n");
 }
 
 fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, rects: []const Instance, placed: []const PaintEvent, fonts: ?*const TrustedFonts) !void {
@@ -1338,7 +1374,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writeFillAlpha(w, g.color[3]);
                     try w.writeAll("/>\n");
                 },
-                .svg => |svg| try writeSvgGraphic(w, svg),
+                .svg => |svg| try writeSvgGraphic(w, svg, p),
                 .conic => |c| {
                     const rect = c.paint.rect;
                     conic_pixels += rect.width * rect.height;
