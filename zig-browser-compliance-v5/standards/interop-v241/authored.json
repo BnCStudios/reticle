@@ -1,0 +1,802 @@
+[
+  {
+    "name": "declaration preserves raw UTF-8 comments and real delimiters",
+    "source": "/* outside */function /* a */ F /* b */ (/* c */ x, y) /* d */ { /* caf\u00e9 \u8702 */ return x+y; }/* also outside */\nassert.sameValue(Function.prototype.toString.call(F), \"function /* a */ F /* b */ (/* c */ x, y) /* d */ { /* caf\u00e9 \u8702 */ return x+y; }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "declaration preserves raw UTF-8 comments and real delimiters",
+    "source": "\"use strict\";\n/* outside */function /* a */ F /* b */ (/* c */ x, y) /* d */ { /* caf\u00e9 \u8702 */ return x+y; }/* also outside */\nassert.sameValue(Function.prototype.toString.call(F), \"function /* a */ F /* b */ (/* c */ x, y) /* d */ { /* caf\u00e9 \u8702 */ return x+y; }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "anonymous function keeps own source independent of inferred or rewritten name",
+    "source": "const f=/* outside */function /* anonymous */ (x = 1, ...tail) { return x + tail.length; }/* after */; Object.defineProperty(f,\"name\",{value:\"unrelated\"});\nassert.sameValue(f.toString(), \"function /* anonymous */ (x = 1, ...tail) { return x + tail.length; }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "anonymous function keeps own source independent of inferred or rewritten name",
+    "source": "\"use strict\";\nconst f=/* outside */function /* anonymous */ (x = 1, ...tail) { return x + tail.length; }/* after */; Object.defineProperty(f,\"name\",{value:\"unrelated\"});\nassert.sameValue(f.toString(), \"function /* anonymous */ (x = 1, ...tail) { return x + tail.length; }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bare concise arrow excludes lookahead comment",
+    "source": "let f=/* outer */x /* before arrow */ => /* in body */ 'a'/* trailing */;\nassert.sameValue(f.toString(), \"x /* before arrow */ => /* in body */ 'a'\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bare concise arrow excludes lookahead comment",
+    "source": "\"use strict\";\nlet f=/* outer */x /* before arrow */ => /* in body */ 'a'/* trailing */;\nassert.sameValue(f.toString(), \"x /* before arrow */ => /* in body */ 'a'\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "nested concise arrow ends at right paren",
+    "source": "let f=/* outer */(x = 9) => ( x + 1 )/* trailing */;\nassert.sameValue(f.toString(), \"(x = 9) => ( x + 1 )\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "nested concise arrow ends at right paren",
+    "source": "\"use strict\";\nlet f=/* outer */(x = 9) => ( x + 1 )/* trailing */;\nassert.sameValue(f.toString(), \"(x = 9) => ( x + 1 )\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "block arrow preserves inside braces",
+    "source": "let f=/* outer */(x /* argument comment */)=>{ /* begin */ return x; }/* trailing */;\nassert.sameValue(f.toString(), \"(x /* argument comment */)=>{ /* begin */ return x; }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "block arrow preserves inside braces",
+    "source": "\"use strict\";\nlet f=/* outer */(x /* argument comment */)=>{ /* begin */ return x; }/* trailing */;\nassert.sameValue(f.toString(), \"(x /* argument comment */)=>{ /* begin */ return x; }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "concise arrow template retains final backtick",
+    "source": "let f=/* outer */(x) => `hello ${x} world`/* trailing */;\nassert.sameValue(f.toString(), \"(x) => `hello ${x} world`\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "name": "concise arrow template retains final backtick",
+    "source": "\"use strict\";\nlet f=/* outer */(x) => `hello ${x} world`/* trailing */;\nassert.sameValue(f.toString(), \"(x) => `hello ${x} world`\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "name": "literal plain method exact span",
+    "source": "const o={/* outside */ method /* between */ (x) { /* body */ return x; } /* outside */};\nassert.sameValue(o.method.toString(), \"method /* between */ (x) { /* body */ return x; }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "literal plain method exact span",
+    "source": "\"use strict\";\nconst o={/* outside */ method /* between */ (x) { /* body */ return x; } /* outside */};\nassert.sameValue(o.method.toString(), \"method /* between */ (x) { /* body */ return x; }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "computed method uses original expression not evaluated key",
+    "source": "const name=\"same\";const o={[ /* comment */ name /* comment */ ] (x) { return x; }};\nassert.sameValue(o.same.toString(), \"[ /* comment */ name /* comment */ ] (x) { return x; }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "computed method uses original expression not evaluated key",
+    "source": "\"use strict\";\nconst name=\"same\";const o={[ /* comment */ name /* comment */ ] (x) { return x; }};\nassert.sameValue(o.same.toString(), \"[ /* comment */ name /* comment */ ] (x) { return x; }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "object getter captures get token with source comments",
+    "source": "const o={/* outside */get /* a */ value /* b */ () /* c */ { return 9; }/* outside */};\nassert.sameValue(Object.getOwnPropertyDescriptor(o,\"value\").get.toString(), \"get /* a */ value /* b */ () /* c */ { return 9; }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "object getter captures get token with source comments",
+    "source": "\"use strict\";\nconst o={/* outside */get /* a */ value /* b */ () /* c */ { return 9; }/* outside */};\nassert.sameValue(Object.getOwnPropertyDescriptor(o,\"value\").get.toString(), \"get /* a */ value /* b */ () /* c */ { return 9; }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "computed object setter captures set and original key expression",
+    "source": "const key=\"value\";const o={set /* a */ [ /* b */ key ] /* c */ (v) { /* d */ }};\nassert.sameValue(Object.getOwnPropertyDescriptor(o,\"value\").set.toString(), \"set /* a */ [ /* b */ key ] /* c */ (v) { /* d */ }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "computed object setter captures set and original key expression",
+    "source": "\"use strict\";\nconst key=\"value\";const o={set /* a */ [ /* b */ key ] /* c */ (v) { /* d */ }};\nassert.sameValue(Object.getOwnPropertyDescriptor(o,\"value\").set.toString(), \"set /* a */ [ /* b */ key ] /* c */ (v) { /* d */ }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "class declaration keeps all bytes including original heritage",
+    "source": "/* outer */class /* a */ C extends /* b */ class Parent {} /* c */ { static /* d */ f() {/* e */} }/* trailing */\nassert.sameValue(C.toString(), \"class /* a */ C extends /* b */ class Parent {} /* c */ { static /* d */ f() {/* e */} }\");\nassert.sameValue(C.f.toString(), \"f() {/* e */}\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "class declaration keeps all bytes including original heritage",
+    "source": "\"use strict\";\n/* outer */class /* a */ C extends /* b */ class Parent {} /* c */ { static /* d */ f() {/* e */} }/* trailing */\nassert.sameValue(C.toString(), \"class /* a */ C extends /* b */ class Parent {} /* c */ { static /* d */ f() {/* e */} }\");\nassert.sameValue(C.f.toString(), \"f() {/* e */}\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "anonymous class and actual constructor source span",
+    "source": "const C=/* outside */class /* a */ { constructor /* b */ () { /* c */ } }/* outside */;\nassert.sameValue(C.toString(), \"class /* a */ { constructor /* b */ () { /* c */ } }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "anonymous class and actual constructor source span",
+    "source": "\"use strict\";\nconst C=/* outside */class /* a */ { constructor /* b */ () { /* c */ } }/* outside */;\nassert.sameValue(C.toString(), \"class /* a */ { constructor /* b */ () { /* c */ } }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "source code CRLF preserved verbatim",
+    "source": "function F() {\r\n/* inside */\r\nreturn false;\r\n}\nassert.sameValue(F.toString(), \"function F() {\\r\\n/* inside */\\r\\nreturn false;\\r\\n}\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "source code CRLF preserved verbatim",
+    "source": "\"use strict\";\nfunction F() {\r\n/* inside */\r\nreturn false;\r\n}\nassert.sameValue(F.toString(), \"function F() {\\r\\n/* inside */\\r\\nreturn false;\\r\\n}\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "source code CR preserved verbatim",
+    "source": "function F() {\r/* inside */\rreturn false;\r}\nassert.sameValue(F.toString(), \"function F() {\\r/* inside */\\rreturn false;\\r}\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "source code CR preserved verbatim",
+    "source": "\"use strict\";\nfunction F() {\r/* inside */\rreturn false;\r}\nassert.sameValue(F.toString(), \"function F() {\\r/* inside */\\rreturn false;\\r}\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "native representation is intrinsic identity, not configurable name",
+    "source": "function f(){} const bound=f.bind(null); Object.defineProperty(bound,\"name\",{value:\"unrelated\"}); Object.defineProperty(Math.abs,\"name\",{value:\"changed\"});\nassert.sameValue(bound.toString(), \"function () { [native code] }\");\nassert.sameValue(Math.abs.toString(), \"function abs() { [native code] }\");\nassert.sameValue(Function.prototype.toString.toString(), \"function toString() { [native code] }\");\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "native representation is intrinsic identity, not configurable name",
+    "source": "\"use strict\";\nfunction f(){} const bound=f.bind(null); Object.defineProperty(bound,\"name\",{value:\"unrelated\"}); Object.defineProperty(Math.abs,\"name\",{value:\"changed\"});\nassert.sameValue(bound.toString(), \"function () { [native code] }\");\nassert.sameValue(Math.abs.toString(), \"function abs() { [native code] }\");\nassert.sameValue(Function.prototype.toString.toString(), \"function toString() { [native code] }\");\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "noncallable receiver raises genuine TypeError",
+    "source": "const stringify=Function.prototype.toString;\nassert.throws(TypeError,()=>stringify.call({})); assert.throws(TypeError,()=>stringify.call(null));",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "noncallable receiver raises genuine TypeError",
+    "source": "\"use strict\";\nconst stringify=Function.prototype.toString;\nassert.throws(TypeError,()=>stringify.call({})); assert.throws(TypeError,()=>stringify.call(null));",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary Object type tag remains distinct",
+    "source": "function F(){} const g=F.bind(null);\nassert.sameValue(Object.prototype.toString.call(g),\"[object Function]\"); assert.sameValue(Object.prototype.toString.call(F),\"[object Function]\");",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary Object type tag remains distinct",
+    "source": "\"use strict\";\nfunction F(){} const g=F.bind(null);\nassert.sameValue(Object.prototype.toString.call(g),\"[object Function]\"); assert.sameValue(Object.prototype.toString.call(F),\"[object Function]\");",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "dynamic Function constructor stays held",
+    "source": "Function(\"return 8\");",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "dynamic Function constructor stays held",
+    "source": "\"use strict\";\nFunction(\"return 8\");",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "long source remains executable without requested conversion",
+    "source": "function F(){/* xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx */}\nassert.sameValue(F(), undefined);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "long source remains executable without requested conversion",
+    "source": "\"use strict\";\nfunction F(){/* xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx */}\nassert.sameValue(F(), undefined);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "source copying respects full String limit",
+    "source": "function F(){/* xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx */} F.toString();",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "StringLimit",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "StringLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "source copying respects full String limit",
+    "source": "\"use strict\";\nfunction F(){/* xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx */} F.toString();",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": "StringLimit",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "StringLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]

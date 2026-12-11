@@ -665,6 +665,9 @@ fn unicodeLineTerminator(bytes: []const u8) bool {
 const Lexer = struct {
     source: []const u8,
     pos: usize = 0,
+    // Cursor snapshots preserve the extent of the consumed token, not the
+    // start of the lookahead after its comments and whitespace.
+    previous_end: usize = 0,
     count: usize = 0,
     strict: bool = false,
 
@@ -735,6 +738,7 @@ const Lexer = struct {
     }
 
     fn next(self: *Lexer) Error!Token {
+        self.previous_end = self.pos;
         var newline = false;
         while (self.peek(0)) |c| {
             const width = spaceWidth(self.source[self.pos..]);
@@ -1098,6 +1102,7 @@ const Declarations = struct {
         scope: usize,
         body: Cursor,
         after: Cursor = undefined,
+        source_end: usize = 0,
     };
     const Handler = struct { block: Cursor, binding: ?[]const u8 };
     const TryStatement = struct {
@@ -1257,6 +1262,8 @@ const Parser = struct {
         initializer: ?CallableRef = null,
         anonymous_expression_start: ?usize = null,
         anonymous_expression_after: ?Cursor = null,
+        source_start: usize = 0,
+        source_end: usize = 0,
     };
     const FormalCollector = struct {
         names: [max_bindings][]const u8 = undefined,
@@ -2396,18 +2403,19 @@ const Parser = struct {
     }
 
     fn classDeclaration(self: *Parser, active: bool) Error!Value {
+        const opening = self.tokenOffset();
         _ = try self.need(.class);
         const name = (try self.need(.name)).bytes;
         try self.recordClass(name);
         const outer = if (active) self.findBinding(name).? else 0;
-        const constructor_value = try self.classDefinition(name, active);
+        const constructor_value = try self.classDefinition(name, active, opening);
         if (active) self.setBinding(outer, constructor_value);
         return .undefined;
     }
 
     fn classExpression(self: *Parser, active: bool, opening: usize) Error!Value {
         const name = if (self.tok.kind == .name) (try self.advance()).bytes else "";
-        const value = try self.classDefinition(name, active);
+        const value = try self.classDefinition(name, active, opening);
         if (active and name.len == 0) {
             const class = try self.classRecord(value.callable);
             class.anonymous_expression_start = opening;
@@ -2421,7 +2429,7 @@ const Parser = struct {
         return if (class == .Test262Error) null else class;
     }
 
-    fn classDefinition(self: *Parser, name: []const u8, active: bool) Error!Value {
+    fn classDefinition(self: *Parser, name: []const u8, active: bool, opening: usize) Error!Value {
         try self.enter();
         defer self.depth -= 1;
         const outer_strict = self.tokens.strict;
@@ -2468,7 +2476,7 @@ const Parser = struct {
             const prototype = try self.state.objects.create(.ordinary);
             try self.state.objects.setPrototype(prototype, .{ .object = proto_parent });
             const properties = try self.state.objects.create(.ordinary);
-            record.* = .{ .properties = properties, .prototype = prototype, .parent = parent };
+            record.* = .{ .properties = properties, .prototype = prototype, .parent = parent, .source_start = opening };
             result = .{ .callable = ref };
             try self.state.objects.seedIntrinsic(prototype, try heap.Key.fromAscii("constructor"), result);
             try self.applyOwnDescriptor(properties, try heap.Key.fromAscii("length"), .{
@@ -2526,6 +2534,7 @@ const Parser = struct {
         self.tokens.strict = outer_strict;
         _ = try self.need(.rbrace);
         if (active) {
+            record.source_end = self.tokens.previous_end;
             const key = try heap.Key.fromAscii("length");
             const existing = (try self.state.objects.get(record.properties, key)).?;
             if (existing == .number) try self.applyOwnDescriptor(record.properties, key, .{
@@ -2742,10 +2751,7 @@ const Parser = struct {
         switch (op) {
             .proto => return .undefined,
             .throw_type => return self.raiseNative(.TypeError),
-            .toString => {
-                if (receiver != .callable) return self.raiseNative(.TypeError);
-                return error.UnsupportedSyntax; // Actual function source text is not retained in this profile.
-            },
+            .toString => return self.functionSourceString(receiver),
             .ctor => return error.UnsupportedSyntax,
             .bind => return self.makeBoundFunction(receiver, args),
             .call, .apply => {
@@ -2757,6 +2763,57 @@ const Parser = struct {
                 return self.callFunction(receiver.callable, list, this);
             },
         }
+    }
+
+    fn copyFunctionSource(self: *const Parser, first: usize, end: usize) Error!Value {
+        const source = self.tokens.source;
+        if (first >= end or end > source.len) return error.UnsupportedSyntax;
+        // Own the JS string; byte offsets are valid only for this parser's
+        // source lease and callable epoch, never for a subsequent execution.
+        return .{ .string = try String.init(source[first..end]) };
+    }
+
+    fn nativeFunctionSourceName(ref: CallableRef) ?[]const u8 {
+        if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| {
+            return switch (op) {
+                .ctor => "Function",
+                .proto => "",
+                .throw_type => null, // Legacy accessor render names vary by runtime.
+                else => @tagName(op),
+            };
+        }
+        if (classNativeErrorParent(ref)) |class| return @tagName(class);
+        if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |op|
+            return if (op == .errorToString) "toString" else @tagName(op);
+        if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |op| return @tagName(op);
+        if (ref.methodAs(MathMember, CallableRef.math_native_base)) |op| return @tagName(op);
+        if (ref.methodAs(NumberMember, CallableRef.number_native_base)) |op| return @tagName(op);
+        if (ref.methodAs(StaticBuiltin, CallableRef.static_native_base)) |op| return op.name();
+        if (ref.methodAs(ReflectOperation, CallableRef.reflect_native_base)) |op| return @tagName(op);
+        if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op|
+            return if (op == .disposed) "get disposed" else op.name();
+        return null;
+    }
+
+    noinline fn functionSourceString(self: *Parser, receiver: Value) Error!Value {
+        if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+        if (receiver != .callable) return self.raiseNative(.TypeError);
+        const ref = receiver.callable;
+        if (isClassCallable(ref)) {
+            const record = try self.classRecord(ref);
+            return self.copyFunctionSource(record.source_start, record.source_end);
+        }
+        const native_name = if (isBoundFunction(ref)) blk: {
+            _ = try self.boundFunction(ref);
+            break :blk "";
+        } else if (ref.epoch != 0) {
+            const function = (try self.getClosure(ref)).function;
+            return self.copyFunctionSource(function.offset, function.source_end);
+        } else nativeFunctionSourceName(ref) orelse return error.UnsupportedSyntax;
+        var result = try String.init("function ");
+        try result.append(native_name);
+        try result.append("() { [native code] }");
+        return .{ .string = result };
     }
 
     fn weakCollectionKind(name: []const u8) ?CollectionKind {
@@ -2988,6 +3045,7 @@ const Parser = struct {
             self.tokens.strict = outer_strict;
         } else _ = try self.functionBody(false, outer_strict);
         func.after = self.mark();
+        func.source_end = self.tokens.previous_end;
         self.declarations.functions[template_index] = func;
         return .undefined;
     }
@@ -10161,6 +10219,7 @@ const Parser = struct {
             if (active and receiver == .callable and !self.parser_dom_syntax and
                 (isBoundFunction(receiver.callable) or receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
                     (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
+                    std.mem.eql(u8, key.name.slice(), "toString") or
                     (self.state.function_owners[@backingInt(FunctionOp.proto)] != null and
                         (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))))))
             {

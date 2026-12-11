@@ -1,0 +1,512 @@
+[
+  {
+    "name": "multilevel actual ErrorData, inherited static, prototype and constructor",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "multilevel actual ErrorData, inherited static, prototype and constructor",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "actual message coercion then cause access with correct receiver",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "actual message coercion then cause access with correct receiver",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "AggregateError owns authentic errors and same leaf prototype",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "AggregateError owns authentic errors and same leaf prototype",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "SuppressedError owns genuine separate payload and inherited native identity",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "SuppressedError owns genuine separate payload and inherited native identity",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "native static inheritance uses real subclass receiver and live native descriptor",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "native static inheritance uses real subclass receiver and live native descriptor",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "DisposableStack multilevel actual brand survives method and move is base",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "DisposableStack multilevel actual brand survives method and move is base",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "constructor and ErrorData are distinct; thrown subclass identity preserved",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "constructor and ErrorData are distinct; thrown subclass identity preserved",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "explicit derived constructor remains unsupported",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "name": "explicit derived constructor remains unsupported",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "name": "bound first receiver and ordered prefix across an alias and rebind",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound first receiver and ordered prefix across an alias and rebind",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound metadata is one live Get each with original callable receiver",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound metadata is one live Get each with original callable receiver",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "constructor ignores stored this, rebind prefixes before live and preserves prototype",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "constructor ignores stored this, rebind prefixes before live and preserves prototype",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "inherited bind, call, and caller accessor use actual descriptor receiver",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "inherited bind, call, and caller accessor use actual descriptor receiver",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Function native source held, not an Object.prototype fallback",
+    "strict": false,
+    "outcome": "previous intentional toString hold now passes both assertions",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Function native source held, not an Object.prototype fallback",
+    "strict": true,
+    "outcome": "previous intentional toString hold now passes both assertions",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound arrow still not constructable",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound arrow still not constructable",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "argument ceiling is a hold, not a truncated invocation",
+    "strict": false,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "argument ceiling is a hold, not a truncated invocation",
+    "strict": true,
+    "outcome": "unchanged",
+    "baseline-harness": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]

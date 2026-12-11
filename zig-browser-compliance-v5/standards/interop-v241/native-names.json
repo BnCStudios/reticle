@@ -1,0 +1,2251 @@
+[
+  {
+    "expr": "Math.abs",
+    "expected_source": "function abs() { [native code] }",
+    "chromium": {
+      "source": "function abs() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.acos",
+    "expected_source": "function acos() { [native code] }",
+    "chromium": {
+      "source": "function acos() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.acosh",
+    "expected_source": "function acosh() { [native code] }",
+    "chromium": {
+      "source": "function acosh() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.asin",
+    "expected_source": "function asin() { [native code] }",
+    "chromium": {
+      "source": "function asin() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.asinh",
+    "expected_source": "function asinh() { [native code] }",
+    "chromium": {
+      "source": "function asinh() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.atan",
+    "expected_source": "function atan() { [native code] }",
+    "chromium": {
+      "source": "function atan() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.atan2",
+    "expected_source": "function atan2() { [native code] }",
+    "chromium": {
+      "source": "function atan2() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.atanh",
+    "expected_source": "function atanh() { [native code] }",
+    "chromium": {
+      "source": "function atanh() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.cbrt",
+    "expected_source": "function cbrt() { [native code] }",
+    "chromium": {
+      "source": "function cbrt() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.ceil",
+    "expected_source": "function ceil() { [native code] }",
+    "chromium": {
+      "source": "function ceil() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.clz32",
+    "expected_source": "function clz32() { [native code] }",
+    "chromium": {
+      "source": "function clz32() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.cos",
+    "expected_source": "function cos() { [native code] }",
+    "chromium": {
+      "source": "function cos() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.cosh",
+    "expected_source": "function cosh() { [native code] }",
+    "chromium": {
+      "source": "function cosh() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.exp",
+    "expected_source": "function exp() { [native code] }",
+    "chromium": {
+      "source": "function exp() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.expm1",
+    "expected_source": "function expm1() { [native code] }",
+    "chromium": {
+      "source": "function expm1() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.f16round",
+    "expected_source": "function f16round() { [native code] }",
+    "chromium": {
+      "source": "function f16round() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.floor",
+    "expected_source": "function floor() { [native code] }",
+    "chromium": {
+      "source": "function floor() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.fround",
+    "expected_source": "function fround() { [native code] }",
+    "chromium": {
+      "source": "function fround() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.hypot",
+    "expected_source": "function hypot() { [native code] }",
+    "chromium": {
+      "source": "function hypot() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.imul",
+    "expected_source": "function imul() { [native code] }",
+    "chromium": {
+      "source": "function imul() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.log",
+    "expected_source": "function log() { [native code] }",
+    "chromium": {
+      "source": "function log() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.log10",
+    "expected_source": "function log10() { [native code] }",
+    "chromium": {
+      "source": "function log10() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.log1p",
+    "expected_source": "function log1p() { [native code] }",
+    "chromium": {
+      "source": "function log1p() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.log2",
+    "expected_source": "function log2() { [native code] }",
+    "chromium": {
+      "source": "function log2() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.max",
+    "expected_source": "function max() { [native code] }",
+    "chromium": {
+      "source": "function max() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.min",
+    "expected_source": "function min() { [native code] }",
+    "chromium": {
+      "source": "function min() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.pow",
+    "expected_source": "function pow() { [native code] }",
+    "chromium": {
+      "source": "function pow() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.random",
+    "expected_source": "function random() { [native code] }",
+    "chromium": {
+      "source": "function random() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.round",
+    "expected_source": "function round() { [native code] }",
+    "chromium": {
+      "source": "function round() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.sign",
+    "expected_source": "function sign() { [native code] }",
+    "chromium": {
+      "source": "function sign() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.sin",
+    "expected_source": "function sin() { [native code] }",
+    "chromium": {
+      "source": "function sin() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.sinh",
+    "expected_source": "function sinh() { [native code] }",
+    "chromium": {
+      "source": "function sinh() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.sqrt",
+    "expected_source": "function sqrt() { [native code] }",
+    "chromium": {
+      "source": "function sqrt() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.sumPrecise",
+    "expected_source": "function sumPrecise() { [native code] }",
+    "chromium": {
+      "source": "function sumPrecise() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.tan",
+    "expected_source": "function tan() { [native code] }",
+    "chromium": {
+      "source": "function tan() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.tanh",
+    "expected_source": "function tanh() { [native code] }",
+    "chromium": {
+      "source": "function tanh() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Math.trunc",
+    "expected_source": "function trunc() { [native code] }",
+    "chromium": {
+      "source": "function trunc() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.prototype.toString",
+    "expected_source": "function toString() { [native code] }",
+    "chromium": {
+      "source": "function toString() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.prototype.toFixed",
+    "expected_source": "function toFixed() { [native code] }",
+    "chromium": {
+      "source": "function toFixed() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.prototype.toExponential",
+    "expected_source": "function toExponential() { [native code] }",
+    "chromium": {
+      "source": "function toExponential() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.prototype.toPrecision",
+    "expected_source": "function toPrecision() { [native code] }",
+    "chromium": {
+      "source": "function toPrecision() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.at",
+    "expected_source": "function at() { [native code] }",
+    "chromium": {
+      "source": "function at() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.indexOf",
+    "expected_source": "function indexOf() { [native code] }",
+    "chromium": {
+      "source": "function indexOf() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.lastIndexOf",
+    "expected_source": "function lastIndexOf() { [native code] }",
+    "chromium": {
+      "source": "function lastIndexOf() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.includes",
+    "expected_source": "function includes() { [native code] }",
+    "chromium": {
+      "source": "function includes() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.slice",
+    "expected_source": "function slice() { [native code] }",
+    "chromium": {
+      "source": "function slice() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.concat",
+    "expected_source": "function concat() { [native code] }",
+    "chromium": {
+      "source": "function concat() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.join",
+    "expected_source": "function join() { [native code] }",
+    "chromium": {
+      "source": "function join() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.toString",
+    "expected_source": "function toString() { [native code] }",
+    "chromium": {
+      "source": "function toString() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.push",
+    "expected_source": "function push() { [native code] }",
+    "chromium": {
+      "source": "function push() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.pop",
+    "expected_source": "function pop() { [native code] }",
+    "chromium": {
+      "source": "function pop() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.shift",
+    "expected_source": "function shift() { [native code] }",
+    "chromium": {
+      "source": "function shift() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.unshift",
+    "expected_source": "function unshift() { [native code] }",
+    "chromium": {
+      "source": "function unshift() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.reverse",
+    "expected_source": "function reverse() { [native code] }",
+    "chromium": {
+      "source": "function reverse() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.fill",
+    "expected_source": "function fill() { [native code] }",
+    "chromium": {
+      "source": "function fill() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.copyWithin",
+    "expected_source": "function copyWithin() { [native code] }",
+    "chromium": {
+      "source": "function copyWithin() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.map",
+    "expected_source": "function map() { [native code] }",
+    "chromium": {
+      "source": "function map() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.filter",
+    "expected_source": "function filter() { [native code] }",
+    "chromium": {
+      "source": "function filter() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.reduce",
+    "expected_source": "function reduce() { [native code] }",
+    "chromium": {
+      "source": "function reduce() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.reduceRight",
+    "expected_source": "function reduceRight() { [native code] }",
+    "chromium": {
+      "source": "function reduceRight() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.every",
+    "expected_source": "function every() { [native code] }",
+    "chromium": {
+      "source": "function every() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.some",
+    "expected_source": "function some() { [native code] }",
+    "chromium": {
+      "source": "function some() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.forEach",
+    "expected_source": "function forEach() { [native code] }",
+    "chromium": {
+      "source": "function forEach() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.find",
+    "expected_source": "function find() { [native code] }",
+    "chromium": {
+      "source": "function find() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.findIndex",
+    "expected_source": "function findIndex() { [native code] }",
+    "chromium": {
+      "source": "function findIndex() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.findLast",
+    "expected_source": "function findLast() { [native code] }",
+    "chromium": {
+      "source": "function findLast() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.findLastIndex",
+    "expected_source": "function findLastIndex() { [native code] }",
+    "chromium": {
+      "source": "function findLastIndex() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.splice",
+    "expected_source": "function splice() { [native code] }",
+    "chromium": {
+      "source": "function splice() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.toSpliced",
+    "expected_source": "function toSpliced() { [native code] }",
+    "chromium": {
+      "source": "function toSpliced() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.toReversed",
+    "expected_source": "function toReversed() { [native code] }",
+    "chromium": {
+      "source": "function toReversed() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.with",
+    "expected_source": "function with() { [native code] }",
+    "chromium": {
+      "source": "function with() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.sort",
+    "expected_source": "function sort() { [native code] }",
+    "chromium": {
+      "source": "function sort() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.toSorted",
+    "expected_source": "function toSorted() { [native code] }",
+    "chromium": {
+      "source": "function toSorted() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.flat",
+    "expected_source": "function flat() { [native code] }",
+    "chromium": {
+      "source": "function flat() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.flatMap",
+    "expected_source": "function flatMap() { [native code] }",
+    "chromium": {
+      "source": "function flatMap() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.keys",
+    "expected_source": "function keys() { [native code] }",
+    "chromium": {
+      "source": "function keys() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.values",
+    "expected_source": "function values() { [native code] }",
+    "chromium": {
+      "source": "function values() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype.entries",
+    "expected_source": "function entries() { [native code] }",
+    "chromium": {
+      "source": "function entries() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.apply",
+    "expected_source": "function apply() { [native code] }",
+    "chromium": {
+      "source": "function apply() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.construct",
+    "expected_source": "function construct() { [native code] }",
+    "chromium": {
+      "source": "function construct() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.get",
+    "expected_source": "function get() { [native code] }",
+    "chromium": {
+      "source": "function get() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.set",
+    "expected_source": "function set() { [native code] }",
+    "chromium": {
+      "source": "function set() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.has",
+    "expected_source": "function has() { [native code] }",
+    "chromium": {
+      "source": "function has() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.deleteProperty",
+    "expected_source": "function deleteProperty() { [native code] }",
+    "chromium": {
+      "source": "function deleteProperty() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.defineProperty",
+    "expected_source": "function defineProperty() { [native code] }",
+    "chromium": {
+      "source": "function defineProperty() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.getOwnPropertyDescriptor",
+    "expected_source": "function getOwnPropertyDescriptor() { [native code] }",
+    "chromium": {
+      "source": "function getOwnPropertyDescriptor() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.ownKeys",
+    "expected_source": "function ownKeys() { [native code] }",
+    "chromium": {
+      "source": "function ownKeys() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.getPrototypeOf",
+    "expected_source": "function getPrototypeOf() { [native code] }",
+    "chromium": {
+      "source": "function getPrototypeOf() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.setPrototypeOf",
+    "expected_source": "function setPrototypeOf() { [native code] }",
+    "chromium": {
+      "source": "function setPrototypeOf() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.isExtensible",
+    "expected_source": "function isExtensible() { [native code] }",
+    "chromium": {
+      "source": "function isExtensible() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Reflect.preventExtensions",
+    "expected_source": "function preventExtensions() { [native code] }",
+    "chromium": {
+      "source": "function preventExtensions() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "String",
+    "expected_source": "function String() { [native code] }",
+    "chromium": {
+      "source": "function String() { [native code] }"
+    },
+    "candidate": {
+      "error_name": "MissingBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "expr": "Number",
+    "expected_source": "function Number() { [native code] }",
+    "chromium": {
+      "source": "function Number() { [native code] }"
+    },
+    "candidate": {
+      "error_name": "MissingBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "expr": "Boolean",
+    "expected_source": "function Boolean() { [native code] }",
+    "chromium": {
+      "source": "function Boolean() { [native code] }"
+    },
+    "candidate": {
+      "error_name": "MissingBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "expr": "Object.assign",
+    "expected_source": "function assign() { [native code] }",
+    "chromium": {
+      "source": "function assign() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.getOwnPropertyDescriptor",
+    "expected_source": "function getOwnPropertyDescriptor() { [native code] }",
+    "chromium": {
+      "source": "function getOwnPropertyDescriptor() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.getOwnPropertyDescriptors",
+    "expected_source": "function getOwnPropertyDescriptors() { [native code] }",
+    "chromium": {
+      "source": "function getOwnPropertyDescriptors() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.getOwnPropertyNames",
+    "expected_source": "function getOwnPropertyNames() { [native code] }",
+    "chromium": {
+      "source": "function getOwnPropertyNames() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.getOwnPropertySymbols",
+    "expected_source": "function getOwnPropertySymbols() { [native code] }",
+    "chromium": {
+      "source": "function getOwnPropertySymbols() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.is",
+    "expected_source": "function is() { [native code] }",
+    "chromium": {
+      "source": "function is() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.preventExtensions",
+    "expected_source": "function preventExtensions() { [native code] }",
+    "chromium": {
+      "source": "function preventExtensions() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.seal",
+    "expected_source": "function seal() { [native code] }",
+    "chromium": {
+      "source": "function seal() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.freeze",
+    "expected_source": "function freeze() { [native code] }",
+    "chromium": {
+      "source": "function freeze() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.isExtensible",
+    "expected_source": "function isExtensible() { [native code] }",
+    "chromium": {
+      "source": "function isExtensible() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.isFrozen",
+    "expected_source": "function isFrozen() { [native code] }",
+    "chromium": {
+      "source": "function isFrozen() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.isSealed",
+    "expected_source": "function isSealed() { [native code] }",
+    "chromium": {
+      "source": "function isSealed() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.keys",
+    "expected_source": "function keys() { [native code] }",
+    "chromium": {
+      "source": "function keys() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.entries",
+    "expected_source": "function entries() { [native code] }",
+    "chromium": {
+      "source": "function entries() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.values",
+    "expected_source": "function values() { [native code] }",
+    "chromium": {
+      "source": "function values() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.fromEntries",
+    "expected_source": "function fromEntries() { [native code] }",
+    "chromium": {
+      "source": "function fromEntries() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.groupBy",
+    "expected_source": "function groupBy() { [native code] }",
+    "chromium": {
+      "source": "function groupBy() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.defineProperty",
+    "expected_source": "function defineProperty() { [native code] }",
+    "chromium": {
+      "source": "function defineProperty() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.defineProperties",
+    "expected_source": "function defineProperties() { [native code] }",
+    "chromium": {
+      "source": "function defineProperties() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.create",
+    "expected_source": "function create() { [native code] }",
+    "chromium": {
+      "source": "function create() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.getPrototypeOf",
+    "expected_source": "function getPrototypeOf() { [native code] }",
+    "chromium": {
+      "source": "function getPrototypeOf() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.setPrototypeOf",
+    "expected_source": "function setPrototypeOf() { [native code] }",
+    "chromium": {
+      "source": "function setPrototypeOf() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.hasOwn",
+    "expected_source": "function hasOwn() { [native code] }",
+    "chromium": {
+      "source": "function hasOwn() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.isArray",
+    "expected_source": "function isArray() { [native code] }",
+    "chromium": {
+      "source": "function isArray() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.of",
+    "expected_source": "function of() { [native code] }",
+    "chromium": {
+      "source": "function of() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.from",
+    "expected_source": "function from() { [native code] }",
+    "chromium": {
+      "source": "function from() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.fromAsync",
+    "expected_source": "function fromAsync() { [native code] }",
+    "chromium": {
+      "source": "function fromAsync() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.isFinite",
+    "expected_source": "function isFinite() { [native code] }",
+    "chromium": {
+      "source": "function isFinite() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.isInteger",
+    "expected_source": "function isInteger() { [native code] }",
+    "chromium": {
+      "source": "function isInteger() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.isNaN",
+    "expected_source": "function isNaN() { [native code] }",
+    "chromium": {
+      "source": "function isNaN() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.isSafeInteger",
+    "expected_source": "function isSafeInteger() { [native code] }",
+    "chromium": {
+      "source": "function isSafeInteger() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.parseInt",
+    "expected_source": "function parseInt() { [native code] }",
+    "chromium": {
+      "source": "function parseInt() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Number.parseFloat",
+    "expected_source": "function parseFloat() { [native code] }",
+    "chromium": {
+      "source": "function parseFloat() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "String.fromCharCode",
+    "expected_source": "function fromCharCode() { [native code] }",
+    "chromium": {
+      "source": "function fromCharCode() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "String.fromCodePoint",
+    "expected_source": "function fromCodePoint() { [native code] }",
+    "chromium": {
+      "source": "function fromCodePoint() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "String.raw",
+    "expected_source": "function raw() { [native code] }",
+    "chromium": {
+      "source": "function raw() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "JSON.parse",
+    "expected_source": "function parse() { [native code] }",
+    "chromium": {
+      "source": "function parse() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "JSON.stringify",
+    "expected_source": "function stringify() { [native code] }",
+    "chromium": {
+      "source": "function stringify() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "isNaN",
+    "expected_source": "function isNaN() { [native code] }",
+    "chromium": {
+      "source": "function isNaN() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "isFinite",
+    "expected_source": "function isFinite() { [native code] }",
+    "chromium": {
+      "source": "function isFinite() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object",
+    "expected_source": "function Object() { [native code] }",
+    "chromium": {
+      "source": "function Object() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array",
+    "expected_source": "function Array() { [native code] }",
+    "chromium": {
+      "source": "function Array() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.hasOwnProperty",
+    "expected_source": "function hasOwnProperty() { [native code] }",
+    "chromium": {
+      "source": "function hasOwnProperty() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.propertyIsEnumerable",
+    "expected_source": "function propertyIsEnumerable() { [native code] }",
+    "chromium": {
+      "source": "function propertyIsEnumerable() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.isPrototypeOf",
+    "expected_source": "function isPrototypeOf() { [native code] }",
+    "chromium": {
+      "source": "function isPrototypeOf() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.toString",
+    "expected_source": "function toString() { [native code] }",
+    "chromium": {
+      "source": "function toString() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.valueOf",
+    "expected_source": "function valueOf() { [native code] }",
+    "chromium": {
+      "source": "function valueOf() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.__defineGetter__",
+    "expected_source": "function __defineGetter__() { [native code] }",
+    "chromium": {
+      "source": "function __defineGetter__() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.__defineSetter__",
+    "expected_source": "function __defineSetter__() { [native code] }",
+    "chromium": {
+      "source": "function __defineSetter__() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.__lookupGetter__",
+    "expected_source": "function __lookupGetter__() { [native code] }",
+    "chromium": {
+      "source": "function __lookupGetter__() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.__lookupSetter__",
+    "expected_source": "function __lookupSetter__() { [native code] }",
+    "chromium": {
+      "source": "function __lookupSetter__() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.prototype.toLocaleString",
+    "expected_source": "function toLocaleString() { [native code] }",
+    "chromium": {
+      "source": "function toLocaleString() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Error.prototype.toString",
+    "expected_source": "function toString() { [native code] }",
+    "chromium": {
+      "source": "function toString() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Error.isError",
+    "expected_source": "function isError() { [native code] }",
+    "chromium": {
+      "source": "function isError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Error",
+    "expected_source": "function Error() { [native code] }",
+    "chromium": {
+      "source": "function Error() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "EvalError",
+    "expected_source": "function EvalError() { [native code] }",
+    "chromium": {
+      "source": "function EvalError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "RangeError",
+    "expected_source": "function RangeError() { [native code] }",
+    "chromium": {
+      "source": "function RangeError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "ReferenceError",
+    "expected_source": "function ReferenceError() { [native code] }",
+    "chromium": {
+      "source": "function ReferenceError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "SyntaxError",
+    "expected_source": "function SyntaxError() { [native code] }",
+    "chromium": {
+      "source": "function SyntaxError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "TypeError",
+    "expected_source": "function TypeError() { [native code] }",
+    "chromium": {
+      "source": "function TypeError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "URIError",
+    "expected_source": "function URIError() { [native code] }",
+    "chromium": {
+      "source": "function URIError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "AggregateError",
+    "expected_source": "function AggregateError() { [native code] }",
+    "chromium": {
+      "source": "function AggregateError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "SuppressedError",
+    "expected_source": "function SuppressedError() { [native code] }",
+    "chromium": {
+      "source": "function SuppressedError() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Function",
+    "expected_source": "function Function() { [native code] }",
+    "chromium": {
+      "source": "function Function() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Function.prototype",
+    "expected_source": "function () { [native code] }",
+    "chromium": {
+      "source": "function () { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Function.prototype.bind",
+    "expected_source": "function bind() { [native code] }",
+    "chromium": {
+      "source": "function bind() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Function.prototype.call",
+    "expected_source": "function call() { [native code] }",
+    "chromium": {
+      "source": "function call() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Function.prototype.apply",
+    "expected_source": "function apply() { [native code] }",
+    "chromium": {
+      "source": "function apply() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Function.prototype.toString",
+    "expected_source": "function toString() { [native code] }",
+    "chromium": {
+      "source": "function toString() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Array.prototype[Symbol.iterator]",
+    "expected_source": "function values() { [native code] }",
+    "chromium": {
+      "source": "function values() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "DisposableStack",
+    "expected_source": "function DisposableStack() { [native code] }",
+    "chromium": {
+      "source": "function DisposableStack() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "DisposableStack.prototype.use",
+    "expected_source": "function use() { [native code] }",
+    "chromium": {
+      "source": "function use() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "DisposableStack.prototype.adopt",
+    "expected_source": "function adopt() { [native code] }",
+    "chromium": {
+      "source": "function adopt() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "DisposableStack.prototype.defer",
+    "expected_source": "function defer() { [native code] }",
+    "chromium": {
+      "source": "function defer() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "DisposableStack.prototype.dispose",
+    "expected_source": "function dispose() { [native code] }",
+    "chromium": {
+      "source": "function dispose() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "DisposableStack.prototype.move",
+    "expected_source": "function move() { [native code] }",
+    "chromium": {
+      "source": "function move() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.getOwnPropertyDescriptor(DisposableStack.prototype,\"disposed\").get",
+    "expected_source": "function get disposed() { [native code] }",
+    "chromium": {
+      "source": "function get disposed() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "DisposableStack.prototype[Symbol.dispose]",
+    "expected_source": "function dispose() { [native code] }",
+    "chromium": {
+      "source": "function dispose() { [native code] }"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "expr": "Object.bind(null)",
+    "expected_source": "function () { [native code] }",
+    "chromium": {
+      "source": "function () { [native code] }"
+    },
+    "candidate": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]

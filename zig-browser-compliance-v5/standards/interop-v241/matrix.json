@@ -1,0 +1,4907 @@
+{
+  "test262_source_commit": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "previous_ledger_sha256": "92907e989b52f2345f4c1118b5483ec277160fe60e8071be4e2dd3343476bfb1",
+  "candidate_harness_sha256": "bcbdae9bdbd69e8ecaa26d7f0a66b9f744db1a311d857311a312e20194f83512",
+  "chromium_version": "158.0.8127.107",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "new_paths": [],
+  "newly_scored_preexisting_paths": [
+    "test/built-ins/Function/prototype/toString/S15.3.4.2_A10.js",
+    "test/built-ins/Function/prototype/toString/S15.3.4.2_A11.js",
+    "test/built-ins/Function/prototype/toString/S15.3.4.2_A12.js",
+    "test/built-ins/Function/prototype/toString/S15.3.4.2_A13.js",
+    "test/built-ins/Function/prototype/toString/S15.3.4.2_A14.js",
+    "test/built-ins/Function/prototype/toString/S15.3.4.2_A6.js",
+    "test/built-ins/Function/prototype/toString/name.js"
+  ],
+  "fixtures": {
+    "sta.js": "1930c54af79455c484799f43e9a28e2b2f15c40d0917c9941ca54e26db243f35",
+    "assert.js": "206e274ca325eb8a652e3911c3fbd090e2480d11ed7579dc17a5d17a2360ed48",
+    "nativeFunctionMatcher.js": "277e156a46d4f200e92c0f0d89aebbf5c6e94ca3eae8638f7802365819db0954",
+    "propertyHelper.js": "e2c648048dd2e51b393f1a65391d7348e148ac3646b38f34ae169790f513692e",
+    "wellKnownIntrinsicObjects.js": "bf52f7cca33e62937a9f800b67f6c9d4e4a0bc5819115223f6782f8cb84536a4",
+    "isConstructor.js": "68e1a3e4565a8d33ea7fc918627fbbf446bcf14d7a939777616b2b545a5e7d32"
+  },
+  "modes": [
+    {
+      "path": "test/built-ins/Function/prototype/toString/AsyncFunction.js",
+      "blob": "3a8148fdf7100c206d6236cede54876a0adccb96",
+      "source_sha256": "83e82a4155139fb8ae806fafba3b6080aa1fe230d3da7f0a35b39fa1050d15d2",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/AsyncFunction.js",
+      "blob": "3a8148fdf7100c206d6236cede54876a0adccb96",
+      "source_sha256": "83e82a4155139fb8ae806fafba3b6080aa1fe230d3da7f0a35b39fa1050d15d2",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/AsyncGenerator.js",
+      "blob": "47a857a7d2c8fcf5b2edc89adb05c70c5be6216f",
+      "source_sha256": "2d0c6fca5f6b28cd42e75829986174166aa1ac060dfaa5af11bb251ff2dee101",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/AsyncGenerator.js",
+      "blob": "47a857a7d2c8fcf5b2edc89adb05c70c5be6216f",
+      "source_sha256": "2d0c6fca5f6b28cd42e75829986174166aa1ac060dfaa5af11bb251ff2dee101",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/Function.js",
+      "blob": "a619787cc54fd0ab827c8debe2090ba301fceb2f",
+      "source_sha256": "a3b9ee9d0ef3b4cdba7baae887b546421d0932bf74618cbe7df10297a828931e",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/Function.js",
+      "blob": "a619787cc54fd0ab827c8debe2090ba301fceb2f",
+      "source_sha256": "a3b9ee9d0ef3b4cdba7baae887b546421d0932bf74618cbe7df10297a828931e",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/GeneratorFunction.js",
+      "blob": "83e54b98a1cebfaa9f3cda0d87207846080c4d76",
+      "source_sha256": "fc07757e1e4d74147c01366dab2a9b2496cd65422b31463892515532798a6d5a",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/GeneratorFunction.js",
+      "blob": "83e54b98a1cebfaa9f3cda0d87207846080c4d76",
+      "source_sha256": "fc07757e1e4d74147c01366dab2a9b2496cd65422b31463892515532798a6d5a",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A10.js",
+      "blob": "24db12f622e3bfb6832e056eb2786bece8536a17",
+      "source_sha256": "f40c4221b42d35d46e32bb3d336705a0191e612e4c4efa29b8114d4446d922e0",
+      "strict": false,
+      "includes": [
+        "propertyHelper.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 3,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 3,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A10.js",
+      "blob": "24db12f622e3bfb6832e056eb2786bece8536a17",
+      "source_sha256": "f40c4221b42d35d46e32bb3d336705a0191e612e4c4efa29b8114d4446d922e0",
+      "strict": true,
+      "includes": [
+        "propertyHelper.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 3,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 3,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A11.js",
+      "blob": "742e7a4c605a3af6e8b70c38868be0db69bb132b",
+      "source_sha256": "2072d2a4fc9c764676ced362cc13a9e8ebcc1168d36711d1801e31a1f0e8ff35",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 2,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 2,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A11.js",
+      "blob": "742e7a4c605a3af6e8b70c38868be0db69bb132b",
+      "source_sha256": "2072d2a4fc9c764676ced362cc13a9e8ebcc1168d36711d1801e31a1f0e8ff35",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 2,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 2,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A12.js",
+      "blob": "9e9a91e8aeb1ff8dae6808b77f2c52af4f6cc9cf",
+      "source_sha256": "62ad9b4af64bf42f525674bc8227d44ad1b8d6a89290fdf36d349bb4bdfbecfe",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A12.js",
+      "blob": "9e9a91e8aeb1ff8dae6808b77f2c52af4f6cc9cf",
+      "source_sha256": "62ad9b4af64bf42f525674bc8227d44ad1b8d6a89290fdf36d349bb4bdfbecfe",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A13.js",
+      "blob": "9f00a84765df1073a32ee54ac6cd1774938e0e66",
+      "source_sha256": "4114b28524c7fe70f413357ca39032f29260bef9455e626a43c2c93a1b6f7087",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A13.js",
+      "blob": "9f00a84765df1073a32ee54ac6cd1774938e0e66",
+      "source_sha256": "4114b28524c7fe70f413357ca39032f29260bef9455e626a43c2c93a1b6f7087",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A14.js",
+      "blob": "de50f30fcb730b535cf6988cb2660e36d9bfdf18",
+      "source_sha256": "cc2688c8adbbf9cd4e628c8c5b64fec95d369091ea5e2f44f574542b0737a6bd",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A14.js",
+      "blob": "de50f30fcb730b535cf6988cb2660e36d9bfdf18",
+      "source_sha256": "cc2688c8adbbf9cd4e628c8c5b64fec95d369091ea5e2f44f574542b0737a6bd",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A16.js",
+      "blob": "e7573bc032112273d7c5b77c85f047f6771f48ac",
+      "source_sha256": "709d749e014a04045f01be029269f2fefe42d3586288f9659148f81c1eb555a7",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A16.js",
+      "blob": "e7573bc032112273d7c5b77c85f047f6771f48ac",
+      "source_sha256": "709d749e014a04045f01be029269f2fefe42d3586288f9659148f81c1eb555a7",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A6.js",
+      "blob": "c21f4739139d99eb9750cc4cd613970719b15f0b",
+      "source_sha256": "862cd05fc377cecab301726111cd2d63fc7fa1fba9751ef361810ecb8c259d83",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A6.js",
+      "blob": "c21f4739139d99eb9750cc4cd613970719b15f0b",
+      "source_sha256": "862cd05fc377cecab301726111cd2d63fc7fa1fba9751ef361810ecb8c259d83",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A8.js",
+      "blob": "dcf6804ad466a387b7a5db83cdbeb8940965f76d",
+      "source_sha256": "9969b4af92def3b53a2a52dd35ff68a8121ef2b7e5ffb87bd6a7b4dd8bad3ad0",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 2,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 2,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A8.js",
+      "blob": "dcf6804ad466a387b7a5db83cdbeb8940965f76d",
+      "source_sha256": "9969b4af92def3b53a2a52dd35ff68a8121ef2b7e5ffb87bd6a7b4dd8bad3ad0",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 2,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 2,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A9.js",
+      "blob": "f9bad95f848831b145c05bedbf9d80fdf930f17c",
+      "source_sha256": "4b6553dc06430cc656b7247283a27de180e0869df37ee1977466e6958189a66a",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "MissingBinding",
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "MissingBinding",
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/S15.3.4.2_A9.js",
+      "blob": "f9bad95f848831b145c05bedbf9d80fdf930f17c",
+      "source_sha256": "4b6553dc06430cc656b7247283a27de180e0869df37ee1977466e6958189a66a",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "MissingBinding",
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "MissingBinding",
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/arrow-function.js",
+      "blob": "897ea45b25e15c67699f39b282678c0393cb6855",
+      "source_sha256": "286eeec347d4e96f4105e497c0b1d069cc3a3d92d9bd91563d16abf5cdabb0bf",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/arrow-function.js",
+      "blob": "897ea45b25e15c67699f39b282678c0393cb6855",
+      "source_sha256": "286eeec347d4e96f4105e497c0b1d069cc3a3d92d9bd91563d16abf5cdabb0bf",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-arrow-function.js",
+      "blob": "ee534f0b6bcabdfe891622eebc86aa578eac6b9b",
+      "source_sha256": "7d5bddb201f2b8beedc767fb37ed863551c6296a114ad71af82a345787f2c1ea",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-arrow-function.js",
+      "blob": "ee534f0b6bcabdfe891622eebc86aa578eac6b9b",
+      "source_sha256": "7d5bddb201f2b8beedc767fb37ed863551c6296a114ad71af82a345787f2c1ea",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-function-declaration.js",
+      "blob": "168efa0124ed29c1eb9c828d9509548c59c35ec5",
+      "source_sha256": "e143036ccbc506505110ea1d4bdb6977aa3d5a63c6414635911ff48e04369bc6",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-function-declaration.js",
+      "blob": "168efa0124ed29c1eb9c828d9509548c59c35ec5",
+      "source_sha256": "e143036ccbc506505110ea1d4bdb6977aa3d5a63c6414635911ff48e04369bc6",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-function-expression.js",
+      "blob": "d9878ea5db87f2bb26c621aca1d336967e2730e8",
+      "source_sha256": "708d7125f8663dc239e30da9f7fa558c45f59847154c96a9971d668918c49f89",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-function-expression.js",
+      "blob": "d9878ea5db87f2bb26c621aca1d336967e2730e8",
+      "source_sha256": "708d7125f8663dc239e30da9f7fa558c45f59847154c96a9971d668918c49f89",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-declaration.js",
+      "blob": "ffb583cb53dc0d6779f8333dbf98517bdd8cfe89",
+      "source_sha256": "4c32498a412c37a91744522956ca1bd76592cc11e3cc5456a4e3c4d817359d13",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-declaration.js",
+      "blob": "ffb583cb53dc0d6779f8333dbf98517bdd8cfe89",
+      "source_sha256": "4c32498a412c37a91744522956ca1bd76592cc11e3cc5456a4e3c4d817359d13",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-expression.js",
+      "blob": "6b8ed2613518fa3ac9da670240b80b4127b1a964",
+      "source_sha256": "ffb9ebef296b6f8acaac47529ef0049d5a6ba87f173ca52a569126107afbd807",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-expression.js",
+      "blob": "6b8ed2613518fa3ac9da670240b80b4127b1a964",
+      "source_sha256": "ffb9ebef296b6f8acaac47529ef0049d5a6ba87f173ca52a569126107afbd807",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-class-expression-static.js",
+      "blob": "16428b38fab22af30a03b01531436339f73e784b",
+      "source_sha256": "370a22b352aa360b2de4a19a84be169994ea6a5065d37d63d537f5c42fb1e962",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-class-expression-static.js",
+      "blob": "16428b38fab22af30a03b01531436339f73e784b",
+      "source_sha256": "370a22b352aa360b2de4a19a84be169994ea6a5065d37d63d537f5c42fb1e962",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-class-expression.js",
+      "blob": "e9b00710f16d7f61d8f4696aa415f5285ba3d47b",
+      "source_sha256": "1bf270faf21dd19d1b520aa66f8758bf2df19515a1e5d9c2a873ad1751731484",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-class-expression.js",
+      "blob": "e9b00710f16d7f61d8f4696aa415f5285ba3d47b",
+      "source_sha256": "1bf270faf21dd19d1b520aa66f8758bf2df19515a1e5d9c2a873ad1751731484",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-class-statement-static.js",
+      "blob": "8ada3fe1e9af24338cf553a0845422bc49038e05",
+      "source_sha256": "d7fe10b5662c41fcc9e2573a3542437e9a2832b9c964df0c470124046534eaa1",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-class-statement-static.js",
+      "blob": "8ada3fe1e9af24338cf553a0845422bc49038e05",
+      "source_sha256": "d7fe10b5662c41fcc9e2573a3542437e9a2832b9c964df0c470124046534eaa1",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-class-statement.js",
+      "blob": "0ee3ffc0e3678d7d63b4d329325e93df785524d2",
+      "source_sha256": "c743d1d66311eac561041fe675374694edefb9924b701b01965630fd5186e912",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-class-statement.js",
+      "blob": "0ee3ffc0e3678d7d63b4d329325e93df785524d2",
+      "source_sha256": "c743d1d66311eac561041fe675374694edefb9924b701b01965630fd5186e912",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-object.js",
+      "blob": "826538b87c9b1e8dc7abc7a193475da13d9e3419",
+      "source_sha256": "21134793798ce20bce475d42a1d4eb998c28c9eac93b06dadac79e5afbcc63e7",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-generator-method-object.js",
+      "blob": "826538b87c9b1e8dc7abc7a193475da13d9e3419",
+      "source_sha256": "21134793798ce20bce475d42a1d4eb998c28c9eac93b06dadac79e5afbcc63e7",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-class-expression-static.js",
+      "blob": "ba319409f2ff238d6da158b92a04767627ce0245",
+      "source_sha256": "a61ff2416049e8172990abf9308adef2f455708b97c945083d0ee472d4484957",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-class-expression-static.js",
+      "blob": "ba319409f2ff238d6da158b92a04767627ce0245",
+      "source_sha256": "a61ff2416049e8172990abf9308adef2f455708b97c945083d0ee472d4484957",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-class-expression.js",
+      "blob": "17511ca84528834568947b4ea96d48057cf37204",
+      "source_sha256": "c4c79d17626d8d48bb786a32b085af8950dabe7cdfcc8feb8fd942e6a8eda7ad",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-class-expression.js",
+      "blob": "17511ca84528834568947b4ea96d48057cf37204",
+      "source_sha256": "c4c79d17626d8d48bb786a32b085af8950dabe7cdfcc8feb8fd942e6a8eda7ad",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-class-statement-static.js",
+      "blob": "50f4c9ac2302e70c1c5d7991411538a126579904",
+      "source_sha256": "267150e22802a5e963ab8ab1a680a82d60a72e51c3b3f4aee2a73618e6ffd26f",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-class-statement-static.js",
+      "blob": "50f4c9ac2302e70c1c5d7991411538a126579904",
+      "source_sha256": "267150e22802a5e963ab8ab1a680a82d60a72e51c3b3f4aee2a73618e6ffd26f",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-class-statement.js",
+      "blob": "acca014242f9065030e82700d628a1eaa8608ba8",
+      "source_sha256": "7c62b73c232422136a70895b3161501c1271d6f054c2967a026b74b65f2433b1",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-class-statement.js",
+      "blob": "acca014242f9065030e82700d628a1eaa8608ba8",
+      "source_sha256": "7c62b73c232422136a70895b3161501c1271d6f054c2967a026b74b65f2433b1",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-object.js",
+      "blob": "36f2ab333476ab9b9bdd83be910c781eaeba43f7",
+      "source_sha256": "ead6e48d8519a6a4d2eb6eb0de7972b77f6b8e0ec6ff4360c2b37b1040f84045",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/async-method-object.js",
+      "blob": "36f2ab333476ab9b9bdd83be910c781eaeba43f7",
+      "source_sha256": "ead6e48d8519a6a4d2eb6eb0de7972b77f6b8e0ec6ff4360c2b37b1040f84045",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/bound-function.js",
+      "blob": "1d4ab3a4e04e2b0e95c7a877631b249382e9ac5b",
+      "source_sha256": "b5ec76054aacafc24f8d86fa5f10565be3938d94a3903b0b2603791a9b04fd14",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/bound-function.js",
+      "blob": "1d4ab3a4e04e2b0e95c7a877631b249382e9ac5b",
+      "source_sha256": "b5ec76054aacafc24f8d86fa5f10565be3938d94a3903b0b2603791a9b04fd14",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/built-in-function-object.js",
+      "blob": "a64302c1d6dfc9c8c0eea75b135d468d5fcd593f",
+      "source_sha256": "250b2ab3dfad6e0462f34eb5fa677a42be4c20aa04bd4ed1c10fcba4397a1652",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js",
+        "wellKnownIntrinsicObjects.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "throw",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: wellKnownIntrinsicObjects.js, nativeFunctionMatcher.js",
+        "incomplete Chromium"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/built-in-function-object.js",
+      "blob": "a64302c1d6dfc9c8c0eea75b135d468d5fcd593f",
+      "source_sha256": "250b2ab3dfad6e0462f34eb5fa677a42be4c20aa04bd4ed1c10fcba4397a1652",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js",
+        "wellKnownIntrinsicObjects.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "throw",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: wellKnownIntrinsicObjects.js, nativeFunctionMatcher.js",
+        "incomplete Chromium"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-declaration-complex-heritage.js",
+      "blob": "96482e8217fa82f5f1845adee891ca92621ff387",
+      "source_sha256": "99acfad5571db27f1d60fe174a99984159e0d45316601e989081caa028871967",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-declaration-complex-heritage.js",
+      "blob": "96482e8217fa82f5f1845adee891ca92621ff387",
+      "source_sha256": "99acfad5571db27f1d60fe174a99984159e0d45316601e989081caa028871967",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-declaration-explicit-ctor.js",
+      "blob": "edcc0608f1659fa2059309e0d652fb94d6c7c7e6",
+      "source_sha256": "fda13c75e1af7485caa89902e563d3266f46f868e566e519df42b0338868ee63",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-declaration-explicit-ctor.js",
+      "blob": "edcc0608f1659fa2059309e0d652fb94d6c7c7e6",
+      "source_sha256": "fda13c75e1af7485caa89902e563d3266f46f868e566e519df42b0338868ee63",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-declaration-implicit-ctor.js",
+      "blob": "3f8ab82f7d7d2ba1d1a31d7849967fe1a24f482d",
+      "source_sha256": "3a33daa74f783028e03c55f9a0307f0c46d82e1ec89c7702830f81848485d76c",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-declaration-implicit-ctor.js",
+      "blob": "3f8ab82f7d7d2ba1d1a31d7849967fe1a24f482d",
+      "source_sha256": "3a33daa74f783028e03c55f9a0307f0c46d82e1ec89c7702830f81848485d76c",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-expression-explicit-ctor.js",
+      "blob": "de838da08eb7ca00bc5f8e88907b19bdb2545ce5",
+      "source_sha256": "bd4b7957f069aa090dbb4f8ce7d72ef574b75b56256005da6fe69a222010cff1",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-expression-explicit-ctor.js",
+      "blob": "de838da08eb7ca00bc5f8e88907b19bdb2545ce5",
+      "source_sha256": "bd4b7957f069aa090dbb4f8ce7d72ef574b75b56256005da6fe69a222010cff1",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-expression-implicit-ctor.js",
+      "blob": "91ce1b5937f1e86946b5d6ed167367745a96f1ed",
+      "source_sha256": "1e34aab7739dcb9a3884aa59ca1f8309bf4ae5caaf9d6da1e13cf2e920479772",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/class-expression-implicit-ctor.js",
+      "blob": "91ce1b5937f1e86946b5d6ed167367745a96f1ed",
+      "source_sha256": "1e34aab7739dcb9a3884aa59ca1f8309bf4ae5caaf9d6da1e13cf2e920479772",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/function-declaration-non-simple-parameter-list.js",
+      "blob": "1b86a9842aedea58fbec4a8486ed8fac6ef5d86b",
+      "source_sha256": "bb5927e273da86c701ae3d31f47596f5055820105160a4c7aefde59677f96f84",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/function-declaration-non-simple-parameter-list.js",
+      "blob": "1b86a9842aedea58fbec4a8486ed8fac6ef5d86b",
+      "source_sha256": "bb5927e273da86c701ae3d31f47596f5055820105160a4c7aefde59677f96f84",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/function-declaration.js",
+      "blob": "c960329107c5940c5f37b5f0bfb86e9313ace17d",
+      "source_sha256": "5f0ab37206b11f24bd772d8ad46c99d99eb79f99fcc6373f2ab43ad9be0bd8fc",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/function-declaration.js",
+      "blob": "c960329107c5940c5f37b5f0bfb86e9313ace17d",
+      "source_sha256": "5f0ab37206b11f24bd772d8ad46c99d99eb79f99fcc6373f2ab43ad9be0bd8fc",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/function-expression.js",
+      "blob": "251d06c7fff2437c414184f398be900d1ace6a80",
+      "source_sha256": "c47d3f7ff1ed3d06b270b1d824ac2b61845011f8d6ba9503a0fec109baf97efc",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/function-expression.js",
+      "blob": "251d06c7fff2437c414184f398be900d1ace6a80",
+      "source_sha256": "c47d3f7ff1ed3d06b270b1d824ac2b61845011f8d6ba9503a0fec109baf97efc",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/generator-function-declaration.js",
+      "blob": "5ba2dd25b7086a6004f9c9deb81170b12ecd374e",
+      "source_sha256": "a0fbeef8ad6388dd80616832c35a4fb418d8c8f50a9023fd4b32908f325e3a73",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/generator-function-declaration.js",
+      "blob": "5ba2dd25b7086a6004f9c9deb81170b12ecd374e",
+      "source_sha256": "a0fbeef8ad6388dd80616832c35a4fb418d8c8f50a9023fd4b32908f325e3a73",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/generator-function-expression.js",
+      "blob": "054562e001fed455b29b2d64798927a4dcf56139",
+      "source_sha256": "bf30981850f643e505e10e2a9619917fb5f84ab2d0c1d0b8e6714bab07c85996",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/generator-function-expression.js",
+      "blob": "054562e001fed455b29b2d64798927a4dcf56139",
+      "source_sha256": "bf30981850f643e505e10e2a9619917fb5f84ab2d0c1d0b8e6714bab07c85996",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/generator-method.js",
+      "blob": "a4cf16ef6535648bf62842fe09d76a69162bdc50",
+      "source_sha256": "c4679c58be48f5c6a0783fec5d1514846af6c9d5c8a4bc3cc385885b5fe2d874",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/generator-method.js",
+      "blob": "a4cf16ef6535648bf62842fe09d76a69162bdc50",
+      "source_sha256": "c4679c58be48f5c6a0783fec5d1514846af6c9d5c8a4bc3cc385885b5fe2d874",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-class-expression-static.js",
+      "blob": "d646abae3f5908c0b16bab96ac8b30de46a5d9eb",
+      "source_sha256": "d63df89b199ef33526d73b553c23daf8d718a2e10fb66f366a3468aed708d120",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-class-expression-static.js",
+      "blob": "d646abae3f5908c0b16bab96ac8b30de46a5d9eb",
+      "source_sha256": "d63df89b199ef33526d73b553c23daf8d718a2e10fb66f366a3468aed708d120",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-class-expression.js",
+      "blob": "923a257e9b18b5ec5f10113341aa9a845a8561b6",
+      "source_sha256": "7996b1225a4662ac74c394edc6da8c5c1b00e947a2451ba1e7dfdb16c3a6d4ed",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-class-expression.js",
+      "blob": "923a257e9b18b5ec5f10113341aa9a845a8561b6",
+      "source_sha256": "7996b1225a4662ac74c394edc6da8c5c1b00e947a2451ba1e7dfdb16c3a6d4ed",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-class-statement-static.js",
+      "blob": "350634b10340fea1a9fe9ed07ae60d56a68daa0f",
+      "source_sha256": "03cff7a3714bce01f74c9ef12bb9cf9bdfcb73d59ba23aeb5b627800366cd3e7",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-class-statement-static.js",
+      "blob": "350634b10340fea1a9fe9ed07ae60d56a68daa0f",
+      "source_sha256": "03cff7a3714bce01f74c9ef12bb9cf9bdfcb73d59ba23aeb5b627800366cd3e7",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-class-statement.js",
+      "blob": "4da490a25552342f3d6f719a60a178f6493d113d",
+      "source_sha256": "07871b2983d13a8b4fe459ab47d48579e9de820dc5af9794378f3facd53db2a0",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-class-statement.js",
+      "blob": "4da490a25552342f3d6f719a60a178f6493d113d",
+      "source_sha256": "07871b2983d13a8b4fe459ab47d48579e9de820dc5af9794378f3facd53db2a0",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-object.js",
+      "blob": "801da03a9b0c913d250b961b5159cc2bf52e8925",
+      "source_sha256": "c60bb140ea8cbe684d424025fabf086fa3d817961ba903ad5993cfe4ddfae965",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/getter-object.js",
+      "blob": "801da03a9b0c913d250b961b5159cc2bf52e8925",
+      "source_sha256": "c60bb140ea8cbe684d424025fabf086fa3d817961ba903ad5993cfe4ddfae965",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/line-terminator-normalisation-CR-LF.js",
+      "blob": "a7b438e2e4313fdb976ed5414b0bca6b5b57c35f",
+      "source_sha256": "f015f83d217f0edd6d0261c9094f98073b6139592bb17c6411a5632888f13fb5",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/line-terminator-normalisation-CR-LF.js",
+      "blob": "a7b438e2e4313fdb976ed5414b0bca6b5b57c35f",
+      "source_sha256": "f015f83d217f0edd6d0261c9094f98073b6139592bb17c6411a5632888f13fb5",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/line-terminator-normalisation-CR.js",
+      "blob": "6033b10109239b55e41b43aa60eee555802b7d05",
+      "source_sha256": "92b237a52b6a25b33d4f9e827620b4fef51fc426f082f24ff577627f2e913340",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "ReferenceError",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "incomplete Chromium"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/line-terminator-normalisation-CR.js",
+      "blob": "6033b10109239b55e41b43aa60eee555802b7d05",
+      "source_sha256": "92b237a52b6a25b33d4f9e827620b4fef51fc426f082f24ff577627f2e913340",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "ReferenceError",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "incomplete Chromium"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/line-terminator-normalisation-LF.js",
+      "blob": "ec629a60b700833b2a386d44891f88798a0e7ffc",
+      "source_sha256": "5720fb823cc60f4528828b67b1352905124533384338042a44a948001c349489",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/line-terminator-normalisation-LF.js",
+      "blob": "ec629a60b700833b2a386d44891f88798a0e7ffc",
+      "source_sha256": "5720fb823cc60f4528828b67b1352905124533384338042a44a948001c349489",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-class-expression-static.js",
+      "blob": "5abb0862bd46a5212039f4495aae7932b2a85a3f",
+      "source_sha256": "8f8464cd3b87753e8cd571ca179809a921f0f48f2ab5e20024b9b6e2aac52d84",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-class-expression-static.js",
+      "blob": "5abb0862bd46a5212039f4495aae7932b2a85a3f",
+      "source_sha256": "8f8464cd3b87753e8cd571ca179809a921f0f48f2ab5e20024b9b6e2aac52d84",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-class-expression.js",
+      "blob": "5089dafb669cc0ef1da2cbe4ce0d168d68566a4d",
+      "source_sha256": "ebdfcad37eae2dd646e388ff8a0727f1cdb5b31f4d4044373da0a8a257805c7e",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-class-expression.js",
+      "blob": "5089dafb669cc0ef1da2cbe4ce0d168d68566a4d",
+      "source_sha256": "ebdfcad37eae2dd646e388ff8a0727f1cdb5b31f4d4044373da0a8a257805c7e",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-class-statement-static.js",
+      "blob": "67d50f11839ffe3f1b9190823baa19fd41d32fd9",
+      "source_sha256": "d61cb2fb4dd7ec8ced6dd55e5ff2944f04f36c24a0ebc04efd13056d498b6d46",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-class-statement-static.js",
+      "blob": "67d50f11839ffe3f1b9190823baa19fd41d32fd9",
+      "source_sha256": "d61cb2fb4dd7ec8ced6dd55e5ff2944f04f36c24a0ebc04efd13056d498b6d46",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-class-statement.js",
+      "blob": "f45aa2d0ac5b4a550d69fca3287eb496f1e65d7d",
+      "source_sha256": "ccd5603e47d598d5aa452cab125e8bde6015f6efebe9a94230edb61b41567293",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-class-statement.js",
+      "blob": "f45aa2d0ac5b4a550d69fca3287eb496f1e65d7d",
+      "source_sha256": "ccd5603e47d598d5aa452cab125e8bde6015f6efebe9a94230edb61b41567293",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-computed-property-name.js",
+      "blob": "8b8270909f64863c4e661fe2a448b8f5b8bae5d7",
+      "source_sha256": "f4a7b99eb83bcaceb28b952965a7d04137f7ae5004bdecd31fcba1ba1d115866",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-computed-property-name.js",
+      "blob": "8b8270909f64863c4e661fe2a448b8f5b8bae5d7",
+      "source_sha256": "f4a7b99eb83bcaceb28b952965a7d04137f7ae5004bdecd31fcba1ba1d115866",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-object.js",
+      "blob": "088eb3ade8ef7158c29b7aba1332aa976b433bbc",
+      "source_sha256": "05fd0adc7f13ebe874e7c9021c1f58b836aea85f9a3ceeee8f74b79828ddbd52",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/method-object.js",
+      "blob": "088eb3ade8ef7158c29b7aba1332aa976b433bbc",
+      "source_sha256": "05fd0adc7f13ebe874e7c9021c1f58b836aea85f9a3ceeee8f74b79828ddbd52",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/name.js",
+      "blob": "c1fef0bd401e6807e1d0b6f78aba3e1cf8280df2",
+      "source_sha256": "6bd56f3c56a8403a6eed7df2650852902ec08f693787464d1b3ce9ae61a50fe8",
+      "strict": false,
+      "includes": [
+        "propertyHelper.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 8,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 8,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/name.js",
+      "blob": "c1fef0bd401e6807e1d0b6f78aba3e1cf8280df2",
+      "source_sha256": "6bd56f3c56a8403a6eed7df2650852902ec08f693787464d1b3ce9ae61a50fe8",
+      "strict": true,
+      "includes": [
+        "propertyHelper.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": null,
+          "assertions": 8,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "test262": {
+          "error_name": null,
+          "assertions": 8,
+          "assertion_failed": false,
+          "phase": null
+        }
+      },
+      "old_pass": true,
+      "new_pass": true,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/not-a-constructor.js",
+      "blob": "0028d480761a753c96b2151589ceff6de4eb64ff",
+      "source_sha256": "52c3c2aa9b4557c99712505a914eb32b8026c087349dc453bec288e5302b91f2",
+      "strict": false,
+      "includes": [
+        "isConstructor.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: isConstructor.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/not-a-constructor.js",
+      "blob": "0028d480761a753c96b2151589ceff6de4eb64ff",
+      "source_sha256": "52c3c2aa9b4557c99712505a914eb32b8026c087349dc453bec288e5302b91f2",
+      "strict": true,
+      "includes": [
+        "isConstructor.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: isConstructor.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/private-method-class-expression.js",
+      "blob": "1c8bc0b95da0eff851b1b0b19bd8e2c577f3bb46",
+      "source_sha256": "70548abd00d96ef84fc4fe8ad83d510248616eee6baeddbb05ec01b43329eb78",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/private-method-class-expression.js",
+      "blob": "1c8bc0b95da0eff851b1b0b19bd8e2c577f3bb46",
+      "source_sha256": "70548abd00d96ef84fc4fe8ad83d510248616eee6baeddbb05ec01b43329eb78",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/private-method-class-statement.js",
+      "blob": "cbd5a2b766f745768dfb83c33b475eb758fa6343",
+      "source_sha256": "2b05a51d6e106f27392857cfe051ec1758f5a62deb052d31f2f2c526bb377843",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/private-method-class-statement.js",
+      "blob": "cbd5a2b766f745768dfb83c33b475eb758fa6343",
+      "source_sha256": "2b05a51d6e106f27392857cfe051ec1758f5a62deb052d31f2f2c526bb377843",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/private-static-method-class-expression.js",
+      "blob": "4ca9ddd20312bc1defceb5108b57cac2b59b8dc5",
+      "source_sha256": "7ab79b5353a6d2678811be3e64302038d16b23b9ba93af71e48a472dc1ecdc60",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/private-static-method-class-expression.js",
+      "blob": "4ca9ddd20312bc1defceb5108b57cac2b59b8dc5",
+      "source_sha256": "7ab79b5353a6d2678811be3e64302038d16b23b9ba93af71e48a472dc1ecdc60",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/private-static-method-class-statement.js",
+      "blob": "55d49d6d0969d2fb0627084e1c7889254461e91b",
+      "source_sha256": "bf861b5258f008d3b206bdef112e53d6d94719d8b2d5ffc08c47168fb04f611d",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/private-static-method-class-statement.js",
+      "blob": "55d49d6d0969d2fb0627084e1c7889254461e91b",
+      "source_sha256": "bf861b5258f008d3b206bdef112e53d6d94719d8b2d5ffc08c47168fb04f611d",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-arrow-function.js",
+      "blob": "05d151a499ca7bc8167134eb2796e67abf677e90",
+      "source_sha256": "edf647e1538d6ccc6291b4f69954d0b21b1a0e13466746336387f8674c3b9a3b",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-arrow-function.js",
+      "blob": "05d151a499ca7bc8167134eb2796e67abf677e90",
+      "source_sha256": "edf647e1538d6ccc6291b4f69954d0b21b1a0e13466746336387f8674c3b9a3b",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-async-function.js",
+      "blob": "14524c72b11d77d0732afd80b5a1694a42b1f431",
+      "source_sha256": "a2b38b0548459d344b2f3688b5190044ef844c71da91d8b5ba8f392065f6da32",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-async-function.js",
+      "blob": "14524c72b11d77d0732afd80b5a1694a42b1f431",
+      "source_sha256": "a2b38b0548459d344b2f3688b5190044ef844c71da91d8b5ba8f392065f6da32",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-async-generator-function.js",
+      "blob": "a3dc3e5cf666200bf9c5dd8260753da83a0ab9be",
+      "source_sha256": "cc04cff8cad42d8564858c1b304c5ced9e212676e3a1f9a7c29c36b92b2a8805",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-async-generator-function.js",
+      "blob": "a3dc3e5cf666200bf9c5dd8260753da83a0ab9be",
+      "source_sha256": "cc04cff8cad42d8564858c1b304c5ced9e212676e3a1f9a7c29c36b92b2a8805",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-async-generator-method-definition.js",
+      "blob": "ce0490aa32150b439efe2263e63f0ab434c7739c",
+      "source_sha256": "9d1d131cf9330b94566184a5f3276c633cc36ba90c5cbef88ba61998ee21d0d5",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-async-generator-method-definition.js",
+      "blob": "ce0490aa32150b439efe2263e63f0ab434c7739c",
+      "source_sha256": "9d1d131cf9330b94566184a5f3276c633cc36ba90c5cbef88ba61998ee21d0d5",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-async-method-definition.js",
+      "blob": "7cc6b67e7c8389dbd12dde3e610566f9f9e62cff",
+      "source_sha256": "6b853a0e11d69b2f54b6cba7868bb224ba0e35a9ce026f84435c632440344c5b",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-async-method-definition.js",
+      "blob": "7cc6b67e7c8389dbd12dde3e610566f9f9e62cff",
+      "source_sha256": "6b853a0e11d69b2f54b6cba7868bb224ba0e35a9ce026f84435c632440344c5b",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-bound-function.js",
+      "blob": "49011aa967d83e30a65cc1ed9cb599b2c8acc21d",
+      "source_sha256": "362bfcb98de66a6be13f7198afcb1bae9433dbfaa478bede7e0d90fe2d7eaa74",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-bound-function.js",
+      "blob": "49011aa967d83e30a65cc1ed9cb599b2c8acc21d",
+      "source_sha256": "362bfcb98de66a6be13f7198afcb1bae9433dbfaa478bede7e0d90fe2d7eaa74",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-class.js",
+      "blob": "bc4d976165399eec31baa3773cead0b0db04305b",
+      "source_sha256": "85f6829f92b0a37cca0e01024047e1c1ac3a5b04e543260178fdab28039efe9b",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-class.js",
+      "blob": "bc4d976165399eec31baa3773cead0b0db04305b",
+      "source_sha256": "85f6829f92b0a37cca0e01024047e1c1ac3a5b04e543260178fdab28039efe9b",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-function-expression.js",
+      "blob": "4c782f1f8a206f909eb4160a232d2545be1900e0",
+      "source_sha256": "9070c6be3d3d25a1e6e37e4d10bd83edf374ed9681529ab28f4139847c56ced9",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-function-expression.js",
+      "blob": "4c782f1f8a206f909eb4160a232d2545be1900e0",
+      "source_sha256": "9070c6be3d3d25a1e6e37e4d10bd83edf374ed9681529ab28f4139847c56ced9",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-generator-function.js",
+      "blob": "f4a118b21feeb4d8f1472344449f755f72fc7a54",
+      "source_sha256": "2c33314f9c4f567d49d1f66183531a9cb6696cab1583eb091795db34598c2142",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-generator-function.js",
+      "blob": "f4a118b21feeb4d8f1472344449f755f72fc7a54",
+      "source_sha256": "2c33314f9c4f567d49d1f66183531a9cb6696cab1583eb091795db34598c2142",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-method-definition.js",
+      "blob": "cc648e3e38db0b27fc76c76dc150ea94d64231df",
+      "source_sha256": "16ee1af4fea6da30f21c07ad10ac9f59b685401170f3e69047070ef885a0cfc8",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-method-definition.js",
+      "blob": "cc648e3e38db0b27fc76c76dc150ea94d64231df",
+      "source_sha256": "16ee1af4fea6da30f21c07ad10ac9f59b685401170f3e69047070ef885a0cfc8",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-non-callable-throws.js",
+      "blob": "3f803bd6516343a3e04db8185780d9529f3b665b",
+      "source_sha256": "0dff80adb5e19b3231f426aa4d4b1cd052dadc6555b019e3ca274c67d6969447",
+      "strict": false,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/proxy-non-callable-throws.js",
+      "blob": "3f803bd6516343a3e04db8185780d9529f3b665b",
+      "source_sha256": "0dff80adb5e19b3231f426aa4d4b1cd052dadc6555b019e3ca274c67d6969447",
+      "strict": true,
+      "includes": [],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": []
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-class-expression-static.js",
+      "blob": "51719e589b0cd48ba00f38be8a09a274eab8a231",
+      "source_sha256": "67eada6a6c1a70154738fc7613bce4209eff797db0a80e41f26d39e582abbb3b",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-class-expression-static.js",
+      "blob": "51719e589b0cd48ba00f38be8a09a274eab8a231",
+      "source_sha256": "67eada6a6c1a70154738fc7613bce4209eff797db0a80e41f26d39e582abbb3b",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-class-expression.js",
+      "blob": "10842e10bc332644279fc07eea5817a4aeea5591",
+      "source_sha256": "f3482a0bc4203aac925a4a53c1df2bee02ab0495f5955cf65da1dbc121d50b5d",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-class-expression.js",
+      "blob": "10842e10bc332644279fc07eea5817a4aeea5591",
+      "source_sha256": "f3482a0bc4203aac925a4a53c1df2bee02ab0495f5955cf65da1dbc121d50b5d",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-class-statement-static.js",
+      "blob": "16bbf4c562182cdbcef56c4888b4fb7524118c0b",
+      "source_sha256": "40ccc9f979b94b7b940cf278cf3eb481fb4c9c18872f3e3fbf50a7436e0e8316",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-class-statement-static.js",
+      "blob": "16bbf4c562182cdbcef56c4888b4fb7524118c0b",
+      "source_sha256": "40ccc9f979b94b7b940cf278cf3eb481fb4c9c18872f3e3fbf50a7436e0e8316",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-class-statement.js",
+      "blob": "366e4b54bf42bbffdbaa9a2157f2f6d25b1348c5",
+      "source_sha256": "70b151b5a7d53f8a315926cfd48500b48d8fc4694607dd156a3d68205531b532",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-class-statement.js",
+      "blob": "366e4b54bf42bbffdbaa9a2157f2f6d25b1348c5",
+      "source_sha256": "70b151b5a7d53f8a315926cfd48500b48d8fc4694607dd156a3d68205531b532",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-object.js",
+      "blob": "08a0f0154d1a9903091d215e30c1447dc9555e80",
+      "source_sha256": "85539acff4b5eefb09b7239aeaadf0185c02ed7cab16e2832a1faf95b0f54330",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/setter-object.js",
+      "blob": "08a0f0154d1a9903091d215e30c1447dc9555e80",
+      "source_sha256": "85539acff4b5eefb09b7239aeaadf0185c02ed7cab16e2832a1faf95b0f54330",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "HostRejected",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/symbol-named-builtins.js",
+      "blob": "c1666cdc51dfb1e1a3a5909eb676cd25f50fc849",
+      "source_sha256": "830da0b8e0f7c57912295b05d49cc57fd17a417850752131be8e157df7edf610",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/symbol-named-builtins.js",
+      "blob": "c1666cdc51dfb1e1a3a5909eb676cd25f50fc849",
+      "source_sha256": "830da0b8e0f7c57912295b05d49cc57fd17a417850752131be8e157df7edf610",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "test262": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/unicode.js",
+      "blob": "d7addb1cf29ee87c39df6576a0d7a3c34b061125",
+      "source_sha256": "2ba3e97b1874cbec6230544876a63e899aa580b22c225216ea28824e01df6c99",
+      "strict": false,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    },
+    {
+      "path": "test/built-ins/Function/prototype/toString/unicode.js",
+      "blob": "d7addb1cf29ee87c39df6576a0d7a3c34b061125",
+      "source_sha256": "2ba3e97b1874cbec6230544876a63e899aa580b22c225216ea28824e01df6c99",
+      "strict": true,
+      "includes": [
+        "nativeFunctionMatcher.js"
+      ],
+      "flags": [],
+      "expected": "pass",
+      "chromium": "pass",
+      "native": {
+        "baseline-harness": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "test262": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        }
+      },
+      "old_pass": false,
+      "new_pass": false,
+      "hold": [
+        "unmodeled fixture: nativeFunctionMatcher.js"
+      ]
+    }
+  ]
+}
