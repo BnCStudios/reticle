@@ -1,6 +1,7 @@
 const std = @import("std");
 const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
+const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
 const string_units = @import("string_units.zig");
 const uri = @import("uri_codec.zig");
@@ -129,6 +130,7 @@ pub const CallableRef = struct {
     const iterator_native_base: u16 = 0xe800;
     const disposal_native_base: u16 = 0xe900;
     const function_native_base: u16 = 0xea00;
+    const byte_native_base: u16 = 0xeb00;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -382,6 +384,9 @@ const SymbolRecord = struct { description: ?String, registered: bool };
 const SymbolOp = enum { Symbol, @"for", keyFor, valueOf, toString, toPrimitive, description };
 
 pub const State = struct {
+    byte_storage: byte_store.Store = .{},
+    byte_prototypes: [2]?heap.Ref = @splat(null),
+    byte_functions: [@typeInfo(Parser.ByteOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     items: [max_bindings]Binding = undefined,
     len: usize = 0,
     bigints: bigint_core.Store = .{},
@@ -2741,6 +2746,11 @@ const Parser = struct {
     }
 
     fn functionOwnValue(self: *Parser, ref: CallableRef, key: heap.Key, receiver: Value, materialize: bool) Error!?Value {
+        if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
+            const owner = try self.byteFunctionOwner(op);
+            const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
+            return try self.concatReadCallableSpreadDescriptor(own, receiver);
+        }
         if (try self.virtualClosureMetadata(ref, key)) |value| return value;
         if (nativeObjectOrArray(ref) == .Array and self.state.object_functions[@backingInt(ObjectIntrinsic.Array)] == null and
             key == .symbol and key.symbol == @backingInt(SymbolName.species) and !materialize)
@@ -2859,6 +2869,7 @@ const Parser = struct {
     }
 
     fn nativeFunctionSourceName(ref: CallableRef) ?[]const u8 {
+        if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| return op.functionName();
         if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| {
             return switch (op) {
                 .ctor => "Function",
@@ -2918,6 +2929,10 @@ const Parser = struct {
     }
 
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
+        if (callable.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
+            if (op.isConstructor()) return;
+            return self.raiseNativeException(.TypeError);
+        }
         if (isBoundFunction(callable)) {
             var target = callable;
             for (0..max_call_depth) |_| {
@@ -2968,6 +2983,10 @@ const Parser = struct {
 
     fn instantiateCallable(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
         if (isBoundFunction(target)) return self.constructBoundFunction(target, args, new_target);
+        if (target.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
+            if (!op.isConstructor()) return self.raiseNativeException(.TypeError);
+            return self.constructByteObject(op, target, args, new_target);
+        }
         if (isClassCallable(target) and isClassCallable(new_target))
             return self.instantiateClass(target, args, new_target);
         if (isClassCallable(target)) return error.UnsupportedSyntax;
@@ -3299,6 +3318,10 @@ const Parser = struct {
     fn callFunction(self: *Parser, ref: CallableRef, args: []const Value, receiver: Value) Error!Value {
         if (isBoundFunction(ref)) return self.callBoundFunction(ref, args);
         if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| return self.functionCall(op, receiver, args);
+        if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
+            try self.charge(true);
+            return self.byteCall(op, receiver, args);
+        }
         if (ref.methodAs(ParserDomMethod, CallableRef.parser_dom_native_base)) |method| {
             try self.charge(true);
             return self.domInvoke(method, receiver, args);
@@ -3922,7 +3945,7 @@ const Parser = struct {
         const root = tok.bytes;
         if (std.mem.eql(u8, root, "Reflect") or std.mem.eql(u8, root, "Math") or std.mem.eql(u8, root, "JSON") or
             globalStaticMember(root) != null or (std.mem.eql(u8, root, "Function") and !self.parser_dom_syntax)) return null;
-        var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null;
+        var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null or byteGlobal(root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
         is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "DisposableStack");
         if (std.meta.stringToEnum(heap.ErrorClass, tok.bytes)) |class|
@@ -4417,6 +4440,7 @@ const Parser = struct {
         else
             null;
         if (bound) |target| return self.instanceOfWithConstructor(candidate, target);
+        if (byteGlobal(known.bytes)) |op| return self.instanceOfWithConstructor(candidate, op.callable());
         if (std.mem.eql(u8, known.bytes, "Function") and !self.parser_dom_syntax)
             return .{ .boolean = candidate == .callable and candidate.callable.methodAs(FunctionOp, CallableRef.function_native_base) != .proto };
         if (std.mem.eql(u8, known.bytes, "Symbol")) {
@@ -4666,6 +4690,7 @@ const Parser = struct {
             if (nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
             return self.instantiateCallable(target.callable, args, target.callable);
         }
+        if (byteGlobal(name)) |op| return self.constructByteObject(op, op.callable().callable, args, op.callable().callable);
         if (std.mem.eql(u8, name, "DisposableStack")) return self.makeDisposableStack();
         if (std.mem.eql(u8, name, "Iterator")) return self.raiseNative(.TypeError); // Abstract base constructor.
         if (std.meta.stringToEnum(uri.Operation, name) != null) return self.raiseNative(.TypeError);
@@ -7415,7 +7440,8 @@ const Parser = struct {
     fn objectBaseString(self: *Parser, receiver: Value) Error!Value {
         var result = try String.init("[object ");
         const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol or self.state.iterator_prototype != null or
-            self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null or self.errorRealmObserved())
+            self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null or self.errorRealmObserved() or
+            (receiver == .object and (self.state.byte_prototypes[0] != null or self.state.byte_prototypes[1] != null)))
         blk: {
             const owner = switch (receiver) {
                 .symbol => try self.symbolPrototype(),
@@ -8217,7 +8243,8 @@ const Parser = struct {
     }
 
     fn nonConstructibleIntrinsic(ref: CallableRef) bool {
-        return (if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| op != .ctor else false) or
+        return (if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| !op.isConstructor() else false) or
+            (if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| op != .ctor else false) or
             ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
             ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
             (if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op| op != .ctor else false) or
@@ -8249,6 +8276,7 @@ const Parser = struct {
     }
 
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| return try self.byteFunctionOwner(op);
         if (isBoundFunction(ref)) return (try self.boundFunction(ref)).properties;
         if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| return try self.functionOwner(op);
         if (ref.errorClass()) |class| {
@@ -9654,6 +9682,218 @@ const Parser = struct {
         return .{ .ref = try self.state.objects.create(.array), .fresh = true };
     }
 
+    const ByteBrand = enum { buffer, view };
+    const ByteOp = enum {
+        ArrayBuffer,
+        DataView,
+        isView,
+        species,
+        bufferByteLength,
+        bufferMaxByteLength,
+        bufferResizable,
+        bufferDetached,
+        viewBuffer,
+        viewByteOffset,
+        viewByteLength,
+        getInt8,
+        getUint8,
+        getInt16,
+        getUint16,
+        getInt32,
+        getUint32,
+        getFloat32,
+        getFloat64,
+
+        fn callable(op: ByteOp) Value {
+            return .{ .callable = CallableRef.method(ByteOp, op, CallableRef.byte_native_base) };
+        }
+
+        fn isConstructor(op: ByteOp) bool {
+            return op == .ArrayBuffer or op == .DataView;
+        }
+
+        fn functionName(op: ByteOp) []const u8 {
+            return switch (op) {
+                .species => "get [Symbol.species]",
+                .bufferByteLength, .viewByteLength => "get byteLength",
+                .bufferMaxByteLength => "get maxByteLength",
+                .bufferResizable => "get resizable",
+                .bufferDetached => "get detached",
+                .viewBuffer => "get buffer",
+                .viewByteOffset => "get byteOffset",
+                else => @tagName(op),
+            };
+        }
+
+        fn arity(op: ByteOp) f64 {
+            return switch (op) {
+                .ArrayBuffer, .DataView, .isView,
+                .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64 => 1,
+                else => 0,
+            };
+        }
+    };
+
+    fn byteGlobal(name: []const u8) ?ByteOp {
+        if (std.mem.eql(u8, name, "ArrayBuffer")) return .ArrayBuffer;
+        if (std.mem.eql(u8, name, "DataView")) return .DataView;
+        return null;
+    }
+
+    fn byteGetter(self: *Parser, owner: heap.Ref, name: []const u8, op: ByteOp) Error!void {
+        try self.applyOwnDescriptor(owner, try heap.Key.fromAscii(name), .{
+            .getter = op.callable(),
+            .configurable = true,
+        });
+    }
+
+    fn bytePrototype(self: *Parser, brand: ByteBrand) Error!heap.Ref {
+        const slot = &self.state.byte_prototypes[@backingInt(brand)];
+        if (slot.*) |known| return known;
+        const object = try self.state.objects.create(.ordinary);
+        const ctor: ByteOp = if (brand == .buffer) .ArrayBuffer else .DataView;
+        try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("constructor"), ctor.callable());
+        try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
+            .value = .{ .string = try String.init(ctor.functionName()) },
+            .configurable = true,
+        });
+        if (brand == .buffer) {
+            try self.byteGetter(object, "byteLength", .bufferByteLength);
+            try self.byteGetter(object, "maxByteLength", .bufferMaxByteLength);
+            try self.byteGetter(object, "resizable", .bufferResizable);
+            try self.byteGetter(object, "detached", .bufferDetached);
+        } else {
+            try self.byteGetter(object, "buffer", .viewBuffer);
+            try self.byteGetter(object, "byteOffset", .viewByteOffset);
+            try self.byteGetter(object, "byteLength", .viewByteLength);
+            const readers = [_]ByteOp{ .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64 };
+            for (readers) |op|
+                try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii(op.functionName()), op.callable());
+        }
+        slot.* = object;
+        return object;
+    }
+
+    fn byteFunctionOwner(self: *Parser, op: ByteOp) Error!heap.Ref {
+        const slot = &self.state.byte_functions[@backingInt(op)];
+        if (slot.*) |known| return known;
+        const object = try self.nativeFunctionProperties(slot, op.functionName(), op.arity());
+        if (op.isConstructor()) {
+            const proto = try self.bytePrototype(if (op == .ArrayBuffer) .buffer else .view);
+            try self.applyOwnDescriptor(object, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = proto } });
+        }
+        if (op == .ArrayBuffer) {
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("isView"), ByteOp.isView.callable());
+            try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.species) }, .{
+                .getter = ByteOp.species.callable(),
+                .configurable = true,
+            });
+        }
+        return object;
+    }
+
+    fn byteToIndex(self: *Parser, value: Value) Error!u64 {
+        const n = try self.ordinaryNumber(value);
+        if (std.math.isNan(n) or n == 0) return 0;
+        const integer = @trunc(n);
+        if (integer < 0 or integer > 9007199254740991) return self.raiseNativeException(.RangeError);
+        return @intFromFloat(integer);
+    }
+
+    fn constructByteObject(self: *Parser, op: ByteOp, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
+        if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+        const first: Value = if (args.len > 0) args[0] else .undefined;
+        const second: Value = if (args.len > 1) args[1] else .undefined;
+        if (op == .ArrayBuffer) {
+            const length = try self.byteToIndex(first);
+            if (second == .object) {
+                const option = try self.propertyGet(.{ .object = second.object, .key = try heap.Key.fromAscii("maxByteLength") });
+                if (option != .undefined) {
+                    const maximum = try self.byteToIndex(option);
+                    if (length > maximum) return self.raiseNativeException(.RangeError);
+                    return error.UnsupportedSyntax; // Resizable ownership and resizing are not represented.
+                }
+            } else if (second == .callable) {
+                return error.UnsupportedSyntax; // Callable options are objects in ECMAScript.
+            }
+            const proto = (try self.explicitConstructionPrototype(target, new_target)) orelse try self.bytePrototype(.buffer);
+            if (length > byte_store.capacity or !self.state.byte_storage.canAllocate(@intCast(length))) return error.WorkLimit;
+            // Allocation work is charged in 64-byte portions. Exhaustion is
+            // a VM budget hold, not an invented JavaScript RangeError.
+            for (0..(@as(usize, @intCast(length)) + 63) / 64) |_| try self.charge(true);
+            const object = try self.state.objects.create(.ordinary);
+            try self.state.objects.setPrototype(object, .{ .object = proto });
+            self.state.byte_storage.allocate(object, @intCast(length)) catch |err| switch (err) {
+                error.Capacity => return error.WorkLimit,
+                error.InvalidRef, error.Bounds => return error.InvalidObjectRef,
+            };
+            return .{ .object = object };
+        }
+        if (first != .object) return self.raiseNativeException(.TypeError);
+        const buffer = self.state.byte_storage.buffer(first.object) orelse return self.raiseNativeException(.TypeError);
+        const offset = try self.byteToIndex(second);
+        if (offset > buffer.len) return self.raiseNativeException(.RangeError);
+        const third: Value = if (args.len > 2) args[2] else .undefined;
+        const length = if (third == .undefined) buffer.len - offset else try self.byteToIndex(third);
+        if (length > buffer.len - offset) return self.raiseNativeException(.RangeError);
+        const proto = (try self.explicitConstructionPrototype(target, new_target)) orelse try self.bytePrototype(.view);
+        const object = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(object, .{ .object = proto });
+        self.state.byte_storage.createView(object, buffer.owner, @intCast(offset), @intCast(length)) catch
+            return error.InvalidObjectRef;
+        return .{ .object = object };
+    }
+
+    fn byteCall(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
+        const first: Value = if (args.len > 0) args[0] else .undefined;
+        switch (op) {
+            .ArrayBuffer, .DataView => return self.raiseNativeException(.TypeError),
+            .species => return receiver,
+            .isView => return .{ .boolean = first == .object and self.state.byte_storage.view(first.object) != null },
+            .bufferByteLength, .bufferMaxByteLength, .bufferResizable, .bufferDetached => {
+                if (receiver != .object) return self.raiseNativeException(.TypeError);
+                const buffer = self.state.byte_storage.buffer(receiver.object) orelse return self.raiseNativeException(.TypeError);
+                return switch (op) {
+                    .bufferByteLength, .bufferMaxByteLength => .{ .number = @floatFromInt(buffer.len) },
+                    .bufferResizable, .bufferDetached => .{ .boolean = false },
+                    else => unreachable,
+                };
+            },
+            else => {},
+        }
+        if (receiver != .object) return self.raiseNativeException(.TypeError);
+        const view = self.state.byte_storage.view(receiver.object) orelse return self.raiseNativeException(.TypeError);
+        switch (op) {
+            .viewBuffer => return .{ .object = view.buffer },
+            .viewByteOffset => return .{ .number = @floatFromInt(view.offset) },
+            .viewByteLength => return .{ .number = @floatFromInt(view.len) },
+            else => {},
+        }
+        const offset = try self.byteToIndex(first);
+        const little = args.len > 1 and args[1].truthy();
+        const width: usize = switch (op) {
+            .getInt8, .getUint8 => 1,
+            .getInt16, .getUint16 => 2,
+            .getInt32, .getUint32, .getFloat32 => 4,
+            .getFloat64 => 8,
+            else => unreachable,
+        };
+        if (offset > view.len) return self.raiseNativeException(.RangeError);
+        const bits = self.state.byte_storage.read(receiver.object, @intCast(offset), width, little) catch |err| switch (err) {
+            error.Bounds => return self.raiseNativeException(.RangeError),
+            error.Capacity, error.InvalidRef => return error.InvalidObjectRef,
+        };
+        return .{ .number = switch (op) {
+            .getInt8 => @floatFromInt(@as(i8, @bitCast(@as(u8, @truncate(bits))))),
+            .getInt16 => @floatFromInt(@as(i16, @bitCast(@as(u16, @truncate(bits))))),
+            .getInt32 => @floatFromInt(@as(i32, @bitCast(@as(u32, @truncate(bits))))),
+            .getUint8, .getUint16, .getUint32 => @floatFromInt(bits),
+            .getFloat32 => @floatCast(@as(f32, @bitCast(@as(u32, @truncate(bits))))),
+            .getFloat64 => @bitCast(bits),
+            else => unreachable,
+        } };
+    }
+
     fn allocateOrdinaryWithPrototype(self: *Parser, prototype: ?heap.Ref) Error!Value {
         const ref = try self.state.objects.create(.ordinary);
         if (prototype) |target| try self.state.objects.setPrototype(ref, .{ .object = target });
@@ -10576,6 +10816,7 @@ const Parser = struct {
             } else try self.nextPropertyKey(active);
             if (active and receiver == .callable and !self.parser_dom_syntax and
                 (isBoundFunction(receiver.callable) or receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
+                    receiver.callable.methodAs(ByteOp, CallableRef.byte_native_base) != null or
                     (key == .symbol and (key.symbol == @backingInt(SymbolName.hasInstance) or key.symbol == @backingInt(SymbolName.species))) or
                     (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
                     std.mem.eql(u8, key.name.slice(), "toString") or
@@ -11892,6 +12133,7 @@ const Parser = struct {
                 return self.valuePostfix(FunctionOp.callable(.ctor), true);
             if (std.mem.eql(u8, initial, "Iterator")) return self.valuePostfix(iteratorCallable(.ctor), true);
             if (std.mem.eql(u8, initial, "DisposableStack")) return self.valuePostfix(disposalCallable(.ctor), true);
+            if (byteGlobal(initial)) |op| return self.valuePostfix(op.callable(), true);
             const ctor: ?ObjectIntrinsic = if (std.mem.eql(u8, initial, "Object")) .Object else if (std.mem.eql(u8, initial, "Array")) .Array else null;
             if (ctor) |native| {
                 var look = self.tokens;

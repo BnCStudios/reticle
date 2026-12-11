@@ -401,7 +401,7 @@ const PaintInput = struct {
 };
 
 fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
-    return paintPreparedFrameObserved(allocator, page, options, generation, identities, fonts, null, output);
+    return paintPreparedFrameObserved(allocator, page, options, generation, identities, fonts, null, null, output);
 }
 
 // Synchronous private verification hook; never retains Frame or event slices.
@@ -412,8 +412,18 @@ const CapsuleReplay = struct {
     result: ?CapsuleWitness = null,
 };
 
-fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, output: *std.Io.Writer) !void {
+const SvgInkReplay = struct { owner: capsule_paint_owner.Identity, result: ?SvgInkWitness = null };
+const SvgInkWitness = struct {
+    owner: capsule_paint_owner.Identity,
+    clip: svg_viewport_geometry.Rect64,
+    rgba: [4]u8,
+    event_ordinal: usize,
+    before_rect: usize,
+};
+
+fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, output: *std.Io.Writer) !void {
     if (capsule_replay) |replay| replay.result = null;
+    if (svg_replay) |replay| replay.result = null;
     const input = try PaintInput.borrow(page);
     try certifyDottedFrames(page, input.boxes, options);
     const clip = [4]f32{ 0, 0, float(options.width), float(options.height) };
@@ -706,12 +716,14 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                     graphic.owned_inline_root_clip or graphic.cover or graphic.rounded_clip_owner != null)
                     break :clip null;
                 const exact = phase.aperture64(0) orelse break :clip null;
-                break :clip svg_viewport_geometry.positionedRootClip(.{
+                const device = svg_viewport_geometry.positionedRootClip(.{
                     .x = exact.x, .y = exact.y, .width = exact.width, .height = exact.height,
                     .parent_y64 = phase.padding_y_64.?,
                     .view = .{ graphic.view_box.x, graphic.view_box.y, graphic.view_box.width, graphic.view_box.height },
                     .viewport = .{ options.width, options.height },
-                });
+                }) orelse break :clip null;
+                break :clip OwnedPositionedSvgClip{ .device=device,.slot=box_index,
+                    .source=.{.node=item.source_node,.box_id=box.id} };
             } else null;
             const svg_paint: SvgPaint = .{
                 .graphic = graphic, .positioned_clip = positioned_clip,
@@ -944,7 +956,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     var svg: std.Io.Writer.Allocating = .init(allocator);
     defer svg.deinit();
     if (fonts != null or decorated) {
-        try writeNativePaintSvg(&svg.writer, allocator, options, canvas_color, instances.storage[0..instances.count], events.items, fonts);
+        try writeNativePaintSvg(&svg.writer, allocator, options, canvas_color, instances.storage[0..instances.count], events.items, fonts, svg_replay);
         if (capsule_replay) |replay| replay.result =
             completedRootCapsule(events.items, instances.count, options, replay.expected, replay.query) catch null;
     } else {
@@ -1107,6 +1119,12 @@ const PaintEdge = struct { width: u32, color: [4]f32, style: cascade.BorderStyle
 const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };
 const PatternRect = struct { x: i64, y: i64, w: i64, h: i64, color: [4]f32, dotted: bool = false };
 const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, color: [4]f32 };
+const OwnedPositionedSvgClip = struct {
+    device: svg_viewport_geometry.Rect64,
+    slot: usize,
+    source: capsule_paint_owner.Identity,
+};
+
 const SvgPaint = struct {
     graphic: intake.SvgGraphic,
     page: *const intake.Frame,
@@ -1114,7 +1132,7 @@ const SvgPaint = struct {
     vertical: layout.VerticalGeometry,
     horizontal: ?layout.HorizontalGeometry = null,
     inline_strut: bool = false,
-    positioned_clip: ?svg_viewport_geometry.Rect64 = null,
+    positioned_clip: ?OwnedPositionedSvgClip = null,
     scroll_y: u32,
 };
 const OrderedPlate = struct { bounds: backdrop_witness.Rect, ink: intake.NativeOrderedPlate };
@@ -2089,6 +2107,41 @@ fn writeRoundedSvgOwnerOpen(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, o
     try w.writeAll(">\n");
 }
 
+// Rebind an ordinary device clip to the same Frame and exact source slot at
+// paint time. A geometric rectangle alone conveys no clipping authority.
+fn positionedSvgOwner(svg: SvgPaint, options: layout.Options) !OwnedPositionedSvgClip {
+    const p = svg.positioned_clip orelse return error.UnprovedPositionedSvgClip;
+    if (p.slot >= svg.page.result.boxes_written or svg.scroll_y != 0 or svg.horizontal != null or svg.inline_strut)
+        return error.UnprovedPositionedSvgClip;
+    const item = svg.page.boxes[p.slot];
+    const phase = svg.page.usedPositionedSvg(p.slot) orelse return error.UnprovedPositionedSvgClip;
+    if (item.source_node != p.source.node or item.geometry.id != p.source.box_id or
+        !std.meta.eql(item.geometry.rect,svg.rect) or !phase.default_svg_clip or phase.padding_y_64 == null or
+        !std.meta.eql(svg.page.svg_graphics[p.slot].?,svg.graphic))
+        return error.UnprovedPositionedSvgClip;
+    const exact = phase.aperture64(0) orelse return error.UnprovedPositionedSvgClip;
+    if (exact.y != svg.vertical.y_64 or exact.height != svg.vertical.height_64)
+        return error.UnprovedPositionedSvgClip;
+    const expected = svg_viewport_geometry.positionedRootClip(.{
+        .x=exact.x,.y=exact.y,.width=exact.width,.height=exact.height,.parent_y64=phase.padding_y_64.?,
+        .view=.{svg.graphic.view_box.x,svg.graphic.view_box.y,svg.graphic.view_box.width,svg.graphic.view_box.height},
+        .viewport=.{options.width,options.height},
+    }) orelse return error.UnprovedPositionedSvgClip;
+    if (!std.meta.eql(p.device,expected)) return error.UnprovedPositionedSvgClip;
+    return p;
+}
+
+// A witness is pre-blend ink and its actual serialized hard clip/time only.
+// It must not be used as resulting framebuffer color or effect authority.
+fn positionedSvgInk(svg: SvgPaint, owner: OwnedPositionedSvgClip, event: usize, anchor: usize) ?SvgInkWitness {
+    if (svg.graphic.count != 1) return null;
+    const path = svg.page.svg_paths[svg.graphic.start];
+    if (path.vector_lab != null or path.stroke != null or path.oval_index != null or path.translation.active() or path.fill.a == 0)
+        return null;
+    return .{ .owner=owner.source,.clip=owner.device,.rgba=.{path.fill.r,path.fill.g,path.fill.b,path.fill.a},
+        .event_ordinal=event,.before_rect=anchor };
+}
+
 fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wide_gamut_first: bool) !void {
     const v = svg.graphic.view_box;
     const exact_viewport = if (svg.graphic.exact_block_viewport or svg.graphic.owned_inline_root_clip)
@@ -2102,7 +2155,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
     const snap_viewport = svg.horizontal != null or svg.graphic.blockified_flex or svg.inline_strut;
     // Replaced inline roots snap their host paint origin and clip edges,
     // but do not resize the logical SVG viewport feeding default meet.
-    const host_clip = if (svg.positioned_clip) |clip| clip else if (svg.graphic.owned_inline_root_clip) clip: {
+    const host_clip = if (svg.positioned_clip) |clip| clip.device else if (svg.graphic.owned_inline_root_clip) clip: {
         if (svg.graphic.exact_block_viewport or svg.graphic.rounded_clip_owner != null or svg.scroll_y != 0)
             return error.UnsupportedSvgViewport;
         break :clip try svg_viewport_geometry.inlineRootHostClip(exact_viewport.?);
@@ -2517,7 +2570,7 @@ fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, optio
     return true;
 }
 
-fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, rects: []const Instance, placed: []const PaintEvent, fonts: ?*const TrustedFonts) !void {
+fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, rects: []const Instance, placed: []const PaintEvent, fonts: ?*const TrustedFonts, replay: ?*SvgInkReplay) !void {
     try w.print(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {d} {d}\" width=\"{d}\" height=\"{d}\">\n" ++
             "<defs><clipPath id=\"viewport\"><rect width=\"{d}\" height=\"{d}\"/></clipPath>\n",
@@ -2567,6 +2620,9 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     try w.print("</defs>\n<rect width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n<g clip-path=\"url(#viewport)\">\n", .{ options.width, options.height, colorHex(canvas) });
     var p: usize = 0;
     var scopes: owned_effect_stream.Cursor = .{};
+    var observed_ink: ?SvgInkWitness = null;
+    var observed_owner = false;
+    var ink_duplicate = false;
     var in_group = false;
     var in_scroll_clip = false;
     var conic_pixels: u32 = 0;
@@ -2596,9 +2652,17 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     // This narrow root clip does not supply any nested
                     // overlay, rounded, opacity or filter clip authority.
                     if (in_group or in_scroll_clip) svg.positioned_clip = null;
+                    const owner = if (svg.positioned_clip != null) try positionedSvgOwner(svg,options) else null;
                     if (try writeIntegralGamutSvg(w, svg, in_group)) continue;
                     const painted_first = try writeWideGamutSvgFirst(w, allocator, options, canvas, svg, rects[0..i], placed[0..p], in_group);
                     try writeSvgGraphic(w, svg, p, painted_first);
+                    if (replay) |query| if (owner) |used| {
+                        if (std.meta.eql(query.owner,used.source)) {
+                            if (observed_owner) ink_duplicate = true
+                            else observed_ink = positionedSvgInk(svg,used,p,i);
+                            observed_owner = true;
+                        }
+                    };
                 },
                 .root_uniform_backdrop => |filter| {
                     if (p != 0 or i != 0 or in_group or filter.owner == 0 or filter.width != options.width or filter.height > options.height)
@@ -2902,6 +2966,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     if (p != placed.len or in_group) return error.InconsistentTrustedPaintOrder;
     try scopes.finish(placed.len);
     try w.writeAll("</g></svg>\n");
+    if (replay) |query| query.result = if (ink_duplicate) null else observed_ink;
 }
 
 const PaintQueue = struct {
@@ -3013,7 +3078,7 @@ test "actual rounded owner from native HTML through finished ordinary writer" {
         };
         var queried: std.Io.Writer.Allocating = .init(a);
         defer queried.deinit();
-        try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,&queried.writer);
+        try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,null,&queried.writer);
         try std.testing.expectEqualSlices(u8,normal.written(),queried.written());
         std.debug.print("fixture expected={any} got={any} source={any} box={any}\n", .{ fixture.witnessed, probe.result != null, probe.expected, r });
         try std.testing.expectEqual(fixture.witnessed,probe.result != null);
@@ -3024,7 +3089,7 @@ test "actual rounded owner from native HTML through finished ordinary writer" {
             probe.query.r += 200;
             var over: std.Io.Writer.Allocating = .init(a);
             defer over.deinit();
-            try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,&over.writer);
+            try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,null,&over.writer);
             try std.testing.expect(probe.result == null);
             try std.testing.expectEqualSlices(u8,normal.written(),over.written());
         }
@@ -3091,5 +3156,61 @@ test "actual scope owner pairs ordinary opacity groups before writer restore" {
     };
     var bad: std.Io.Writer.Allocating = .init(a);
     defer bad.deinit();
-    try std.testing.expectError(error.UnprovedPaintScopeOwner,writeNativePaintSvg(&bad.writer,a,opt,white,&.{},&events,null));
+    try std.testing.expectError(error.UnprovedPaintScopeOwner,writeNativePaintSvg(&bad.writer,a,opt,white,&.{},&events,null,null));
+}
+
+
+test "actual ordinary SVG writer binds source clip and resolved ink before blend" {
+    const a = std.testing.allocator;
+    const text_ctx: u8 = 0;
+    const prefs: Preferences = .{
+        .scroll_behavior=.static_fixed_offset,.initial_pointer_outside=true,.initial_focus=.fresh_scripts_off,
+        .reference_runtime=.chromium_158_linux_headless_stock,.body_geometry=.standards_block_fixture,
+        .text_metrics=.{.ctx=&text_ctx,.resolve=fixturePlacedSvgFace},
+    };
+    const options: layout.Options = .{.width=640,.height=100,.outer=0,.padding=0,.gap=0};
+    const samples = [_]struct{ name: []const u8, html: []const u8, rgba: [4]u8 }{
+        .{.name="ink20.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n",.rgba=.{0,0,0,20}},
+        .{.name="accent80.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}#ornament.accent{--ds-gray-alpha-400:#00800050}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 class='accent' viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n",.rgba=.{0,128,0,80}},
+    };
+    const page = try a.create(intake.Frame);
+    defer a.destroy(page);
+    for (samples) |sample| {
+        var normal: std.Io.Writer.Allocating = .init(a);
+        defer normal.deinit();
+        var first: Certification = .{};
+        try snapshotWithPreferences(a,sample.html,options,prefs,null,&first,&normal.writer);
+        page.* = .{};
+        var receipt: Certification = .{};
+        try intake.buildWithPreferences(a,sample.html,options,prefs,null,&receipt,page);
+        if (page.canvas_color == null) page.canvas_color = .{.r=255,.g=255,.b=255};
+        page.fallback_text_color = cascade.systemRgb(.canvas_text,.light);
+        const slot = 2;
+        const item = page.boxes[slot];
+        const owner: capsule_paint_owner.Identity = .{.node=item.source_node,.box_id=item.geometry.id};
+        try std.testing.expect(page.usedPositionedSvg(slot) != null);
+        var replay: SvgInkReplay = .{.owner=owner};
+        var observed: std.Io.Writer.Allocating = .init(a);
+        defer observed.deinit();
+        try paintPreparedFrameObserved(a,page,options,1,null,null,null,&replay,&observed.writer);
+        try std.testing.expectEqualSlices(u8,normal.written(),observed.written());
+        const w = replay.result orelse return error.MissingPositionedSourceInk;
+        try std.testing.expectEqual(owner,w.owner);
+        try std.testing.expectEqual(sample.rgba,w.rgba);
+        try std.testing.expectEqual(svg_viewport_geometry.Rect64{.x=47*64,.y=71*64,.width=5*64,.height=5*64},w.clip);
+        var stale: SvgPaint = .{
+            .graphic=page.svg_graphics[slot].?,.page=page,.rect=item.geometry.rect,
+            .vertical=item.geometry.precise.?,.scroll_y=0,
+            .positioned_clip=.{.slot=slot,.source=owner,.device=w.clip},
+        };
+        stale.positioned_clip.?.device.y -= 64;
+        try std.testing.expectError(error.UnprovedPositionedSvgClip,positionedSvgOwner(stale,options));
+        replay.owner = .{.node=owner.node+1,.box_id=owner.box_id};
+        var wrong: std.Io.Writer.Allocating = .init(a);
+        defer wrong.deinit();
+        try paintPreparedFrameObserved(a,page,options,1,null,null,null,&replay,&wrong.writer);
+        try std.testing.expect(replay.result == null);
+        try std.testing.expectEqualSlices(u8,normal.written(),wrong.written());
+        std.debug.print("OWNED-SVG-INK {s} {s}\n",.{sample.name,normal.written()});
+    }
 }

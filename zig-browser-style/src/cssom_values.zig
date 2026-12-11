@@ -216,7 +216,7 @@ const properties = [_]Property{
     .{ .name = "caption-side", .kind = .keyword, .words = "top bottom" },
     .{ .name = "all", .kind = .keyword, .words = "" },
     .{ .name = "scroll-axis-lock", .kind = .keyword, .words = "auto none" },
-    .{ .name = "scroll-marker-group", .kind = .keyword, .words = "none before after" },
+    .{ .name = "scroll-marker-group", .kind = .keyword },
     .{ .name = "scroll-target-group", .kind = .keyword, .words = "none auto" },
     .{ .name = "wrap-inside", .kind = .keyword, .words = "auto avoid" },
     .{ .name = "unicode-bidi", .kind = .keyword, .words = "normal embed isolate bidi-override isolate-override plaintext" },
@@ -420,6 +420,7 @@ const properties = [_]Property{
     .{ .name = "order", .kind = .integer },
     .{ .name = "z-index", .kind = .integer_auto },
     .{ .name = "display", .kind = .display },
+    .{ .name = "-webkit-box-orient", .kind = .keyword, .words = "horizontal vertical inline-axis block-axis" },
     .{ .name = "align-content", .kind = .align_content },
     .{ .name = "justify-content", .kind = .justify_content },
     .{ .name = "align-items", .kind = .align_items },
@@ -1206,8 +1207,9 @@ fn flex(raw: []const []const u8) Fault!Serial {
 
 fn display(raw: []const []const u8) Fault!Serial {
     if (raw.len == 1) {
-        const single = word(raw[0], "none contents table-row-group table-header-group table-footer-group table-row table-column-group table-column table-cell table-caption ruby-base ruby-text ruby-base-container ruby-text-container inline-block inline-table inline-flex inline-grid") orelse "";
+        const single = word(raw[0], "none contents table-row-group table-header-group table-footer-group table-row table-column-group table-column table-cell table-caption ruby-base ruby-text ruby-base-container ruby-text-container inline-block inline-table inline-flex inline-grid -webkit-box -webkit-inline-box") orelse "";
         if (single.len > 0) return one(single);
+        if (word(raw[0], "-webkit-flex -webkit-inline-flex")) |alias| return one(alias[8..]);
     }
     var outer: ?[]const u8 = null;
     var inner: ?[]const u8 = null;
@@ -2298,7 +2300,23 @@ fn columnLength(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
     return noPercentLength(raw, ctx, "auto");
 }
 
-fn intrinsicTokens(tokens: []const []const u8, shorthand: bool, context: ?LengthContext) Fault!Serial {
+fn canonicalIntrinsicResolved(value: Serial) Fault!Serial {
+    // Length math may finish one or two ULPs away from a short CSS
+    // decimal. Remove only this numerical noise at the intrinsic
+    // serialization boundary; preserve genuinely finer precision.
+    const raw = value.slice();
+    if (!std.mem.endsWith(u8, raw, "px")) return value;
+    const n = number(raw[0 .. raw.len - 2]) orelse return value;
+    if (!std.math.isFinite(n) or @abs(n) > 1e6) return value;
+    const nearest = @round(n * 1e6) / 1e6;
+    if (@abs(n - nearest) > 4 * std.math.floatEps(f64) * @abs(n)) return value;
+    var out: Serial = .{};
+    try out.num(nearest);
+    try out.add("px");
+    return out;
+}
+
+fn intrinsicAxes(tokens: []const []const u8, shorthand: bool, context: ?LengthContext) Fault![2]Serial {
     var values: [2]Serial = undefined;
     var count: usize = 0;
     var cursor: usize = 0;
@@ -2311,21 +2329,17 @@ fn intrinsicTokens(tokens: []const []const u8, shorthand: bool, context: ?Length
             if (cursor == tokens.len) return error.Invalid;
         }
         const length_value = try noPercentLength(tokens[cursor], context, "none");
-        try value.add(length_value.slice());
+        try value.add((if (context != null) try canonicalIntrinsicResolved(length_value) else length_value).slice());
         values[count] = value;
         count += 1;
         cursor += 1;
     }
     if (count == 0) return error.Invalid;
-    var out = values[0];
-    if (count == 2 and !sameSerial(values[0], values[1])) {
-        try out.add(" ");
-        try out.add(values[1].slice());
-    }
-    return out;
+    if (count == 1) values[1] = values[0];
+    return values;
 }
 
-pub fn intrinsicSize(raw: []const u8, shorthand: bool, context: LengthContext) Fault!Serial {
+pub fn intrinsicSizeAxes(raw: []const u8, shorthand: bool, context: ?LengthContext) Fault![2]Serial {
     var parser: Tokens = .{ .raw = raw };
     var tokens: [4][]const u8 = undefined;
     var count: usize = 0;
@@ -2334,10 +2348,27 @@ pub fn intrinsicSize(raw: []const u8, shorthand: bool, context: LengthContext) F
         tokens[count] = part;
         count += 1;
     }
-    return intrinsicTokens(tokens[0..count], shorthand, context);
+    return intrinsicAxes(tokens[0..count], shorthand, context);
 }
 
 /// Shared specified/computed serialization for the width/count/height shorthand.
+fn serializeIntrinsic(axes: [2]Serial) Fault!Serial {
+    var out = axes[0];
+    if (!sameSerial(axes[0], axes[1])) {
+        try out.add(" ");
+        try out.add(axes[1].slice());
+    }
+    return out;
+}
+
+fn intrinsicTokens(tokens: []const []const u8, shorthand: bool, context: ?LengthContext) Fault!Serial {
+    return serializeIntrinsic(try intrinsicAxes(tokens, shorthand, context));
+}
+
+pub fn intrinsicSize(raw: []const u8, shorthand: bool, context: LengthContext) Fault!Serial {
+    return serializeIntrinsic(try intrinsicSizeAxes(raw, shorthand, context));
+}
+
 pub fn columnsValue(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
     const separator = shapeDelimiter(raw, '/');
     const front = if (separator) |i| raw[0..i] else raw;
@@ -7781,7 +7812,29 @@ fn clipPending(raw: []const u8) Fault!?Serial {
     return try one(raw[(from orelse return error.Invalid)..end]);
 }
 
+/// Preserve optional specified mode; the resolved value supplies links
+/// only for a real before/after scroll-marker group.
+pub fn scrollMarkerGroup(raw: []const u8, computed: bool) Fault!Serial {
+    if (raw.len > max_input) return error.Unsupported;
+    var slots: [8][]const u8 = undefined;
+    const terms = try valueTokens(raw, &slots);
+    if (terms.len == 0 or terms.len > 2) return error.Invalid;
+    if (terms.len == 1) if (word(terms[0], common_keywords ++ " none")) |kw| return one(kw);
+    const pos = word(terms[0], "before after") orelse return error.Invalid;
+    var result = try one(pos);
+    if (terms.len == 2 or computed) {
+        const mode = if (terms.len == 2) word(terms[1], "tabs links") orelse return error.Invalid else "links";
+        try result.add(" ");
+        try result.add(mode);
+    }
+    return result;
+}
+
 pub fn specified(property: []const u8, value: []const u8) Answer {
+    if (same(property, "scroll-marker-group")) return .{ .valid = scrollMarkerGroup(value, false) catch |err| return switch (err) {
+        error.Invalid => .invalid,
+        error.Unsupported => .unsupported,
+    } };
     if (same(property, "animation-timeline")) {
         if (value.len > max_input or !std.unicode.utf8ValidateSlice(value)) return .unsupported;
         return .{ .valid = animationTimelineValue(value) catch |err| return switch (err) {

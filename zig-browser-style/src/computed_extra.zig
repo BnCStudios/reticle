@@ -141,7 +141,19 @@ const enums = [_]Entry{
     .{ .prop = "text-combine-upright", .initial = "none", .words = "none all", .inherited = true },
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
+pub const scroll_control_properties = [_][]const u8{
+    "scroll-axis-lock", "scroll-marker-group", "scroll-target-group",
+};
+
+fn scrollControlInitial(name: []const u8) ?[]const u8 {
+    for (scroll_control_properties, 0..) |prop, i|
+        if (eq(name, prop)) return if (i == 0) "auto" else "none";
+    return null;
+}
+
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (scrollControlInitial(name)) |initial| return .{ .initial = initial };
+    if (eq(name, "resize")) return .{ .initial = "none" };
     if (isGridTemplateTrack(name)) return .{ .initial = "none" };
     if (borderColorShorthand(name)) return .{ .initial = "currentcolor" };
     if (eq(name, "outline")) return .{ .initial = "0px none currentcolor" };
@@ -791,6 +803,12 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (eq(name, "quotes")) return V.quotePairs(raw);
     if (!V.gridPlacementName(name) and std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings content quotes list-style-image") == null) return error.Unsupported;
     if (eq(name, "animation-iteration-count")) return V.animationIterationCount(raw, c);
+    if (eq(name, "scroll-marker-group")) return V.scrollMarkerGroup(raw, true);
+    if (scrollControlInitial(name) != null or eq(name, "resize")) return switch (V.specified(name, raw)) {
+        .valid => |result| result,
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
     if (eq(name, "-webkit-line-clamp")) return intValue(raw, c, "none", 1);
     if (isGridTemplateTrack(name) or word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
     if (word(name, "box-shadow text-shadow") != null) return V.computedShadows(raw, eq(name, "box-shadow"), c, false);

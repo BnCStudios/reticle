@@ -1,0 +1,460 @@
+[
+  {
+    "title": "Terminal",
+    "shell": {
+      "x": 738.40625,
+      "y": 539,
+      "width": 477.59375,
+      "height": 116,
+      "lineHeight": "20px"
+    },
+    "pre": {
+      "x": 742.40625,
+      "y": 571,
+      "width": 469.59375,
+      "height": 80,
+      "lineHeight": "20px"
+    },
+    "code": {
+      "x": 762.40625,
+      "y": 591,
+      "width": 429.59375,
+      "height": 40,
+      "lineHeight": "20px"
+    },
+    "rows": [
+      {
+        "x": 762.40625,
+        "y": 591,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 611,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      }
+    ],
+    "copy": {
+      "x": 1180,
+      "y": 539,
+      "width": 32,
+      "height": 32,
+      "lineHeight": "20px"
+    },
+    "header": {
+      "x": 742.40625,
+      "y": 543,
+      "width": 469.59375,
+      "height": 28,
+      "lineHeight": "20px"
+    },
+    "copyRelative": [
+      441.59375,
+      0,
+      32,
+      32
+    ]
+  },
+  {
+    "title": "Terminal",
+    "shell": {
+      "x": 738.40625,
+      "y": 695,
+      "width": 477.59375,
+      "height": 96,
+      "lineHeight": "20px"
+    },
+    "pre": {
+      "x": 742.40625,
+      "y": 727,
+      "width": 469.59375,
+      "height": 60,
+      "lineHeight": "20px"
+    },
+    "code": {
+      "x": 762.40625,
+      "y": 747,
+      "width": 429.59375,
+      "height": 20,
+      "lineHeight": "20px"
+    },
+    "rows": [
+      {
+        "x": 762.40625,
+        "y": 747,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      }
+    ],
+    "copy": {
+      "x": 1180,
+      "y": 695,
+      "width": 32,
+      "height": 32,
+      "lineHeight": "20px"
+    },
+    "header": {
+      "x": 742.40625,
+      "y": 699,
+      "width": 469.59375,
+      "height": 28,
+      "lineHeight": "20px"
+    },
+    "copyRelative": [
+      441.59375,
+      0,
+      32,
+      32
+    ]
+  },
+  {
+    "title": "vite.config.ts",
+    "shell": {
+      "x": 738.40625,
+      "y": 831,
+      "width": 477.59375,
+      "height": 236,
+      "lineHeight": "20px"
+    },
+    "pre": {
+      "x": 742.40625,
+      "y": 863,
+      "width": 469.59375,
+      "height": 200,
+      "lineHeight": "20px"
+    },
+    "code": {
+      "x": 762.40625,
+      "y": 883,
+      "width": 429.59375,
+      "height": 160,
+      "lineHeight": "20px"
+    },
+    "rows": [
+      {
+        "x": 762.40625,
+        "y": 883,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 742.40625,
+        "y": 903,
+        "width": 469.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 923,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 943,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 963,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 742.40625,
+        "y": 983,
+        "width": 469.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1003,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1023,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      }
+    ],
+    "copy": {
+      "x": 1180,
+      "y": 831,
+      "width": 32,
+      "height": 32,
+      "lineHeight": "20px"
+    },
+    "header": {
+      "x": 742.40625,
+      "y": 835,
+      "width": 469.59375,
+      "height": 28,
+      "lineHeight": "20px"
+    },
+    "copyRelative": [
+      441.59375,
+      0,
+      32,
+      32
+    ]
+  },
+  {
+    "title": "CSS",
+    "shell": {
+      "x": 738.40625,
+      "y": 1107,
+      "width": 477.59375,
+      "height": 96,
+      "lineHeight": "20px"
+    },
+    "pre": {
+      "x": 742.40625,
+      "y": 1139,
+      "width": 469.59375,
+      "height": 60,
+      "lineHeight": "20px"
+    },
+    "code": {
+      "x": 762.40625,
+      "y": 1159,
+      "width": 429.59375,
+      "height": 20,
+      "lineHeight": "20px"
+    },
+    "rows": [
+      {
+        "x": 762.40625,
+        "y": 1159,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      }
+    ],
+    "copy": {
+      "x": 1180,
+      "y": 1107,
+      "width": 32,
+      "height": 32,
+      "lineHeight": "20px"
+    },
+    "header": {
+      "x": 742.40625,
+      "y": 1111,
+      "width": 469.59375,
+      "height": 28,
+      "lineHeight": "20px"
+    },
+    "copyRelative": [
+      441.59375,
+      0,
+      32,
+      32
+    ]
+  },
+  {
+    "title": "Terminal",
+    "shell": {
+      "x": 738.40625,
+      "y": 1243,
+      "width": 477.59375,
+      "height": 96,
+      "lineHeight": "20px"
+    },
+    "pre": {
+      "x": 742.40625,
+      "y": 1275,
+      "width": 469.59375,
+      "height": 60,
+      "lineHeight": "20px"
+    },
+    "code": {
+      "x": 762.40625,
+      "y": 1295,
+      "width": 429.59375,
+      "height": 20,
+      "lineHeight": "20px"
+    },
+    "rows": [
+      {
+        "x": 762.40625,
+        "y": 1295,
+        "width": 429.59375,
+        "height": 20,
+        "lineHeight": "20px"
+      }
+    ],
+    "copy": {
+      "x": 1180,
+      "y": 1243,
+      "width": 32,
+      "height": 32,
+      "lineHeight": "20px"
+    },
+    "header": {
+      "x": 742.40625,
+      "y": 1247,
+      "width": 469.59375,
+      "height": 28,
+      "lineHeight": "20px"
+    },
+    "copyRelative": [
+      441.59375,
+      0,
+      32,
+      32
+    ]
+  },
+  {
+    "title": "HTML",
+    "shell": {
+      "x": 738.40625,
+      "y": 1399,
+      "width": 477.59375,
+      "height": 336,
+      "lineHeight": "20px"
+    },
+    "pre": {
+      "x": 742.40625,
+      "y": 1431,
+      "width": 469.59375,
+      "height": 300,
+      "lineHeight": "20px"
+    },
+    "code": {
+      "x": 762.40625,
+      "y": 1451,
+      "width": 606.953125,
+      "height": 260,
+      "lineHeight": "20px"
+    },
+    "rows": [
+      {
+        "x": 762.40625,
+        "y": 1451,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1471,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1491,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1511,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1531,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 742.40625,
+        "y": 1551,
+        "width": 646.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1571,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1591,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 742.40625,
+        "y": 1611,
+        "width": 646.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 742.40625,
+        "y": 1631,
+        "width": 646.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 742.40625,
+        "y": 1651,
+        "width": 646.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1671,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      },
+      {
+        "x": 762.40625,
+        "y": 1691,
+        "width": 606.953125,
+        "height": 20,
+        "lineHeight": "20px"
+      }
+    ],
+    "copy": {
+      "x": 1180,
+      "y": 1399,
+      "width": 32,
+      "height": 32,
+      "lineHeight": "20px"
+    },
+    "header": {
+      "x": 742.40625,
+      "y": 1403,
+      "width": 469.59375,
+      "height": 28,
+      "lineHeight": "20px"
+    },
+    "copyRelative": [
+      441.59375,
+      0,
+      32,
+      32
+    ]
+  }
+]

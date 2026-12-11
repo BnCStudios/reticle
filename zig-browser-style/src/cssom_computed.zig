@@ -1108,7 +1108,89 @@ fn computedCoupled(group: CoupledAxes, name: []const u8, raw: []const u8, ctx: C
     return out;
 }
 
+/// The computed scroll-control registry is independently enumerable.
+pub fn scrollControlProperties() []const []const u8 {
+    return &Extra.scroll_control_properties;
+}
+
+const DisplayInputs = [_][]const u8{ "display", "-webkit-box-orient", "-webkit-line-clamp" };
+fn displayInputValue(name: []const u8, raw: []const u8) Fault!S {
+    const token = input(raw);
+    if (lookupWide(token)) |kw| {
+        if (word(kw, "revert revert-layer") != null or (same(name, "display") and same(kw, "inherit"))) return error.Unsupported;
+        return one(kw);
+    }
+    if (same(name, "-webkit-line-clamp")) return Extra.compute(name, token, .{}, null);
+    return switch (values.specified(name, token)) {
+        .valid => |result| result,
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
+}
+
+fn cssomDisplay(raw: []const u8, ctx: Context) Fault!S {
+    const path = try makePath(ctx);
+    if (ctx.inline_history.len != 0) return error.Unsupported;
+    var inherited = [3]S{ try one("inline"), try one("horizontal"), try one("none") };
+    const defaults = [_][]const u8{ "inline", "horizontal", "none" };
+    for (0..path.count) |node| {
+        const target = node + 1 == path.count;
+        var chosen: [3]?S = @splat(null);
+        var ranks: [3]u16 = @splat(0);
+        for (ctx.setup) |decl| {
+            const found = path.nodeFor(decl.selector) orelse return error.Unsupported;
+            if (found != node) continue;
+            if (same(decl.property, "writing-mode")) {
+                // Legacy box-orient treats block-axis/vertical as the
+                // same compatibility token, independent of writing mode.
+                if (word(input(decl.value), "horizontal-tb vertical-lr vertical-rl sideways-lr sideways-rl") == null) return error.Unsupported;
+                continue;
+            }
+            const slot = idx: {
+                for (DisplayInputs, 0..) |name, i| if (same(decl.property, name)) break :idx i;
+                // Display blockification based on positioned/floated or
+                // flex-parent contexts is outside this bounded getter.
+                return error.Unsupported;
+            };
+            if (decl.value.len > values.max_input) return error.Unsupported;
+            const rank = @as(u16, matchRank(decl.selector, decl.@"inline")) + (if (decl.important) @as(u16, 256) else 0);
+            if (rank >= ranks[slot]) {
+                chosen[slot] = displayInputValue(decl.property, decl.value) catch |err| if (err == error.Invalid) continue else return err;
+                ranks[slot] = rank;
+            }
+        }
+        if (target and ranks[0] < 256) chosen[0] = try displayInputValue("display", raw);
+        for (&inherited, &chosen, defaults) |*prev, *candidate, initial| {
+            if (candidate.*) |*c| {
+                if (lookupWide(c.slice())) |kw| {
+                    if (!same(kw, "inherit")) prev.* = try one(initial);
+                } else prev.* = c.*;
+            } else prev.* = try one(initial);
+        }
+        const display = &inherited[0];
+        if (word(inherited[1].slice(), "vertical block-axis") != null and !same(inherited[2].slice(), "none")) {
+            if (same(display.slice(), "-webkit-box")) display.* = try one("flow-root");
+            if (same(display.slice(), "-webkit-inline-box")) display.* = try one("inline-block");
+        }
+        if (!target and word(display.slice(), "flex inline-flex grid inline-grid") != null) return error.Unsupported;
+    }
+    return inherited[0];
+}
+
+/// A pseudo declaration's resize computed value is based on that pseudo's
+/// own CSS, not the originating box's used resize affordance. No other
+/// pseudo properties or generated layout are implied by this entry point.
+pub fn computedPseudo(selector: []const u8, name: []const u8, raw: []const u8, originating: Context) Result {
+    if (word(selector, "::before ::after") == null or !same(name, "resize") or lookupWide(input(raw)) != null) return .{ .status = .unsupported };
+    return computed(name, raw, originating);
+}
+
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
+    if (same(name, "display")) {
+        const used = cssomDisplay(raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
+        const roundtrip = cssomDisplay(used.slice(), ctx) catch return .{ .status = .unsupported, .computed = used, .supported = true, .computed_property_exposed = true };
+        return .{ .status = .valid, .computed = used, .computed_roundtrip = roundtrip, .supported = true, .computed_property_exposed = true };
+    }
     if (coupledGroup(name)) |group| {
         const result = computedCoupled(group, name, raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
         // The browser helper's second assignment starts at the same source
@@ -1686,4 +1768,25 @@ test "computed non-grid template projects important longhands and local dimensio
     } });
     try std.testing.expectEqual(Status.valid, r.status);
     try std.testing.expectEqualStrings("\"test\" max-content / 14px", r.computed.slice());
+}
+
+test "scoped scroll declarations expose each enumerable computed property" {
+    for (scrollControlProperties()) |name| {
+        const result = computed(name, "initial", .{});
+        try std.testing.expect(result.computed_property_exposed);
+        try std.testing.expectEqual(Status.valid, result.status);
+    }
+    try check("scroll-marker-group", "after", .{}, "after links");
+    try check("scroll-marker-group", "before tabs", .{}, "before tabs");
+    try std.testing.expectEqual(.invalid, computed("scroll-marker-group", "tabs before", .{}).status);
+}
+
+test "legacy display resolves independently of generated resize layout" {
+    try check("display", "-webkit-inline-box", .{ .setup = &.{
+        .{ .selector = "#target", .property = "-webkit-box-orient", .value = "block-axis" },
+        .{ .selector = "#target", .property = "-webkit-line-clamp", .value = "3" },
+    } }, "inline-block");
+    const pseudo = computedPseudo("::after", "resize", "both", .{});
+    try std.testing.expectEqual(Status.valid, pseudo.status);
+    try std.testing.expectEqualStrings("both", pseudo.computed.slice());
 }
