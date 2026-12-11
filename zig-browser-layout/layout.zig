@@ -8,6 +8,7 @@ pub const grid = @import("grid_tracks.zig");
 pub const OwnedGridCard = @import("owned_grid_card.zig");
 pub const GridReplacedFlex = @import("grid_replaced_flex.zig").Fit;
 const subgrid_scene = @import("grid_subgrid_scene.zig");
+const grid_subgrid = @import("grid_subgrid.zig");
 pub const GridItemAlignment = enum { stretch, start, center, end };
 pub const GridTemplate = struct {
     pub const Repeat = struct { start: usize, len: usize, collapse: bool = false };
@@ -480,6 +481,13 @@ pub const Block = struct {
     blockified_grid_text: bool = false,
     clipped_initial_indent: ?i32 = null,
     clipped_control_label: bool = false,
+    /// Source-owned, auto-main-size, stretch-cross-size flex column.
+    /// Its members keep normal block models for inline formatting, but
+    /// their outer vertical margins never collapse and the typed row gap
+    /// applies only between real direct items.
+    owned_auto_column_gap: ?u32 = null,
+    /// The scoped rectangular scrollport consumer clips detached output.
+    owned_clipped_scrollport: bool = false,
     /// Preorder index of the direct normal-flow containing block.
     flow_parent: ?usize = null,
     // Transaction-internal auto cross-size from real ordinary flex-item
@@ -1110,8 +1118,11 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
     const authored_root = blocks[0].grid_template orelse return error.UnsupportedGridScope;
     if (authored_root.subgrid_columns or blocks[0].grid_owner != null or blocks[0].flex_item)
         return error.UnsupportedGridScope;
-    const root_width = blocks[0].content_width orelse opt.width;
-    if (root_width == 0 or root_width > opt.width) return error.UnsupportedGridScope;
+    const root_geom = try modelFor(opt,blocks[0]);
+    const root_width = root_geom.content_width;
+    if (root_width == 0 or root_width > opt.width or root_geom.content_inset.horizontal() != 0 or
+        root_geom.height_bounds.max != null)
+        return error.UnsupportedGridScope;
     var nodes: [64]subgrid_scene.Node = undefined;
     for (blocks, 0..) |*block, i| {
         if (block.kind != .text or block.text.len != 0 or block.font != null or
@@ -1120,7 +1131,7 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
             block.relative_height != null or block.max_height != null or
             (i != 0 and block.min_height != null) or block.min_width != null or block.max_width != null or
             block.fractional_width != null or block.intrinsic_width != null or block.aspect_ratio != null or block.stretch.any() or
-            block.padding != null and (block.padding.?.horizontal() != 0 or block.padding.?.vertical() != 0) or
+            (i != 0 and block.padding != null and (block.padding.?.horizontal() != 0 or block.padding.?.vertical() != 0)) or
             block.percent_padding.any() or block.border_width != 0 or block.border_edges != null or
             block.margin.left != 0 or block.margin.right != 0 or block.margin.top != 0 or block.margin.bottom != 0 or
             block.auto_margin.left or block.auto_margin.right or block.percent_margin.left != 0 or
@@ -1165,15 +1176,15 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
                 .rows = if (template.rows.len != 0) template.rows else &subgrid_default_row,
                 .column_gap = if (template.subgrid_columns) (if (template.subgrid_column_gap) |gap| gap * subpixels_per_px else null) else template.column_gap * subpixels_per_px,
                 .row_gap = template.row_gap * subpixels_per_px,
+                .min_content_block = if (i == 0) root_geom.height_bounds.min * subpixels_per_px else 0,
+                .block_start_padding = if (i == 0) root_geom.content_inset.top * subpixels_per_px else 0,
+                .block_end_padding = if (i == 0) root_geom.content_inset.bottom * subpixels_per_px else 0,
             } };
         } else .{ .leaf = .{ .ctx = block, .measure = subgridEmptyMeasure } } };
     }
     var rects: [64]grid.Rect = undefined;
     const measured = subgrid_scene.format(nodes[0..blocks.len], root_width * subpixels_per_px, rects[0..blocks.len]) catch return error.UnsupportedGridScope;
     if (measured.height > max_document_height * subpixels_per_px) return error.InputLimit;
-    if (blocks[0].min_height) |minimum| if (minimum != .px or minimum.px > max_document_height or
-        minimum.px * subpixels_per_px > measured.height)
-        return error.UnsupportedGridScope;
     for (rects[0..blocks.len], blocks, 0..) |rect, block, i| {
         // Explicit heights occupy their block-start edge rather than being
         // silently stretched. Sibling area overlap is outside this proof.
@@ -3238,8 +3249,35 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
         .alignment = template.align_columns, .pinned_equal_flex_rounding = template.pinned_equal_flex_rounding and
             template.column_repeat == null and leading.columns == 0 and placement.columns == col_explicit };
     if (columns.len != 0) _ = try grid.sizeTracks(columns_axis, &column_geometry);
-    try solveGridAutoTracks(row_tracks, height_64, row_gap, template.stretch_rows, cells, selected, children, column_geometry[0..columns.len], opt, false);
-    const rows = try resolveGridAutoMinimum(row_tracks, cells, selected, children, &computed_rows, false);
+    const has_indefinite_flex = height_64 == null and for (row_tracks) |track| {
+        if (track == .flex) break true;
+    } else false;
+    const rows = if (has_indefinite_flex) measured: {
+        if (template.row_repeat != null or model.height_bounds.max != null or
+            template.align_rows != .start or children.len > grid.max_items)
+            return error.UnsupportedGridScope;
+        const finished_inline = column_geometry[0..columns.len];
+        var measurements: [grid.max_items]grid_subgrid.RowContribution = undefined;
+        for (cells, selected, children, measurements[0..children.len]) |cell,item,child,*measurement| {
+            if (child.relative_height != null or child.aspect_ratio != null or child.stretch.any() or
+                child.percent_padding.any() or child.floating != null or child.rtl_containing or
+                child.inline_grid_line != null or child.replaced_line != null or child.clipped_initial_indent != null or
+                child.fractional_width != null or child.intrinsic_width != null or child.flow_root or
+                child.percent_margin.top != 0 or child.percent_margin.bottom != 0 or
+                (child.content_height == null and child.text.len != 0 and !child.grid_intrinsic_row_leaf))
+                return error.UnsupportedGridScope;
+            const area_width = gridAreaInlineWidth(finished_inline,cell.column,item.column_span);
+            const natural = try gridNaturalBlockContribution(child,area_width,opt);
+            measurement.* = .{.start=cell.row,.span=item.row_span,.maximum=natural};
+        }
+        const settled = grid_subgrid.resolveIndefiniteSingleFlexRowsWithMinimum(row_tracks,row_gap,
+            measurements[0..children.len],model.height_bounds.min*subpixels_per_px) catch return error.UnsupportedGridScope;
+        @memcpy(computed_rows[0..settled.len],settled.tracks[0..settled.len]);
+        break :measured computed_rows[0..settled.len];
+    } else ordinary: {
+        try solveGridAutoTracks(row_tracks, height_64, row_gap, template.stretch_rows, cells, selected, children, column_geometry[0..columns.len], opt, false);
+        break :ordinary try resolveGridAutoMinimum(row_tracks, cells, selected, children, &computed_rows, false);
+    };
     const grid_options: grid.Options = .{
         .columns = columns_axis,
         .rows = .{ .tracks = rows, .available = height_64, .gap = .{ .px_64 = row_gap }, .alignment = template.align_rows },
@@ -4286,6 +4324,10 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
     var p = blocks.len;
     while (p != 0) {
         p -= 1;
+        if (blocks[p].owned_auto_column_gap) |gap| {
+            try placeOwnedAutoColumn(blocks, prepared, p, gap, opt);
+            continue;
+        }
         if (!parents[p]) continue;
         const owner = &prepared[p];
         if (owner.deferred_root != null or owner.deferred_member) continue;
@@ -4332,10 +4374,11 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
         }
         var local = opt;
         const flow_root = blocks[p].flow_root;
+        const flex_item_edges = if (blocks[p].flow_parent) |parent| blocks[parent].owned_auto_column_gap != null else false;
         if (blocks[p].floating != null) return error.UnsupportedFloatScope;
         local.margin_collapse = .{
-            .before = !flow_root and inset.top == 0,
-            .after = !flow_root and inset.bottom == 0 and owner.model.content_height == null,
+            .before = !flow_root and !flex_item_edges and inset.top == 0,
+            .after = !flow_root and !flex_item_edges and inset.bottom == 0 and owner.model.content_height == null,
         };
         var flow: MarginFlow = .{ .opt = local, .y = 0 };
         var first_child: ?usize = null;
@@ -4469,14 +4512,54 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             if (block.flow_parent != p) continue;
             const child = &prepared[i];
             if (@as(u64, child.y_64) + child.height_64 <= content_end) continue;
-            if ((!allow_overflow and !empty_overlap) or parents[i] or block.kind != .text or block.text.len != 0 or
+            const local_scroll = blocks[p].owned_clipped_scrollport;
+            if ((!allow_overflow and !empty_overlap) or (parents[i] and !local_scroll) or
+                block.kind != .text or (block.text.len != 0 and !local_scroll) or
                 block.flex_item or block.flex_row != null or block.grid_template != null or block.columns != null)
                 return error.UnsupportedNestedFlow;
             // Zero-area border boxes need not enlarge scrolling overflow.
-            child.extends_parent = !paint_contained and child.height_64 != 0 and
+            child.extends_parent = !paint_contained and !local_scroll and child.height_64 != 0 and
                 child.model.content_width + child.model.content_inset.horizontal() != 0;
         }
     }
+}
+
+fn placeOwnedAutoColumn(blocks: []const Block, prepared: *[max_blocks]Prepared, host: usize, gap: u32, opt: Options) LayoutError!void {
+    const owner = &prepared[host];
+    const source = blocks[host];
+    if (opt.margin_collapse == null or gap > max_viewport_axis or source.kind != .text or source.text.len != 0 or
+        source.content_height != null or source.relative_height != null or source.min_height != null or source.max_height != null or
+        source.flex_item or source.flex_row != null or source.grid_template != null or source.columns != null or source.flow_root or
+        source.floating != null or source.clear_float != .none or owner.deferred_root != null or owner.deferred_member)
+        return error.UnsupportedNestedFlex;
+    const unit = subpixels_per_px;
+    const inset = owner.model.content_inset;
+    var cursor: u64 = 0;
+    var members: usize = 0;
+    for (blocks[host + 1 ..], host + 1..) |child, i| {
+        if (child.flow_parent != host) continue;
+        const item = &prepared[i];
+        if (child.kind != .text or child.flex_item or child.flex_row != null or child.grid_item != null or
+            child.grid_template != null or child.columns != null or child.floating != null or child.clear_float != .none or
+            child.rtl_containing or child.auto_margin.left or child.auto_margin.right or child.percent_margin.top != 0 or child.percent_margin.bottom != 0 or
+            child.margin.top < 0 or child.margin.bottom < 0 or item.propagated_before or item.extends_parent or
+            item.deferred_root != null or item.deferred_member or item.continuations != null or item.inline_offset_px64 != 0)
+            return error.UnsupportedNestedFlex;
+        if (members != 0) cursor += @as(u64, gap) * unit;
+        // No margin collapse between flex items, not even adjacent zeros
+        // carrying internal margin struts. Use the actual outer margins.
+        cursor += @as(u64, @intCast(child.margin.top)) * unit;
+        const y = cursor + inset.top * unit;
+        if (y + item.height_64 > @as(u64, max_document_height) * unit) return error.InputLimit;
+        item.x += inset.left;
+        item.y_64 = @intCast(y);
+        cursor += item.height_64 + @as(u64, @intCast(child.margin.bottom)) * unit;
+        members += 1;
+    }
+    const height = cursor + inset.vertical() * unit;
+    if (height > @as(u64, max_document_height) * unit) return error.InputLimit;
+    owner.height_64 = @intCast(height);
+    owner.owns_children = members != 0;
 }
 
 /// Project a border-box fit into the authored basis so the shared min/max
@@ -7394,4 +7477,26 @@ test "Grid ordered column keeps exact source slots and noncollapsing flex margin
     scene[4].flow_parent = 2;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&scene, opt, &boxes, &.{}));
     try std.testing.expectEqualDeep(published, boxes);
+}
+
+test "owned auto columns keep source boxes, line wrapping, list indentation and real gaps" {
+    const unit = subpixels_per_px;
+    const opt: Options = .{ .width = 80, .height = 200, .cell_width = 8, .line_height = 16, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .owned_auto_column_gap = 12 },
+        .{ .id = 2, .text = "1234 1234 1234", .flow_parent = 0, .white_space = .normal, .margin = .{ .bottom = 3 } },
+        .{ .id = 3, .text = "", .flow_parent = 0, .owned_auto_column_gap = 5, .margin = .{ .top = 7 }, .padding = .{ .left = 8 }, .border_edges = .{ .left = 2 } },
+        .{ .id = 4, .text = "1234 1234", .flow_parent = 2, .white_space = .normal },
+        .{ .id = 5, .text = "", .flow_parent = 2, .content_height = 9 },
+    };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [8]Line = undefined;
+    const got = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 4), got.lines_written);
+    try std.testing.expectEqual(@as(u32, 32), boxes[1].rect.height);
+    try std.testing.expectEqual(@as(u32, 32 + 3 + 12 + 7), boxes[2].rect.y);
+    try std.testing.expectEqual(@as(u32, 10), boxes[3].rect.x);
+    try std.testing.expectEqual(@as(u32, 70), boxes[3].rect.width);
+    try std.testing.expectEqual(boxes[3].rect.y + 32 + 5, boxes[4].rect.y);
+    try std.testing.expectEqual((boxes[4].rect.y + 9) * unit, got.document_height_64 orelse got.document_height * unit);
 }

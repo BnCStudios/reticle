@@ -3,6 +3,7 @@
 const std = @import("std");
 const cascade = @import("cascade");
 const W = @import("backdrop_witness.zig");
+const dash = @import("grouped_dashed_ink.zig");
 
 pub const RGB = [3]u8;
 pub const Box = W.Rect;
@@ -12,6 +13,7 @@ pub const Draw = union(enum) {
     opaque_rect: struct { rect: Box, rgb: RGB },
     stroke_mask: struct { rect: Box, rgb: RGB, mask: []const u16 },
     translucent_rect: struct { rect: Box, ink: Ink },
+    dashed_layer: struct { rect: Box, ink: dash.Drawing, mask: []const u8 },
     unproved: ?Box,
 };
 const max_tiles = 4096;
@@ -48,6 +50,7 @@ pub fn replay(tile: Box, opaque_canvas: ?RGB, source_order: []const Draw, pixels
             .opaque_rect => |p| p.rect,
             .stroke_mask => |p| p.rect,
             .translucent_rect => |p| p.rect,
+            .dashed_layer => |p| p.rect,
             .unproved => |p| p orelse return error.UnprovedNativeTile,
         };
         if (!valid(rect)) return error.UnprovedNativeTile;
@@ -58,6 +61,11 @@ pub fn replay(tile: Box, opaque_canvas: ?RGB, source_order: []const Draw, pixels
         if (command == .stroke_mask) {
             if (rowWidth(rect) > max_edge or rect.bottom-rect.top > max_edge or
                 command.stroke_mask.mask.len != rowWidth(rect)*@as(usize,@intCast(rect.bottom-rect.top)))
+                return error.UnprovedNativeTile;
+        }
+        if (command == .dashed_layer) {
+            if (rowWidth(rect) > max_edge or rect.bottom-rect.top > max_edge or
+                command.dashed_layer.mask.len != rowWidth(rect)*@as(usize,@intCast(rect.bottom-rect.top)))
                 return error.UnprovedNativeTile;
         }
         var y = window.top;
@@ -76,6 +84,10 @@ pub fn replay(tile: Box, opaque_canvas: ?RGB, source_order: []const Draw, pixels
                         }
                     },
                     .translucent_rect => |p| stage[at] = p.ink.sample(stage[at],65535) orelse return error.UnprovedNativeTile,
+                    .dashed_layer => |p| {
+                        const offset = @as(usize,@intCast(y-rect.top))*rowWidth(rect)+@as(usize,@intCast(x-rect.left));
+                        stage[at] = p.ink.over(stage[at],p.mask[offset]);
+                    },
                     .unproved => return error.UnprovedNativeTile,
                 }
             }
@@ -100,4 +112,24 @@ test "tint consumes sampled prior glyph independently of opaque rectangle and or
     try std.testing.expectError(error.UnprovedNativeTile,replay(r,@splat(255),&.{glyph,plate,.{.unproved=g}},&target));
     try std.testing.expectEqual(@as(RGB,.{17,43,89}),target[1]);
     try std.testing.expect(!std.meta.eql(resolved,target));
+}
+
+test "ordered extended background and shifted translucent border are exact after each paint" {
+    const rect: Box = .{ .left=7,.top=3,.right=47,.bottom=27 };
+    const plate = cascade.ColorCSSOM.resolveOpaqueSdrSourceOver("color-mix(in oklab,lab(70.687% -23.6078 -45.9483) 10%,transparent)",.{}).?;
+    const stroke = cascade.ColorCSSOM.resolveOpaqueSdrSourceOver("color-mix(in oklab,lab(80.3307% -20.2945 -31.385) 60%,transparent)",.{}).?;
+    const ink = try dash.Drawing.fromColor(stroke);
+    var mask: [40*24]u8 = undefined;
+    try dash.rasterMask(40,24,&mask);
+    var paint: [40*24]RGB = undefined;
+    var hash = std.crypto.hash.sha2.Sha256.init(.{});
+    for ([_]u8{0,1,17,43,56,71,89,109,127,175,221,244,253,255}) |v| {
+        try replay(rect,@splat(v),&.{
+            .{.translucent_rect=.{.rect=rect,.ink=plate}},
+            .{.dashed_layer=.{.rect=rect,.ink=ink,.mask=&mask}},
+        },&paint);
+        hash.update(std.mem.sliceAsBytes(&paint));
+    }
+    const digest = std.fmt.bytesToHex(hash.finalResult(),.lower);
+    try std.testing.expectEqualStrings("d48366012a578edc24a4533a17b676190dc00c5999349ac6530202d52cdb78bf",&digest);
 }

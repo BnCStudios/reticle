@@ -926,6 +926,17 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
+fn backgroundOrNativeLayer(paint: ColorPaint, current: ?Color, native: ?*Program.NativePlateInk) ParseError!?Color {
+    return resolveBackgroundPaint(paint,current) catch |err| {
+        const plate = native orelse return err;
+        if (!ColorCSSOM.isPaintFunction(paint.raw)) return err;
+        const typed = ColorCSSOM.resolveOpaqueSdrSourceOver(paint.raw,.{.scheme=paint.scheme,.font_px=paint.font_px}) orelse return err;
+        if (typed.alpha <= 0 or typed.alpha >= 1) return err;
+        plate.background = typed;
+        return null;
+    };
+}
+
 pub const BorderImageBands = @import("border_image_bands.zig");
 pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
 pub const BorderImageSlice = union(enum) { percent100, number: u32 };
@@ -1228,6 +1239,10 @@ pub const Program = struct {
         return self.computeWithInlinePrepared(element, ancestors, inline_style, parent, allocator, scratch_allocator, null, false);
     }
 
+    pub fn computeResolvedWithScratchForRender(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        return self.computeWithInlinePreparedForRender(element, ancestors, inline_style, parent, allocator, scratch_allocator, null, false);
+    }
+
     /// Runs the ordinary cascade with transaction-local per-subject
     /// eligibility. Existing order, layers, selector rank, custom variable
     /// priority and inline declarations use the same winner logic.
@@ -1236,6 +1251,12 @@ pub const Program = struct {
         if (generation == 0 or frontier.generation != generation or frontier.program != self or self.has_generated)
             return error.UnprovenConditionalRule;
         return self.computeWithInlinePrepared(element, ancestors, inline_style, parent, allocator, scratch_allocator, frontier, false);
+    }
+
+    pub fn computeAtFrontierForRender(self: *const Program, generation: u64, frontier: RuleFrontier, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if (generation == 0 or frontier.generation != generation or frontier.program != self or self.has_generated)
+            return error.UnprovenConditionalRule;
+        return self.computeWithInlinePreparedForRender(element, ancestors, inline_style, parent, allocator, scratch_allocator, frontier, false);
     }
 
     /// Prove that matching author rules cannot change SVG primitive ink.
@@ -1325,12 +1346,35 @@ pub const Program = struct {
     /// selector ancestors are the actual origin's ancestors.
     pub fn computeGeneratedWithScratch(self: *const Program, target: GeneratedTarget, element: Element, ancestors: []const Element, origin: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (target == .archive_inactive_backdrop) return error.UnsupportedSelector;
-        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false, false);
+        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false, .ordinary, null);
+    }
+
+    pub const NativeInkScope = enum { ordinary, svg_path, svg_viewport, absolute_plate };
+    /// A transaction-local carrier for the admitted absolute, childless
+    /// paint plate. Never inflate ordinary border drafts or styles with it.
+    pub const NativePlateInk = struct {
+        background: ?ColorCSSOM.OpaqueSdrSourceOver = null,
+        borders: [4]?ColorCSSOM.OpaqueSdrSourceOver = @splat(null),
+    };
+
+    /// Intake consumes this result only as a certified direct passive
+    /// SVG viewport or a dedicated ordered native plate. Nothing travels
+    /// through normal DOM/CSSOM computed style using this function.
+    pub fn computeNativeChild(self: *const Program, scope: NativeInkScope, element: Element, ancestors: []const Element, inherited: Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, plate: ?*NativePlateInk) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if ((scope == .absolute_plate) != (plate != null)) return error.UnsupportedValue;
+        if (plate) |ink| ink.* = .{};
+        const expected = switch (scope) {
+            .svg_viewport => "svg",
+            .absolute_plate => "span",
+            else => return error.UnsupportedValue,
+        };
+        if (!std.mem.eql(u8,element.tag,expected)) return error.UnsupportedValue;
+        return self.computeTargetWithScratch(null,element,ancestors,null,inherited,allocator,scratch,null,false,scope,plate);
     }
 
     pub fn computeDirectSvgVectorFill(self: *const Program, element: Element, ancestors: []const Element, inherited: Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (!std.mem.eql(u8, element.tag, "path")) return error.UnsupportedValue;
-        return self.computeTargetWithScratch(null, element, ancestors, null, inherited, allocator, scratch, null, false, true);
+        return self.computeTargetWithScratch(null, element, ancestors, null, inherited, allocator, scratch, null, false, .svg_path, null);
     }
 
     /// Resolve only the winning display value with the same selector,
@@ -1338,6 +1382,32 @@ pub const Program = struct {
     /// caller may use this to infer a visible element or change topology.
     pub fn computeDisplayOnly(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, scratch: std.mem.Allocator) !?Display {
         return (try self.computeWithInlinePrepared(element, ancestors, inline_style, parent, scratch, scratch, null, true)).style.display;
+    }
+
+    pub fn computeDisplayOnlyForRender(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, scratch: std.mem.Allocator) !?Display {
+        return (try self.computeWithInlinePreparedForRender(element, ancestors, inline_style, parent, scratch, scratch, null, true)).style.display;
+    }
+
+    const InlineDeclarationScratch = struct {
+        declarations: Declarations,
+        compact_custom: [max_declarations]vars.Input,
+    };
+
+    // Only native render entry points supply independently reclaimable work
+    // storage; legacy fixed-buffer callers keep their exact storage budget.
+    noinline fn computeWithInlinePreparedForRender(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if (inline_style) |raw| {
+            if (ancestors.len > max_ancestors) return error.ElementLimit;
+            try element.validate();
+            for (ancestors) |ancestor| try ancestor.validate();
+            if (raw.len > max_source) return error.SourceLimit;
+            const work = try scratch_allocator.create(InlineDeclarationScratch);
+            defer scratch_allocator.destroy(work);
+            const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
+            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.checked_capture_values);
+            return self.computeTargetWithScratch(null, element, ancestors, &work.declarations, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
+        }
+        return self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
     }
 
     // Prepare inline declarations before entering the heavy computation
@@ -1356,12 +1426,12 @@ pub const Program = struct {
                 try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false, false)
             else
                 try parseDeclarations(raw);
-            return self.computeTargetWithScratch(null, element, ancestors, &declarations, parent, allocator, scratch_allocator, frontier, only_display, false);
+            return self.computeTargetWithScratch(null, element, ancestors, &declarations, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
         }
-        return self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, false);
+        return self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
     }
 
-    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_declarations: ?*const Declarations, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool, direct_vector_fill: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_declarations: ?*const Declarations, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool, native_ink: NativeInkScope, native_plate: ?*NativePlateInk) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
@@ -1506,7 +1576,7 @@ pub const Program = struct {
                 @as(?Borders, .{ .edges = @splat(.{ .color = .{ .rgb = color } }) })
             else
                 null;
-            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl);
+            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl, native_plate);
             // New consumers get one consistent edge model, not stale symmetric fallback.
             out.border_width = null;
             out.border_color = null;
@@ -1560,7 +1630,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = direct_vector_fill, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -1572,11 +1642,11 @@ pub const Program = struct {
             switch (specified) {
                 .paint_color => |raw| {
                     const paint: ColorPaint = .{ .raw = raw, .scheme = palette, .font_px = font_px };
-                    out.background_color = try resolveBackgroundPaint(paint, ink);
+                    out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
                     retained_background_paint = paint;
                 },
                 .inherited_paint_color => |paint| {
-                    out.background_color = try resolveBackgroundPaint(paint, ink);
+                    out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
                     retained_background_paint = paint;
                 },
                 .variable => |raw| blk: {
@@ -1584,7 +1654,7 @@ pub const Program = struct {
                     const expansion = (try resolver.resolve(raw, 0, &scratch)) orelse break :blk;
                     if (std.ascii.eqlIgnoreCase(expansion, "inherit")) {
                         if (parent.background_color_paint) |paint| {
-                            out.background_color = try resolveBackgroundPaint(paint, ink);
+                            out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
                             retained_background_paint = paint;
                             break :blk;
                         }
@@ -1592,7 +1662,7 @@ pub const Program = struct {
                     if (ColorCSSOM.isPaintFunction(expansion) and ColorCSSOM.specified(expansion) == .valid) {
                         // The expanded buffer cannot be borrowed into descendants.
                         // Context-dependent expressions require durable parse storage.
-                        out.background_color = try resolveBackgroundPaint(.{ .raw = expansion, .scheme = palette, .font_px = font_px }, null);
+                        out.background_color = try backgroundOrNativeLayer(.{ .raw = expansion, .scheme = palette, .font_px = font_px }, null, native_plate);
                         break :blk;
                     }
                     out.background_color = try resolveDeferred("background_color", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, out.color_scheme, null);
@@ -4156,7 +4226,7 @@ fn resolveLineHeight(winner: LineHeightWinner, inherited: ?LineHeight.Computed, 
 
 const BorderPart = enum { width, style, color };
 pub const ColumnRuleColor = union(enum) { color: BorderColor, system: SystemColor };
-const BorderDraftColor = ColumnRuleColor;
+const BorderDraftColor = union(enum) { color: BorderColor, system: SystemColor };
 const BorderDraft = struct {
     width: font.Length = .{ .unit = .px, .magnitude = 3 },
     style: BorderStyle = .none,
@@ -4170,14 +4240,14 @@ const BorderValue = union(enum) {
     edges: [4]BorderDraft,
 };
 
-fn parseBorderColor(raw: []const u8) ParseError!BorderDraftColor {
+fn parseBorderColor(raw: []const u8) ParseError!ColumnRuleColor {
     if (std.ascii.eqlIgnoreCase(raw, "currentColor")) return .{ .color = .current_color };
     if (std.ascii.eqlIgnoreCase(raw, "transparent")) return .{ .color = .transparent };
     if (SystemColor.lookup(raw)) |system| return .{ .system = system };
     return .{ .color = .{ .rgb = try parseColor(raw) } };
 }
 
-fn parseBorderEndpoint(raw: []const u8) ParseError!BorderDraftColor {
+fn parseBorderEndpoint(raw: []const u8) ParseError!ColumnRuleColor {
     return parseBorderColor(raw) catch |err| {
         if (ColorCSSOM.paintSdrSample(raw, .{})) |rgba| {
             if (rgba[3] > 0 and rgba[3] < 255)
@@ -4185,6 +4255,20 @@ fn parseBorderEndpoint(raw: []const u8) ParseError!BorderDraftColor {
         }
         _ = invisibleText(raw, .{}) orelse return err;
         return .{ .color = .transparent };
+    };
+}
+
+fn columnRuleFromDraft(draft: BorderDraftColor) ColumnRuleColor {
+    return switch (draft) {
+        .system => |system| .{.system=system},
+        .color => |color| .{.color=color},
+    };
+}
+
+fn parseBorderDraftEndpoint(raw: []const u8) ParseError!BorderDraftColor {
+    return switch (try parseBorderEndpoint(raw)) {
+        .system => |system| .{.system=system},
+        .color => |color| .{.color=color},
     };
 }
 
@@ -4217,7 +4301,7 @@ fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValu
             } else {
                 if (color_seen) return error.UnsupportedValue;
                 color_seen = true;
-                draft.color = try parseBorderEndpoint(part);
+                draft.color = try parseBorderDraftEndpoint(part);
             }
         }
         return .{ .edges = @splat(draft) };
@@ -4234,7 +4318,7 @@ fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValu
         switch (property.group) {
             .width => source[count].width = Visual.borderWidth(part) orelse return error.UnsupportedValue,
             .style => source[count].style = Visual.borderStyle(part) orelse return error.UnsupportedValue,
-            .color => source[count].color = try parseBorderEndpoint(part),
+            .color => source[count].color = try parseBorderDraftEndpoint(part),
             .full => unreachable,
         }
         count += 1;
@@ -4390,7 +4474,7 @@ const BorderCascade = struct {
         return result;
     }
 
-    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme, rtl: bool) ParseError!Borders {
+    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme, rtl: bool, native_plate: ?*Program.NativePlateInk) ParseError!Borders {
         var result: Borders = .{};
         const parent_box = parent orelse Borders{};
         for (&result.edges, 0..) |*edge, i| {
@@ -4399,7 +4483,7 @@ const BorderCascade = struct {
             const earlier = stylesheet.physicalValues(i, rtl);
             const style_index = @backingInt(BorderPart.style);
             const bit = @as(u4, 1) << @as(u2, @intCast(i));
-            const style = try borderWinner(values[style_index], earlier[style_index], resolver);
+            const style = try borderWinner(values[style_index], earlier[style_index], resolver, null);
             const explicit = switch (style) {
                 .edges => true,
                 .initial => values[style_index] != null,
@@ -4412,7 +4496,7 @@ const BorderCascade = struct {
                 .inherit => inherited.style,
                 .edges => |drafts| drafts[i].style,
             };
-            const color = try borderWinner(values[@backingInt(BorderPart.color)], earlier[@backingInt(BorderPart.color)], resolver);
+            const color = try borderWinner(values[@backingInt(BorderPart.color)], earlier[@backingInt(BorderPart.color)], resolver, if (native_plate) |plate| &plate.borders[i] else null);
             edge.color = switch (color) {
                 .initial, .revert, .revert_layer => .current_color,
                 .inherit => inherited.color,
@@ -4422,7 +4506,7 @@ const BorderCascade = struct {
                 },
             };
             if (edge.style == .none or edge.style == .hidden) continue;
-            const width = try borderWinner(values[@backingInt(BorderPart.width)], earlier[@backingInt(BorderPart.width)], resolver);
+            const width = try borderWinner(values[@backingInt(BorderPart.width)], earlier[@backingInt(BorderPart.width)], resolver, null);
             edge.width = switch (width) {
                 .initial, .revert, .revert_layer => 3,
                 .inherit => inherited.width,
@@ -4433,13 +4517,27 @@ const BorderCascade = struct {
     }
 };
 
-fn borderWinner(entry_option: ?BorderEntry, earlier: ?BorderEntry, resolver: *vars.Resolver) ParseError!BorderValue {
+fn borderWinner(entry_option: ?BorderEntry, earlier: ?BorderEntry, resolver: *vars.Resolver, native_plate_ink: ?*?ColorCSSOM.OpaqueSdrSourceOver) ParseError!BorderValue {
     const entry = entry_option orelse return .initial;
     var scratch: [vars.max_tokens]u8 = undefined;
     const raw = if (entry.deferred) (try resolver.resolve(entry.raw, 0, &scratch)) orelse return .initial else entry.raw;
-    const parsed = parseBorder(entry.property, raw) catch |err| return if (entry.deferred and err == error.UnsupportedValue) error.UncertifiedComputedValue else err;
+    const parsed = parseBorder(entry.property, raw) catch |err| layer: {
+        if (native_plate_ink != null and entry.deferred and entry.property.group == .color and err == error.UnsupportedValue) {
+            var tokens: Visual.Tokens = .{ .raw = raw };
+            const solid = (try tokens.next()) orelse return error.UncertifiedComputedValue;
+            if (try tokens.next() == null and ColorCSSOM.isPaintFunction(solid)) {
+                if (ColorCSSOM.resolveOpaqueSdrSourceOver(solid,.{})) |ink| {
+                    if (ink.alpha > 0 and ink.alpha < 1) {
+                        native_plate_ink.?.* = ink;
+                        break :layer BorderValue{ .edges = @splat(.{ .color = .{ .color = .transparent } }) };
+                    }
+                }
+            }
+        }
+        return if (entry.deferred and err == error.UnsupportedValue) error.UncertifiedComputedValue else err;
+    };
     if (parsed == .revert_layer and entry.order & inline_bit != 0) {
-        if (earlier) |prior| return borderWinner(prior, null, resolver);
+        if (earlier) |prior| return borderWinner(prior, null, resolver, native_plate_ink);
         return .revert;
     }
     if (parsed == .edges) if (entry.logical_draft) |index|
@@ -4921,7 +5019,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         const draft = values.edges[0];
         if (comptime std.mem.eql(u8, field, "column_rule_width")) return try computedLength(field, draft.width, bases);
         if (comptime std.mem.eql(u8, field, "column_rule_style")) return draft.style;
-        return draft.color;
+        return columnRuleFromDraft(draft.color);
     }
     if (comptime std.mem.eql(u8, field, "column_rule_width")) {
         const length = Visual.borderWidth(value) orelse return error.UncertifiedComputedValue;
@@ -5113,6 +5211,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (certify_values) {
             if (compactInsetShadowStack(value)) |compact| return compact else |_| {}
         }
+    }
+    if (comptime std.mem.eql(u8,field,"grid_template_columns") or std.mem.eql(u8,field,"grid_template_rows")) {
+        if (certify_values)
+            return parseLonghand(field,value) catch (Grid.List.parseComputed(value,bases.rem) catch return error.UncertifiedComputedValue);
     }
     if (comptime std.mem.eql(u8, field, "fill")) {
         if (bases.direct_vector_fill) {
@@ -6019,9 +6121,622 @@ fn provablyInvalidCaptureDeclaration(name: []const u8, value: []const u8) bool {
 }
 
 fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, checked_capture_values: bool) ParseError!Declarations {
+    var declarations: Declarations = undefined;
+    try parseDeclarationsIntoFor(&declarations, body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, checked_capture_values);
+    return declarations;
+}
+
+noinline fn parseOrdinaryFront(declarations: *Declarations, name: []const u8, value: []const u8, deferred: bool, important: bool, containers: bool, standard_adjust: bool, first_frame_transitions: bool, checked_capture_values: bool) ParseError!bool {
+    @setEvalBranchQuota(24000);
+    // Opera's obsolete prefix is not recognized by the reference
+    // browser and must not override the modern property, even !important.
+    if (std.ascii.eqlIgnoreCase(name, "-o-object-fit")) {
+        if (deferred) return error.UnsupportedValue;
+        _ = try parseLonghand("object_fit", value);
+        return true;
+    }
+    if (first_frame_transitions) {
+        if (PassiveTransition.property(name)) |transition| {
+            if (declarations.initial_transition_count == 16) return error.DeclarationLimit;
+            if (!PassiveTransition.provesSyntax(transition, value)) return error.UnsupportedValue;
+            declarations.initial_transition_count += 1;
+            return true;
+        }
+    }
+    // The pinned reference rejects the obsolete WebKit spelling.
+    // Never turn it into a cascade override of the standard property.
+    if (standard_adjust and std.ascii.eqlIgnoreCase(name, "-webkit-backdrop-filter")) {
+        if (!deferred) _ = try parseBackdropFilter(value);
+        return true;
+    }
+    if (!deferred and try definitelyInvalidBoxSize(name, value)) return true;
+    const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
+    if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "color")) {
+        if (translucentHslForeground(value)) |color| {
+            declarations.putDeferred("color", comptime fieldIndex("color"), .{ .stock_foreground = color }, important);
+            return true;
+        }
+        if (@import("rgb.zig").analyze(value)) |ink| {
+            // Already-proven invisible colors retain their legacy parser
+            // path. Only new nonopaque foregrounds need the stock proof.
+            if (ink == .translucent and invisibleText(value, .{}) == null) {
+                const color = try translucentForeground(value);
+                declarations.putDeferred("color", comptime fieldIndex("color"), .{ .stock_foreground = color }, important);
+                return true;
+            }
+        }
+    }
+    if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "box-shadow") and
+        !inherits and !std.ascii.eqlIgnoreCase(value, "initial") and !std.ascii.eqlIgnoreCase(value, "unset"))
+    {
+        declarations.put("box_shadow", comptime fieldIndex("box_shadow"), try boxShadow(value, true), important);
+        return true;
+    }
+    // This is an internal relevance bit, not an author CSS property.
+    if (std.ascii.eqlIgnoreCase(name, "animation-effect") or
+        std.ascii.eqlIgnoreCase(name, "animation-play") or std.ascii.eqlIgnoreCase(name, "initial-animation")) return error.UnsupportedProperty;
+    if (std.ascii.eqlIgnoreCase(name, "transform-origin")) {
+        if (deferred or inherits) return error.UnsupportedValue;
+        const origin = if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            TransformOrigin.Value.center
+        else
+            try TransformOrigin.Value.parse(value);
+        declarations.put("transform_origin", comptime fieldIndex("transform_origin"), origin, important);
+        return true;
+    }
+    const animation_shorthand = std.ascii.eqlIgnoreCase(name, "animation");
+    if (std.ascii.eqlIgnoreCase(name, "animation-play-state")) {
+        if (deferred) return error.UnsupportedValue;
+        const pi = comptime fieldIndex("animation_play");
+        if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+            try putLonghand(declarations, "animation_play", pi, value, false, important);
+        } else {
+            const play: AnimationPlay = if (std.ascii.eqlIgnoreCase(value, "paused")) .paused else if (std.ascii.eqlIgnoreCase(value, "running")) .running else return error.UnsupportedValue;
+            declarations.put("animation_play", pi, play, important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "animation-duration")) {
+        if (!checked_capture_values or deferred) return error.UnsupportedProperty;
+        const di = comptime fieldIndex("animation_duration");
+        if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+            try putLonghand(declarations, "animation_duration", di, value, false, important);
+        } else {
+            declarations.put("animation_duration", di, try AnimationDelay.parseFor(value, "animation-duration"), important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "animation-delay")) {
+        if (!standard_adjust and !checked_capture_values) return error.UnsupportedProperty;
+        const di = comptime fieldIndex("animation_delay");
+        if (deferred) {
+            declarations.putDeferred("animation_delay", di, .{ .variable = value }, important);
+        } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+            try putLonghand(declarations, "animation_delay", di, value, false, important);
+        } else {
+            declarations.put("animation_delay", di, try AnimationDelay.parse(value), important);
+        }
+        return true;
+    }
+    if (animation_shorthand or std.ascii.eqlIgnoreCase(name, "animation-name")) {
+        if (!standard_adjust) return error.UnsupportedProperty;
+        if (deferred) return error.UnsupportedValue;
+        try putAnimationName(declarations, value, important, animation_shorthand, inherits);
+        return true;
+    }
+    if (!containers and std.ascii.eqlIgnoreCase(name, "container-type")) return error.UnsupportedProperty;
+    if (containers and !deferred and (std.ascii.eqlIgnoreCase(name, "margin-bottom") or std.ascii.eqlIgnoreCase(name, "margin-block-end"))) {
+        const token = LineHeight.singleToken(value) catch return error.UnsupportedValue;
+        if (token.len > 3 and std.ascii.eqlIgnoreCase(token[token.len - 3 ..], "cqw")) {
+            const n = font.number(token[0 .. token.len - 3]) orelse return error.UnsupportedValue;
+            const quantized: f32 = @floatCast(n);
+            if (n < 0 or n > 32768 or n != @as(f64, quantized)) return error.UnsupportedValue;
+            if (std.ascii.eqlIgnoreCase(name, "margin-bottom"))
+                declarations.put("margin_bottom", fieldIndex("margin_bottom"), MarginLength{ .cqw = quantized }, important)
+            else
+                declarations.put("margin_block_end", fieldIndex("margin_block_end"), MarginLength{ .cqw = quantized }, important);
+            return true;
+        }
+    }
+    if (containers and !deferred and std.ascii.eqlIgnoreCase(name, "height")) {
+        if (containerLength(value)) |cq| {
+            declarations.put("height", fieldIndex("height"), Height{ .container_length = cq }, important);
+            return true;
+        }
+    }
+    if (std.ascii.eqlIgnoreCase(name, "font")) {
+        if (deferred) return error.UnsupportedValue;
+        try putFontShorthand(declarations, value, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "all")) {
+        if (!inherits) return error.UnsupportedValue;
+        // The shorthand excludes direction, unicode-bidi, and custom properties.
+        inline for (style_fields, 0..) |field, index| {
+            if (comptime std.mem.eql(u8, field, "direction")) {
+                // No cascade slot.
+            } else if (comptime std.mem.eql(u8, field, "text_decoration_line"))
+                try putDecoration(declarations, "inherit", false, false, important)
+            else
+                declarations.putInherit(field, index, important);
+        }
+        declarations.borders.add(.{ .group = .full }, "inherit", false, important, false, declarations.source_declaration);
+        declarations.borders.all_inherit = true;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "outline")) {
+        if (deferred) return error.UnsupportedValue;
+        putOutline(declarations, value, important) catch |err| switch (err) {
+            error.InvalidSyntax => {},
+            else => return err,
+        };
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "border-radius")) {
+        const css_wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const recipe = if (deferred or css_wide) null else try PaintRadius.shorthand(value);
+        inline for (corner_fields, 0..) |field, ci| {
+            const index = comptime fieldIndex(field);
+            if (deferred) {
+                declarations.putDeferred(field, index, .{ .radius_shorthand = value }, important);
+            } else if (recipe) |r| {
+                declarations.put(field, index, r[ci], important);
+            } else try putLonghand(declarations, field, index, value, false, important);
+        }
+        return true;
+    }
+    return false;
+}
+
+noinline fn parseOrdinaryLayout(declarations: *Declarations, name: []const u8, value: []const u8, deferred: bool, important: bool) ParseError!bool {
+    @setEvalBranchQuota(24000);
+    const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
+    if (std.ascii.eqlIgnoreCase(name, "column-rule")) {
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const components = if (deferred or wide) null else try parseBorder(.{ .group = .full }, value);
+        inline for (.{ "column_rule_width", "column_rule_style", "column_rule_color" }) |field| {
+            const index = comptime fieldIndex(field);
+            if (deferred) {
+                declarations.putDeferred(field, index, .{ .column_rule_shorthand = value }, important);
+            } else if (components) |c| {
+                if (c != .edges) return error.UnsupportedValue;
+                const draft = c.edges[0];
+                if (comptime std.mem.eql(u8, field, "column_rule_width"))
+                    declarations.putDeferred(field, index, .{ .length = draft.width }, important)
+                else if (comptime std.mem.eql(u8, field, "column_rule_style"))
+                    declarations.put(field, index, draft.style, important)
+                else
+                    declarations.put(field, index, columnRuleFromDraft(draft.color), important);
+            } else try putLonghand(declarations, field, index, value, false, important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "columns")) {
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const pair = if (deferred or wide) null else Columns.shorthand(value) catch |err| switch (err) {
+            error.InvalidSyntax => return true,
+            else => return err,
+        };
+        inline for (.{ "column_count", "column_width" }) |field| {
+            const index = comptime fieldIndex(field);
+            if (deferred) declarations.putDeferred(field, index, .{ .columns_shorthand = value }, important) else {
+                const component = if (pair) |p| (if (comptime std.mem.eql(u8, field, "column_count")) p.count else p.width) else value;
+                try putLonghand(declarations, field, index, component, false, important);
+            }
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "grid-template")) {
+        if (deferred) return error.UnsupportedValue;
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const none = std.ascii.eqlIgnoreCase(value, "none");
+        const slash = if (wide or none) null else std.mem.indexOfScalar(u8, value, '/') orelse return error.UnsupportedValue;
+        try putLonghand(declarations, "grid_template_areas", comptime fieldIndex("grid_template_areas"), if (wide) value else "none", false, important);
+        inline for (.{ "grid_template_rows", "grid_template_columns" }, 0..) |field, axis| {
+            const index = comptime fieldIndex(field);
+            if (wide) try putLonghand(declarations, field, index, value, false, important) else {
+                const component = if (slash) |pos| (if (axis == 0) value[0..pos] else value[pos + 1 ..]) else value;
+                declarations.put(field, index, try Grid.List.parse(component), important);
+            }
+        }
+        return true;
+    }
+    const grid_column = std.ascii.eqlIgnoreCase(name, "grid-column");
+    const grid_row = std.ascii.eqlIgnoreCase(name, "grid-row");
+    const grid_area = std.ascii.eqlIgnoreCase(name, "grid-area");
+    if (grid_column or grid_row or grid_area) {
+        if (deferred) return error.UnsupportedValue;
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const indices: []const usize = if (grid_area) &.{ 0, 1, 2, 3 } else if (grid_column) &.{ 1, 3 } else &.{ 0, 2 };
+        const values = if (wide) [4]Grid.Line{ .auto, .auto, .auto, .auto } else try Grid.shorthand(value, indices.len);
+        inline for (.{ "grid_row_start", "grid_column_start", "grid_row_end", "grid_column_end" }, 0..) |field, fi| {
+            for (indices, 0..) |index, vi| {
+                if (index != fi) continue;
+                const grid_index = comptime fieldIndex(field);
+                if (wide) {
+                    try putLonghand(declarations, field, grid_index, value, false, important);
+                } else {
+                    declarations.put(field, grid_index, values[vi], important);
+                }
+            }
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "overflow")) {
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const pair = if (deferred or wide) null else try overflowPair(value);
+        inline for (.{ "overflow_x", "overflow_y" }, 0..) |field, axis| {
+            const index = comptime fieldIndex(field);
+            if (deferred)
+                declarations.putDeferred(field, index, .{ .overflow_shorthand = value }, important)
+            else if (pair) |values|
+                declarations.put(field, index, values[axis], important)
+            else
+                try putLonghand(declarations, field, index, value, false, important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "place-self")) {
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const pair = if (deferred or wide) null else try placeSelfPair(value);
+        inline for (.{ "align_self", "justify_self" }, 0..) |field, axis| {
+            const index = comptime fieldIndex(field);
+            if (deferred)
+                declarations.putDeferred(field, index, .{ .place_self = value }, important)
+            else if (pair) |values|
+                declarations.put(field, index, values[axis], important)
+            else
+                try putLonghand(declarations, field, index, value, false, important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "place-content")) {
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const pair = if (deferred or wide) null else try placeContentPair(value);
+        inline for (.{ "align_content", "justify_content" }, 0..) |field, axis| {
+            const index = comptime fieldIndex(field);
+            if (deferred)
+                declarations.putDeferred(field, index, .{ .place_content = value }, important)
+            else if (pair) |values|
+                declarations.put(field, index, values[axis], important)
+            else
+                try putLonghand(declarations, field, index, value, false, important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "flex")) {
+        if (!deferred and Flex.invalidUnitlessBasis(value)) return true;
+        inline for (.{ "flex_grow", "flex_shrink", "flex_basis" }) |field| {
+            const index = comptime fieldIndex(field);
+            if (deferred) {
+                declarations.putDeferred(field, index, .{ .flex_shorthand = value }, important);
+            } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                try putLonghand(declarations, field, index, value, false, important);
+            } else {
+                const sizing = try Flex.sizing(value);
+                const result = if (comptime std.mem.eql(u8, field, "flex_grow")) sizing.grow else if (comptime std.mem.eql(u8, field, "flex_shrink")) sizing.shrink else sizing.basis;
+                if (comptime std.mem.eql(u8, field, "flex_basis")) {
+                    if (sizing.deferred_basis) |length|
+                        declarations.putDeferred(field, index, .{ .length = length }, important)
+                    else
+                        declarations.put(field, index, result, important);
+                } else declarations.put(field, index, result, important);
+            }
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "gap") or std.ascii.eqlIgnoreCase(name, "flex-flow")) {
+        if (std.ascii.eqlIgnoreCase(name, "gap")) {
+            const row = comptime fieldIndex("row_gap");
+            const column = comptime fieldIndex("column_gap");
+            if (deferred) {
+                declarations.putDeferred("row_gap", row, .{ .gap_shorthand = value }, important);
+                declarations.putDeferred("column_gap", column, .{ .gap_shorthand = value }, important);
+            } else {
+                const tokens = try Flex.gaps(value);
+                if (!gapCssWide(value)) {
+                    // Validate both axes before either declaration enters
+                    // the cascade; the shorthand cannot half apply.
+                    for ([_][]const u8{ tokens.row, tokens.column }) |component| {
+                        _ = GapComponent.parse(component) catch |err| switch (err) {
+                            error.InvalidSyntax => break,
+                            error.UncertifiedComputedValue => return error.UnsupportedValue,
+                            else => return err,
+                        };
+                    } else {
+                        try putLonghand(declarations, "row_gap", row, tokens.row, false, important);
+                        try putLonghand(declarations, "column_gap", column, tokens.column, false, important);
+                    }
+                } else {
+                    try putLonghand(declarations, "row_gap", row, tokens.row, false, important);
+                    try putLonghand(declarations, "column_gap", column, tokens.column, false, important);
+                }
+            }
+        } else {
+            const direction = comptime fieldIndex("flex_direction");
+            const wrap = comptime fieldIndex("flex_wrap");
+            if (deferred) {
+                declarations.putDeferred("flex_direction", direction, .{ .flex_flow = value }, important);
+                declarations.putDeferred("flex_wrap", wrap, .{ .flex_flow = value }, important);
+            } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                try putLonghand(declarations, "flex_direction", direction, value, false, important);
+                try putLonghand(declarations, "flex_wrap", wrap, value, false, important);
+            } else {
+                const selected = try Flex.flow(value);
+                declarations.put("flex_direction", direction, selected.direction, important);
+                declarations.put("flex_wrap", wrap, selected.wrap, important);
+            }
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "text-decoration")) {
+        try putDecoration(declarations, value, true, deferred, important);
+        return true;
+    }
+    if (Visual.property(name)) |property| {
+        const legacy = try legacyBorder(declarations, property, value, deferred, important);
+        if (!deferred) _ = try parseBorder(property, value);
+        declarations.borders.add(property, value, deferred, important, !legacy, declarations.source_declaration);
+        if (property.group == .full) {
+            inline for (.{ "border_image_source", "border_image_slice" }) |field| {
+                const index = comptime fieldIndex(field);
+                if (inherits and !deferred)
+                    declarations.putInherit(field, index, important)
+                else
+                    declarations.putDeferred(field, index, .{ .border_image_reset = if (deferred) value else "" }, important);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+noinline fn parseOrdinaryVisual(declarations: *Declarations, name: []const u8, value: []const u8, deferred: bool, important: bool, standard_adjust: bool, checked_capture_values: bool) ParseError!bool {
+    @setEvalBranchQuota(24000);
+    const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
+    if (std.ascii.eqlIgnoreCase(name, "background")) {
+        const hosted = if (!deferred and standard_adjust)
+            StaticBackground.hostedShorthand(value) catch return error.UnsupportedValue
+        else
+            null;
+        const attachment_index = comptime fieldIndex("background_attachment");
+        if (inherits) declarations.putInherit("background_attachment", attachment_index, important) else declarations.putDeferred("background_attachment", attachment_index, .background_attachment_default, important);
+        const clip_index = comptime fieldIndex("background_clip");
+        if (inherits) declarations.putInherit("background_clip", clip_index, important) else declarations.put("background_clip", clip_index, BackgroundClip.border_box, important);
+
+        inline for (.{ "background_image", "background_position", "background_repeat", "background_size" }) |field| {
+            const slot = comptime fieldIndex(field);
+            const token: ?[]const u8 = if (hosted) |parts| blk: {
+                if (comptime std.mem.eql(u8, field, "background_image")) break :blk parts.image;
+                if (comptime std.mem.eql(u8, field, "background_position")) break :blk parts.position;
+                if (comptime std.mem.eql(u8, field, "background_repeat")) break :blk parts.repeat;
+                if (comptime std.mem.eql(u8, field, "background_size")) break :blk parts.size;
+                break :blk null;
+            } else null;
+            if (token) |part|
+                try putLonghand(declarations, field, slot, part, false, important)
+            else if (inherits)
+                declarations.putInherit(field, slot, important)
+            else
+                declarations.putDeferred(field, slot, .background_reset, important);
+        }
+
+        // Two zero positions specify no image and reset the paint and
+        // clip. Apply the transparent winner at ordinary shorthand
+        // priority; merely skipping the declaration leaves previous ink.
+        // Inert single-host layers retain all four authored components.
+        const index = comptime fieldIndex("background_color");
+        if (hosted) |parts| {
+            try putLonghand(declarations, "background_color", index, parts.color, false, important);
+        } else if (!deferred and zeroBackgroundPositions(value)) {
+            declarations.put("background_color", index, Color{ .r = 0, .g = 0, .b = 0, .a = 0 }, important);
+        } else {
+            try putLonghand(declarations, "background_color", index, value, deferred, important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "text-box")) {
+        if (deferred) return error.UnsupportedValue;
+        const trim_slot = comptime fieldIndex("text_box_trim");
+        const edge_slot = comptime fieldIndex("text_box_edge");
+        if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+            try putLonghand(declarations, "text_box_trim", trim_slot, value, false, important);
+            try putLonghand(declarations, "text_box_edge", edge_slot, value, false, important);
+        } else if (std.ascii.eqlIgnoreCase(value, "normal")) {
+            declarations.put("text_box_trim", trim_slot, TextBoxTrim.none, important);
+            declarations.put("text_box_edge", edge_slot, TextBoxEdge{}, important);
+        } else {
+            var tokens: Visual.Tokens = .{ .raw = value };
+            const first = (try tokens.next()) orelse return error.UnsupportedValue;
+            if (textBoxTrim(first)) |trim_value| {
+                const rest = trim(value[tokens.index..]);
+                declarations.put("text_box_trim", trim_slot, trim_value, important);
+                declarations.put("text_box_edge", edge_slot, if (rest.len == 0) TextBoxEdge{} else try textBoxEdge(rest), important);
+            } else |_| {
+                declarations.put("text_box_trim", trim_slot, TextBoxTrim.both, important);
+                declarations.put("text_box_edge", edge_slot, try textBoxEdge(value), important);
+            }
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "white-space")) {
+        const index = comptime fieldIndex("text_wrap_mode");
+        const whitespace_index = comptime fieldIndex("white_space");
+        if (!deferred and std.ascii.eqlIgnoreCase(value, "unset")) {
+            declarations.putInherit("white_space", whitespace_index, important);
+        } else if (!deferred and std.ascii.eqlIgnoreCase(value, "initial")) {
+            declarations.put("white_space", whitespace_index, .normal, important);
+        } else try putLonghand(declarations, "white_space", whitespace_index, value, deferred, important);
+        if (deferred) {
+            declarations.putDeferred("text_wrap_mode", index, .{ .wrap_from_white_space = value }, important);
+        } else if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset")) {
+            declarations.putInherit("text_wrap_mode", index, important);
+        } else if (std.ascii.eqlIgnoreCase(value, "initial")) {
+            declarations.put("text_wrap_mode", index, .wrap, important);
+        } else {
+            declarations.put("text_wrap_mode", index, TextWrapMode.ofWhiteSpace(try parseLonghand("white_space", value)), important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "text-wrap")) {
+        if (deferred) return error.UnsupportedValue;
+        const wrap_index = comptime fieldIndex("text_wrap_mode");
+        const style_index = comptime fieldIndex("text_wrap_style");
+        if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+            try putLonghand(declarations, "text_wrap_mode", wrap_index, value, false, important);
+            try putLonghand(declarations, "text_wrap_style", style_index, value, false, important);
+            return true;
+        }
+        var tokens: @import("visual_values.zig").Tokens = .{ .raw = value };
+        var mode: ?TextWrapMode = null;
+        var style: ?TextWrapStyle = null;
+        while (try tokens.next()) |current| {
+            if (parseLonghand("text_wrap_mode", current)) |parsed| {
+                if (mode != null) return error.UnsupportedValue;
+                mode = parsed;
+            } else |_| {
+                if (style != null) return error.UnsupportedValue;
+                style = try parseLonghand("text_wrap_style", current);
+            }
+        }
+        if (mode == null and style == null) return error.UnsupportedValue;
+        declarations.put("text_wrap_mode", wrap_index, mode orelse .wrap, important);
+        declarations.put("text_wrap_style", style_index, style orelse .auto, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "list-style-type")) {
+        try putLonghand(declarations, "list_style", comptime fieldIndex("list_style"), value, deferred, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "list-style")) {
+        const type_slot = comptime fieldIndex("list_style");
+        const position_slot = comptime fieldIndex("list_style_position");
+        if (deferred) {
+            declarations.putDeferred("list_style", type_slot, .{ .list_shorthand = value }, important);
+            declarations.putDeferred("list_style_position", position_slot, .{ .list_shorthand = value }, important);
+        } else if (inherits or std.ascii.eqlIgnoreCase(value, "unset") or std.ascii.eqlIgnoreCase(value, "initial")) {
+            try putLonghand(declarations, "list_style", type_slot, value, false, important);
+            try putLonghand(declarations, "list_style_position", position_slot, value, false, important);
+        } else {
+            const parts = try parseBoundedListStyle(value);
+            declarations.put("list_style", type_slot, parts.kind, important);
+            declarations.put("list_style_position", position_slot, parts.position, important);
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "inset-inline")) {
+        try putLogicalEdgePair(declarations, .{ "inset_inline_start", "inset_inline_end" }, value, deferred, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "inset-block")) {
+        try putLogicalEdgePair(declarations, .{ "inset_block_start", "inset_block_end" }, value, deferred, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "inset")) {
+        const css_wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const sizes = if (css_wide) @as([4][]const u8, @splat(value)) else try spacing(value);
+        if (deferred) return error.UnsupportedValue;
+        inline for (.{ "top", "right", "bottom", "left" }, 0..) |edge, i|
+            try putLonghand(declarations, edge, comptime fieldIndex(edge), sizes[i], false, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "place-items")) {
+        if (deferred) return error.UnsupportedValue;
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        var items = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+        const block = items.next() orelse return error.UnsupportedValue;
+        const inline_value = items.next() orelse block;
+        if (items.next() != null) return error.UnsupportedValue;
+        if (!wide) {
+            _ = try parseLonghand("align_items", block);
+            _ = try parseLonghand("justify_items", inline_value);
+        }
+        try putLonghand(declarations, "align_items", comptime fieldIndex("align_items"), block, false, important);
+        try putLonghand(declarations, "justify_items", comptime fieldIndex("justify_items"), inline_value, false, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "justify-items") and deferred) return error.UnsupportedValue;
+    if (std.ascii.eqlIgnoreCase(name, "padding-inline")) {
+        try putLogicalEdgePair(declarations, .{ "padding_inline_start", "padding_inline_end" }, value, deferred, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "padding-block")) {
+        try putLogicalEdgePair(declarations, .{ "padding_block_start", "padding_block_end" }, value, deferred, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "margin-inline")) {
+        try putLogicalEdgePair(declarations, .{ "margin_inline_start", "margin_inline_end" }, value, deferred, important);
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "margin-block")) {
+        try putLogicalEdgePair(declarations, .{ "margin_block_start", "margin_block_end" }, value, deferred, important);
+        return true;
+    }
+    const is_padding = std.ascii.eqlIgnoreCase(name, "padding");
+    const is_margin = std.ascii.eqlIgnoreCase(name, "margin");
+    if (is_padding or is_margin) {
+        if (deferred) {
+            if (is_padding) {
+                inline for (.{ "padding_top", "padding_right", "padding_bottom", "padding_left" }) |field|
+                    declarations.putDeferred(field, comptime fieldIndex(field), .{ .padding_shorthand = value }, important);
+            } else {
+                if (!standard_adjust) return error.UnsupportedValue;
+                inline for (.{ "margin_top", "margin_right", "margin_bottom", "margin_left" }) |field|
+                    declarations.putDeferred(field, comptime fieldIndex(field), .{ .margin_shorthand = value }, important);
+            }
+            return true;
+        }
+        const sizes = if (inherits) @as([4][]const u8, @splat(value)) else try spacing(value);
+        inline for (style_fields, 0..) |field, index| {
+            const edges = .{ "top", "right", "bottom", "left" };
+            inline for (edges, 0..) |edge, side| {
+                if (comptime std.mem.eql(u8, field, "padding_" ++ edge)) {
+                    if (is_padding) {
+                        try putLonghand(declarations, field, index, sizes[side], false, important);
+                    }
+                } else if (comptime std.mem.eql(u8, field, "margin_" ++ edge)) {
+                    if (is_margin) {
+                        try putLonghand(declarations, field, index, sizes[side], false, important);
+                    }
+                }
+            }
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "mix-blend-mode") and !checked_capture_values)
+        return error.UnsupportedProperty;
+    if (std.ascii.eqlIgnoreCase(name, "contain-intrinsic-size")) {
+        if (!checked_capture_values or deferred) return error.UnsupportedProperty;
+        try putIntrinsicSize(declarations, value, important);
+        return true;
+    }
+    if (checked_capture_values and provablyInvalidCaptureDeclaration(name, value))
+        return true;
+    if (std.ascii.eqlIgnoreCase(name, "display") and std.ascii.eqlIgnoreCase(value, "contents")) {
+        if (!checked_capture_values) return error.UnsupportedValue;
+        declarations.put("display", comptime fieldIndex("display"), .contents, important);
+        return true;
+    }
+    return false;
+}
+
+noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8, value: []const u8, deferred: bool, important: bool) ParseError!void {
+    @setEvalBranchQuota(24000);
+    var matched = false;
+    inline for (style_fields, 0..) |field, index| {
+        const css_name = comptime cssName(field);
+        if (std.ascii.eqlIgnoreCase(name, css_name)) {
+            try putLonghand(declarations, field, index, value, deferred, important);
+            matched = true;
+        }
+    }
+    if (!matched) return error.UnsupportedProperty;
+}
+
+noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, checked_capture_values: bool) ParseError!void {
     // Compile-time work for the fixed property table; runtime declaration caps are unchanged.
     @setEvalBranchQuota(24000);
-    var declarations: Declarations = .{};
+    declarations.* = .{};
     var entries: DeclarationEntries = .{ .rest = body };
     var ordinary_or_legacy_count: usize = 0;
     var custom_count: usize = 0;
@@ -6089,595 +6804,12 @@ fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Inp
         if (value.len == 0) return error.InvalidSyntax;
         if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
-        // Opera's obsolete prefix is not recognized by the reference
-        // browser and must not override the modern property, even !important.
-        if (std.ascii.eqlIgnoreCase(name, "-o-object-fit")) {
-            if (deferred) return error.UnsupportedValue;
-            _ = try parseLonghand("object_fit", value);
-            continue;
-        }
-        if (first_frame_transitions) {
-            if (PassiveTransition.property(name)) |transition| {
-                if (declarations.initial_transition_count == 16) return error.DeclarationLimit;
-                if (!PassiveTransition.provesSyntax(transition, value)) return error.UnsupportedValue;
-                declarations.initial_transition_count += 1;
-                continue;
-            }
-        }
-        // The pinned reference rejects the obsolete WebKit spelling.
-        // Never turn it into a cascade override of the standard property.
-        if (standard_adjust and std.ascii.eqlIgnoreCase(name, "-webkit-backdrop-filter")) {
-            if (!deferred) _ = try parseBackdropFilter(value);
-            continue;
-        }
-        if (!deferred and try definitelyInvalidBoxSize(name, value)) continue;
-        const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
-        if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "color")) {
-            if (translucentHslForeground(value)) |color| {
-                declarations.putDeferred("color", comptime fieldIndex("color"), .{ .stock_foreground = color }, important);
-                continue;
-            }
-            if (@import("rgb.zig").analyze(value)) |ink| {
-                // Already-proven invisible colors retain their legacy parser
-                // path. Only new nonopaque foregrounds need the stock proof.
-                if (ink == .translucent and invisibleText(value, .{}) == null) {
-                    const color = try translucentForeground(value);
-                    declarations.putDeferred("color", comptime fieldIndex("color"), .{ .stock_foreground = color }, important);
-                    continue;
-                }
-            }
-        }
-        if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "box-shadow") and
-            !inherits and !std.ascii.eqlIgnoreCase(value, "initial") and !std.ascii.eqlIgnoreCase(value, "unset"))
-        {
-            declarations.put("box_shadow", comptime fieldIndex("box_shadow"), try boxShadow(value, true), important);
-            continue;
-        }
-        // This is an internal relevance bit, not an author CSS property.
-        if (std.ascii.eqlIgnoreCase(name, "animation-effect") or
-            std.ascii.eqlIgnoreCase(name, "animation-play") or std.ascii.eqlIgnoreCase(name, "initial-animation")) return error.UnsupportedProperty;
-        if (std.ascii.eqlIgnoreCase(name, "transform-origin")) {
-            if (deferred or inherits) return error.UnsupportedValue;
-            const origin = if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
-                TransformOrigin.Value.center
-            else
-                try TransformOrigin.Value.parse(value);
-            declarations.put("transform_origin", comptime fieldIndex("transform_origin"), origin, important);
-            continue;
-        }
-        const animation_shorthand = std.ascii.eqlIgnoreCase(name, "animation");
-        if (std.ascii.eqlIgnoreCase(name, "animation-play-state")) {
-            if (deferred) return error.UnsupportedValue;
-            const pi = comptime fieldIndex("animation_play");
-            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
-                try putLonghand(&declarations, "animation_play", pi, value, false, important);
-            } else {
-                const play: AnimationPlay = if (std.ascii.eqlIgnoreCase(value, "paused")) .paused else if (std.ascii.eqlIgnoreCase(value, "running")) .running else return error.UnsupportedValue;
-                declarations.put("animation_play", pi, play, important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "animation-duration")) {
-            if (!checked_capture_values or deferred) return error.UnsupportedProperty;
-            const di = comptime fieldIndex("animation_duration");
-            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
-                try putLonghand(&declarations, "animation_duration", di, value, false, important);
-            } else {
-                declarations.put("animation_duration", di, try AnimationDelay.parseFor(value, "animation-duration"), important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "animation-delay")) {
-            if (!standard_adjust and !checked_capture_values) return error.UnsupportedProperty;
-            const di = comptime fieldIndex("animation_delay");
-            if (deferred) {
-                declarations.putDeferred("animation_delay", di, .{ .variable = value }, important);
-            } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
-                try putLonghand(&declarations, "animation_delay", di, value, false, important);
-            } else {
-                declarations.put("animation_delay", di, try AnimationDelay.parse(value), important);
-            }
-            continue;
-        }
-        if (animation_shorthand or std.ascii.eqlIgnoreCase(name, "animation-name")) {
-            if (!standard_adjust) return error.UnsupportedProperty;
-            if (deferred) return error.UnsupportedValue;
-            try putAnimationName(&declarations, value, important, animation_shorthand, inherits);
-            continue;
-        }
-        if (!containers and std.ascii.eqlIgnoreCase(name, "container-type")) return error.UnsupportedProperty;
-        if (containers and !deferred and (std.ascii.eqlIgnoreCase(name, "margin-bottom") or std.ascii.eqlIgnoreCase(name, "margin-block-end"))) {
-            const token = LineHeight.singleToken(value) catch return error.UnsupportedValue;
-            if (token.len > 3 and std.ascii.eqlIgnoreCase(token[token.len - 3 ..], "cqw")) {
-                const n = font.number(token[0 .. token.len - 3]) orelse return error.UnsupportedValue;
-                const quantized: f32 = @floatCast(n);
-                if (n < 0 or n > 32768 or n != @as(f64, quantized)) return error.UnsupportedValue;
-                if (std.ascii.eqlIgnoreCase(name, "margin-bottom"))
-                    declarations.put("margin_bottom", fieldIndex("margin_bottom"), MarginLength{ .cqw = quantized }, important)
-                else
-                    declarations.put("margin_block_end", fieldIndex("margin_block_end"), MarginLength{ .cqw = quantized }, important);
-                continue;
-            }
-        }
-        if (containers and !deferred and std.ascii.eqlIgnoreCase(name, "height")) {
-            if (containerLength(value)) |cq| {
-                declarations.put("height", fieldIndex("height"), Height{ .container_length = cq }, important);
-                continue;
-            }
-        }
-        if (std.ascii.eqlIgnoreCase(name, "font")) {
-            if (deferred) return error.UnsupportedValue;
-            try putFontShorthand(&declarations, value, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "all")) {
-            if (!inherits) return error.UnsupportedValue;
-            // The shorthand excludes direction, unicode-bidi, and custom properties.
-            inline for (style_fields, 0..) |field, index| {
-                if (comptime std.mem.eql(u8, field, "direction")) {
-                    // No cascade slot.
-                } else if (comptime std.mem.eql(u8, field, "text_decoration_line"))
-                    try putDecoration(&declarations, "inherit", false, false, important)
-                else
-                    declarations.putInherit(field, index, important);
-            }
-            declarations.borders.add(.{ .group = .full }, "inherit", false, important, false, declarations.source_declaration);
-            declarations.borders.all_inherit = true;
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "outline")) {
-            if (deferred) return error.UnsupportedValue;
-            putOutline(&declarations, value, important) catch |err| switch (err) {
-                error.InvalidSyntax => {},
-                else => return err,
-            };
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "border-radius")) {
-            const css_wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const recipe = if (deferred or css_wide) null else try PaintRadius.shorthand(value);
-            inline for (corner_fields, 0..) |field, ci| {
-                const index = comptime fieldIndex(field);
-                if (deferred) {
-                    declarations.putDeferred(field, index, .{ .radius_shorthand = value }, important);
-                } else if (recipe) |r| {
-                    declarations.put(field, index, r[ci], important);
-                } else try putLonghand(&declarations, field, index, value, false, important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "column-rule")) {
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const components = if (deferred or wide) null else try parseBorder(.{ .group = .full }, value);
-            inline for (.{ "column_rule_width", "column_rule_style", "column_rule_color" }) |field| {
-                const index = comptime fieldIndex(field);
-                if (deferred) {
-                    declarations.putDeferred(field, index, .{ .column_rule_shorthand = value }, important);
-                } else if (components) |c| {
-                    if (c != .edges) return error.UnsupportedValue;
-                    const draft = c.edges[0];
-                    if (comptime std.mem.eql(u8, field, "column_rule_width"))
-                        declarations.putDeferred(field, index, .{ .length = draft.width }, important)
-                    else if (comptime std.mem.eql(u8, field, "column_rule_style"))
-                        declarations.put(field, index, draft.style, important)
-                    else
-                        declarations.put(field, index, draft.color, important);
-                } else try putLonghand(&declarations, field, index, value, false, important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "columns")) {
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const pair = if (deferred or wide) null else Columns.shorthand(value) catch |err| switch (err) {
-                error.InvalidSyntax => continue,
-                else => return err,
-            };
-            inline for (.{ "column_count", "column_width" }) |field| {
-                const index = comptime fieldIndex(field);
-                if (deferred) declarations.putDeferred(field, index, .{ .columns_shorthand = value }, important) else {
-                    const component = if (pair) |p| (if (comptime std.mem.eql(u8, field, "column_count")) p.count else p.width) else value;
-                    try putLonghand(&declarations, field, index, component, false, important);
-                }
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "grid-template")) {
-            if (deferred) return error.UnsupportedValue;
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const none = std.ascii.eqlIgnoreCase(value, "none");
-            const slash = if (wide or none) null else std.mem.indexOfScalar(u8, value, '/') orelse return error.UnsupportedValue;
-            try putLonghand(&declarations, "grid_template_areas", comptime fieldIndex("grid_template_areas"), if (wide) value else "none", false, important);
-            inline for (.{ "grid_template_rows", "grid_template_columns" }, 0..) |field, axis| {
-                const index = comptime fieldIndex(field);
-                if (wide) try putLonghand(&declarations, field, index, value, false, important) else {
-                    const component = if (slash) |pos| (if (axis == 0) value[0..pos] else value[pos + 1 ..]) else value;
-                    declarations.put(field, index, try Grid.List.parse(component), important);
-                }
-            }
-            continue;
-        }
-        const grid_column = std.ascii.eqlIgnoreCase(name, "grid-column");
-        const grid_row = std.ascii.eqlIgnoreCase(name, "grid-row");
-        const grid_area = std.ascii.eqlIgnoreCase(name, "grid-area");
-        if (grid_column or grid_row or grid_area) {
-            if (deferred) return error.UnsupportedValue;
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const indices: []const usize = if (grid_area) &.{ 0, 1, 2, 3 } else if (grid_column) &.{ 1, 3 } else &.{ 0, 2 };
-            const values = if (wide) [4]Grid.Line{ .auto, .auto, .auto, .auto } else try Grid.shorthand(value, indices.len);
-            inline for (.{ "grid_row_start", "grid_column_start", "grid_row_end", "grid_column_end" }, 0..) |field, fi| {
-                for (indices, 0..) |index, vi| {
-                    if (index != fi) continue;
-                    const grid_index = comptime fieldIndex(field);
-                    if (wide) {
-                        try putLonghand(&declarations, field, grid_index, value, false, important);
-                    } else {
-                        declarations.put(field, grid_index, values[vi], important);
-                    }
-                }
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "overflow")) {
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const pair = if (deferred or wide) null else try overflowPair(value);
-            inline for (.{ "overflow_x", "overflow_y" }, 0..) |field, axis| {
-                const index = comptime fieldIndex(field);
-                if (deferred)
-                    declarations.putDeferred(field, index, .{ .overflow_shorthand = value }, important)
-                else if (pair) |values|
-                    declarations.put(field, index, values[axis], important)
-                else
-                    try putLonghand(&declarations, field, index, value, false, important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "place-self")) {
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const pair = if (deferred or wide) null else try placeSelfPair(value);
-            inline for (.{ "align_self", "justify_self" }, 0..) |field, axis| {
-                const index = comptime fieldIndex(field);
-                if (deferred)
-                    declarations.putDeferred(field, index, .{ .place_self = value }, important)
-                else if (pair) |values|
-                    declarations.put(field, index, values[axis], important)
-                else
-                    try putLonghand(&declarations, field, index, value, false, important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "place-content")) {
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const pair = if (deferred or wide) null else try placeContentPair(value);
-            inline for (.{ "align_content", "justify_content" }, 0..) |field, axis| {
-                const index = comptime fieldIndex(field);
-                if (deferred)
-                    declarations.putDeferred(field, index, .{ .place_content = value }, important)
-                else if (pair) |values|
-                    declarations.put(field, index, values[axis], important)
-                else
-                    try putLonghand(&declarations, field, index, value, false, important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "flex")) {
-            if (!deferred and Flex.invalidUnitlessBasis(value)) continue;
-            inline for (.{ "flex_grow", "flex_shrink", "flex_basis" }) |field| {
-                const index = comptime fieldIndex(field);
-                if (deferred) {
-                    declarations.putDeferred(field, index, .{ .flex_shorthand = value }, important);
-                } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
-                    try putLonghand(&declarations, field, index, value, false, important);
-                } else {
-                    const sizing = try Flex.sizing(value);
-                    const result = if (comptime std.mem.eql(u8, field, "flex_grow")) sizing.grow else if (comptime std.mem.eql(u8, field, "flex_shrink")) sizing.shrink else sizing.basis;
-                    if (comptime std.mem.eql(u8, field, "flex_basis")) {
-                        if (sizing.deferred_basis) |length|
-                            declarations.putDeferred(field, index, .{ .length = length }, important)
-                        else
-                            declarations.put(field, index, result, important);
-                    } else declarations.put(field, index, result, important);
-                }
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "gap") or std.ascii.eqlIgnoreCase(name, "flex-flow")) {
-            if (std.ascii.eqlIgnoreCase(name, "gap")) {
-                const row = comptime fieldIndex("row_gap");
-                const column = comptime fieldIndex("column_gap");
-                if (deferred) {
-                    declarations.putDeferred("row_gap", row, .{ .gap_shorthand = value }, important);
-                    declarations.putDeferred("column_gap", column, .{ .gap_shorthand = value }, important);
-                } else {
-                    const tokens = try Flex.gaps(value);
-                    if (!gapCssWide(value)) {
-                        // Validate both axes before either declaration enters
-                        // the cascade; the shorthand cannot half apply.
-                        for ([_][]const u8{ tokens.row, tokens.column }) |component| {
-                            _ = GapComponent.parse(component) catch |err| switch (err) {
-                                error.InvalidSyntax => break,
-                                error.UncertifiedComputedValue => return error.UnsupportedValue,
-                                else => return err,
-                            };
-                        } else {
-                            try putLonghand(&declarations, "row_gap", row, tokens.row, false, important);
-                            try putLonghand(&declarations, "column_gap", column, tokens.column, false, important);
-                        }
-                    } else {
-                        try putLonghand(&declarations, "row_gap", row, tokens.row, false, important);
-                        try putLonghand(&declarations, "column_gap", column, tokens.column, false, important);
-                    }
-                }
-            } else {
-                const direction = comptime fieldIndex("flex_direction");
-                const wrap = comptime fieldIndex("flex_wrap");
-                if (deferred) {
-                    declarations.putDeferred("flex_direction", direction, .{ .flex_flow = value }, important);
-                    declarations.putDeferred("flex_wrap", wrap, .{ .flex_flow = value }, important);
-                } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
-                    try putLonghand(&declarations, "flex_direction", direction, value, false, important);
-                    try putLonghand(&declarations, "flex_wrap", wrap, value, false, important);
-                } else {
-                    const selected = try Flex.flow(value);
-                    declarations.put("flex_direction", direction, selected.direction, important);
-                    declarations.put("flex_wrap", wrap, selected.wrap, important);
-                }
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "text-decoration")) {
-            try putDecoration(&declarations, value, true, deferred, important);
-            continue;
-        }
-        if (Visual.property(name)) |property| {
-            const legacy = try legacyBorder(&declarations, property, value, deferred, important);
-            if (!deferred) _ = try parseBorder(property, value);
-            declarations.borders.add(property, value, deferred, important, !legacy, declarations.source_declaration);
-            if (property.group == .full) {
-                inline for (.{ "border_image_source", "border_image_slice" }) |field| {
-                    const index = comptime fieldIndex(field);
-                    if (inherits and !deferred)
-                        declarations.putInherit(field, index, important)
-                    else
-                        declarations.putDeferred(field, index, .{ .border_image_reset = if (deferred) value else "" }, important);
-                }
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "background")) {
-            const hosted = if (!deferred and standard_adjust)
-                StaticBackground.hostedShorthand(value) catch return error.UnsupportedValue
-            else
-                null;
-            const attachment_index = comptime fieldIndex("background_attachment");
-            if (inherits) declarations.putInherit("background_attachment", attachment_index, important) else declarations.putDeferred("background_attachment", attachment_index, .background_attachment_default, important);
-            const clip_index = comptime fieldIndex("background_clip");
-            if (inherits) declarations.putInherit("background_clip", clip_index, important) else declarations.put("background_clip", clip_index, BackgroundClip.border_box, important);
-
-            inline for (.{ "background_image", "background_position", "background_repeat", "background_size" }) |field| {
-                const slot = comptime fieldIndex(field);
-                const token: ?[]const u8 = if (hosted) |parts| blk: {
-                    if (comptime std.mem.eql(u8, field, "background_image")) break :blk parts.image;
-                    if (comptime std.mem.eql(u8, field, "background_position")) break :blk parts.position;
-                    if (comptime std.mem.eql(u8, field, "background_repeat")) break :blk parts.repeat;
-                    if (comptime std.mem.eql(u8, field, "background_size")) break :blk parts.size;
-                    break :blk null;
-                } else null;
-                if (token) |part|
-                    try putLonghand(&declarations, field, slot, part, false, important)
-                else if (inherits)
-                    declarations.putInherit(field, slot, important)
-                else
-                    declarations.putDeferred(field, slot, .background_reset, important);
-            }
-
-            // Two zero positions specify no image and reset the paint and
-            // clip. Apply the transparent winner at ordinary shorthand
-            // priority; merely skipping the declaration leaves previous ink.
-            // Inert single-host layers retain all four authored components.
-            const index = comptime fieldIndex("background_color");
-            if (hosted) |parts| {
-                try putLonghand(&declarations, "background_color", index, parts.color, false, important);
-            } else if (!deferred and zeroBackgroundPositions(value)) {
-                declarations.put("background_color", index, Color{ .r = 0, .g = 0, .b = 0, .a = 0 }, important);
-            } else {
-                try putLonghand(&declarations, "background_color", index, value, deferred, important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "text-box")) {
-            if (deferred) return error.UnsupportedValue;
-            const trim_slot = comptime fieldIndex("text_box_trim");
-            const edge_slot = comptime fieldIndex("text_box_edge");
-            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
-                try putLonghand(&declarations, "text_box_trim", trim_slot, value, false, important);
-                try putLonghand(&declarations, "text_box_edge", edge_slot, value, false, important);
-            } else if (std.ascii.eqlIgnoreCase(value, "normal")) {
-                declarations.put("text_box_trim", trim_slot, TextBoxTrim.none, important);
-                declarations.put("text_box_edge", edge_slot, TextBoxEdge{}, important);
-            } else {
-                var tokens: Visual.Tokens = .{ .raw = value };
-                const first = (try tokens.next()) orelse return error.UnsupportedValue;
-                if (textBoxTrim(first)) |trim_value| {
-                    const rest = trim(value[tokens.index..]);
-                    declarations.put("text_box_trim", trim_slot, trim_value, important);
-                    declarations.put("text_box_edge", edge_slot, if (rest.len == 0) TextBoxEdge{} else try textBoxEdge(rest), important);
-                } else |_| {
-                    declarations.put("text_box_trim", trim_slot, TextBoxTrim.both, important);
-                    declarations.put("text_box_edge", edge_slot, try textBoxEdge(value), important);
-                }
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "white-space")) {
-            const index = comptime fieldIndex("text_wrap_mode");
-            const whitespace_index = comptime fieldIndex("white_space");
-            if (!deferred and std.ascii.eqlIgnoreCase(value, "unset")) {
-                declarations.putInherit("white_space", whitespace_index, important);
-            } else if (!deferred and std.ascii.eqlIgnoreCase(value, "initial")) {
-                declarations.put("white_space", whitespace_index, .normal, important);
-            } else try putLonghand(&declarations, "white_space", whitespace_index, value, deferred, important);
-            if (deferred) {
-                declarations.putDeferred("text_wrap_mode", index, .{ .wrap_from_white_space = value }, important);
-            } else if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset")) {
-                declarations.putInherit("text_wrap_mode", index, important);
-            } else if (std.ascii.eqlIgnoreCase(value, "initial")) {
-                declarations.put("text_wrap_mode", index, .wrap, important);
-            } else {
-                declarations.put("text_wrap_mode", index, TextWrapMode.ofWhiteSpace(try parseLonghand("white_space", value)), important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "text-wrap")) {
-            if (deferred) return error.UnsupportedValue;
-            const wrap_index = comptime fieldIndex("text_wrap_mode");
-            const style_index = comptime fieldIndex("text_wrap_style");
-            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
-                try putLonghand(&declarations, "text_wrap_mode", wrap_index, value, false, important);
-                try putLonghand(&declarations, "text_wrap_style", style_index, value, false, important);
-                continue;
-            }
-            var tokens: @import("visual_values.zig").Tokens = .{ .raw = value };
-            var mode: ?TextWrapMode = null;
-            var style: ?TextWrapStyle = null;
-            while (try tokens.next()) |current| {
-                if (parseLonghand("text_wrap_mode", current)) |parsed| {
-                    if (mode != null) return error.UnsupportedValue;
-                    mode = parsed;
-                } else |_| {
-                    if (style != null) return error.UnsupportedValue;
-                    style = try parseLonghand("text_wrap_style", current);
-                }
-            }
-            if (mode == null and style == null) return error.UnsupportedValue;
-            declarations.put("text_wrap_mode", wrap_index, mode orelse .wrap, important);
-            declarations.put("text_wrap_style", style_index, style orelse .auto, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "list-style-type")) {
-            try putLonghand(&declarations, "list_style", comptime fieldIndex("list_style"), value, deferred, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "list-style")) {
-            const type_slot = comptime fieldIndex("list_style");
-            const position_slot = comptime fieldIndex("list_style_position");
-            if (deferred) {
-                declarations.putDeferred("list_style", type_slot, .{ .list_shorthand = value }, important);
-                declarations.putDeferred("list_style_position", position_slot, .{ .list_shorthand = value }, important);
-            } else if (inherits or std.ascii.eqlIgnoreCase(value, "unset") or std.ascii.eqlIgnoreCase(value, "initial")) {
-                try putLonghand(&declarations, "list_style", type_slot, value, false, important);
-                try putLonghand(&declarations, "list_style_position", position_slot, value, false, important);
-            } else {
-                const parts = try parseBoundedListStyle(value);
-                declarations.put("list_style", type_slot, parts.kind, important);
-                declarations.put("list_style_position", position_slot, parts.position, important);
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "inset-inline")) {
-            try putLogicalEdgePair(&declarations, .{ "inset_inline_start", "inset_inline_end" }, value, deferred, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "inset-block")) {
-            try putLogicalEdgePair(&declarations, .{ "inset_block_start", "inset_block_end" }, value, deferred, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "inset")) {
-            const css_wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            const sizes = if (css_wide) @as([4][]const u8, @splat(value)) else try spacing(value);
-            if (deferred) return error.UnsupportedValue;
-            inline for (.{ "top", "right", "bottom", "left" }, 0..) |edge, i|
-                try putLonghand(&declarations, edge, comptime fieldIndex(edge), sizes[i], false, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "place-items")) {
-            if (deferred) return error.UnsupportedValue;
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            var items = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
-            const block = items.next() orelse return error.UnsupportedValue;
-            const inline_value = items.next() orelse block;
-            if (items.next() != null) return error.UnsupportedValue;
-            if (!wide) {
-                _ = try parseLonghand("align_items", block);
-                _ = try parseLonghand("justify_items", inline_value);
-            }
-            try putLonghand(&declarations, "align_items", comptime fieldIndex("align_items"), block, false, important);
-            try putLonghand(&declarations, "justify_items", comptime fieldIndex("justify_items"), inline_value, false, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "justify-items") and deferred) return error.UnsupportedValue;
-        if (std.ascii.eqlIgnoreCase(name, "padding-inline")) {
-            try putLogicalEdgePair(&declarations, .{ "padding_inline_start", "padding_inline_end" }, value, deferred, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "padding-block")) {
-            try putLogicalEdgePair(&declarations, .{ "padding_block_start", "padding_block_end" }, value, deferred, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "margin-inline")) {
-            try putLogicalEdgePair(&declarations, .{ "margin_inline_start", "margin_inline_end" }, value, deferred, important);
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "margin-block")) {
-            try putLogicalEdgePair(&declarations, .{ "margin_block_start", "margin_block_end" }, value, deferred, important);
-            continue;
-        }
-        const is_padding = std.ascii.eqlIgnoreCase(name, "padding");
-        const is_margin = std.ascii.eqlIgnoreCase(name, "margin");
-        if (is_padding or is_margin) {
-            if (deferred) {
-                if (is_padding) {
-                    inline for (.{ "padding_top", "padding_right", "padding_bottom", "padding_left" }) |field|
-                        declarations.putDeferred(field, comptime fieldIndex(field), .{ .padding_shorthand = value }, important);
-                } else {
-                    if (!standard_adjust) return error.UnsupportedValue;
-                    inline for (.{ "margin_top", "margin_right", "margin_bottom", "margin_left" }) |field|
-                        declarations.putDeferred(field, comptime fieldIndex(field), .{ .margin_shorthand = value }, important);
-                }
-                continue;
-            }
-            const sizes = if (inherits) @as([4][]const u8, @splat(value)) else try spacing(value);
-            inline for (style_fields, 0..) |field, index| {
-                const edges = .{ "top", "right", "bottom", "left" };
-                inline for (edges, 0..) |edge, side| {
-                    if (comptime std.mem.eql(u8, field, "padding_" ++ edge)) {
-                        if (is_padding) {
-                            try putLonghand(&declarations, field, index, sizes[side], false, important);
-                        }
-                    } else if (comptime std.mem.eql(u8, field, "margin_" ++ edge)) {
-                        if (is_margin) {
-                            try putLonghand(&declarations, field, index, sizes[side], false, important);
-                        }
-                    }
-                }
-            }
-            continue;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "mix-blend-mode") and !checked_capture_values)
-            return error.UnsupportedProperty;
-        if (std.ascii.eqlIgnoreCase(name, "contain-intrinsic-size")) {
-            if (!checked_capture_values or deferred) return error.UnsupportedProperty;
-            try putIntrinsicSize(&declarations, value, important);
-            continue;
-        }
-        if (checked_capture_values and provablyInvalidCaptureDeclaration(name, value))
-            continue;
-        if (std.ascii.eqlIgnoreCase(name, "display") and std.ascii.eqlIgnoreCase(value, "contents")) {
-            if (!checked_capture_values) return error.UnsupportedValue;
-            declarations.put("display", comptime fieldIndex("display"), .contents, important);
-            continue;
-        }
-        var matched = false;
-        inline for (style_fields, 0..) |field, index| {
-            const css_name = comptime cssName(field);
-            if (std.ascii.eqlIgnoreCase(name, css_name)) {
-                try putLonghand(&declarations, field, index, value, deferred, important);
-                matched = true;
-            }
-        }
-        if (!matched) return error.UnsupportedProperty;
+        if (try parseOrdinaryFront(declarations, name, value, deferred, important, containers, standard_adjust, first_frame_transitions, checked_capture_values)) continue;
+        if (try parseOrdinaryLayout(declarations, name, value, deferred, important)) continue;
+        if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, checked_capture_values)) continue;
+        try parseOrdinaryLonghand(declarations, name, value, deferred, important);
     }
     if (custom_storage) |storage| declarations.compact_custom = storage[0..declarations.custom_count];
-    return declarations;
 }
 
 fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {

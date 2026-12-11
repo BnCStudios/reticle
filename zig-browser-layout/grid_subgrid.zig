@@ -298,6 +298,18 @@ pub fn resolveIndefiniteSingleFlexRows(
     gap: u32,
     contributions: []const RowContribution,
 ) Error!ResolvedRows {
+    return resolveIndefiniteSingleFlexRowsWithMinimum(rows,gap,contributions,0);
+}
+
+/// A used minimum block size provides a lower bound on the same grid
+/// flex calculation. It does not replace the measured intrinsic row size
+/// or distribute space to the auto tracks before the flex track widens.
+pub fn resolveIndefiniteSingleFlexRowsWithMinimum(
+    rows: []const grid.Track,
+    gap: u32,
+    contributions: []const RowContribution,
+    minimum_block: u32,
+) Error!ResolvedRows {
     if (rows.len == 0 or rows.len > grid.max_tracks or contributions.len > grid.max_items)
         return error.InvalidSubgridSpan;
     var sizes: [grid.max_tracks]u32 = @splat(0);
@@ -345,6 +357,11 @@ pub fn resolveIndefiniteSingleFlexRows(
         const needed = @as(u64, item.maximum.?) -| known;
         sizes[flex_index] = @max(sizes[flex_index], @as(u32, @intCast(needed)));
     }
+    var other: u64 = @as(u64,gap)*(rows.len-1);
+    for (sizes[0..rows.len],0..) |size, i| if (i != flex_index) {
+        other += size;
+    };
+    sizes[flex_index] = @max(sizes[flex_index],@as(u32,@intCast(minimum_block -| other)));
     var out: ResolvedRows = .{ .len = rows.len };
     for (sizes[0..rows.len], out.tracks[0..rows.len]) |size, *track|
         track.* = .{ .fixed = .{ .px_64 = size } };

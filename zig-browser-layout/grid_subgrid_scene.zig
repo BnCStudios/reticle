@@ -17,6 +17,11 @@ pub const Template = struct {
     /// null inherits only for subgrid; it is zero for an ordinary grid.
     column_gap: ?u32 = null,
     row_gap: u32 = 0,
+    /// Established by the grid box model; the floor excludes padding.
+    /// Inline padding and cyclic percentage dependencies belong to the caller.
+    min_content_block: u32 = 0,
+    block_start_padding: u32 = 0,
+    block_end_padding: u32 = 0,
 };
 pub const Node = struct {
     parent: ?usize,
@@ -116,7 +121,9 @@ fn visit(nodes: []const Node, owners: *const subgrid.Ownership, i: usize, width:
     } else false;
     var fixed_or_intrinsic: subgrid.ResolvedRows = .{ .len = tpl.rows.len };
     const rows = if (has_fr) rows: {
-        fixed_or_intrinsic = try subgrid.resolveIndefiniteSingleFlexRows(tpl.rows, tpl.row_gap, measurements[0..n]);
+        fixed_or_intrinsic = try subgrid.resolveIndefiniteSingleFlexRowsWithMinimum(
+            tpl.rows,tpl.row_gap,measurements[0..n],tpl.min_content_block,
+        );
         break :rows fixed_or_intrinsic.tracks[0..fixed_or_intrinsic.len];
     } else rows: {
         if (tpl.rows.len > grid.max_tracks) return error.InvalidScene;
@@ -147,13 +154,17 @@ fn visit(nodes: []const Node, owners: *const subgrid.Ownership, i: usize, width:
         var y_slots: [grid.max_tracks]grid.Slice = undefined;
         break :empty grid.Extent{ .width = inline_extent, .height = try grid.sizeTracks(axes.rows, &y_slots) };
     } else try grid.placeResolved(axes, selected, cells[0..n], local[0..n]);
+    // When no supported flex track owns additional minimum block space,
+    // the stage cannot infer which auto rows would stretch.
+    if (extent.height < tpl.min_content_block) return error.UnsupportedStretch;
     for (children[0..n], measurements[0..n], local[0..n]) |child, measurement, slot| {
         if (slot.area.height < measurement.maximum.? or
             (nodes[child].content == .container and slot.area.height != measurement.maximum.?))
             return error.UnsupportedStretch;
         place[child] = slot.area;
+        place[child].y = try add(place[child].y,tpl.block_start_padding);
     }
-    return extent.height;
+    return try add(try add(extent.height,tpl.block_start_padding),tpl.block_end_padding);
 }
 
 const px: u32 = 64;
@@ -199,4 +210,38 @@ test "recursive subgrid scene computes grandchildren at inherited line positions
     const before = rects;
     try std.testing.expectError(error.MissingContribution, format(&nodes, 350 * px, &rects));
     try std.testing.expectEqualDeep(before, rects);
+}
+
+test "parent row measurement comes from actual nested subgrid and the bound is not a forced height" {
+    const columns = [_]grid.Track{
+        .{.fixed=.{.px_64=288*px}}, .{.fixed=.{.px_64=40*px}},
+        .{.flex=.{.minimum=.{.px_64=0},.factor=grid.scale}}, .{.fixed=.{.px_64=40*px}},
+    };
+    const root_rows = [_]grid.Track{
+        .{.flex=.{.minimum=.{.px_64=0},.factor=grid.scale,.minimum_is_auto=true}},
+        .{.fixed=.{.px_64=px}},.auto,.{.fixed=.{.px_64=px}},.auto,
+    };
+    const local_rows = [_]grid.Track{.auto};
+    const main: Fixed = .{ .expected_width=912*px,.height=2034*px };
+    const footer: Fixed = .{ .expected_width=912*px,.height=170*px };
+    const badges: Fixed = .{ .expected_width=912*px,.height=284*px };
+    var nodes = [_]Node{
+        .{.parent=null,.content=.{.container=.{.columns=.{.independent=&columns},.rows=&root_rows,.min_content_block=743*px,.block_start_padding=57*px}}},
+        .{.parent=0,.placement=.{.column_start=2,.row_start=0},.content=.{.container=.{.columns=.subgrid,.rows=&local_rows}}},
+        .{.parent=1,.placement=.{.column_start=0,.row_start=0},.content=main.leaf()},
+        .{.parent=0,.placement=.{.column_start=2,.row_start=2},.content=badges.leaf()},
+        .{.parent=0,.placement=.{.column_start=2,.row_start=4},.content=footer.leaf()},
+    };
+    var rects:[nodes.len]grid.Rect = undefined;
+    const extent=try format(&nodes,1280*px,&rects);
+    try std.testing.expectEqual(@as(u32,2547*px),extent.height);
+    try std.testing.expectEqualDeep(grid.Rect{.x=328*px,.y=57*px,.width=912*px,.height=2034*px},rects[2]);
+    try std.testing.expectEqualDeep(grid.Rect{.x=328*px,.y=2092*px,.width=912*px,.height=284*px},rects[3]);
+    try std.testing.expectEqualDeep(grid.Rect{.x=328*px,.y=2377*px,.width=912*px,.height=170*px},rects[4]);
+    const before=rects;
+    // A larger parent floor requires real remeasurement/placement of the
+    // nested stretching container, not stretching its published rectangle.
+    nodes[0].content.container.min_content_block=2550*px;
+    try std.testing.expectError(error.UnsupportedStretch,format(&nodes,1280*px,&rects));
+    try std.testing.expectEqualDeep(before,rects);
 }

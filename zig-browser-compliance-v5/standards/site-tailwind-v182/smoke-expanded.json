@@ -1,0 +1,79 @@
+{
+  "renderer_sha256": "8e4f3263c9758e4e262aa141af5f23977b2c196e1215da22af0babb14f9a0f5b",
+  "inherited_stack_limits": [
+    8388608,
+    -1
+  ],
+  "results": [
+    {
+      "path": "css/CSS2/backgrounds/background-326-ref.xht",
+      "matched": true,
+      "actual": [
+        0,
+        9889,
+        "b4a862126b4909cde5a161613c53f6f8d32926e87152b027cfd0bb574df9d775",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "path": "css/CSS2/backgrounds/background-326.xht",
+      "matched": true,
+      "actual": [
+        0,
+        9976,
+        "0cd8e4d2454828501518b29336ebf85ae8182f780222395bbe139bdb307fc869",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "path": "css/CSS2/backgrounds/background-root-001-ref.xht",
+      "matched": true,
+      "actual": [
+        0,
+        14357,
+        "2bbb76aa2a6820bcdb2867e1a9ecfa23ef7dacb49c54296b35cdbaf051aa7cff",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "path": "css/CSS2/css1/c31-important-000.xht",
+      "matched": true,
+      "actual": [
+        0,
+        17188,
+        "eb612fcb245088c21c475ae8e9379e81e4a2c85af5176f69b499fe93a4bc8b72",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "path": "css/CSS2/css1/c531-color-000.xht",
+      "matched": true,
+      "actual": [
+        0,
+        12037,
+        "cb91e0120525c4f8e1231c07ebfd699f17401e62f6fc6451e0e5dccc778ec67c",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "path": "css/CSS2/floats-clear/clear-on-parent-with-margins.html",
+      "matched": true,
+      "actual": [
+        0,
+        15047,
+        "8d60d961194830035d06d0cbb0795164c3838d610a3feb4d4721ad69835a99c8",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "path": "css/css-sizing/aspect-ratio/block-aspect-ratio-001.html",
+      "matched": true,
+      "actual": [
+        0,
+        14870,
+        "3ce3b4ec0a6c2a08dd35621ae4261277bb8c83e1a6c9adb977fec54ccf290f46",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    }
+  ]
+}

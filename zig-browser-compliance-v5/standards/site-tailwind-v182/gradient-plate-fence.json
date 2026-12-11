@@ -1,0 +1,32 @@
+{
+  "plate": {
+    "exit": 0,
+    "stdout_bytes": 5756,
+    "source_sha256": "977699cb5a86cd60f6c5266b9abbb6288bcedea44413081b8fef134c935bfba8",
+    "stderr": "",
+    "markers": {
+      "native-diagonal-linear-raster": false,
+      "native-wide-gamut-raster": true
+    }
+  },
+  "gradient": {
+    "exit": 0,
+    "stdout_bytes": 42311,
+    "source_sha256": "64ce987b880d4374376678485e5a86f9bf8b1411ab96c46a6c763da8cc511550",
+    "stderr": "",
+    "markers": {
+      "native-diagonal-linear-raster": true,
+      "native-wide-gamut-raster": false
+    }
+  },
+  "unproved-gradient-before-plate": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "source_sha256": "548fe6e0e3d58e65d030183cffde45a74cf3d737817e24c95b53b6b1365806de",
+    "stderr": "CSS admission did not certify the frame: UnsupportedIsolationInkBounds\nCSS admission progress: 19 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedIsolationInkBounds\n",
+    "markers": {
+      "native-diagonal-linear-raster": false,
+      "native-wide-gamut-raster": false
+    }
+  }
+}

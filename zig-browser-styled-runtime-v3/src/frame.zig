@@ -305,6 +305,24 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             decorated = (try paintExteriorMask(&instances, box.rect, shadow, options)) or decorated;
         };
         if (box.visible == null and !box.visible_text_overflow and item.outline == null) continue;
+        if (item.native_plate) |plate| {
+            // Paint-only representation of a certified fully visible
+            // physical child. It neither changes flow nor emits actions.
+            const rect = box.visible orelse return error.UnprovedNativePlate;
+            if (fonts == null or options.scroll_y != 0 or box.actionable or box.line_count != 0 or
+                item.opacity != 1 or box.continuations != null or item.hidden_box_paint or
+                !std.meta.eql(rect,box.rect) or rect.width < 2 or rect.height < 2 or
+                item.background_color != null or item.border_edges != null or page.svg_graphics[box_index] != null)
+                return error.UnprovedNativePlate;
+            if (box.horizontal) |h| if (h.x_px64 != rect.x*64 or h.width_px64 != rect.width*64) return error.UnprovedNativePlate;
+            if (box.precise) |v| if (v.y_64 != rect.y*64 or v.height_64 != rect.height*64) return error.UnprovedNativePlate;
+            try addEvent(&events,allocator,instances.count,.{.ordered_plate=.{
+                .bounds=.{.left=@intCast(rect.x),.top=@intCast(rect.y),.right=@intCast(rect.x+rect.width),.bottom=@intCast(rect.y+rect.height)},
+                .ink=plate,
+            }});
+            decorated = true;
+            continue;
+        }
         const label = page.label(box.id) orelse return error.InconsistentLayout;
         const rect: layout.Rect = box.visible orelse .{ .x = 0, .y = 0, .width = 0, .height = 0 };
         const hit_y = if (item.intrinsic_overlay) rect.y + rect.height / 2 else if (box.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
@@ -763,8 +781,10 @@ const SvgPaint = struct {
     inline_strut: bool = false,
     scroll_y: u32,
 };
+const OrderedPlate = struct { bounds: backdrop_witness.Rect, ink: intake.NativeOrderedPlate };
 const PaintMaterial = union(enum) {
     card_raster: struct { pixels: []const [4]u8, width: u16, height: u16, dest: layout.OwnedGridCard.Rect, scroll: u32 },
+    ordered_plate: OrderedPlate,
     inline_band: struct { paint: cascade.StaticBackground.HorizontalBands.Paint, scroll: u32 },
     orthogonal_overlay: struct { geometry: intake.OrthogonalOverlay, id: u32, scroll: u32 },
     svg: SvgPaint,
@@ -1671,6 +1691,130 @@ fn writeIntegralGamutSvg(w: *std.Io.Writer, svg: SvgPaint, in_group: bool) !bool
     return true;
 }
 
+const native_prefix = @import("composite_ink_prefix.zig");
+const native_glyph_mask = @import("native_glyph_mask.zig");
+const grouped_dash = @import("grouped_dashed_ink.zig");
+
+fn boundedInkRect(x: f64, y: f64, width: f64, height: f64) ?native_prefix.Box {
+    if (!std.math.isFinite(x) or !std.math.isFinite(y) or !std.math.isFinite(width) or !std.math.isFinite(height) or
+        width <= 0 or height <= 0 or x < -8190 or y < -8190 or x + width > 8190 or y + height > 8190)
+        return null;
+    return .{ .left=@intFromFloat(@floor(x)), .top=@intFromFloat(@floor(y)),
+        .right=@intFromFloat(@ceil(x+width)), .bottom=@intFromFloat(@ceil(y+height)) };
+}
+fn intersectsInk(first: native_prefix.Box, second: native_prefix.Box) bool {
+    return first.left < second.right and second.left < first.right and first.top < second.bottom and second.top < first.bottom;
+}
+fn deviceOffset(value: anytype) f64 { return @as(f64,@floatFromInt(value))/64; }
+
+fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_canvas: [4]f32, plate: OrderedPlate, rects: []const Instance, draws: []const PaintEvent, fonts: *const TrustedFonts, active_group: bool) !void {
+    if (active_group or opaque_canvas[3] != 1 or rects.len+draws.len > 510) return error.UnprovedNativePlate;
+    const box = plate.bounds;
+    const width: u32 = @intCast(box.right-box.left);
+    const height: u32 = @intCast(box.bottom-box.top);
+    if (width > 128 or height > 128 or width*height > 4096) return error.UnprovedNativePlate;
+    const count: usize = width*height;
+    var orders: [512]native_prefix.Draw = undefined;
+    var used: usize = 0;
+    var e: usize = 0;
+    var masks: [12][]u16 = undefined;
+    var owned: usize = 0;
+    defer for (masks[0..owned]) |m| allocator.free(m);
+    const shape = try allocator.alloc(native_text.Segment,4096);
+    defer allocator.free(shape);
+    const commands = try allocator.alloc(intake.SvgSymbols.PathSegment,native_glyph_mask.limit);
+    defer allocator.free(commands);
+    var in_group = false;
+    for (0..rects.len+1) |i| {
+        while (e < draws.len and draws[e].before_rect == i) : (e += 1) {
+            switch (draws[e].material) {
+                .open_group => {
+                    if (in_group) return error.UnprovedNativePlate;
+                    in_group = true;
+                },
+                .close_group => {
+                    if (!in_group) return error.UnprovedNativePlate;
+                    in_group = false;
+                },
+                .glyph => |g| {
+                    if (g.color[3] != 1) return error.UnprovedNativePlate;
+                    const face = fonts.faceAt(g.face_id) orelse return error.UnprovedNativePlate;
+                    const glyph_id = g.glyph_id orelse try face.glyph(g.byte);
+                    const segments = try face.outlines.glyphSegments(glyph_id,shape);
+                    if (segments.len == 0) continue;
+                    const points = try native_glyph_mask.plateCommands(segments,commands);
+                    const hull = try intake.SvgPathCoverage.visualHull(points);
+                    const scale = g.font_px/(@as(f64,@floatFromInt(face.metrics.units_per_em))*2);
+                    const ox = deviceOffset(g.x_64)+@as(f64,@floatFromInt(g.x_sub64))/65536;
+                    const oy = deviceOffset(g.y_64);
+                    const bounds = boundedInkRect(ox+hull.left*scale-1,oy+hull.top*scale-1,
+                        (hull.right-hull.left)*scale+2,(hull.bottom-hull.top)*scale+2) orelse return error.UnprovedNativePlate;
+                    if (!intersectsInk(box,bounds)) continue;
+                    if (in_group or owned == masks.len) return error.UnprovedNativePlate;
+                    masks[owned] = try allocator.alloc(u16,count);
+                    const mask = masks[owned];
+                    owned += 1;
+                    try native_glyph_mask.samplePlate(points,.{.x_64=g.x_64,.x_sub64=g.x_sub64,.y_64=g.y_64,.px=g.font_px,.units_per_em=face.metrics.units_per_em},
+                        box.left,box.top,width,height,mask);
+                    orders[used] = .{.stroke_mask=.{.rect=box,.rgb=toRgb8(g.color),.mask=mask}};
+                    used += 1;
+                },
+                .svg => |p| {
+                    // The nested generated SVG viewport actually clips its
+                    // fill and stroke. Cover has a separate clip; reject it.
+                    if (p.graphic.cover) return error.UnprovedNativePlate;
+                    const x = if (p.horizontal) |h| deviceOffset(h.x_px64) else @as(f64,@floatFromInt(p.rect.x));
+                    const width_px = if (p.horizontal) |h| deviceOffset(h.width_px64) else @as(f64,@floatFromInt(p.rect.width));
+                    const y = deviceOffset(p.vertical.y_64)-@as(f64,@floatFromInt(p.scroll_y));
+                    const rect = boundedInkRect(x-1,y-1,width_px+2,deviceOffset(p.vertical.height_64)+2) orelse return error.UnprovedNativePlate;
+                    if (intersectsInk(box,rect)) return error.UnprovedNativePlate;
+                },
+                .pattern_rect => |p| {
+                    const rect = boundedInkRect(deviceOffset(p.x)-1,deviceOffset(p.y)-1,deviceOffset(p.w)+2,deviceOffset(p.h)+2) orelse return error.UnprovedNativePlate;
+                    if (intersectsInk(box,rect)) return error.UnprovedNativePlate;
+                },
+                .rounded => |p| {
+                    const c = p.outer;
+                    const rect = boundedInkRect(c.x-1,c.y-1,c.w+2,c.h+2) orelse return error.UnprovedNativePlate;
+                    if (intersectsInk(box,rect)) return error.UnprovedNativePlate;
+                },
+                .ordered_plate => |p| if (intersectsInk(box,p.bounds)) return error.UnprovedNativePlate,
+                // A standalone tiled gradient is not an authenticated ordered plate prefix.
+                .diagonal_linear, .repeat_diagonal => return error.UnprovedNativePlate,
+                else => return error.UnprovedNativePlate,
+            }
+        }
+        if (i == rects.len) break;
+        const rect = backdropRect(rects[i]);
+        switch (rect) {
+            .opaque_integer_rect => |p| {
+                if (in_group and intersectsInk(box,p.bounds)) return error.UnprovedNativePlate;
+                orders[used] = .{.opaque_rect=.{.rect=p.bounds,.rgb=p.ink}};
+            },
+            .unproved => |p| orders[used] = .{.unproved=p},
+        }
+        used += 1;
+    }
+    if (e != draws.len or in_group) return error.UnprovedNativePlate;
+    orders[used] = .{ .translucent_rect=.{.rect=box,.ink=plate.ink.background} };
+    var border_mask: [4096]u8 = undefined;
+    try grouped_dash.rasterMask(width,height,border_mask[0..count]);
+    orders[used+1] = .{ .dashed_layer=.{.rect=box,.ink=try grouped_dash.Drawing.fromColor(plate.ink.border),.mask=border_mask[0..count]} };
+    var rgb: [4096][3]u8 = undefined;
+    try native_prefix.replay(box,toRgb8(opaque_canvas),orders[0..used+2],rgb[0..count]);
+    const png = try conic_png.encodeOpaqueTile(allocator,rgb[0..count],width,height);
+    defer allocator.free(png);
+    const encoder = std.base64.standard.Encoder;
+    const encoded = try allocator.alloc(u8,encoder.calcSize(png.len));
+    defer allocator.free(encoded);
+    _ = encoder.encode(encoded,png);
+    try w.print("<image data-kind=\"native-wide-gamut-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,",.{
+        box.left,box.top,width,height,
+    });
+    try w.writeAll(encoded);
+    try w.writeAll("\"/>\n");
+}
+
 fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, svg: SvgPaint, rects: []const Instance, events: []const PaintEvent, isolated: bool) !bool {
     const paths = svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count];
     var has_lab = false;
@@ -1851,6 +1995,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     _ = encoder.encode(encoded, png);
                     try w.print("<image data-kind=\"native-layered-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{ rect.x, rect.y, rect.width, rect.height, encoded });
                 },
+                .ordered_plate => |plate| try writeOrderedPlate(w,allocator,canvas,plate,rects[0..i],placed[0..p],fonts orelse return error.UnprovedNativePlate,in_group),
                 .conic => |c| {
                     const rect = c.paint.rect;
                     conic_pixels += rect.width * rect.height;
