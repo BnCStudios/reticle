@@ -1,0 +1,30 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "wpt_sha256": {
+    "gb18030/gb18030-decoder.any.js": "c7871d3d6fcf91b59519ae299ca620d912760f4d47d4656026f73d4a207ec11d",
+    "gb18030/resources/ranges.js": "8b730dc548944e5923e9e94e5ea2dc2730a6d0f0de65c638c0c700f6a9d0af1a",
+    "gbk/gbk-decoder.any.js": "8ba750a62001e502135fdec8698e45744838bb1ff3008ac3e49f86fbcf8b4dbf"
+  },
+  "sections": {
+    "gb18030-original": {
+      "assertions": 550,
+      "chromium_failures": 0,
+      "records_file": "gb18030-original.json"
+    },
+    "gbk-original": {
+      "assertions": 82,
+      "chromium_failures": 0,
+      "records_file": "gbk-original.json"
+    },
+    "gb18030-dense-pairs": {
+      "cases": 23940,
+      "file": "gb18030-pairs.u32",
+      "sha256": "1a94120ed767b2c46bed4ef74c77562587a3c79187759e0b7499360f169058e0"
+    },
+    "gbk-dense-pairs": {
+      "cases": 23940,
+      "file": "gbk-pairs.u32",
+      "sha256": "1a94120ed767b2c46bed4ef74c77562587a3c79187759e0b7499360f169058e0"
+    }
+  }
+}

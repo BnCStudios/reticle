@@ -321,6 +321,44 @@ pub fn positionIndexed(style: cascade.Style, slot: layout.OwnedGridCard.Rect, w:
     return .{ .x = snapped_x, .y = snapped_y, .width = snapped_w, .height = snapped_h };
 }
 
+pub const IntrinsicRgb8Placement = struct {
+    tile_x: i32,
+    tile_y: i32,
+    dimensions: B.IndexedPng.Dimensions,
+    draw: layout.Rect,
+
+    /// Retain both the actual tile origin and visible owner intersection.
+    /// A negative tile origin must never rebase the source sample.
+    pub fn visible(self: IntrinsicRgb8Placement, owner: layout.Rect) ?layout.Rect {
+        const left = @max(@as(i64, owner.x), self.tile_x);
+        const top = @max(@as(i64, owner.y), self.tile_y);
+        const right = @min(@as(i64, owner.x) + owner.width, @as(i64, self.tile_x) + self.dimensions.width);
+        const bottom = @min(@as(i64, owner.y) + owner.height, @as(i64, self.tile_y) + self.dimensions.height);
+        if (right <= left or bottom <= top) return null;
+        return .{ .x = @intCast(left), .y = @intCast(top), .width = @intCast(right - left), .height = @intCast(bottom - top) };
+    }
+};
+
+/// Integral intrinsic-size CSS no-repeat placement. Unknown subpixel
+/// snapping, ancestor clips, and different author background boxes
+/// are deliberately outside this receipt.
+pub fn positionIntrinsicRgb8(style: cascade.Style, owner: layout.Rect, size: B.IndexedPng.Dimensions, em: f64, rem: f64) !?IntrinsicRgb8Placement {
+    const pos = if (style.background_position) |p| p.raw else "0% 0%";
+    const axes = try B.positionAxes(try B.first(pos));
+    const dx = try axis(axes[0].slice(), @as(f64, @floatFromInt(owner.width)) - @as(f64, @floatFromInt(size.width)), true, em, rem);
+    const dy = try axis(axes[1].slice(), @as(f64, @floatFromInt(owner.height)) - @as(f64, @floatFromInt(size.height)), false, em, rem);
+    if (!std.math.isFinite(dx) or !std.math.isFinite(dy) or dx != @trunc(dx) or dy != @trunc(dy) or
+        @abs(dx) > 32768 or @abs(dy) > 32768) return error.UnprovedOwnedRgb8Background;
+    var out: IntrinsicRgb8Placement = .{
+        .tile_x = @as(i32, @intCast(owner.x)) + @as(i32, @intFromFloat(dx)),
+        .tile_y = @as(i32, @intCast(owner.y)) + @as(i32, @intFromFloat(dy)),
+        .dimensions = size,
+        .draw = undefined,
+    };
+    out.draw = out.visible(owner) orelse return null;
+    return out;
+}
+
 fn snapRaster(px64: u32) u32 {
     // Use wide addition so even invalid model limits do not trap.
     return @intCast(((@as(u64, px64) + 32) / 64) * 64);

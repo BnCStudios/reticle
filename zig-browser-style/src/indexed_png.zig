@@ -27,10 +27,31 @@ pub fn decodeRgb8(input: []const u8, allocator: std.mem.Allocator) Error!Image {
 }
 
 const Profile = enum { indexed, rgb };
+pub const Dimensions = struct { width: u16, height: u16 };
+
+/// Header-only sizing; the caller still needs the distinct pinned
+/// capture and a successful full decode before any paint.
+pub fn rgb8Dimensions(input: []const u8) Error!Dimensions {
+    if (input.len < 33 or input.len > max_input_bytes or
+        !std.mem.eql(u8, input[0..8], signature) or
+        std.mem.readInt(u32, input[8..12], .big) != 13 or
+        !std.mem.eql(u8, input[12..16], "IHDR") or
+        std.hash.Crc32.hash(input[12..29]) != std.mem.readInt(u32, input[29..33], .big))
+        return error.InvalidPng;
+    return checkedDimensions(input[16..29], .rgb);
+}
+fn checkedDimensions(data: []const u8, comptime profile: Profile) Error!Dimensions {
+    if (data.len != 13) return error.InvalidPng;
+    const color_type: u8 = if (profile == .rgb) 2 else 3;
+    const w = std.mem.readInt(u32, data[0..4], .big);
+    const h = std.mem.readInt(u32, data[4..8], .big);
+    if (w == 0 or h == 0 or w > max_axis or h > max_axis or
+        !std.mem.eql(u8, data[8..13], &.{ 8, color_type, 0, 0, 0 })) return error.UnsupportedPng;
+    return .{ .width = @intCast(w), .height = @intCast(h) };
+}
 
 fn decodeBounded(input: []const u8, allocator: std.mem.Allocator, comptime profile: Profile) Error!Image {
     const channels = if (profile == .rgb) 3 else 1;
-    const color_type: u8 = if (profile == .rgb) 2 else 3;
     if (input.len > max_input_bytes or input.len < signature.len or
         !std.mem.eql(u8, input[0..signature.len], signature)) return error.InvalidPng;
     var chunks = input[signature.len..];
@@ -52,13 +73,10 @@ fn decodeBounded(input: []const u8, allocator: std.mem.Allocator, comptime profi
         if (std.hash.Crc32.hash(chunks[4 .. 8 + len]) != crc) return error.InvalidPng;
         chunks = chunks[12 + len ..];
         if (std.mem.eql(u8, kind, "IHDR")) {
-            if (width != 0 or data.len != 13) return error.InvalidPng;
-            const w = std.mem.readInt(u32, data[0..4], .big);
-            const h = std.mem.readInt(u32, data[4..8], .big);
-            if (w == 0 or h == 0 or w > max_axis or h > max_axis or
-                !std.mem.eql(u8, data[8..13], &.{ 8, color_type, 0, 0, 0 })) return error.UnsupportedPng;
-            width = @intCast(w);
-            height = @intCast(h);
+            if (width != 0) return error.InvalidPng;
+            const size = try checkedDimensions(data, profile);
+            width = size.width;
+            height = size.height;
         } else if (width == 0) return error.InvalidPng else if (std.mem.eql(u8, kind, "PLTE")) {
             if (profile == .rgb) return error.UnsupportedPng;
             if (palette_len != 0 or used != 0 or len < 3 or len > 768 or len % 3 != 0) return error.InvalidPng;

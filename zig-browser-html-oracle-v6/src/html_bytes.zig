@@ -3,6 +3,7 @@ const index = @import("byte_index.zig");
 const token = @import("tokenizer.zig");
 const multibyte = @import("japanese_bytes.zig");
 const iso2022jp = @import("iso2022jp.zig");
+const simplified_chinese = @import("gb18030.zig");
 const Allocator = std.mem.Allocator;
 pub const Encoding = index.Encoding;
 pub const InvalidMode = enum { replace, fatal };
@@ -47,7 +48,7 @@ pub fn resolveLabel(raw: []const u8) ?Encoding {
 
 pub fn canDecode(encoding: Encoding) bool {
     return switch (encoding) {
-        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined", .shift_jis, .@"euc-jp", .@"euc-kr", .big5, .@"iso-2022-jp" => true,
+        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined", .shift_jis, .@"euc-jp", .@"euc-kr", .big5, .@"iso-2022-jp", .gbk, .gb18030 => true,
         else => index.singleByteIndex(encoding) != null,
     };
 }
@@ -116,6 +117,10 @@ fn decodePayload(a: Allocator, bytes: []const u8, encoding: Encoding, mode: Inva
                 .big5 => .big5,
                 else => unreachable,
             } };
+            try out.multibyte(bytes, &cursor);
+        },
+        .gbk, .gb18030 => {
+            var cursor: simplified_chinese.Cursor = .{};
             try out.multibyte(bytes, &cursor);
         },
         .@"iso-2022-jp" => {
