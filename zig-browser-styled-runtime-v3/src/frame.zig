@@ -4,6 +4,7 @@ const backdrop_witness = @import("backdrop_witness.zig");
 const conic_png = @import("conic_png.zig");
 const wide_gamut_tile = @import("wide_gamut_tile.zig");
 const dashed_border = @import("dashed_border.zig");
+const dotted_fit = @import("dotted_fit.zig");
 const std = @import("std");
 const cascade = @import("cascade");
 const recovered = @import("recovered_page.zig");
@@ -1021,8 +1022,10 @@ const PaintMaterial = union(enum) {
 };
 const PaintEvent = struct { before_rect: usize, material: PaintMaterial };
 
+const max_paint_events = max_instances + 6 * layout.max_blocks;
+
 fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before_rect: usize, material: PaintMaterial) !void {
-    if (events.items.len >= max_instances + 6 * layout.max_blocks) return error.PaintLimit;
+    if (events.items.len >= max_paint_events) return error.PaintLimit;
     try events.append(allocator, .{ .before_rect = before_rect, .material = material });
 }
 
@@ -1507,8 +1510,10 @@ fn checkDottedEdges(box: OutlineRect, edges: [4]PaintEdge) !void {
     if (@mod(box.x0, 64) != 0 or @mod(box.y0, 64) != 0 or @mod(w, 64) != 0 or @mod(h, 64) != 0 or
         w < 14 * 64 or w > 41 * 64 or h < 14 * 64 or h > 41 * 64)
         return error.UnsupportedDottedBorderScope;
+    const thickness = edges[0].width;
+    if (thickness < 1 or thickness > 3) return error.UnsupportedDottedBorderScope;
     for (edges) |edge| {
-        if (edge.width != 1 or edge.style != .dotted or edge.color[3] != 1 or !std.meta.eql(edge.color, edges[0].color))
+        if (edge.width != thickness or edge.style != .dotted or edge.color[3] != 1 or !std.meta.eql(edge.color, edges[0].color))
             return error.UnsupportedDottedBorderScope;
     }
 }
@@ -1522,6 +1527,26 @@ fn paintDottedFrame(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloc
     const w: usize = @intCast(@divExact(box.x1 - box.x0, 64));
     const h: usize = @intCast(@divExact(box.y1 - box.y0, 64));
     const color = edges[0].color;
+    if (edges[0].width != 1) {
+        const prepared = dotted_fit.prepare(w, h, edges[0].width, max_paint_events -| events.items.len) catch |err| return switch (err) {
+            error.GeometryScope => error.UnsupportedDottedBorderScope,
+            error.PaintLimit => error.PaintLimit,
+        };
+        // Allocate the entire batch before enqueueing any part of this
+        // border. Later general paint still shares the same event ceiling.
+        try events.ensureUnusedCapacity(allocator, prepared.event_count);
+        var bands = prepared.bands;
+        while (bands.next()) |part| {
+            try addEvent(events, allocator, index, .{ .pattern_rect = .{
+                .x = box.x0 + @as(i64, @intCast(part.x)) * 64,
+                .y = box.y0 + @as(i64, @intCast(part.y)) * 64,
+                .w = @as(i64, @intCast(part.width)) * 64,
+                .h = @as(i64, @intCast(part.height)) * 64,
+                .color = color, .dotted = true,
+            } });
+        }
+        return;
+    }
     for (0..w) |x| if (dotAt(x, w)) {
         const draw = box.x0 + @as(i64, @intCast(x)) * 64;
         try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = draw, .y = box.y0, .w = 64, .h = 64, .color = color, .dotted = true } });

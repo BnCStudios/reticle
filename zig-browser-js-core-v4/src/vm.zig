@@ -1200,6 +1200,7 @@ const Parser = struct {
     callables: [max_callables]Closure = undefined,
     callable_count: u16 = 0,
     call_depth: usize = 0,
+    locale_dispatch_depth: usize = 0,
     top_callables: [max_functions]?CallableRef = @splat(null),
     classes: [max_classes]ClassRecord = undefined,
     class_count: u16 = 0,
@@ -5776,10 +5777,11 @@ const Parser = struct {
         __defineSetter__,
         __lookupGetter__,
         __lookupSetter__,
+        toLocaleString,
 
         fn arity(op: ObjectIntrinsic) f64 {
             return switch (op) {
-                .toString, .valueOf => 0,
+                .toString, .toLocaleString, .valueOf => 0,
                 .__defineGetter__, .__defineSetter__ => 2,
                 else => 1,
             };
@@ -5871,6 +5873,7 @@ const Parser = struct {
             .Object => self.makeBox(.Object, args),
             .Array => self.makeArray(args, true),
             .toString => self.objectBaseString(receiver),
+            .toLocaleString => self.objectLocaleString(receiver),
             .valueOf => switch (receiver) {
                 .undefined, .null => self.raiseNative(.TypeError),
                 .object, .callable => receiver,
@@ -5890,6 +5893,92 @@ const Parser = struct {
                 return error.DepthLimit;
             },
         };
+    }
+
+    noinline fn objectLocaleString(self: *Parser, receiver: Value) Error!Value {
+        if (receiver == .undefined or receiver == .null) return self.raiseNative(.TypeError);
+        // Native-to-native recursion does not traverse the existing closure
+        // depth gate. Keep the dispatch budget and restore it on all exits.
+        if (self.locale_dispatch_depth >= max_call_depth) return self.raiseNative(.RangeError);
+        self.locale_dispatch_depth += 1;
+        defer self.locale_dispatch_depth -= 1;
+        const key = try heap.Key.fromAscii("toString");
+        const method: Value = switch (receiver) {
+            .object => blk: {
+                const ref = receiver.object;
+                // Make Array's real toString visible before searching a
+                // potentially already materialized Object.prototype.
+                if (self.state.array_prototype == null and (try self.actualPrototypeRoots(ref)).array)
+                    _ = try self.prototypeRoot(.array);
+                const p: Property = .{ .object = ref, .key = key };
+                const found = try self.locateProperty(p, false);
+                if ((try self.state.objects.prototype(ref)) == .standard and
+                    ((try self.state.objects.boxedPrimitive(ref)) != null or (try self.state.objects.errorClass(ref)) != null) and
+                    self.reachedObjectRoot(found)) return error.UnsupportedSyntax;
+                break :blk if (found) |part| try self.getLocated(part, ref) else (try self.standardMember(p)) orelse .undefined;
+            },
+            .string, .symbol => blk: {
+                const owner = if (receiver == .string) try self.stringPrototype() else try self.symbolPrototype();
+                const p: Property = .{ .object = owner, .key = key, .primitive_receiver = receiver };
+                if (try self.locateProperty(p, false)) |part| {
+                    break :blk if (!part.accessor) part.value else if (part.getter == .undefined) .undefined else try self.callFunction(part.getter.callable, &.{}, receiver);
+                }
+                break :blk (try self.standardMember(p)) orelse .undefined;
+            },
+            .callable => blk: {
+                // Callable own descriptors are live; Function.prototype's
+                // ordinary toString is not represented by that store.
+                const owner = (try self.reflectFunctionProperties(receiver.callable)) orelse return error.UnsupportedSyntax;
+                const part = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return error.UnsupportedSyntax;
+                break :blk if (!part.accessor) part.value else if (part.getter == .undefined) .undefined else try self.callFunction(part.getter.callable, &.{}, receiver);
+            },
+            // These distinct mutable primitive prototype chains are not
+            // available. Do not replace their Get with Object.prototype.
+            else => return error.UnsupportedSyntax,
+        };
+        if (method != .callable) return self.raiseNative(.TypeError);
+        if (method.callable.methodAs(ArrayMember, CallableRef.array_native_base) == .toString)
+            return self.localeArrayToString(receiver);
+        return self.callFunction(method.callable, &.{}, receiver);
+    }
+
+    // Array.prototype.toString calls the live join property. The older
+    // direct Array toString lane owns different historical admission; this
+    // bounded generic locale dispatch must not use its comma-only shortcut.
+    noinline fn localeArrayToString(self: *Parser, receiver: Value) Error!Value {
+        try self.charge(true);
+        if (receiver != .object) return error.UnsupportedSyntax;
+        const ref = receiver.object;
+        if (self.state.array_prototype == null and (try self.actualPrototypeRoots(ref)).array)
+            _ = try self.prototypeRoot(.array);
+        const prop: Property = .{ .object = ref, .key = try heap.Key.fromAscii("join") };
+        const method = if (try self.locateProperty(prop, false)) |part|
+            try self.getLocated(part, ref)
+        else
+            (try self.standardMember(prop)) orelse .undefined;
+        // The fallback is the intrinsic itself, not a second observable
+        // Get of the mutable Object.prototype.toString property.
+        if (method != .callable) return self.objectBaseString(receiver);
+        if (method.callable.methodAs(ArrayMember, CallableRef.array_native_base) == .toString) {
+            if (self.locale_dispatch_depth >= max_call_depth) return self.raiseNative(.RangeError);
+            self.locale_dispatch_depth += 1;
+            defer self.locale_dispatch_depth -= 1;
+            return self.localeArrayToString(receiver);
+        }
+        return self.callFunction(method.callable, &.{}, receiver);
+    }
+
+    fn reachedObjectRoot(self: *Parser, found: ?LocatedProperty) bool {
+        return if (found) |part| if (self.state.object_prototype) |root| part.owner.identity(root) else false else true;
+    }
+
+    fn blockedOwnLocale(self: *Parser, ref: heap.Ref, found: ?LocatedProperty) Error!bool {
+        if (!self.reachedObjectRoot(found)) return false;
+        if ((try self.actualPrototypeRoots(ref)).array) return true;
+        if ((try self.state.objects.prototype(ref)) == .standard)
+            if (try self.state.objects.boxedPrimitive(ref)) |primitive|
+                return primitive == .number or primitive == .bigint;
+        return false;
     }
 
     fn legacyAccessor(self: *Parser, op: ObjectIntrinsic, receiver: Value, args: []const Value) Error!Value {
@@ -5952,6 +6041,7 @@ const Parser = struct {
         inline for (.{ ObjectIntrinsic.__defineGetter__, .__defineSetter__, .__lookupGetter__, .__lookupSetter__ }) |method| {
             try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(@tagName(method)), intrinsicObject(method));
         }
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("toLocaleString"), intrinsicObject(.toLocaleString));
         self.state.object_prototype = ref;
         return ref;
     }
@@ -6049,6 +6139,13 @@ const Parser = struct {
     }
 
     fn locateProperty(self: *Parser, property: Property, own: bool) Error!?LocatedProperty {
+        const present = try self.locatePropertyRaw(property, own);
+        if (!own and property.key == .name and std.mem.eql(u8, property.key.name.slice(), "toLocaleString") and
+            try self.blockedOwnLocale(property.object, present)) return error.UnsupportedSyntax;
+        return present;
+    }
+
+    fn locatePropertyRaw(self: *Parser, property: Property, own: bool) Error!?LocatedProperty {
         var current = property.object;
         for (0..heap.max_objects + 1) |_| {
             const p: Property = .{ .object = current, .key = property.key };
@@ -6101,6 +6198,7 @@ const Parser = struct {
                 if (std.mem.eql(u8, name, @tagName(method))) return intrinsicObject(method);
             }
             if (std.mem.eql(u8, name, "toString")) return intrinsicObject(.toString);
+            if (std.mem.eql(u8, name, "toLocaleString")) return intrinsicObject(.toLocaleString);
             if (std.mem.eql(u8, name, "valueOf")) {
                 if ((try self.state.objects.prototype(p.object)) == .standard and
                     (try self.state.objects.boxedPrimitive(p.object)) != null) return try self.boxedValueMethod(p.object);
@@ -6119,9 +6217,9 @@ const Parser = struct {
             if (class != .Test262Error and (std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "message"))) return true;
         }
         if (roots.object) for ([_][]const u8{
-            "__proto__",        "constructor",      "toString",             "toLocaleString",   "valueOf",
-            "hasOwnProperty",   "isPrototypeOf",    "propertyIsEnumerable", "__defineGetter__", "__defineSetter__",
-            "__lookupGetter__", "__lookupSetter__",
+            "__proto__",        "constructor",      "toString",             "valueOf",
+            "hasOwnProperty",   "isPrototypeOf",    "propertyIsEnumerable", "__defineGetter__",
+            "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
         }) |name| {
             if (std.mem.eql(u8, key, name)) return true;
         };
@@ -8770,7 +8868,7 @@ const Parser = struct {
                     }
                     if (receiver.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |native| {
                         if (key.isLength()) {
-                            receiver = .{ .number = if (native == .toString or native == .valueOf) 0 else 1 };
+                            receiver = .{ .number = if (native == .toString or native == .toLocaleString or native == .valueOf) 0 else 1 };
                         } else if (std.mem.eql(u8, key.name.slice(), "name")) {
                             receiver = .{ .string = try String.init(@tagName(native)) };
                         } else if (std.mem.eql(u8, key.name.slice(), "prototype")) {
@@ -12793,4 +12891,41 @@ test "String iterator advances by canonical code point and keeps standalone surr
         \\s.name==='[Symbol.iterator]'&&s.length===0&&a[Symbol.iterator]()===a;
     , null);
     try std.testing.expect(v.boolean);
+}
+
+test "Object locale dispatch uses live inherited getter and passes original receiver and zero args" {
+    var vm: State = .{};
+    const value = try vm.run(
+        "'use strict';let reads=0;let p={get toString(){reads++;return function(){return this.amount+arguments.length}}};" ++
+            "let target=Object.create(p);target.amount=41;target.toLocaleString(1,2)*10+reads;",
+        null,
+    );
+    try std.testing.expectEqual(@as(f64, 411), value.number);
+}
+
+test "Object locale dispatch keeps genuine exceptions, exact nonconstructor status, and distinct own builtins" {
+    var vm: State = .{};
+    const value = try vm.run(
+        "let f=Object.prototype.toLocaleString;let ok=0;" ++
+            "for(let v of [null,undefined,Object.create(null),{toString:7}]){try{f.call(v)}catch(e){if(e instanceof TypeError)ok++}}" ++
+            "try{new Object.prototype.toLocaleString()}catch(e){if(e instanceof TypeError)ok++}" ++
+            "let a={toString:f};try{f.call(a)}catch(e){if(e instanceof RangeError)ok++}ok;",
+        null,
+    );
+    try std.testing.expectEqual(@as(f64, 6), value.number);
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("[1].toLocaleString();", null));
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("Object(1n).toLocaleString;", null));
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("Object.prototype.toLocaleString.call(true);", null));
+}
+
+test "generic Object locale dispatch reaches live Array join including fallback" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let a=[1,2], n=0;let p=Object.create(Array.prototype);" ++
+            "Object.defineProperty(p,'join',{get:function(){n++;return function(){return this===a&&arguments.length===0}}});" ++
+            "Object.setPrototypeOf(a,p);let f=Object.prototype.toLocaleString;let one=f.call(a,3);" ++
+            "Object.defineProperty(a,'join',{value:0});one&&n===1&&f.call(a)==='[object Array]';",
+        null,
+    );
+    try std.testing.expect(result.boolean);
 }

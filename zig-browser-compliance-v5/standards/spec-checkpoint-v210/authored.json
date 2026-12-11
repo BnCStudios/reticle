@@ -1,0 +1,639 @@
+[
+  {
+    "name": "live-rewrite",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "live-rewrite",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "strict-inherited-getter",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "strict-inherited-getter",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "return-object-identity",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "return-object-identity",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "delete-proto-to-string",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "delete-proto-to-string",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "null-no-lookup",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "null-no-lookup",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "setter-only-shadow",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "setter-only-shadow",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "array-own-override",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "array-own-override",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "generic-array-own-join",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "generic-array-own-join",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "generic-array-inherited-join",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "generic-array-inherited-join",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "generic-array-getter-join",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "generic-array-getter-join",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "generic-array-noncall-join",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "[object Array]"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[object Array]"
+    }
+  },
+  {
+    "name": "generic-array-noncall-join",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "[object Array]"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[object Array]"
+    }
+  },
+  {
+    "name": "generic-array-getter-throw",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "number",
+      "value": 25
+    },
+    "native": {
+      "kind": "number",
+      "value": 25
+    }
+  },
+  {
+    "name": "generic-array-getter-throw",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "number",
+      "value": 25
+    },
+    "native": {
+      "kind": "number",
+      "value": 25
+    }
+  },
+  {
+    "name": "generic-array-native-join-recursion",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "RangeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "RangeError"
+    }
+  },
+  {
+    "name": "generic-array-native-join-recursion",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "RangeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "RangeError"
+    }
+  },
+  {
+    "name": "generic-array-deleted-join",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "[object Array]"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[object Array]"
+    }
+  },
+  {
+    "name": "generic-array-deleted-join",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "[object Array]"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[object Array]"
+    }
+  },
+  {
+    "name": "array-root-block",
+    "strict": false,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "1,2"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "array-root-block",
+    "strict": true,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "1,2"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "reflect-array-root-block",
+    "strict": false,
+    "allowed": false,
+    "chromium": {
+      "kind": "function"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "reflect-array-root-block",
+    "strict": true,
+    "allowed": false,
+    "chromium": {
+      "kind": "function"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "number-boxed-root-block",
+    "strict": false,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "5"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "number-boxed-root-block",
+    "strict": true,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "5"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "bigint-boxed-root-block",
+    "strict": false,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "5"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "bigint-boxed-root-block",
+    "strict": true,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "5"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "zero-arity",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "zero-arity",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "not-constructible",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "not-constructible",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "depth-and-recovery",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "depth-and-recovery",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "string-primitive-live",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "object:object:0"
+    },
+    "native": {
+      "kind": "string",
+      "value": "object:object:0"
+    }
+  },
+  {
+    "name": "string-primitive-live",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "string:string:0"
+    },
+    "native": {
+      "kind": "string",
+      "value": "string:string:0"
+    }
+  },
+  {
+    "name": "boolean-primitive-hold",
+    "strict": false,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "true"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "boolean-primitive-hold",
+    "strict": true,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "true"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "symbol-primitive-generic",
+    "strict": false,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "Symbol(a)"
+    },
+    "native": {
+      "kind": "string",
+      "value": "Symbol(a)"
+    }
+  },
+  {
+    "name": "symbol-primitive-generic",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "Symbol(a)"
+    },
+    "native": {
+      "kind": "string",
+      "value": "Symbol(a)"
+    }
+  },
+  {
+    "name": "symbol-primitive-live-hold",
+    "strict": false,
+    "allowed": false,
+    "chromium": {
+      "kind": "string",
+      "value": "object:object:0"
+    },
+    "native": {
+      "error": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "symbol-primitive-live-hold",
+    "strict": true,
+    "allowed": true,
+    "chromium": {
+      "kind": "string",
+      "value": "symbol:symbol:0"
+    },
+    "native": {
+      "kind": "string",
+      "value": "symbol:symbol:0"
+    }
+  }
+]
