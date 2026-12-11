@@ -1,0 +1,6 @@
+1/5 oracle.test.original typed script roster binds first Three module import and holds remaining code...OK
+2/5 oracle.test.original single inline map binds three exact and addon prefix targets...OK
+3/5 import_map.test.closed authored path map prefers most specific and retains explicit blocked mapping...OK
+4/5 startup_plan.test.inert template script absent, classic and inert JSON are distinct and raw entity not decoded...OK
+5/5 startup_plan.test.startup roster rejects mistaken document identity, loading attributes and ambiguous order...OK
+All 5 tests passed.
