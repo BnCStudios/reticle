@@ -1,3 +1,4 @@
+const owned_rounded_inset = @import("owned_rounded_inset.zig");
 const interrupted_badge = @import("interrupted_badge_paint.zig");
 const svg_viewport_geometry = @import("svg_viewport_geometry.zig");
 const backdrop_witness = @import("backdrop_witness.zig");
@@ -485,6 +486,9 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     for (painted) |box_index| {
         const item = input.boxes[box_index];
         const box = item.geometry;
+        const owned_inset = if (item.same_owner_rounded_inset) |expected|
+            try prepareOwnedRoundedInset(page, input.boxes, box_index, expected, options)
+        else null;
         const close_rounded = pending_rounded_label != null;
         if (close_rounded and (pending_rounded_label.? != box_index or item.rounded_svg_text_owner == null or
             box.visible == null or box.line_count != 1 or item.hidden_box_paint))
@@ -591,10 +595,13 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 if (edge.width != 0 and edge.style == .dashed) return error.UnsupportedDashedBorderScope;
         };
         const control = item.control;
-        if (item.inset_shadow != null and (!cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or box.continuations != null))
+        if (item.inset_shadow != null and owned_inset == null and (!cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or box.continuations != null))
             return error.UnsupportedInsetShadowScope;
         decorated = decorated or box.visible_precise != null;
-        if (!item.hidden_box_paint and box.visible != null and (item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
+        if (owned_inset) |material| {
+            try addEvent(&events,allocator,instances.count,material);
+            decorated=true;
+        } else if (!item.hidden_box_paint and box.visible != null and (item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or (box.actionable and item.control_group == null)) return error.UnsupportedCornerPaintScope;
             const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y, page.background_svgs[box_index] != null);
             decorated = decorated or painted_corners;
@@ -1158,6 +1165,8 @@ const PaintMaterial = union(enum) {
     integral_svg_mask: *const intake.SvgIntegralMaskPaint,
     conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
+    same_owner_rounded_inset: owned_rounded_inset.Coverage,
+    same_owner_cta_fill: owned_rounded_inset.Pill,
     underline: Underline,
     open_rounded_svg_group: SvgPaint,
     open_scroll_glyph_clip: ScrollGlyphClip,
@@ -1507,6 +1516,55 @@ fn alphaBorderBackdrop(item: intake.StyledBox, background_image: bool) ?cascade.
     const own = item.background_color orelse return null;
     return if (own.a == 255) own else null;
 }
+fn prepareOwnedRoundedInset(page: *const intake.Frame, boxes: []const intake.StyledBox, owner: usize,
+    expected: intake.SameOwnerRoundedInset, options: layout.Options) !PaintMaterial
+{
+    if (options.width != 1280 or options.height != 800 or expected.parent_slot >= owner or owner >= boxes.len or owner >= page.result.boxes_written)
+        return error.UnsupportedInsetShadowScope;
+    const item = boxes[owner];
+    const parent = boxes[expected.parent_slot];
+    const b = item.geometry;
+    const visible = b.visible orelse return error.UnsupportedInsetShadowScope;
+    const vertical = b.precise orelse layout.VerticalGeometry.fromRect(b.rect);
+    const visible_v = b.visible_precise orelse layout.VerticalGeometry.fromRect(visible);
+    const horizontal = b.horizontal orelse layout.HorizontalGeometry{ .x_px64=b.rect.x*64, .width_px64=b.rect.width*64, .content_px64=b.rect.width*64 };
+    if (item.control or parent.control or item.intrinsic_overlay or parent.intrinsic_overlay or item.hidden_box_paint or
+        item.control_group != null or item.opacity != 1 or parent.opacity != 1 or item.outline != null or
+        item.exterior_shadow != null or item.native_plate != null or item.programmatic_viewport_fixed or
+        item.background_clip != .border_box or item.border_width != 0 or
+        item.border_image != null or item.paint_sticky_inset_band or b.continuations != null or
+        b.visible_text_overflow or !std.meta.eql(visible,b.rect) or !std.meta.eql(vertical,visible_v) or
+        page.background_svgs[owner] != null or page.svg_graphics[owner] != null)
+        return error.UnsupportedInsetShadowScope;
+    if (item.border_edges) |edges| if (edges.top.width != 0 or edges.right.width != 0 or edges.bottom.width != 0 or edges.left.width != 0)
+        return error.UnsupportedInsetShadowScope;
+    const radius = item.radii[0].x;
+    if (radius != .px or radius.px < 1 or radius.px > 32768 or radius.px != @trunc(radius.px))
+        return error.UnsupportedInsetShadowScope;
+    for (item.radii) |corner| if (!std.meta.eql(corner.x,radius) or !std.meta.eql(corner.y,radius))
+        return error.UnsupportedInsetShadowScope;
+    const rect: owned_rounded_inset.Px64 = .{.x=horizontal.x_px64,.y=vertical.y_64,.width=horizontal.width_px64,.height=vertical.height_64};
+    try owned_rounded_inset.verifyPlacement(.{.source=expected.source,.parent_source=expected.parent_source,
+        .owner_slot=expected.owner_slot,.parent_slot=expected.parent_slot,.rank=expected.rank},.{
+        .placement=.{.source=item.source_node,.parent_source=parent.source_node,.owner_slot=owner,.parent_slot=expected.parent_slot,.rank=item.paint_order},
+        .parent_rank=parent.paint_order,.promoted=item.paint_order!=parent.paint_order,
+        .actionable=b.actionable or parent.geometry.actionable,.links_enabled=page.navigationHref(owner)!=null,
+        .scroll=options.scroll_y,.owner=rect,.visible=rect,
+    });
+    const clip:owned_rounded_inset.Px64=.{.x=0,.y=0,.width=options.width*64,.height=options.height*64};
+    if (expected.effect==.primary_fill) {
+        if (item.inset_shadow!=null) return error.UnsupportedInsetShadowScope;
+        const bg=item.background_color orelse return error.UnsupportedInsetShadowScope;
+        return .{ .same_owner_cta_fill=try owned_rounded_inset.provePill(rect,clip,@intFromFloat(radius.px),
+            .{.r=bg.r,.g=bg.g,.b=bg.b,.a=bg.a}) };
+    }
+    if (item.background_color!=null) return error.UnsupportedInsetShadowScope;
+    const inset=item.inset_shadow orelse return error.UnsupportedInsetShadowScope;
+    return .{.same_owner_rounded_inset=try owned_rounded_inset.prove(rect,clip,
+        @intFromFloat(radius.px),.{.r=inset.color.r,.g=inset.color.g,.b=inset.color.b,.a=inset.color.a},
+        inset.x,inset.y,0,inset.spread)};
+}
+
 fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, item: intake.StyledBox, scroll: u32, background_image: bool) !bool {
     const box = item.geometry;
     const original = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
@@ -2880,6 +2938,16 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writeRoundedContour(w, paint.outer);
                     if (paint.inner) |inner| try writeRoundedContour(w, inner);
                     try w.writeAll("\"/>\n");
+                },
+                .same_owner_cta_fill => |pill| {
+                    try owned_rounded_inset.writePill(w,pill);
+                    try w.writeByte('\n');
+                },
+                .same_owner_rounded_inset => |coverage| {
+                    // Different from a rounded even-odd border. Preserve
+                    // the same-owner position with no promoted SVG layer.
+                    try owned_rounded_inset.writeProbeSvg(w, coverage, @intCast(p), options.width, options.height);
+                    try w.writeByte('\n');
                 },
                 .repeat_diagonal => |r| {
                     // At 1x the certified tile's coincident repeat tie is

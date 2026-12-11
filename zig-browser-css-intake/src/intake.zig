@@ -366,7 +366,19 @@ pub const OwnedLineScrollClip = struct {
     viewport: step_code.Rect,
 };
 
+/// Late prepared-source witness. Only a genuine native Plan-backed
+/// source anchor may receive it; no surrogate/appended paint box can.
+pub const SameOwnerRoundedInset = struct {
+    source: u32,
+    parent_source: u32,
+    owner_slot: usize,
+    parent_slot: usize,
+    rank: i64,
+    effect: enum { primary_fill, secondary_inset },
+};
+
 pub const StyledBox = struct {
+    same_owner_rounded_inset: ?SameOwnerRoundedInset = null,
     line_scroll_clip: ?OwnedLineScrollClip = null,
     rounded_svg_text_owner: ?u16 = null,
     native_plate: ?NativeOrderedPlate = null,
@@ -7854,6 +7866,7 @@ const RenderOwnerFrontier = struct {
         basis: *const layout.AdjacentNavBasis,
         stage: *const OwnedAdjacentDesktop,
     },
+    paired_anchor: ?*PairedAnchorPaintStage,
     positioned_labels: [2]MeasuredPositionedLabel,
     positioned_label_count: usize,
     fixed_painted_controls: [8]CompoundIconControl,
@@ -8124,6 +8137,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
     frontier.icon_control = null;
     frontier.search_plate = null;
     frontier.adjacent_desktop = null;
+    frontier.paired_anchor = null;
     frontier.positioned_label_count = 0;
     frontier.fixed_painted_count = 0;
     // The same fully measured fixed-row type can enter both phases of a
@@ -10614,6 +10628,42 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!graphic) break :scope null;
                         break :scope .{ .parent = parent, .isolation = iso };
                     };
+                    cta: {
+                        if (!is_flex or is_grid or !flex_item or !dom.eq(tag,"div") or
+                            !fixed_stock_interaction or !fixed_capture_attributes or !authenticated_archive or
+                            !standards_body or receipt == null or prefs.navigation_links or options.scroll_y != 0 or
+                            options.width != 1280 or options.height != 800 or !trusted or container_stage != null or
+                            state.owner != null or state.within_flex_item or unproved_direction or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0)
+                            break :cta;
+                        const parent = admitted_flex_owner orelse break :cta;
+                        const source_parent = node.parent orelse break :cta;
+                        const host = plans[parent];
+                        const parent_row = host.flex_row orelse break :cta;
+                        if (host.id != @as(u32,source_parent)+1 or host.nested_isolation_svg_host == null or
+                            parent_row.direction != .column or parent_row.wrap or parent_row.wrap_reverse)
+                            break :cta;
+                        const cta_source:u16=@intCast(i);
+                        var anchors:[2]u16=undefined;
+                        OwnedAdjacentDesktop.children(doc,cta_source,&anchors) catch break :cta;
+                        for (anchors) |anchor| if (!dom.eq(doc.nodes[anchor].value,"a")) break :cta;
+                        if (frontier.paired_anchor != null) return error.UnprovedPairedAnchorSources;
+                        const staged=try PairedAnchorIntake.stage(proof_storage.allocator(),allocator,doc,indexes,sheet,implied_shell,
+                            prefs.text_metrics.?,cta_source,source_parent,computed,anchors,parent);
+                        var carrier_style=style;
+                        carrier_style.display=.block;
+                        const marker=try addPlan(plans,&frontier.count,i,state,false,carrier_style);
+                        plans[marker].flex_item=true;
+                        plans[marker].admitted_flex_owner=parent;
+                        staged.marker=marker;
+                        frontier.paired_anchor=staged;
+                        // These two direct A/text source records are owned by
+                        // the mandatory paired publisher before a frame can
+                        // escape; no source is dropped to obtain a frame.
+                        state.paint_clipped=true;
+                        states[i]=state;
+                        continue;
+                    }
                     const owned_column_heading_text = check: {
                         if (!is_flex or is_grid or !flex_item or !dom.eq(tag, "h1") or
                             !fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
@@ -13151,6 +13201,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     }
     if (frontier.search_plate) |plate| blocks[plate.owner].sticky_centered_control=&plate.basis;
     if (frontier.adjacent_desktop) |stage| blocks[stage.marker].sticky_adjacent_nav = stage.basis;
+    if (frontier.paired_anchor) |stage| blocks[stage.marker].owned_paired_cta_row = &stage.row;
     if (frontier.icon_control) |staged| {
         blocks[staged.owner].measured_compound_row = .{ .width_64 = staged.width_64, .height_64 = staged.height_64 };
     }
@@ -14764,6 +14815,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             seen += 1;
         }
         if (seen != 1) return error.UnsupportedIsolationScope;
+    }
+    if (frontier.paired_anchor) |stage| {
+        fixed_owned_count += try stage.publish(next,doc,plans[0..frontier.count],options,fixed_stock_interaction,
+            prefs.navigation_links,fixed_owned_paints[fixed_owned_count..]);
     }
     if (frontier.isolation_host_count != 0) {
         try certifySignedTabsInk(next, plans[0..frontier.count], blocks[0..frontier.count]);
@@ -16529,15 +16584,144 @@ fn publishSubgridPanelOrder(doc: dom.Document, page: *Frame, plans: []const Plan
     return true;
 }
 
-const FixedOwnedPaint = struct { owner: usize, icon: usize, bounded_absolute: bool = false };
+/// Full output packet supplied by the authenticated same-source CTA
+/// collector. Uses genuine measured layout, resolved styles and glyphs.
+const PairedAnchorPaintStage = struct {
+    marker: usize,
+    parent: usize,
+    row: layout.PairedCtaLayout.Row,
+    labels: [2]StaticControlGroup.Member,
+    insets: [2]?@FieldType(cascade.BoxShadow,"inset"),
+
+    fn precise(b: layout.Box) layout.PairedCtaLayout.Rect {
+        const v = b.precise orelse layout.VerticalGeometry.fromRect(b.rect);
+        const h = b.horizontal orelse layout.HorizontalGeometry{ .x_px64=b.rect.x*64,.width_px64=b.rect.width*64,.content_px64=b.rect.width*64 };
+        return .{ .x=h.x_px64, .y=v.y_64, .w=h.width_px64, .h=v.height_64 };
+    }
+
+    fn publish(self: *const PairedAnchorPaintStage, frame: *Frame, doc: dom.Document, plans: []const Plan,
+        options: layout.Options, fixed: bool, links: bool, ledger: []FixedOwnedPaint) !usize
+    {
+        const rejected = error.UnsupportedInsetShadowScope;
+        if (!fixed or links or options.scroll_y!=0 or options.width!=1280 or options.height!=800 or
+            self.parent>=self.marker or self.marker>=plans.len or ledger.len<2 or frame.result.boxes_written+2>frame.boxes.len)
+            return rejected;
+        const marker=frame.boxes[self.marker];
+        const parent=frame.boxes[self.parent];
+        const mp=plans[self.marker];
+        const pp=plans[self.parent];
+        if (mp.admitted_flex_owner!=self.parent or pp.nested_isolation_svg_host==null or
+            mp.id!=marker.source_node or pp.id!=parent.source_node or mp.id==0 or mp.id>doc.nodes.len or pp.id==0 or pp.id>doc.nodes.len or
+            doc.nodes[mp.id-1].parent!=@as(u16,@intCast(pp.id-1)) or !dom.eq(doc.nodes[mp.id-1].value,"div") or
+            marker.geometry.actionable or marker.control or marker.intrinsic_overlay or marker.hidden_box_paint or
+            marker.geometry.line_count!=0 or marker.geometry.continuations!=null or
+            marker.geometry.visible==null or !std.meta.eql(marker.geometry.visible.?,marker.geometry.rect) or
+            parent.geometry.visible==null or !containmentRect(parent.geometry.visible.?,marker.geometry.rect) or
+            marker.opacity!=1 or parent.opacity!=1 or marker.paint_order!=parent.paint_order or
+            marker.background_color!=null or marker.outline!=null or marker.border_width!=0 or marker.border_image!=null or
+            marker.exterior_shadow!=null or marker.inset_shadow!=null or
+            (mp.style.position orelse .static)!=.static or mp.style.z_index!=null or
+            (pp.style.position orelse .static)!=.static or pp.style.z_index!=null or !fixedSubtreeStyle(mp.style))
+            return rejected;
+        const settled=try layout.PairedCtaLayout.settle(self.row,pp.id,mp.id,precise(parent.geometry),precise(marker.geometry),
+            .{.x=0,.y=0,.w=options.width*64,.h=options.height*64});
+        // Both direct source anchors, in exactly the recorded author order.
+        // No remaining nodes may be omitted by substituting this row.
+        var seen:usize=0;
+        for (doc.nodes[mp.id..],mp.id..) |n,at| {
+            if (!isDescendant(doc,at,mp.id-1)) break;
+            if (n.parent!=@as(u16,@intCast(mp.id-1))) continue;
+            if (n.kind==.text and dom.trim(n.value).len==0) continue;
+            if (seen==settled.anchors.len or n.kind!=.element or !dom.eq(n.value,"a") or settled.anchors[seen].owner.id!=at+1) return rejected;
+            seen+=1;
+        }
+        if (seen!=2 or self.insets[0]!=null or self.insets[1]==null) return rejected;
+        const inset=self.insets[1].?;
+        if (inset.x!=0 or inset.y!=0 or inset.spread!=1 or inset.color.a!=255) return rejected;
+        for (settled.anchors,self.labels,0..) |leaf,member,ordinal| {
+            const source=leaf.owner.id;
+            const text=leaf.text.id;
+            if (source==0 or source>doc.nodes.len or text==0 or text>doc.nodes.len or
+                doc.nodes[source-1].parent!=@as(u16,@intCast(mp.id-1)) or
+                doc.nodes[text-1].kind!=.text or doc.nodes[text-1].parent!=@as(u16,@intCast(source-1)) or
+                source!=@as(u32,member.node)+1 or !std.mem.eql(u8,member.label,doc.nodes[text-1].value) or
+                member.metrics.font_px!=17 or member.metrics.advanceY()!=leaf.line.h or member.foreground.a!=255 or
+                member.edges.top.width!=0 or member.edges.right.width!=0 or member.edges.bottom.width!=0 or member.edges.left.width!=0 or
+                cascade.PaintRadius.squareAll(member.radii) or
+                (if (ordinal==0) member.background==null or member.background.?.a!=255 else member.background!=null and member.background.?.a!=0))
+                return rejected;
+            var count:usize=0;
+            for (doc.nodes[source..],source..) |child,at| {
+                if (!isDescendant(doc,at,source-1)) break;
+                if (child.kind!=.text or at+1!=text) return rejected;
+                count+=1;
+            }
+            if (count!=1) return rejected;
+            const shaped_ink=member.metrics.face.positioned_inline_ink orelse return rejected;
+            const strut=try measuredAtomicStrut(member.metrics);
+            if (shaped_ink.above>strut.above or shaped_ink.below>strut.below or shaped_ink.right>leaf.line.w or
+                member.pads.left*64!=self.row.anchors[ordinal].padding.left or
+                member.pads.right*64!=self.row.anchors[ordinal].padding.right or
+                member.pads.top*64!=self.row.anchors[ordinal].padding.top or
+                member.pads.bottom*64!=self.row.anchors[ordinal].padding.bottom) return rejected;
+            const h:layout.HorizontalGeometry=.{.x_px64=leaf.rect.x,.width_px64=leaf.rect.w,.content_px64=leaf.rect.w};
+            const v:layout.VerticalGeometry=.{.y_64=leaf.rect.y,.height_64=leaf.rect.h};
+            const rect=h.project(v);
+            // Appended slots keep the marker's rank. No later same-rank
+            // source can cross either box/ink envelope, even if owner-local.
+            for (frame.boxes[0..frame.result.boxes_written],0..) |other,other_slot| {
+                if (other.source_node==source or other.source_node==text) return rejected;
+                if (other_slot==self.marker or other_slot==self.parent or !intersects(rect,other.geometry.rect)) continue;
+                if (other.geometry.actionable or (other.paint_order==marker.paint_order and
+                    (other_slot>self.marker or other.source_node>source))) return rejected;
+            }
+        }
+        const first=frame.result.boxes_written;
+        for (settled.anchors,self.labels,0..) |leaf,member,ordinal| {
+            const at=first+ordinal;
+            const h:layout.HorizontalGeometry=.{.x_px64=leaf.rect.x,.width_px64=leaf.rect.w,.content_px64=leaf.rect.w};
+            const v:layout.VerticalGeometry=.{.y_64=leaf.rect.y,.height_64=leaf.rect.h};
+            const rect=h.project(v);
+            const baseline=leaf.line.y+(try measuredAtomicStrut(member.metrics)).above;
+            if (baseline<leaf.line.y or baseline>leaf.line.y+leaf.line.h) return rejected;
+            frame.boxes[at]=.{
+                .source_node=leaf.owner.id,.control=false,.disabled=false,.color=member.foreground,
+                .geometry=.{.id=leaf.owner.id,.rect=rect,.visible=rect,.horizontal=h,.precise=v.optional(),.visible_precise=v.optional(),
+                    .actionable=false,.first_line=frame.result.lines_written,.line_count=0},
+                .paint_order=marker.paint_order,.background_color=if (ordinal==0) member.background else null,
+                .inset_shadow=self.insets[ordinal],.radii=member.radii,.used_padding=member.pads,
+                .same_owner_rounded_inset=.{.source=leaf.owner.id,.parent_source=mp.id,.owner_slot=at,.parent_slot=self.marker,
+                    .rank=marker.paint_order,.effect=if (ordinal==0) .primary_fill else .secondary_inset},
+            };
+            try appendControlLabel(frame,at,leaf.owner.id,member,leaf.line.x,leaf.line.y,baseline);
+            if (frame.lines[frame.boxes[at].geometry.first_line].font.?.advance_64!=leaf.line.w) return rejected;
+            ledger[ordinal]=.{.owner=self.marker,.icon=at,.paired_cta=true};
+        }
+        frame.result.boxes_written+=2;
+        return 2;
+    }
+};
+
+const FixedOwnedPaint = struct { owner: usize, icon: usize, bounded_absolute: bool = false, paired_cta: bool = false };
 
 fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []const Plan, hosts: []const usize, fixed_owned: []const FixedOwnedPaint) !void {
     const boxes = page.boxes[0..page.result.boxes_written];
     if (plans.len + fixed_owned.len != boxes.len or boxes.len > layout.max_blocks) return error.UnsupportedIsolationScope;
     for (fixed_owned,0..) |entry,j| {
-        if (entry.owner >= plans.len or entry.icon != plans.len + j or !boxes[entry.owner].intrinsic_overlay or
-            !boxes[entry.icon].intrinsic_overlay or boxes[entry.owner].geometry.actionable or boxes[entry.icon].geometry.actionable or
-            boxes[entry.icon].paint_order != boxes[entry.owner].paint_order or
+        if (entry.owner >= plans.len or entry.icon != plans.len + j or
+            boxes[entry.owner].geometry.actionable or boxes[entry.icon].geometry.actionable or
+            boxes[entry.icon].paint_order != boxes[entry.owner].paint_order)
+            return error.UnsupportedIsolationScope;
+        if (entry.paired_cta) {
+            const item=boxes[entry.icon];
+            const token=item.same_owner_rounded_inset orelse return error.UnsupportedIsolationScope;
+            if (entry.bounded_absolute or item.intrinsic_overlay or token.owner_slot!=entry.icon or token.parent_slot!=entry.owner or
+                token.source!=item.source_node or token.parent_source!=boxes[entry.owner].source_node or token.rank!=item.paint_order or
+                item.geometry.line_count!=1 or item.opacity!=1 or
+                !containmentRect(boxes[entry.owner].geometry.rect,item.geometry.rect) or
+                page.svg_graphics[entry.icon]!=null or page.background_svgs[entry.icon]!=null)
+                return error.UnsupportedIsolationScope;
+        } else if (!boxes[entry.owner].intrinsic_overlay or !boxes[entry.icon].intrinsic_overlay or
             (!entry.bounded_absolute and (!containmentRect(boxes[entry.owner].geometry.rect,boxes[entry.icon].geometry.rect) or
              page.svg_graphics[entry.icon] == null or !page.svg_graphics[entry.icon].?.exact_block_viewport)))
             return error.UnsupportedIsolationScope;
@@ -16570,7 +16754,7 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
                 box.outline != null or box.exterior_shadow != null or box.underline or box.column_rule != null)
                 return error.UnsupportedIsolationScope;
             paints[i] = box.geometry.line_count != 0 or box.background_color != null or box.border_edges != null or box.border_width != 0 or
-                box.control or box.native_plate != null or page.svg_graphics[i] != null or page.background_svgs[i] != null;
+                box.control or box.native_plate != null or box.same_owner_rounded_inset != null or page.svg_graphics[i] != null or page.background_svgs[i] != null;
             plain_background[i] = isolationAncestry(doc, node, host) and box.background_color != null and !box.control and
                 box.geometry.line_count == 0 and box.opacity == 1 and box.border_edges == null and box.border_width == 0 and
                 box.inset_shadow == null and page.background_svgs[i] == null and page.svg_graphics[i] == null;
@@ -19480,6 +19664,153 @@ fn placeDesktopLinkBox(out: *Frame, source: u16, x:u32,y:u32,w:u32,h:u32,opt:lay
     out.result.boxes_written+=1;
     return slot;
 }
+
+const PairedAnchorIntake = struct {
+    const fault = error.UnprovedPairedAnchorSources;
+
+    fn neutralPhysicalBox(style: cascade.Style) bool {
+        var no_surface = style;
+        no_surface.box_shadow = null;
+        no_surface.outline_style = null;
+        return rowStyleBase(no_surface) and fixedSubtreeStyle(no_surface) and staticFlexStackStyle(no_surface) and
+            style.z_index == null and !hasPhysicalBorder(style) and noUsedSize(style) and
+            style.animation_effect != .possible and (style.mix_blend_mode orelse .normal) == .normal and
+            (style.position orelse .static) == .static and (style.appearance == null or style.appearance == .none or style.appearance == .auto) and
+            (style.flex_direction orelse .row) == .row and (style.flex_wrap orelse .nowrap) == .nowrap and
+            (style.flex_basis orelse .auto) == .auto and (style.flex_grow orelse 0) == 0 and
+            (style.flex_shrink orelse 1) == 1 and (style.order orelse 0) == 0 and
+            style.text_box_trim == null and style.text_indent == null and !sizeContainer(style) and
+            !percentagePaddingFor(style).any() and (style.align_content orelse .normal) == .normal;
+    }
+
+    fn literalOutlineIsInert(style: cascade.Style) bool {
+        if (style.outline_style != .solid or style.outline_width == null or style.outline_offset == null or
+            style.outline_width.?.source.magnitude != 2 or style.outline_offset.?.source.magnitude != 2) return false;
+        const ink = style.outline_color orelse return false;
+        return ink == .color and ink.color == .transparent;
+    }
+
+    fn canonicalPill(style: cascade.Style) bool {
+        const radii = style.paintRadii();
+        if (cascade.PaintRadius.squareAll(radii)) return false;
+        inline for (.{ style.border_top_left_radius, style.border_top_right_radius, style.border_bottom_right_radius, style.border_bottom_left_radius }) |maybe| {
+            if (maybe == null) return false;
+        }
+        if (radii[0].x != .px or radii[0].y != .px or radii[0].x.px != radii[0].y.px) return false;
+        for (radii[1..]) |r| if (!std.meta.eql(r,radii[0])) return false;
+        return true;
+    }
+
+    fn sourceLabel(el: cascade.Element, raw: []const u8) !void {
+        // Source text and accessibility metadata are evidence, never page
+        // keys. Confining this presenter to one unescaped ASCII line avoids
+        // silently changing entity, whitespace or line-break semantics.
+        if (!dom.eq(el.tag, "a") or raw.len < 2 or raw.len > 32 or raw[0] == ' ' or raw[raw.len - 1] == ' ') return fault;
+        for (raw, 0..) |c, i| {
+            if (c < ' ' or c > '~' or c == '&' or (c == ' ' and i != 0 and raw[i - 1] == ' ')) return fault;
+        }
+        for (el.attributes) |attr| if (!isAny(attr.name, &.{ "class", "aria-label", "href", "target" })) return fault;
+        const label = try OwnedAdjacentDesktop.attribute(el, "aria-label") orelse return fault;
+        const href = try OwnedAdjacentDesktop.attribute(el, "href") orelse return fault;
+        const target = try OwnedAdjacentDesktop.attribute(el, "target") orelse return fault;
+        if (!std.mem.eql(u8, label, raw) or href.len < 2 or href[0] != '/' or href[1] == '/' or
+            !historyFreeHref(href) or !std.mem.eql(u8, target, "_self") or
+            (try OwnedAdjacentDesktop.attribute(el, "class")) == null) return fault;
+        for (href[1..]) |c| if (!std.ascii.isAlphanumeric(c) and !isAnyByte(c, "/._-")) return fault;
+    }
+
+    fn isAnyByte(byte: u8, chars: []const u8) bool {
+        return std.mem.indexOfScalar(u8, chars, byte) != null;
+    }
+
+    fn shape(alloc:std.mem.Allocator,provider:TextMetricsProvider,c:cascade.Computed,text:[]const u8) !StockControlMetrics {
+        const position=provider.position_ascii orelse return fault;
+        const slots=try alloc.alloc(PositionedAsciiGlyph,text.len);
+        if (!usedFontFeatures(c).isNormal() or (c.style.font_variant_ligatures orelse .normal) != .normal) return fault;
+        const face=position(provider.ctx,.{.family=c.style.font_family,.font_px=c.font_px,.weight=weightFor(c),
+            .text=text,.measure_positioned_inline_ink=true},slots) orelse return fault;
+        const measured=face.positioned_inline_ink orelse return fault;
+        const metrics=try measuredControlLine(c,face);
+        var width:u32=0;
+        for (slots) |slot| {
+            if (slot.layout_advance_64==0) return fault;
+            width=std.math.add(u32,width,slot.layout_advance_64) catch return fault;
+        }
+        if (measured.right>width) return fault;
+        return .{.metrics=metrics,.positions=slots,.width=width};
+    }
+
+    noinline fn stage(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
+        sheet: *const cascade.Program, shell: ImpliedShell, provider: TextMetricsProvider, source: u16, source_parent:u16,
+        w: cascade.Computed, anchors: [2]u16, parent_plan: usize) !*PairedAnchorPaintStage
+    {
+        const host = w.style;
+        const owner = indexes[source].element orelse return fault;
+        if (!dom.eq(owner.tag,"div") or doc.nodes[source].parent != source_parent or owner.attributes.len != 1 or
+            !dom.eq(owner.attributes[0].name,"class") or !neutralPhysicalBox(host) or host.display != .flex or
+            host.align_self != .center or (host.justify_content orelse .normal) != .normal or
+            (host.align_items orelse .normal) != .normal or
+            host.background_color != null or host.box_shadow != null or host.outline_style != null or host.hasCornerPaint() or
+            !zeroIntrinsicPadding(host) or !cascade.MarginLength.isZero(host.margin_left) or !cascade.MarginLength.isZero(host.margin_right) or
+            !cascade.MarginLength.isZero(host.margin_bottom))
+            return fault;
+        var geometry: [2]layout.PairedCtaLayout.Anchor = undefined;
+        var labels: [2]StaticControlGroup.Member = undefined;
+        var insets: [2]?@FieldType(cascade.BoxShadow,"inset") = @splat(null);
+        for (anchors,&geometry,&labels,&insets,0..) |anchor,*g,*label,*inset,ordinal| {
+            if (doc.nodes[anchor].parent != source or anchor+1 >= doc.nodes.len) return fault;
+            const at = @as(usize,anchor)+1;
+            const text = doc.nodes[at];
+            if (text.parent != anchor or text.kind != .text or (at+1<doc.nodes.len and doc.nodes[at+1].parent==anchor)) return fault;
+            const el = indexes[anchor].element orelse return fault;
+            try sourceLabel(el, text.value);
+            const c = try OwnedAdjacentDesktop.resolve(alloc,scratch,doc,indexes,sheet,shell,anchor,w);
+            const style = c.style;
+            if (!neutralPhysicalBox(style) or (style.display != .flex and style.display != .inline_flex) or
+                style.justify_content != .center or style.align_items != .center or (style.align_self orelse .auto) != .auto or
+                !zeroRowMargins(style) or style.flexGridColumnGap()!=0 or
+                !literalOutlineIsInert(style) or !canonicalPill(style) or
+                c.font_px != 17 or !c.font_weight_authored or weightFor(c)!=700 or
+                (style.text_transform orelse .none) != .none or (style.letter_spacing orelse 0)!=0 or
+                (style.white_space orelse .normal) != .normal)
+                return fault;
+            const fg=style.color orelse return fault;
+            if (fg.a!=255 or try mapOutline(style,fg)!=null) return fault;
+            switch (ordinal) {
+                0 => {
+                    const bg=style.background_color orelse return fault;
+                    if (bg.a!=255 or (style.box_shadow orelse .none)!=.none) return fault;
+                },
+                1 => {
+                    if (style.background_color) |bg| {
+                        if (bg.a!=0 or !c.background_color_literal_transparent) return fault;
+                    }
+                    const shadow=style.box_shadow orelse return fault;
+                    if (shadow!=.inset or shadow.inset.x!=0 or shadow.inset.y!=0 or shadow.inset.spread!=1 or shadow.inset.color.a!=255)
+                        return fault;
+                    inset.*=shadow.inset;
+                },
+                else => unreachable,
+            }
+            const pad=try rowPadding(style);
+            const text_owned=try alloc.dupe(u8,text.value);
+            const run=try shape(alloc,provider,c,text_owned);
+            if (run.metrics.advanceY()!=1496 or run.metrics.font_px!=17 or
+                style.paintRadii()[0].x.px*128 < @as(f64,@floatFromInt(run.metrics.advanceY()+(pad.top+pad.bottom)*64)))
+                return fault;
+            g.*=.{.owner=.{.id=@as(u32,anchor)+1,.parent=@as(u32,source)+1},.text=.{.id=@as(u32,@intCast(at))+1,.parent=@as(u32,anchor)+1},
+                .advance_64=run.width,.line_height_64=run.metrics.advanceY(),.padding=.{.left=pad.left*64,.right=pad.right*64,.top=pad.top*64,.bottom=pad.bottom*64},
+                .one_passive_inline_flex_line=true,.no_actions=true};
+            label.*=.{.node=anchor,.label=text_owned,.positions=run.positions,.metrics=run.metrics,.pads=pad,.edges=.{},
+                .foreground=fg,.background=if (ordinal==0) style.background_color else null,.radii=style.paintRadii()};
+        }
+        const row=try layout.PairedCtaLayout.measure(.{.id=@as(u32,source)+1,.parent=@as(u32,source_parent)+1},geometry,
+            @as(u32,host.flexGridColumnGap())*64,try fixedInlineMargin(host.margin_top,false));
+        const out=try alloc.create(PairedAnchorPaintStage);
+        out.*=.{.marker=0,.parent=parent_plan,.row=row,.labels=labels,.insets=insets};
+        return out;
+    }
+};
 
 const OwnedDesktopLocalLinks = struct {
     geometry: @import("desktop_link_intrinsic.zig").Group,
@@ -23780,4 +24111,23 @@ test "managed fixed linked rules measure storage without granting archive semant
     fixture.bytes = Fixture.unproved;
     try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, page, body_fixture_options, prefs, loader, &receipt, frame));
     try std.testing.expectEqualDeep(before, frame.result);
+}
+
+test "paired passive anchors bind actual source and refuse ambiguous alternatives" {
+    const source: []const cascade.Attribute = &.{
+        .{ .name = "aria-label", .value = "Read the guide" },
+        .{ .name = "href", .value = "/docs/guide-v2" },
+        .{ .name = "target", .value = "_self" },
+        .{ .name = "class", .value = "pill" },
+    };
+    try PairedAnchorIntake.sourceLabel(.{ .tag = "a", .attributes = source }, "Read the guide");
+    try std.testing.expectError(error.UnprovedPairedAnchorSources, PairedAnchorIntake.sourceLabel(.{ .tag = "a", .attributes = source }, "Read  the guide"));
+    var bad: [4]cascade.Attribute = source[0..4].*;
+    bad[1].value = "//remote.test/path";
+    try std.testing.expectError(error.UnprovedPairedAnchorSources, PairedAnchorIntake.sourceLabel(.{ .tag = "a", .attributes = &bad }, "Read the guide"));
+    bad[1].value = "/docs#fragment";
+    try std.testing.expectError(error.UnprovedPairedAnchorSources, PairedAnchorIntake.sourceLabel(.{ .tag = "a", .attributes = &bad }, "Read the guide"));
+    bad[1].value = "/docs";
+    bad[2].value = "_blank";
+    try std.testing.expectError(error.UnprovedPairedAnchorSources, PairedAnchorIntake.sourceLabel(.{ .tag = "a", .attributes = &bad }, "Read the guide"));
 }

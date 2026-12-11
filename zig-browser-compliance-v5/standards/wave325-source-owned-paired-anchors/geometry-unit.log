@@ -1,0 +1,5 @@
+1/1 authored_cta_gate.test.native authored CTA geometry agrees with exact source across three widths...768: wrapper .{ .x = 14220, .y = 22617, .w = 20711, .h = 3032 } anchors .{ .x = 14220, .y = 22617, .w = 9529, .h = 3032 } .{ .x = 24261, .y = 22617, .w = 10670, .h = 3032 } line-advance 6457/7598
+1024: wrapper .{ .x = 22412, .y = 27667, .w = 20711, .h = 3032 } anchors .{ .x = 22412, .y = 27667, .w = 9529, .h = 3032 } .{ .x = 32453, .y = 27667, .w = 10670, .h = 3032 } line-advance 6457/7598
+1280: wrapper .{ .x = 30604, .y = 27667, .w = 20711, .h = 3032 } anchors .{ .x = 30604, .y = 27667, .w = 9529, .h = 3032 } .{ .x = 40645, .y = 27667, .w = 10670, .h = 3032 } line-advance 6457/7598
+OK
+All 1 tests passed.
