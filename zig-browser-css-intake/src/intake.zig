@@ -15990,7 +15990,7 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
     var ancestors: [5]cascade.Element = undefined;
     const states = try alloc.alloc(cascade.Computed, 5);
     defer alloc.free(states);
-    var host_view = false;
+    var host_view: ?SvgIntegralMask.UnitView = null;
     var root: cascade.Computed = .{};
     var canvas: cascade.Color = undefined;
     var host: cascade.PeelComposition.Rect64 = undefined;
@@ -16000,10 +16000,9 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
         if (i < 4) {
             for (e.attributes) |attribute| {
                 if (i < 3 and dom.eq(attribute.name, "style")) continue;
-                if (i == 2 and (dom.eq(attribute.name, "viewBox") or dom.eq(attribute.name, "viewbox")) and !host_view) {
+                if (i == 2 and (dom.eq(attribute.name, "viewBox") or dom.eq(attribute.name, "viewbox")) and host_view == null) {
                     const b = try svg_shapes.viewBox(attribute.value);
-                    if (b.x != 0 or b.y != 0 or b.width != 24 or b.height != 24) return false;
-                    host_view = true;
+                    host_view = SvgIntegralMask.UnitView.fromViewBox(b.x, b.y, b.width, b.height) orelse return false;
                 } else return false;
             }
         } else resource = try maskAttrs(e.attributes, true, false, if (owned_inline) |w| w.raw else null, mode_is_cascaded);
@@ -16034,7 +16033,8 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
         while (j > 0) : (j -= 1) ancestors[j] = ancestors[j - 1];
         ancestors[0] = e;
     }
-    if (!host_view or host.width != 24 * 64 or host.height != 24 * 64 or !resource.user_mask or !resource.user_contents) return false;
+    const view = host_view orelse return false;
+    if (host.width != SvgIntegralMask.side * 64 or host.height != SvgIntegralMask.side * 64 or !resource.user_mask or !resource.user_contents) return false;
     const head_node = topology.head;
     if (!integralMaskHeadIsInert(doc, indexes, head_node)) return false;
     try peelMetadata(alloc, arena, doc, indexes, sheet, tree[0], head_node, root);
@@ -16063,15 +16063,15 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
         else
             resource.mode orelse .luminance,
         .host_origin = .{ .x = std.math.cast(u16, @divExact(host.x, 64)) orelse return false, .y = std.math.cast(u16, @divExact(host.y, 64)) orelse return false },
-        .mask_region = try resource.boxValue(),
-        .target = try dest.boxValue(),
+        .mask_region = try view.local(try resource.boxValue()),
+        .target = try view.local(try dest.boxValue()),
         .count = count,
     };
     for (topology.shapes[0..count], 0..) |idx, i| {
         const p = try rectMaskSubject(alloc, arena, sheet, indexes, idx, src_parent, states[4], false);
         const ink = p.ink orelse return false;
         paint.source_nodes[i] = idx;
-        paint.shapes[i] = .{ .box = try p.boxValue(), .gray = ink.r, .alpha = ink.a };
+        paint.shapes[i] = .{ .box = try view.local(try p.boxValue()), .gray = ink.r, .alpha = ink.a };
     }
     if (!paint.ownsOrderedSources()) return false;
     out.canvas_color = canvas;

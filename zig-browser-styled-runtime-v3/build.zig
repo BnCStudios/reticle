@@ -117,6 +117,9 @@ pub fn build(b: *std.Build) void {
     const paired_svg = b.addSystemCommand(&.{ "python3", "-B", "tests/positioned_svg_opacity.py" });
     paired_svg.addArtifactArg(cli);
     tests.dependOn(&paired_svg.step);
+    const signed_mask = b.addSystemCommand(&.{ "python3", "-B", "tests/signed_svg_mask.py" });
+    signed_mask.addArtifactArg(cli);
+    tests.dependOn(&signed_mask.step);
     const positioned_strut = b.addSystemCommand(&.{ "python3", "-B", "tests/positioned_leading_strut.py" });
     positioned_strut.addArtifactArg(cli);
     tests.dependOn(&positioned_strut.step);

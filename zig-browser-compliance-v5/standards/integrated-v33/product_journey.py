@@ -24,9 +24,11 @@ START = "/docs/index.html"
 CSS = "/docs/theme.css"
 JS = "/docs/app.js"
 NEXT = "/docs/next.html"
-ALT = "/docs/alternate.html"
+ALT = "/docs/nested/alternate.html"
+ALT_CSS = "/docs/nested/theme.css"
+NEXT_CSS = "/docs/next.css"
 LISTEN = """const target = document.getElementById("target");
-target.addEventListener("click", () => { target.href = "alternate.html"; });"""
+target.addEventListener("click", () => { target.href = "nested/alternate.html"; });"""
 MUTATE = LISTEN + '\ntarget.textContent = "Ready";'
 CASES = {
     "static": "",
@@ -47,18 +49,20 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def document(label, script=""):
-    return (f'<!doctype html><html><head><link rel="stylesheet" href="theme.css"></head>'
-            f'<body><a id="target" href="next.html">{label}</a>{script}</body></html>').encode()
+def document(label, script="", href="next.html", css="theme.css"):
+    return (f'<!doctype html><html><head><link rel="stylesheet" href="{css}"></head>'
+            f'<body><a id="target" href="{href}">{label}</a>{script}</body></html>').encode()
 
 
 @contextmanager
 def fixture(script):
     routes = {
         START: ("text/html", document("Next", script)),
-        NEXT: ("text/html", document("Default")),
-        ALT: ("text/html", document("Alternate")),
+        NEXT: ("text/html", document("Default", href="nested/alternate.html", css="next.css")),
+        ALT: ("text/html", document("Alternate", href="../next.html")),
         CSS: ("text/css", b"a{display:block;width:120px;height:28px;color:#112233;text-decoration:none}"),
+        NEXT_CSS: ("text/css", b"a{display:block;width:104px;height:30px;color:#445566;text-decoration:none}"),
+        ALT_CSS: ("text/css", b"a{display:block;width:108px;height:32px;color:#224466;text-decoration:none}"),
         JS: ("text/javascript", MUTATE.encode()),
     }
     requests = []
@@ -84,6 +88,15 @@ def fixture(script):
         finally:
             server.shutdown()
             thread.join()
+
+
+def chrome_link(action):
+    color = action.evaluate("a=>getComputedStyle(a).color")
+    check(color.startswith("rgb(") and color.endswith(")"), color)
+    rgb = tuple(map(int, color[4:-1].split(", ")))
+    check(len(rgb) == 3 and all(0 <= x <= 255 for x in rgb), color)
+    return [action.inner_text(), action.get_attribute("href"), action.bounding_box(),
+            "#" + "".join(f"{channel:02x}" for channel in rgb)]
 
 
 def reference(browser, origin, requests, assets, case):
@@ -121,7 +134,7 @@ def reference(browser, origin, requests, assets, case):
             if step:
                 step(wait_until="load")
             check(page.url == origin + expected, page.url)
-            stages.append(expected)
+            stages.append({"path": expected, "link": chrome_link(page.locator("#target"))})
         check(not errors, errors)
         return stages, {"x": x, "y": y}
 
@@ -138,6 +151,11 @@ def receive(child, command=None):
     return json.loads(line)
 
 
+def native_fills(frame):
+    glyphs = ET.fromstring(frame["svg"]).findall(".//*[@data-kind='trusted-glyph']")
+    return sorted({glyph.get("fill") for glyph in glyphs})
+
+
 def observations(child, requests, point):
     row = receive(child)
     yield row.get("path") if requests[:1] == [START] else requests[:1]
@@ -149,13 +167,23 @@ def observations(child, requests, point):
         yield {"actions": len(frame["actions"])}
         return
     action = frame["actions"][0]
-    glyphs = ET.fromstring(frame["svg"]).findall(".//*[@data-kind='trusted-glyph']")
-    yield [action["rect"], sorted({glyph.get("fill") for glyph in glyphs})]
+    yield [action["rect"], native_fills(frame)]
     yield [action["name"], action["href"]]
     for name in ("click", "back", "forward"):
         payload = point if name == "click" else {}
         row = receive(child, {"command": name, "revision": row["revision"], **payload})
-        yield row if "error" in row else row["path"]
+        if "error" in row:
+            yield row
+            continue
+        frame = row["frame"]
+        actions = frame["actions"]
+        if len(actions) != 1:
+            yield {"path": row["path"], "actions": len(actions)}
+            continue
+        action = actions[0]
+        fills = native_fills(frame)
+        yield {"path": row["path"], "link": [action["name"], action["href"], action["rect"],
+                                               fills[0] if len(fills) == 1 else fills]}
 
 
 def compare(browser, args, case):
@@ -202,7 +230,7 @@ def main():
         check(version["revision"] == REVISION, version)
         cases = {name: compare(browser, args, name) for name in CASES}
         browser.close()
-    result = {"profile": "--local-journey", "scope": "authored-local-observations-only",
+    result = {"schema": 2, "profile": "--local-journey", "scope": "authored-local-observations-only",
               "native_sha256": digest(args.native.read_bytes()), "chromium_sha256": CHROME,
               "revision": REVISION, "font_sha256": FONT, "cases": cases}
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")

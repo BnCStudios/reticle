@@ -27,6 +27,42 @@ pub const Box = struct {
         return x >= b.x and y >= b.y and x < right(b) and y < bottom(b);
     }
 };
+/// A unit-scale SVG viewBox maps user-space coordinates to tile-local
+/// coordinates by translation alone. Device placement is independent.
+pub const UnitView = struct {
+    x: i16,
+    y: i16,
+
+    pub fn fromViewBox(x: f64, y: f64, width: f64, height: f64) ?UnitView {
+        if (width != side or height != side or !std.math.isFinite(x) or !std.math.isFinite(y) or
+            @trunc(x) != x or @trunc(y) != y or @abs(x) > 32 or @abs(y) > 32) return null;
+        return .{ .x = @intFromFloat(x), .y = @intFromFloat(y) };
+    }
+
+    /// Keep both the authored and translated boxes inside the compositor's
+    /// existing bounds. Never move the host, clip early or change paint order.
+    pub fn local(view: UnitView, source: Box) Error!Box {
+        if (!source.supported() or view.x < -32 or view.x > 32 or view.y < -32 or view.y > 32)
+            return error.UnsupportedIntegralSvgMask;
+        var box = source;
+        box.x -= view.x;
+        box.y -= view.y;
+        if (!box.supported()) return error.UnsupportedIntegralSvgMask;
+        return box;
+    }
+};
+
+test "unit SVG view translates resource and consumer without changing their extent" {
+    const b: Box = .{ .x = -2, .y = 6, .width = 11, .height = 12 };
+    const view = UnitView.fromViewBox(-3, 7, side, side).?;
+    try std.testing.expectEqualDeep(Box{ .x = 1, .y = -1, .width = 11, .height = 12 }, try view.local(b));
+    try std.testing.expect(UnitView.fromViewBox(-0.5, 0, side, side) == null);
+    try std.testing.expect(UnitView.fromViewBox(0, 0, side, side + 1) == null);
+    try std.testing.expect(UnitView.fromViewBox(0, 33, side, side) == null);
+    try std.testing.expectError(error.UnsupportedIntegralSvgMask, view.local(.{ .x = -33, .y = 0, .width = 1, .height = 1 }));
+    try std.testing.expectError(error.UnsupportedIntegralSvgMask, view.local(.{ .x = 53, .y = 0, .width = 1, .height = 1 }));
+}
+
 pub const Shape = struct {
     box: Box,
     // A straight sRGB gray source. Only opaque channels or proven half-alpha black/white.
