@@ -321,40 +321,88 @@ pub fn positionIndexed(style: cascade.Style, slot: layout.OwnedGridCard.Rect, w:
     return .{ .x = snapped_x, .y = snapped_y, .width = snapped_w, .height = snapped_h };
 }
 
-pub const IntrinsicRgb8Placement = struct {
+pub const PositionedRgb8Placement = struct {
     tile_x: i32,
     tile_y: i32,
+    width: u16,
+    height: u16,
     dimensions: B.IndexedPng.Dimensions,
     draw: layout.Rect,
 
-    /// Retain both the actual tile origin and visible owner intersection.
-    /// A negative tile origin must never rebase the source sample.
-    pub fn visible(self: IntrinsicRgb8Placement, owner: layout.Rect) ?layout.Rect {
+    pub const Sampling = enum { identity, half_bilinear };
+
+    // Both axes must have the same admitted sampling basis; one-axis
+    // reductions and fractional/0-tap edges require independent proof.
+    pub fn sampling(self: PositionedRgb8Placement) ?Sampling {
+        if (self.width == 0 or self.height == 0) return null;
+        const dw: u32 = self.width;
+        const dh: u32 = self.height;
+        const sw: u32 = self.dimensions.width;
+        const sh: u32 = self.dimensions.height;
+        if (sw == dw and sh == dh) return .identity;
+        if (sw == dw * 2 and sh == dh * 2) return .half_bilinear;
+        return null;
+    }
+
+    /// Keep true tile origin/size separate from the owner intersection.
+    /// A negative tile origin never rebases either sampling phase.
+    pub fn visible(self: PositionedRgb8Placement, owner: layout.Rect) ?layout.Rect {
         const left = @max(@as(i64, owner.x), self.tile_x);
         const top = @max(@as(i64, owner.y), self.tile_y);
-        const right = @min(@as(i64, owner.x) + owner.width, @as(i64, self.tile_x) + self.dimensions.width);
-        const bottom = @min(@as(i64, owner.y) + owner.height, @as(i64, self.tile_y) + self.dimensions.height);
+        const right = @min(@as(i64, owner.x) + owner.width, @as(i64, self.tile_x) + self.width);
+        const bottom = @min(@as(i64, owner.y) + owner.height, @as(i64, self.tile_y) + self.height);
         if (right <= left or bottom <= top) return null;
         return .{ .x = @intCast(left), .y = @intCast(top), .width = @intCast(right - left), .height = @intCast(bottom - top) };
     }
 };
 
-/// Integral intrinsic-size CSS no-repeat placement. Unknown subpixel
-/// snapping, ancestor clips, and different author background boxes
-/// are deliberately outside this receipt.
-pub fn positionIntrinsicRgb8(style: cascade.Style, owner: layout.Rect, size: B.IndexedPng.Dimensions, em: f64, rem: f64) !?IntrinsicRgb8Placement {
-    const pos = if (style.background_position) |p| p.raw else "0% 0%";
-    const axes = try B.positionAxes(try B.first(pos));
-    const dx = try axis(axes[0].slice(), @as(f64, @floatFromInt(owner.width)) - @as(f64, @floatFromInt(size.width)), true, em, rem);
-    const dy = try axis(axes[1].slice(), @as(f64, @floatFromInt(owner.height)) - @as(f64, @floatFromInt(size.height)), false, em, rem);
+/// A CSS single-layer, no-repeat image in an integral owner. Different
+/// background boxes, repeat, author transforms, composition/rounded clips
+/// and device-snap rules are the caller's separate admission concerns.
+pub fn positionOpaqueRgb8(style: cascade.Style, owner: layout.Rect, size: B.IndexedPng.Dimensions, em: f64, rem: f64) !?PositionedRgb8Placement {
+    const sizing = if (style.background_size) |p| B.trim(p.raw) else "auto";
+    const pos = if (style.background_position) |p| B.trim(p.raw) else "0% 0%";
+    if (std.mem.indexOfScalar(u8, sizing, ',') != null or std.mem.indexOfScalar(u8, pos, ',') != null or
+        owner.x > 32768 or owner.y > 32768 or owner.width == 0 or owner.height == 0 or
+        size.width == 0 or size.height == 0)
+        return error.UnprovedOwnedRgb8Background;
+    const ow: f64 = @floatFromInt(owner.width);
+    const oh: f64 = @floatFromInt(owner.height);
+    const iw: f64 = @floatFromInt(size.width);
+    const ih: f64 = @floatFromInt(size.height);
+    var dw: f64 = undefined;
+    var dh: f64 = undefined;
+    if (std.ascii.eqlIgnoreCase(sizing, "cover") or std.ascii.eqlIgnoreCase(sizing, "contain")) {
+        const fit = if (std.ascii.eqlIgnoreCase(sizing, "cover")) @max(ow / iw, oh / ih) else @min(ow / iw, oh / ih);
+        dw = iw * fit;
+        dh = ih * fit;
+    } else {
+        var terms = std.mem.tokenizeAny(u8, sizing, B.ws);
+        const w = terms.next() orelse return error.UnprovedOwnedRgb8Background;
+        const h = terms.next() orelse "auto";
+        if (terms.next() != null) return error.UnprovedOwnedRgb8Background;
+        const requested_w = if (std.ascii.eqlIgnoreCase(w, "auto")) null else try offset(w, ow, em, rem);
+        const requested_h = if (std.ascii.eqlIgnoreCase(h, "auto")) null else try offset(h, oh, em, rem);
+        dw = requested_w orelse if (requested_h) |extent| extent * iw / ih else iw;
+        dh = requested_h orelse if (requested_w) |extent| extent * ih / iw else ih;
+    }
+    if (!std.math.isFinite(dw) or !std.math.isFinite(dh) or dw <= 0 or dh <= 0 or dw > 256 or dh > 256 or
+        dw != @trunc(dw) or dh != @trunc(dh))
+        return error.UnprovedOwnedRgb8Background;
+    const axes = try B.positionAxes(pos);
+    const dx = try axis(axes[0].slice(), ow - dw, true, em, rem);
+    const dy = try axis(axes[1].slice(), oh - dh, false, em, rem);
     if (!std.math.isFinite(dx) or !std.math.isFinite(dy) or dx != @trunc(dx) or dy != @trunc(dy) or
         @abs(dx) > 32768 or @abs(dy) > 32768) return error.UnprovedOwnedRgb8Background;
-    var out: IntrinsicRgb8Placement = .{
+    var out: PositionedRgb8Placement = .{
         .tile_x = @as(i32, @intCast(owner.x)) + @as(i32, @intFromFloat(dx)),
         .tile_y = @as(i32, @intCast(owner.y)) + @as(i32, @intFromFloat(dy)),
+        .width = @intFromFloat(dw),
+        .height = @intFromFloat(dh),
         .dimensions = size,
         .draw = undefined,
     };
+    if (out.sampling() == null) return error.UnprovedOwnedRgb8Background;
     out.draw = out.visible(owner) orelse return null;
     return out;
 }

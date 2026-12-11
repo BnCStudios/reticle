@@ -447,11 +447,11 @@ pub const SvgGraphic = struct {
     count: u8,
 };
 
-pub const IntrinsicRgb8Placement = static_svg_background.IntrinsicRgb8Placement;
+pub const PositionedRgb8Placement = static_svg_background.PositionedRgb8Placement;
 pub const OwnedRgb8Background = struct {
     owner: u32,
     rect: layout.Rect,
-    intrinsic: ?IntrinsicRgb8Placement = null,
+    placement: PositionedRgb8Placement,
 };
 pub const SvgBackground = union(enum) {
     owned_rgb8: OwnedRgb8Background,
@@ -14147,23 +14147,16 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 while (ancestor) |n| : (ancestor = doc.nodes[n].parent) {
                     if (!safeRgb8PaintStyles(states[n].computed.style)) return error.UnprovedOwnedRgb8Background;
                 }
-                const raw_size = if (plan.style.background_size) |size| size.raw else "auto";
-                const raw_pos = if (plan.style.background_position) |pos| pos.raw else "0% 0%";
                 const raw_repeat = (plan.style.background_repeat orelse return error.UnprovedOwnedRgb8Background).raw;
                 if (!ordinaryRgb8Tokens(raw_repeat, &.{"no-repeat"}) or options.scroll_y != 0 or
                     bytes.len == 0 or bytes.len > next.rgb8_background_source.len or next.rgb8_background_size != 0)
                     return error.UnprovedOwnedRgb8Background;
-                var intrinsic: ?IntrinsicRgb8Placement = null;
-                if (ordinaryRgb8Tokens(raw_size, &.{"auto"}) or ordinaryRgb8Tokens(raw_size, &.{ "auto", "auto" })) {
-                    const source_size = try cascade.StaticBackground.IndexedPng.rgb8Dimensions(bytes);
-                    intrinsic = (try static_svg_background.positionIntrinsicRgb8(plan.style, box.rect, source_size,
-                        plan.paint_font_px, plan.paint_root_font_px)) orelse break :bg null;
-                } else if (!ordinaryRgb8Tokens(raw_size, &.{ "100%", "100%" }) or
-                    !(ordinaryRgb8Tokens(raw_pos, &.{"center"}) or ordinaryRgb8Tokens(raw_pos, &.{ "center", "center" })))
-                    return error.UnprovedOwnedRgb8Background;
+                const source_size = try cascade.StaticBackground.IndexedPng.rgb8Dimensions(bytes);
+                const placement = (try static_svg_background.positionOpaqueRgb8(plan.style, box.rect, source_size,
+                    plan.paint_font_px, plan.paint_root_font_px)) orelse break :bg null;
                 @memcpy(next.rgb8_background_source[0..bytes.len], bytes);
                 next.rgb8_background_size = @intCast(bytes.len);
-                next.background_svgs[i] = .{ .owned_rgb8 = .{ .owner = id, .rect = box.rect, .intrinsic = intrinsic } };
+                next.background_svgs[i] = .{ .owned_rgb8 = .{ .owner = id, .rect = box.rect, .placement = placement } };
                 break :bg null;
             }
             if (background.horizontal == .diagonal_authored or background.horizontal == .diagonal_computed) {
