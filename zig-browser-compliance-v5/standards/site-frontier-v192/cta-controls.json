@@ -1,0 +1,833 @@
+{
+  "wide": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          78848,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          39040,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39808,
+          0,
+          39040,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          67328,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          78848,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "60eac525880daa1f261f65538d5e835883feffb77bdb0c6cc2e4a4d7ca2740cd",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 8218,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"220\"/></clipPath>",
+      "<rect width=\"1280\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect data-kind=\"inline-hard-band\" x=\"1052.00000000\" y=\"35.00000000\" width=\"180.00000000\" height=\"2.00000000\" fill=\"#000000\"/>",
+      "<rect x=\"0.000\" y=\"46.000\" width=\"1232.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"0.000\" y=\"46.000\" width=\"1232.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      1,
+      8,
+      1231,
+      35
+    ],
+    "rgb_delta_pixels": 1432
+  },
+  "host-rounding": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          80832,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          40032,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          40800,
+          0,
+          40032,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          69312,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          80832,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "66d71f04bcef10313b98df89ee97cd8ffd223b04afd1e8053f69a3e816d1a209",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 8218,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"220\"/></clipPath>",
+      "<rect width=\"1280\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect data-kind=\"inline-hard-band\" x=\"1083.00000000\" y=\"35.00000000\" width=\"180.00000000\" height=\"2.00000000\" fill=\"#000000\"/>",
+      "<rect x=\"0.000\" y=\"46.000\" width=\"1263.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"0.000\" y=\"46.000\" width=\"1263.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      1,
+      8,
+      1262,
+      35
+    ],
+    "rgb_delta_pixels": 1432
+  },
+  "tall-ink": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          79872,
+          3840
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          39424,
+          3840
+        ]
+      ],
+      [
+        "p",
+        [
+          40448,
+          0,
+          39424,
+          3840
+        ]
+      ],
+      [
+        "a",
+        [
+          64704,
+          384,
+          15168,
+          2432
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          3840,
+          79872,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "5022e3c3edc41b17225532ea7011d5a72114f57d2e375b8040ecd09293c45aee",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 8220,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1328\" height=\"220\"/></clipPath>",
+      "<rect width=\"1328\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect data-kind=\"inline-hard-band\" x=\"1011.00000000\" y=\"42.00000000\" width=\"237.00000000\" height=\"2.00000000\" fill=\"#000000\"/>",
+      "<rect x=\"0.000\" y=\"60.000\" width=\"1248.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"0.000\" y=\"60.000\" width=\"1248.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      2,
+      12,
+      1247,
+      47
+    ],
+    "rgb_delta_pixels": 2262
+  },
+  "wrapping": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          21120,
+          4864
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          10176,
+          4864
+        ]
+      ],
+      [
+        "p",
+        [
+          10944,
+          0,
+          10176,
+          4864
+        ]
+      ],
+      [
+        "a",
+        [
+          14656,
+          512,
+          6464,
+          3776
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          4864,
+          21120,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "7cbb5a417e55574b15059302c2d03ac0a131d21a1fb8a493ca0381e51ad176ca",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope\n",
+    "native_stdout_bytes": 0
+  },
+  "left": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          77568,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39168,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          39168,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          77568,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "c41eef591903b932d8c679e1a05ed1bb5d0d96b696967a83b05af7291b5ae467",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedFlexItem\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexItem\n",
+    "native_stdout_bytes": 0
+  },
+  "sibling": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          77568,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39168,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          61824,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          77568,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "d79c15bd1642f2c29f24a8a51613fc1fff578b8f14b00b9dfee6698df0c66d12",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedFlexItem\nCSS admission progress: 8 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexItem\n",
+    "native_stdout_bytes": 0
+  },
+  "paint-change": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          77568,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39168,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          65920,
+          448,
+          11648,
+          1984
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          77568,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "a5a96613706445915e38b0d6e984ffbd4c7edc4f251466f77c08d8563cc5fb17",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedInlineBandScope\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedInlineBandScope\n",
+    "native_stdout_bytes": 0
+  },
+  "no-decor": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          77568,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39168,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          66048,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          77568,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "777a57b34316bee22b28138092e946b75d8c508759a32e868dce3a665cfbde96",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedFlexItem\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexItem\n",
+    "native_stdout_bytes": 0
+  },
+  "owner-line-height": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          77568,
+          2880
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          38400,
+          2880
+        ]
+      ],
+      [
+        "p",
+        [
+          39168,
+          0,
+          38400,
+          2880
+        ]
+      ],
+      [
+        "a",
+        [
+          66048,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2880,
+          77568,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "e2eb5c5a05622998a4b69e4f4d8bb209fae695fd072389422cecb0e6ffbfa02d",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedInlineBandScope\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedInlineBandScope\n",
+    "native_stdout_bytes": 0
+  },
+  "label-weight": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          77568,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39168,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          66048,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          77568,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "777a57b34316bee22b28138092e946b75d8c508759a32e868dce3a665cfbde96",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedInlineBandScope\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedInlineBandScope\n",
+    "native_stdout_bytes": 0
+  },
+  "wrong-span": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          77568,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          31872,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39168,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          66048,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          77568,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "777a57b34316bee22b28138092e946b75d8c508759a32e868dce3a665cfbde96",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope\n",
+    "native_stdout_bytes": 0
+  },
+  "clipped-band": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          78848,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          39040,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39808,
+          0,
+          39040,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          67328,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          78848,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "a5da09761dba182cf6a117e1a9f127cc7dbbf0080af7e352612a66dda0d151a9",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 8125,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"36\"/></clipPath>",
+      "<rect width=\"1280\" height=\"36\" fill=\"#ffffff\"/>",
+      "<rect data-kind=\"inline-hard-band\" x=\"1052.00000000\" y=\"35.00000000\" width=\"180.00000000\" height=\"2.00000000\" fill=\"#000000\"/>"
+    ],
+    "red": [],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      1,
+      8,
+      1231,
+      35
+    ],
+    "rgb_delta_pixels": 1432
+  },
+  "only-row-no-band": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          78848,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          39040,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39808,
+          0,
+          39040,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          67328,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          78848,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "c3058d898de3537a4821f8e3a8cc724aba6c187d956f33207fc4d7cb51068928",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 8125,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"35\"/></clipPath>",
+      "<rect width=\"1280\" height=\"35\" fill=\"#ffffff\"/>",
+      "<rect data-kind=\"inline-hard-band\" x=\"1052.00000000\" y=\"35.00000000\" width=\"180.00000000\" height=\"2.00000000\" fill=\"#000000\"/>"
+    ],
+    "red": [],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      1,
+      8,
+      1231,
+      35
+    ],
+    "rgb_delta_pixels": 1432
+  },
+  "nonuniform-band": {
+    "chromium": [
+      [
+        "footer",
+        [
+          0,
+          0,
+          77568,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          0,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "p",
+        [
+          39168,
+          0,
+          38400,
+          2944
+        ]
+      ],
+      [
+        "a",
+        [
+          66048,
+          512,
+          11520,
+          1856
+        ]
+      ],
+      [
+        "div",
+        [
+          0,
+          2944,
+          77568,
+          768
+        ]
+      ]
+    ],
+    "png_sha256": "7453bded5779ffb9f9b829e95e431b7fcabddb834945b445268fd36eb6aaf7d9",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedInlineBandScope\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedInlineBandScope\n",
+    "native_stdout_bytes": 0
+  }
+}

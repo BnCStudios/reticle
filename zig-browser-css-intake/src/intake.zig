@@ -61,6 +61,7 @@ pub const TextMetricsProvider = struct {
     resolve: *const fn (*const anyopaque, FontRequest) ?FaceMetrics,
     font_zero_advance_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     position_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    position_decimal_label: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     position_card_single_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     /// Explicit pinned local English/ASCII consumer only; must establish
     /// one complete run with default shaping features and no wrap or fallback.
@@ -1849,6 +1850,8 @@ const Plan = struct {
     card_pseudos: ?*const [2]CardPseudo = null,
     grid_card_text: ?layout.CardTextAlignment = null,
     grid_direct_heading: bool = false,
+    grid_direct_decimal_label: bool = false,
+    grid_direct_decimal_band: bool = false,
     grid_direct_inline_band: bool = false,
     grid_heading_margin_after_64: u32 = 0,
     card_weight_suffix: bool = false,
@@ -2005,6 +2008,28 @@ fn polygonOverlayCandidate(before: cascade.Style, host: cascade.Style, allow: bo
         (rest.overflow_y orelse .visible) != .visible) return error.UnsupportedClipPathGeometry;
 
     return .{ .shape = before.clip_path.?.polygon, .color = color, .top = top, .height = height };
+}
+
+const DecimalBandRoster = struct { label: usize, carrier: usize };
+
+fn decimalBandRoster(doc: dom.Document, grid_index: usize) ?DecimalBandRoster {
+    if (!dom.eq(doc.nodes[grid_index].value, "footer")) return null;
+    var members: [2]usize = undefined;
+    var len: usize = 0;
+    for (doc.nodes[grid_index + 1 ..], grid_index + 1..) |node, index| {
+        if (!isDescendant(doc, index, grid_index)) break;
+        if (node.parent != @as(u16, @intCast(grid_index))) continue;
+        if (node.kind == .text and dom.trim(node.value).len == 0) continue;
+        if (len == 2 or node.kind != .element or !dom.eq(node.value, "p")) return null;
+        members[len] = index;
+        len += 1;
+    }
+    if (len != 2 or members[0]+2 > members[1] or doc.nodes[members[0]+1].kind != .text or
+        doc.nodes[members[0]+1].parent != @as(u16, @intCast(members[0]))) return null;
+    const text = dom.trim(doc.nodes[members[0]+1].value);
+    if (text.len < 2 or text.len > 12 or doc.nodes[members[0]+2].parent == @as(u16, @intCast(members[0]))) return null;
+    for (text) |digit| if (!std.ascii.isDigit(digit)) return null;
+    return .{ .label = members[0], .carrier = members[1] };
 }
 
 fn solePlainInlineAnchor(doc: dom.Document, parent: usize, anchor: usize) bool {
@@ -9766,6 +9791,26 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const origin = sheet.responsive_image_origin orelse break :chosen null;
                         break :chosen try responsiveImageSelection(element, origin, sheet.responsive_image_viewport);
                     };
+                    const decimal_grid_label = label: {
+                        const g = grid_parent orelse break :label false;
+                        const owner = &plans[g];
+                        if (!fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
+                            !state.english_default_latin or owner.flow_parent == null or owner.grid_template == null or
+                            (owner.style.position orelse .static) != .static or owner.style.display != .grid or
+                            !ordinaryGridHolderPaint(owner.style) or owner.style.clip != null or owner.style.clip_path != null or
+                            owner.grid_template.?.columns.len != 12 or node.parent != @as(u16, @intCast(owner.id - 1)) or
+                            generated.active() or generated.first_letter != null or !dom.eq(tag,"p") or
+                            !rowStyleBase(style) or !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
+                            style.clip != null or style.clip_path != null or hasBackgroundImage(style) or style.background_color != null or
+                            style.outline_style != null or style.text_decoration_line == .underline or
+                            (style.white_space orelse .normal) != .normal or (style.text_align orelse .start) != .start or
+                            style.width != null or style.height != null or style.min_width != null or style.max_width != null or
+                            style.min_height != null or style.max_height != null or style.letter_spacing != null)
+                            break :label false;
+                        const pair = decimalBandRoster(doc, owner.id - 1) orelse break :label false;
+                        break :label pair.label == i;
+                    };
+                    var grid_band_decimal_label: ?usize = null;
                     const grid_band_holder: ?usize = direct_grid_band: {
                         if (!fixed_stock_interaction or !fixed_capture_attributes or !trusted or !standards_body or
                             !state.within_flex_item or flex_item or !dom.eq(tag, "a") or position != .static or
@@ -9776,8 +9821,18 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const host = plans[owner];
                         const parent = node.parent orelse break :direct_grid_band null;
                         const grid = host.grid_owner orelse break :direct_grid_band null;
+                        const static_label: ?usize = label: {
+                            const owner_plan = &plans[grid];
+                            if (owner_plan.flow_parent == null or owner_plan.grid_template == null or
+                                (owner_plan.style.position orelse .static) != .static or prefs.navigation_links or
+                                owner == 0 or !plans[owner-1].grid_direct_decimal_label or plans[owner-1].grid_owner != grid)
+                                break :label null;
+                            const pair = decimalBandRoster(doc, owner_plan.id - 1) orelse break :label null;
+                            if (pair.carrier != parent or plans[owner-1].id != pair.label + 1) break :label null;
+                            break :label owner - 1;
+                        };
                         if (host.id != parent + 1 or !dom.eq(doc.nodes[parent].value, "p") or
-                            !host.flex_item or host.grid_item == null or !plans[grid].owned_zero_offset_grid or
+                            !host.flex_item or host.grid_item == null or (!plans[grid].owned_zero_offset_grid and static_label == null) or
                             host.generated or host.block or host.navigation_href != null or host.flow_root or
                             host.first_letter != null or host.grid_template != null or host.flex_row != null or
                             (host.style.position orelse .static) != .static or !rowStyleBase(host.style) or
@@ -9792,8 +9847,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !zeroRowMargins(host.style) or percentagePaddingFor(host.style).any())
                             break :direct_grid_band null;
                         const pad = try rowPadding(host.style);
-                        if (pad.left != 0 or pad.right != 0 or pad.bottom != 0 or pad.top > 128 or
+                        if (pad.left != 0 or pad.right != 0 or
+                            (if (static_label != null) (pad.top != 8 or pad.bottom != 8) else (pad.bottom != 0 or pad.top > 128)) or
                             !solePlainInlineAnchor(doc, parent, i)) break :direct_grid_band null;
+                        grid_band_decimal_label = static_label;
                         break :direct_grid_band owner;
                     };
                     const owned_subgrid_absolute = position == .absolute and
@@ -10904,7 +10961,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         plans[state.owner.?].inline_svg_child = sole_inline_picture;
                         plans[state.owner.?].fixed_block_svg = fixed_graphic_anchor != null;
                         plans[state.owner.?].blockified_grid_text = blockified_inline_grid;
-                        plans[state.owner.?].grid_card_text = card_grid_text;
+                        plans[state.owner.?].grid_card_text = if (decimal_grid_label) .start else card_grid_text;
+                        plans[state.owner.?].grid_direct_decimal_label = decimal_grid_label;
                         plans[state.owner.?].grid_direct_heading = direct_grid_heading_margin != null;
                         plans[state.owner.?].grid_heading_margin_after_64 = direct_grid_heading_margin orelse 0;
                         plans[state.owner.?].blockified_legacy_inline_atomic = blockified_inline_block;
@@ -10972,6 +11030,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 return error.UnsupportedMixedFontRun;
                             if (grid_band_holder == owner) {
                                 plans[owner].grid_direct_inline_band = true;
+                                if (grid_band_decimal_label != null) {
+                                    const template = &plans[plans[owner].grid_owner.?].grid_template.?;
+                                    template.pinned_equal_flex_rounding = true;
+                                    template.checked_dual_text_halves = true;
+                                    plans[owner].grid_direct_decimal_band = true;
+                                }
                                 plans[owner].grid_card_text = .start;
                             }
                             plans[owner].owned_positioned_inline_band = true;
@@ -11440,6 +11504,34 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 positioned_runs[plan_index] = positions;
                 break :metrics stored;
             }
+            if (plan.grid_direct_decimal_label) {
+                if (allow_breaks or mixed != null or !usedFontFeatures(strut).isNormal())
+                    return error.UnsupportedInlineBandScope;
+                const shape = provider.position_decimal_label orelse return error.UnsupportedInlineBandScope;
+                const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
+                const face = shape(provider.ctx, .{
+                    .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
+                    .text = text, .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .features = usedFontFeatures(strut), .measure_outline_run_ink = true,
+                }, positions) orelse return error.UnsupportedInlineBandScope;
+                stored.* = try metricsWithLineHeight(strut, face);
+                if (stored.advanceY() != (if (strut.font_px == 32) @as(u32, 40 * 64) else 60 * 64))
+                    return error.UnsupportedInlineBandScope;
+                const calibrated = try measuredAtomicStrut(stored.*);
+                const ink = face.measured_outline_run_ink orelse return error.UnsupportedInlineBandScope;
+                var advance: u32 = 0;
+                for (positions) |position| advance = std.math.add(u32, advance, position.layout_advance_64) catch return error.InputLimit;
+                if (ink.left_64 < 0 or ink.right_64 < 0 or ink.right_64 > advance or
+                    -@as(i64, ink.top_64) > calibrated.above or ink.bottom_64 > calibrated.below)
+                    return error.UnsupportedInlineBandScope;
+                stored.face.positioned_inline_ink = .{
+                    .above = @intCast(@max(@as(i64, 0), -@as(i64, ink.top_64))),
+                    .below = @intCast(@max(0, ink.bottom_64)), .right = @intCast(ink.right_64),
+                };
+                stored.calibrated_baseline_64 = calibrated.above;
+                positioned_runs[plan_index] = positions;
+                break :metrics stored;
+            }
             if (plan.card_weight_suffix) {
                 const shape = provider.position_ascii orelse return error.UnsupportedMixedFontRun;
                 const shape_one = provider.position_card_single_ascii orelse return error.UnsupportedMixedFontRun;
@@ -11527,7 +11619,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 // This representative glyph selects the parent's actual
                 // pinned face; all published glyphs belong to the child.
                 stored.* = try resolveTrustedMetrics(provider, strut, "N", false, loaded_ahem);
-                if (stored.face.capture_inline_band_role != .strut) return error.UnsupportedInlineBandScope;
+                if (plan.grid_direct_decimal_band) {
+                    if (stored.face.capture_inline_band_role != .strut_24_regular_for_500 or stored.advanceY() != 30 * 64)
+                        return error.UnsupportedInlineBandScope;
+                } else if (stored.face.capture_inline_band_role != .strut) return error.UnsupportedInlineBandScope;
                 stored.calibrated_baseline_64 = (try measuredAtomicStrut(stored.*)).above;
                 break :metrics stored;
             }
@@ -11741,6 +11836,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .owned_grid_card_role = plan.owned_grid_card_role,
             .grid_card_text = plan.grid_card_text,
             .grid_direct_heading = plan.grid_direct_heading,
+            .grid_direct_decimal_label = plan.grid_direct_decimal_label,
             .grid_direct_inline_band = plan.grid_direct_inline_band,
             .grid_heading_margin_after_64 = plan.grid_heading_margin_after_64,
             .grid_card_weighted_suffix = plan.card_weight_suffix,

@@ -1,0 +1,7 @@
+/tmp/browser94-regates/wave193-seam/validate-cta.py:26: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  assert set(a.crop((x,y,x+w,min(y+h,a.height))).getdata())=={(0,0,0)}
+wide [1052, 35, 180, 2] 220 1432
+host-rounding [1083, 35, 180, 2] 220 1432
+tall-ink [1011, 42, 237, 2] 220 2262
+clipped-band [1052, 35, 180, 2] 36 1432
+only-row-no-band [1052, 35, 180, 2] 35 1432

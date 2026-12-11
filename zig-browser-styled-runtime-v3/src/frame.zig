@@ -231,7 +231,20 @@ pub fn paintFrame(allocator: std.mem.Allocator, page: *const intake.Frame, optio
     return paintPreparedFrame(allocator, page, options, generation, identities, null, output);
 }
 
+// The caller owns the committed Frame for this entire synchronous paint.
+// Both geometry and per-box paint records already share that owner. This
+// view must not outlive the call (or detach from the Frame's indexed sidecars).
+const PaintInput = struct {
+    boxes: []const intake.StyledBox,
+
+    fn borrow(page: *const intake.Frame) !PaintInput {
+        if (page.result.boxes_written > page.boxes.len) return error.InconsistentLayout;
+        return .{ .boxes = page.boxes[0..page.result.boxes_written] };
+    }
+};
+
 fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
+    const input = try PaintInput.borrow(page);
     const clip = [4]f32{ 0, 0, float(options.width), float(options.height) };
 
     var actions: [layout.max_blocks]Action = undefined;
@@ -262,11 +275,11 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         decorated=true;
     }
     var paint_indices: [layout.max_blocks]usize = undefined;
-    const painted = paint_indices[0..page.result.boxes_written];
+    const painted = paint_indices[0..input.boxes.len];
     for (painted, 0..) |*entry, i| entry.* = i;
     for (painted, 0..) |index, i| {
         var at = i;
-        while (at > 0 and page.boxes[painted[at - 1]].paint_order > page.boxes[index].paint_order) : (at -= 1) {
+        while (at > 0 and input.boxes[painted[at - 1]].paint_order > input.boxes[index].paint_order) : (at -= 1) {
             painted[at] = painted[at - 1];
         }
         painted[at] = index;
@@ -274,7 +287,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     var barriers: intake.BackdropLedger.Cursor = .{ .source = &page.backdrops };
     var pending_rounded_label: ?usize = null;
     for (painted) |box_index| {
-        const item = page.boxes[box_index];
+        const item = input.boxes[box_index];
         const box = item.geometry;
         const close_rounded = pending_rounded_label != null;
         if (close_rounded and (pending_rounded_label.? != box_index or item.rounded_svg_text_owner == null or

@@ -455,6 +455,7 @@ pub const FontSet = struct {
             .resolve = resolve,
             .font_zero_advance_64 = if (self.captured != null) capturedZeroAdvance else null,
             .position_ascii = if (self.captured != null) positionAscii else null,
+            .position_decimal_label = if (self.captured != null) positionDecimalLabel else null,
             .position_card_single_ascii = if (self.captured != null) positionCapturedSingleAscii else null,
             .position_local_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalAscii else null,
             .position_table_ascii = if (self.captured == null and self.regular_sfnt != null) positionTableAscii else null,
@@ -582,6 +583,24 @@ pub const FontSet = struct {
     fn positionCapturedSingleAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
         if (req.text.len != 1 or req.text[0] <= ' ' or req.text[0] > '~') return null;
         return positionCapturedAscii(ctx, req, out, true);
+    }
+
+    fn positionDecimalLabel(raw: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        return self.positionCapturedDecimalLabel(req, out);
+    }
+
+    /// Measured normal-feature decimal label. A complete glyph run is
+    /// verified and kerned, not synthesized from single-digit widths.
+    pub fn positionCapturedDecimalLabel(self: *const FontSet, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        if (req.text.len < 2 or req.text.len > 12 or !req.features.isNormal() or req.ligatures != .normal or req.letter_spacing_px != 0)
+            return null;
+        for (req.text) |c| if (!std.ascii.isDigit(c)) return null;
+        const face = positionCapturedAscii(self, req, out, true) orelse return null;
+        const captured = self.captured orelse return null;
+        if (!captured.inline_band_ink[face.face_id - CapturedFonts.first_id] or
+            req.weight != 600 or (req.font_px != 32 and req.font_px != 48)) return null;
+        return face;
     }
 
     fn positionCapturedAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph, allow_single: bool) ?intake.FaceMetrics {
@@ -879,6 +898,8 @@ pub const FontSet = struct {
         if (self.captured) |fonts| {
             const slot = id - CapturedFonts.first_id;
             if (fonts.inline_band_strut[slot] and req.font_px == 16) out.capture_inline_band_role = .strut;
+            if (fonts.inline_band_strut[slot] and req.font_px == 24 and req.weight == 500)
+                out.capture_inline_band_role = .strut_24_regular_for_500;
             if (fonts.inline_band_ink[slot] and (req.font_px == 24 or req.font_px == 32)) out.capture_inline_band_role = .ink;
         }
         if (id == ahem_face_id) {

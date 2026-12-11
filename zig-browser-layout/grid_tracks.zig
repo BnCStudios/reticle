@@ -36,6 +36,7 @@ pub const Axis = struct {
     /// Opt-in by the stock offline capture profile, not generic CSS
     /// arithmetic. Only explicit equal 1fr tracks with zero resolved minima.
     pinned_equal_flex_rounding: bool = false,
+    equal_half_partition_witnessed: bool = false,
 };
 
 pub const Mode = enum { row_sparse, row_dense, column_sparse, column_dense };
@@ -183,6 +184,28 @@ fn axes(axis: Axis) Error!AxisResult {
     const gap = try resolve(axis.gap, axis.available);
     const gaps = @as(u64, gap) * (axis.tracks.len - 1);
     if (gaps > max_extent) return error.ExtentLimit;
+    if (axis.equal_half_partition_witnessed) {
+        const available = axis.available orelse return error.UnsupportedIndefiniteTrack;
+        if (axis.tracks.len != 12 or axis.alignment != .start or available <= gaps or
+            (available - gaps) % 2 != 0) return error.UnsupportedFractionalTrack;
+        for (axis.tracks) |track| {
+            if (track != .flex or track.flex.factor != scale or track.flex.minimum_is_auto or
+                track.flex.minimum != .px_64 or track.flex.minimum.px_64 != 0)
+                return error.UnsupportedIntrinsicTrack;
+        }
+        const free = available - @as(u32, @intCast(gaps));
+        var result: AxisResult = .{ .extent = available };
+        var before: u32 = 0;
+        for (result.slots[0..12], 0..) |*slot, i| {
+            // The sole observable internal edge is the exact halfway
+            // edge. Retain all 12 indices but carry the residual to each
+            // partition boundary without floating accumulated drift.
+            const end = @as(u32, @intCast(@as(u64, free) * (i + 1) / 12));
+            slot.* = .{ .offset = try sum(before, @as(u32, @intCast(i)) * gap), .size = end - before };
+            before = end;
+        }
+        return result;
+    }
     if (try pinnedEqualFlex(axis, gap, @intCast(gaps))) |pinned| return pinned;
     var result: AxisResult = .{ .extent = 0 };
     var factors: [max_tracks]u32 = @splat(0);

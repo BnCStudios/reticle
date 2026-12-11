@@ -32,6 +32,7 @@ pub const GridTemplate = struct {
     align_items_at_center: bool = false,
     allow_visible_overflow: bool = false,
     pinned_equal_flex_rounding: bool = false,
+    checked_dual_text_halves: bool = false,
 };
 const flex_rows = @import("flex_row.zig");
 const advanced_flex = @import("flex_advanced.zig");
@@ -229,7 +230,7 @@ pub const FaceMetrics = struct {
     /// Only consumers with the initial pinned Chromium profile may use it.
     pinned_capture_integral_baseline: bool = false,
     /// Exact captured metrics policy for a calibrated mixed-font inline box.
-    capture_inline_band_role: enum { none, strut, ink } = .none,
+    capture_inline_band_role: enum { none, strut, strut_24_regular_for_500, ink } = .none,
     /// Whole shaped run, not isolated nominal advances. Left edge is
     /// proved nonnegative by the producer before it sets this witness.
     positioned_inline_ink: ?struct { above: u32, below: u32, right: u32 } = null,
@@ -588,6 +589,7 @@ pub const Block = struct {
     owned_grid_card_role: OwnedGridCard.Role = .none,
     grid_card_text: ?CardTextAlignment = null,
     grid_direct_heading: bool = false,
+    grid_direct_decimal_label: bool = false,
     grid_direct_inline_band: bool = false,
     grid_heading_margin_after_64: u32 = 0,
     grid_card_weighted_suffix: bool = false,
@@ -3625,7 +3627,21 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
     var computed_rows: [grid.max_tracks]grid.Track = undefined;
     const columns = try resolveGridAutoMinimum(col_tracks, cells, selected, children, &computed_columns, true);
     var column_geometry: [grid.max_tracks]grid.Slice = undefined;
+    if (template.checked_dual_text_halves) {
+        if (!template.pinned_equal_flex_rounding or template.column_repeat != null or
+            template.row_repeat != null or leading.columns != 0 or leading.rows != 0 or
+            col_explicit != 12 or placement.columns != 12 or placement.rows != 1 or
+            row_explicit != 0 or selected.len != 2 or !children[0].grid_direct_decimal_label or
+            !completeDirectGridBand(children[1]) or !provedGridCardText(children[0]) or
+            !provedGridCardText(children[1]))
+            return error.UnsupportedGridScope;
+        for (cells, selected, 0..) |cell, item, i| {
+            if (cell.row != 0 or cell.column != i * 6 or item.column_span != 6 or item.row_span != 1)
+                return error.UnsupportedGridScope;
+        }
+    }
     const columns_axis: grid.Axis = .{ .tracks = columns, .available = width_64, .gap = .{ .px_64 = col_gap },
+        .equal_half_partition_witnessed = template.checked_dual_text_halves,
         .alignment = template.align_columns, .pinned_equal_flex_rounding = template.pinned_equal_flex_rounding and
             template.column_repeat == null and leading.columns == 0 and placement.columns == col_explicit };
     if (columns.len != 0) _ = try grid.sizeTracks(columns_axis, &column_geometry);
@@ -3992,10 +4008,13 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             const host = container orelse return error.UnsupportedOwnedGridCard;
             const heading_scope = block.grid_direct_heading and blocks[host].grid_template != null and
                 blocks[host].grid_template.?.pinned_equal_flex_rounding and block.grid_heading_margin_after_64 <= 128 * subpixels_per_px;
+            const label_scope = block.grid_direct_decimal_label and !block.grid_direct_heading and
+                block.grid_heading_margin_after_64 == 0 and blocks[host].grid_template != null and
+                blocks[host].grid_template.?.checked_dual_text_halves;
             const band_scope = completeDirectGridBand(block) and !block.grid_direct_heading and blocks[host].grid_template != null and
                 blocks[host].grid_template.?.pinned_equal_flex_rounding;
             const card_scope = !block.grid_direct_heading and block.grid_heading_margin_after_64 == 0 and blocks[host].owned_grid_card_role == .card;
-            if (!provedGridCardText(block) or grid_area == null or (!heading_scope and !card_scope and !band_scope) or
+            if (!provedGridCardText(block) or grid_area == null or (!heading_scope and !label_scope and !card_scope and !band_scope) or
                 grid_inline != .stretch or grid_block != .stretch) return error.UnsupportedOwnedGridCard;
             break :owned align_mode;
         } else null;
