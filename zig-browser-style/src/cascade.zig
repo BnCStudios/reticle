@@ -1207,6 +1207,11 @@ pub const Program = struct {
             error.OutOfMemory => return error.VariableLimit,
             else => |e| return e,
         };
+        // This allocator owns only local scratch. Never return a pointer
+        // to a computed gradient allocated within this compatibility call.
+        if (result.style.background_image) |image| {
+            if (image.horizontal == .diagonal_computed) return error.UncertifiedComputedValue;
+        }
         return result.style;
     }
 
@@ -1555,7 +1560,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = direct_vector_fill }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = direct_vector_fill, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -3860,7 +3865,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false };
+const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -4867,6 +4872,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return @field(parent.style, field);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return null;
         if (comptime std.mem.eql(u8, field, "background_image")) {
+            if (StaticBackground.DiagonalLinear.candidate(value)) {
+                const gradient = StaticBackground.DiagonalLinear.parse(value) catch return error.UncertifiedComputedValue;
+                const a = bases.gradient_allocator orelse return error.UncertifiedComputedValue;
+                const owned = a.create(StaticBackground.DiagonalLinear.Gradient) catch return error.VariableLimit;
+                owned.* = gradient;
+                return .{ .raw = "", .horizontal = .{ .diagonal_computed = owned } };
+            }
             if (StaticBackground.Layered.candidate(value))
                 return .{ .raw = "", .layered = StaticBackground.Layered.parse(value) catch return error.UncertifiedComputedValue };
         }
@@ -5211,7 +5223,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
                     return declarations.putDeferred(field, index, .{ .repeating_background = value }, important);
             }
             const supported = if (comptime std.mem.eql(u8, field, "background_image"))
-                std.ascii.startsWithIgnoreCase(value, "linear-gradient(to right,")
+                std.ascii.startsWithIgnoreCase(value, "linear-gradient(to right,") or StaticBackground.DiagonalLinear.candidate(value)
             else if (comptime std.mem.eql(u8, field, "background_position"))
                 std.ascii.startsWithIgnoreCase(value, "left ")
             else if (comptime std.mem.eql(u8, field, "background_size"))
@@ -10307,4 +10319,9 @@ test "fixed capture recovers confirmed invalid identifiers without ignoring real
     try std.testing.expect(!provablyInvalidCaptureDeclaration("min-width", "max-content"));
     try std.testing.expect(!provablyInvalidCaptureDeclaration("max-width", "-webkit-fill-available"));
     try std.testing.expect(!provablyInvalidCaptureDeclaration("min-width", "calc(10px)"));
+}
+
+test "archived diagonal variable declarations are typed without admitting a signed-axis matrix" {
+    try checkArchiveInline("background-image:linear-gradient(-45.00deg, var(--peel-paper) 23.20px, var(--peel-shade) 61.20px, var(--peel-highlight) 76.20px, var(--peel-crease) 79.20px)");
+    try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("transform:translate(-112px, -112px) matrix(-0.0000, -1.0000, -1.0000, -0.0000, 0, 0)"));
 }

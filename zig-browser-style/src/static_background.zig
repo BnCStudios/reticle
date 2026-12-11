@@ -1,6 +1,7 @@
 //! Inert CSS data-SVG image syntax. Validating declarations never performs I/O.
 const std = @import("std");
 pub const IndexedPng = @import("indexed_png.zig");
+pub const DiagonalLinear = @import("diagonal_linear.zig");
 pub const Layered = @import("layered_gradient.zig");
 pub const Conic = @import("conic_gradient.zig");
 const cssom = @import("cssom_values.zig");
@@ -26,7 +27,13 @@ pub const Decl = struct {
     conic: ?Conic.Gradient = null,
     layered: ?Layered.Gradients = null,
     tiled_sizes: ?[2]Layered.Tile = null,
-    horizontal: union(enum) { untyped, image: HorizontalBands.Bands, position: HorizontalBands.Position } = .untyped,
+    horizontal: union(enum) {
+        untyped,
+        image: HorizontalBands.Bands,
+        position: HorizontalBands.Position,
+        diagonal_authored,
+        diagonal_computed: *const DiagonalLinear.Gradient,
+    } = .untyped,
     repeating_diagonal_315: ?DiagonalInk = null,
 };
 pub const ws = " \r\n\t\x0c";
@@ -399,6 +406,10 @@ pub fn declaration(name: []const u8, raw: []const u8) Fault!Decl {
         if (Conic.candidate(raw))
             return .{ .raw = raw, .conic = Conic.parse(raw) catch return error.UnsupportedBackgroundImage };
         if (hardStopPair(raw)) |stops| return .{ .raw = raw, .hard_stops = stops } else |_| {}
+        if (DiagonalLinear.candidate(raw)) {
+            _ = DiagonalLinear.parse(raw) catch return error.UnsupportedBackgroundImage;
+            return .{ .raw = raw, .horizontal = .diagonal_authored };
+        }
         if (repeatingDiagonal315(raw)) |ink| return .{ .raw = raw, .repeating_diagonal_315 = ink } else |_| {}
         if (ownedHorizontalDeclaration(name, raw)) |typed| return typed else |_| {}
         _ = try source(raw);

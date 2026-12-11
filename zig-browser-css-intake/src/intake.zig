@@ -343,7 +343,10 @@ pub const SvgBackground = union(enum) {
     diagonal: static_svg_background.RepeatDiagonal,
     conic: ConicPaint,
     layered: LayeredPaint,
+    diagonal_linear: DiagonalLinearPaint,
 };
+pub const DiagonalLinearPaint = struct { index: u8, rect: layout.Rect };
+const max_diagonal_gradients = 8;
 pub const LayeredPaint = struct { value: cascade.StaticBackground.Layered.Resolved, rect: layout.Rect };
 pub const ConicPaint = struct { gradient: cascade.StaticBackground.Conic.Gradient, rect: layout.Rect, radius: u32 };
 const static_svg_background = @import("static_svg_background.zig");
@@ -380,6 +383,8 @@ pub const Frame = struct {
     svg_path_count: u8 = 0,
     svg_graphics: [layout.max_blocks]?SvgGraphic = @splat(null),
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
+    diagonal_gradients: [max_diagonal_gradients]cascade.StaticBackground.DiagonalLinear.Gradient = undefined,
+    diagonal_gradient_count: u8 = 0,
     card_decorations: [32]CardDecoration = undefined,
     card_decoration_count: u8 = 0,
     card_rasters: [4]CardRaster = undefined,
@@ -11277,6 +11282,36 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .bottom = plan.style.border_width orelse 0,
                 .left = plan.style.border_width orelse 0,
             };
+            const background = plan.style.background_image.?;
+            if (background.horizontal == .diagonal_authored or background.horizontal == .diagonal_computed) {
+                const area = @as(u64, box.rect.width) * box.rect.height;
+                if (!std.meta.eql(border, layout.Insets{}) or plan.style.hasCornerPaint() or
+                    (plan.style.background_clip orelse .border_box) != .border_box or
+                    (plan.style.background_attachment orelse .scroll) != .scroll or
+                    plan.style.background_size != null or plan.style.background_position != null or
+                    plan.style.background_repeat != null or box.continuations != null or
+                    box.horizontal != null or box.precise != null or options.scroll_y != 0 or
+                    area == 0 or area > cascade.StaticBackground.DiagonalLinear.max_pixels)
+                    return error.UnsupportedBackgroundSvgScope;
+                var ancestor: ?u16 = if (plan.id != 0 and plan.id <= doc.nodes.len) @intCast(plan.id - 1) else return error.UnsupportedBackgroundSvgScope;
+                while (ancestor) |n| : (ancestor = doc.nodes[n].parent) {
+                    const st = states[n].computed.style;
+                    if (hasTranslation(st) or (st.filter != null and st.filter.? != .none) or
+                        (st.backdrop_filter != null and st.backdrop_filter.? != .none) or
+                        (st.opacity orelse 1) != 1)
+                        return error.UnsupportedBackgroundSvgScope;
+                }
+                if (next.diagonal_gradient_count == max_diagonal_gradients) return error.LayeredRasterLimit;
+                const slot = next.diagonal_gradient_count;
+                next.diagonal_gradients[slot] = switch (background.horizontal) {
+                    .diagonal_authored => cascade.StaticBackground.DiagonalLinear.parse(background.raw) catch return error.UnsupportedBackgroundSvgScope,
+                    .diagonal_computed => |value| value.*,
+                    else => unreachable,
+                };
+                next.diagonal_gradient_count += 1;
+                next.background_svgs[i] = .{ .diagonal_linear = .{ .index = slot, .rect = box.rect } };
+                break :bg null;
+            }
             if (plan.style.background_image.?.layered) |layers| {
                 const static_shape = @as(u64, box.rect.width) * box.rect.height;
                 if (!std.meta.eql(border, layout.Insets{}) or hasTranslation(plan.style) or percentagePaddingFor(plan.style).any() or

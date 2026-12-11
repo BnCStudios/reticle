@@ -1586,6 +1586,11 @@ pub fn paintSdrSample(raw: []const u8, context: Context) ?[4]u8 {
     return .{ quantize(rgba[0]), quantize(rgba[1]), quantize(rgba[2]), quantize(rgba[3]) };
 }
 
+/// Unquantized color for interpolation before the final device-space conversion.
+pub fn paintSdrUnquantized(raw: []const u8, context: Context) ?[4]f64 {
+    return usedSdr(trim(raw), context);
+}
+
 /// Bounded solid background sample.
 pub const paintSolidBackground = paintSdrSample;
 

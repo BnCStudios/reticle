@@ -773,6 +773,7 @@ const PaintMaterial = union(enum) {
     pattern_rect: PatternRect,
     repeat_diagonal: struct { clip: layout.Rect, x: i64, y: i64, scroll: u32, tint: [4]f32 },
     layered: intake.LayeredPaint,
+    diagonal_linear: struct { paint: intake.DiagonalLinearPaint, page: *const intake.Frame },
     conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
     underline: Underline,
@@ -789,6 +790,10 @@ fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, be
 fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before: usize, page: *const intake.Frame, box: usize, scroll: u32) !bool {
     const bg = page.background_svgs[box] orelse return false;
     switch (bg) {
+        .diagonal_linear => |paint| {
+            if (scroll != 0) return error.LayeredRasterLimit;
+            try addEvent(events, allocator, before, .{ .diagonal_linear = .{ .paint = paint, .page = page } });
+        },
         .layered => |paint| {
             if (scroll != 0) return error.LayeredRasterLimit;
             try addEvent(events, allocator, before, .{ .layered = paint });
@@ -1817,6 +1822,20 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,");
                     try w.writeAll(b64);
                     try w.writeAll("\"/>\n");
+                },
+                .diagonal_linear => |event| {
+                    if (in_group or event.paint.index >= event.page.diagonal_gradient_count) return error.LayeredRasterLimit;
+                    const paint = event.paint;
+                    const rect = paint.rect;
+                    layered_pixels += @as(u64, rect.width) * rect.height;
+                    if (layered_pixels > 600_000) return error.LayeredRasterLimit;
+                    const png = try conic_png.encodeDiagonalLinear(allocator, event.page.diagonal_gradients[paint.index], rect.width, rect.height, rect.x, rect.y);
+                    defer allocator.free(png);
+                    const encoder = std.base64.standard.Encoder;
+                    const encoded = try allocator.alloc(u8, encoder.calcSize(png.len));
+                    defer allocator.free(encoded);
+                    _ = encoder.encode(encoded, png);
+                    try w.print("<image data-kind=\"native-diagonal-linear-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{ rect.x, rect.y, rect.width, rect.height, encoded });
                 },
                 .layered => |layered| {
                     // Non-local/group dither phases are not inferred.
