@@ -26,6 +26,8 @@ pub const Track = union(enum) {
     auto_above: u32, // a definite pixel minimum, in the subpixel lattice
 };
 
+pub const AutoRepeat = struct { start: usize, len: usize, collapse: bool = false };
+
 pub const Alignment = enum { start, end, center, space_between, space_around, space_evenly };
 
 pub const Axis = struct {
@@ -95,7 +97,7 @@ fn sum(a: u32, b: u32) Error!u32 {
     return @intCast(result);
 }
 
-fn resolve(length: Length, basis: ?u32) Error!u32 {
+pub fn resolve(length: Length, basis: ?u32) Error!u32 {
     const px: u64 = switch (length) {
         .px_64 => |px| px,
         .percent => |fraction| blk: {
@@ -168,7 +170,7 @@ fn pinnedEqualFlex(axis: Axis, gap: u32, all_gaps: u32) Error!?AxisResult {
         // A measured auto minimum may be positive. This equal-fraction
         // algorithm applies only when no actual track would freeze.
         if (end - before < axis.tracks[i].flex.minimum.px_64) return null;
-        const offset: u32 = @as(u32,@intCast(i)) * gap;
+        const offset: u32 = @as(u32, @intCast(i)) * gap;
         slot.* = .{ .offset = try sum(before, offset), .size = end - before };
         before = end;
     }
@@ -320,6 +322,46 @@ pub fn sizeTracks(axis: Axis, output: []Slice) Error!u32 {
     const result = try axes(axis);
     @memcpy(output[0..axis.tracks.len], result.slots[0..axis.tracks.len]);
     return result.extent;
+}
+
+/// Expand the authored repeat's native track sequence. CSSOM and paint
+/// share repeat counting but may consume different views of empty auto-fit.
+/// A UI may witness its minimum repeat counting breadth independently.
+pub fn expandAutoRepeat(tracks: []const Track, repeat: ?AutoRepeat, basis: ?u32, gap: u32, repeat_floor: u32, out: *[max_tracks]Track) (Error || error{UnsupportedGridScope})!usize {
+    if (tracks.len > out.len) return error.Capacity;
+    const region = repeat orelse {
+        @memcpy(out[0..tracks.len], tracks);
+        return tracks.len;
+    };
+    if (region.len == 0 or region.start >= tracks.len or region.len > tracks.len - region.start)
+        return error.UnsupportedGridScope;
+    var outside_repeat: u64 = 0;
+    var cycle: u64 = 0;
+    for (tracks, 0..) |track, i| {
+        const definite: Length = switch (track) {
+            .fixed => |length| length,
+            .bounded => |caps| caps.maximum,
+            .auto_above => |minimum| .{ .px_64 = minimum },
+            .flex => |flex| if (flex.minimum_is_auto) return error.UnsupportedGridScope else flex.minimum,
+            else => return error.UnsupportedGridScope,
+        };
+        if (definite != .px_64) return error.UnsupportedGridScope;
+        if (i >= region.start and i < region.start + region.len) {
+            cycle += @as(u64, @max(definite.px_64, repeat_floor)) + gap;
+        } else outside_repeat += @as(u64, definite.px_64) + gap;
+    }
+    if (cycle == 0) return error.UnsupportedGridScope;
+    const repeat_count: u64 = if (basis) |available| @max(1, ((@as(u64, available) + gap) -| outside_repeat) / cycle) else 1;
+    const expanded = tracks.len - region.len + repeat_count * region.len;
+    if (expanded > out.len) return error.Capacity;
+    @memcpy(out[0..region.start], tracks[0..region.start]);
+    var written = region.start;
+    for (0..repeat_count) |_| {
+        @memcpy(out[written..][0..region.len], tracks[region.start..][0..region.len]);
+        written += region.len;
+    }
+    @memcpy(out[written..@intCast(expanded)], tracks[region.start + region.len ..]);
+    return @intCast(expanded);
 }
 
 fn mask(column: usize, span: usize) u64 {

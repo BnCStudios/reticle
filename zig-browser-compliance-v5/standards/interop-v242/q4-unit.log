@@ -1,0 +1,5 @@
+1/4 background_q4.test.three verified device spans preserve full high contrast Chromium control digests...OK
+2/4 indexed_png.test.indexed draw reconstructs all row filters, split IDAT and partial palette alpha...OK
+3/4 indexed_png.test.a CRC-valid source with an invalid palette index cannot publish a partial image...OK
+4/4 indexed_png.test.opaque RGB uses three-byte neighbors for all five filters without changing indexed admission...OK
+All 4 tests passed.

@@ -4754,6 +4754,17 @@ fn trackNames(out: *Serial, group: []const u8, keep_empty: bool) Fault!void {
         try out.add("[]");
     }
 }
+fn trackRepeatInteger(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    const specified_count = try integerRangeToken(raw, 1);
+    // The specified serial retains calc(). A computed track list resolves
+    // the same typed number as integer grid placement and clamps its range.
+    const c = context orelse return specified_count;
+    if (number(specified_count.slice()) != null) return specified_count;
+    const computed_count = try gridInteger(raw, c);
+    const n = number(computed_count.slice()) orelse return error.Unsupported;
+    return if (n < 1) one("1") else computed_count;
+}
+
 fn trackList(input: []const u8, ctx: ?LengthContext, template: bool, nested: bool) Fault!Tracks {
     var rest = try trackSkip(input);
     var result: Tracks = .{ .value = .{}, .fixed = true, .count = 0 };
@@ -4801,7 +4812,7 @@ fn trackList(input: []const u8, ctx: ?LengthContext, template: bool, nested: boo
             const auto = word(count, "auto-fill auto-fit");
             if (auto != null and auto_repeat) return error.Invalid;
             auto_repeat = auto_repeat or auto != null;
-            const multiplier = if (auto) |key| try one(key) else try integerRangeToken(count, 1);
+            const multiplier = if (auto) |key| try one(key) else try trackRepeatInteger(count, ctx);
             const inner = try trackList(tracks, ctx, true, true);
             try result.value.add("repeat(");
             try result.value.add(multiplier.slice());

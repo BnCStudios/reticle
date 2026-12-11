@@ -13,7 +13,7 @@ const subgrid_scene = @import("grid_subgrid_scene.zig");
 const grid_subgrid = @import("grid_subgrid.zig");
 pub const GridItemAlignment = enum { stretch, start, center, end };
 pub const GridTemplate = struct {
-    pub const Repeat = struct { start: usize, len: usize, collapse: bool = false };
+    pub const Repeat = grid.AutoRepeat;
     columns: []const grid.Track,
     rows: []const grid.Track,
     subgrid_columns: bool = false,
@@ -3218,39 +3218,7 @@ fn resolveGridAutoMinimum(
 }
 
 fn expandAutoFill(tracks: []const grid.Track, repeat: ?GridTemplate.Repeat, basis: ?u32, gap: u32, out: *[grid.max_tracks]grid.Track) LayoutError!usize {
-    if (tracks.len > out.len) return error.Capacity;
-    const region = repeat orelse {
-        @memcpy(out[0..tracks.len], tracks);
-        return tracks.len;
-    };
-    if (region.len == 0 or region.start >= tracks.len or region.len > tracks.len - region.start)
-        return error.UnsupportedGridScope;
-    var fixed: u64 = 0;
-    var cycle: u64 = 0;
-    for (tracks, 0..) |track, i| {
-        const definite: grid.Length = switch (track) {
-            .fixed => |length| length,
-            .bounded => |caps| caps.maximum,
-            .auto_above => |minimum| .{ .px_64 = minimum },
-            .flex => |flex| if (flex.minimum_is_auto) return error.UnsupportedGridScope else flex.minimum,
-            else => return error.UnsupportedGridScope,
-        };
-        if (definite != .px_64) return error.UnsupportedGridScope;
-        const segment = @as(u64, definite.px_64) + gap;
-        if (i >= region.start and i < region.start + region.len) cycle += segment else fixed += segment;
-    }
-    if (cycle == 0) return error.UnsupportedGridScope;
-    const repeat_count: u64 = if (basis) |available| @max(1, ((@as(u64, available) + gap) -| fixed) / cycle) else 1;
-    const expanded = tracks.len - region.len + repeat_count * region.len;
-    if (expanded > out.len) return error.Capacity;
-    @memcpy(out[0..region.start], tracks[0..region.start]);
-    var written = region.start;
-    for (0..repeat_count) |_| {
-        @memcpy(out[written..][0..region.len], tracks[region.start..][0..region.len]);
-        written += region.len;
-    }
-    @memcpy(out[written..@intCast(expanded)], tracks[region.start + region.len ..]);
-    return @intCast(expanded);
+    return grid.expandAutoRepeat(tracks, repeat, basis, gap, 0, out);
 }
 
 const SignedGridAxis = struct { start: ?i32 = null, span: usize = 1 };

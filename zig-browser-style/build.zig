@@ -54,10 +54,17 @@ pub fn build(b: *std.Build) void {
         }),
     });
     b.step("cssom-typed-numeric-probe", "Build the native CSS Typed OM numeric probe").dependOn(&b.addInstallArtifact(typed_probe, .{}).step);
+    const cssom_grid_tracks = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-layout/grid_tracks.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
     const comp_mod = b.createModule(.{ .root_source_file = b.path("src/cssom_computed.zig"), .target = target, .optimize = optimize });
+    comp_mod.addImport("grid_tracks", cssom_grid_tracks);
     const comp_tests = b.addRunArtifact(b.addTest(.{ .root_module = comp_mod }));
     b.step("test-cssom-computed", "Verify bounded computed style semantics").dependOn(&comp_tests.step);
     const comp_probe = b.addExecutable(.{ .name = "zig-cssom-computed-probe", .root_module = b.createModule(.{ .root_source_file = b.path("src/cssom_computed_probe.zig"), .target = target, .optimize = optimize }) });
+    comp_probe.root_module.addImport("grid_tracks", cssom_grid_tracks);
     b.step("cssom-computed-probe", "Build bounded computed style probe").dependOn(&b.addInstallArtifact(comp_probe, .{}).step);
     const color_mod = b.createModule(.{ .root_source_file = b.path("src/color_cssom.zig"), .target = target, .optimize = optimize });
     const color_tests = b.addRunArtifact(b.addTest(.{ .root_module = color_mod }));

@@ -33,6 +33,9 @@ pub fn main(init: std.process.Init) u8 {
 fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2 or args[1].len == 0) return error.InvalidPort;
+    if (args.len >= 5 and std.mem.eql(u8, args[2], "--document-path") and
+        std.mem.eql(u8, args[4], "--captured-scripted"))
+        return runCapturedScripted(init, args[1], args[3], args[5..]);
     if (std.mem.eql(u8, args[1], "scroll-fixture")) return @import("scroll_fixture.zig").run(init, args[2..]);
     if (std.mem.eql(u8, args[1], "linked-scroll-fixture")) return @import("linked_scroll_fixture.zig").run(init, args[2..]);
     if (std.mem.eql(u8, args[1], "linked-scroll-pair")) return @import("linked_scroll_pair.zig").run(init, args[2..], diagnostics);
@@ -707,6 +710,63 @@ fn runJourney(host: *JourneyHost, port: u16, path: []const u8) !void {
         };
         try writeJourneyView(&stdout.interface, state);
     }
+}
+
+/// A deliberately separate, single-sheet loopback event profile. Both
+/// resources are explicitly pinned; the origin is identity only.
+fn runCapturedScripted(init: std.process.Init, port_raw: []const u8, path: []const u8, args: []const []const u8) !void {
+    if (args.len < 4 or (args.len - 4) % 3 != 0 or (args.len - 4) / 3 > 8)
+        return error.InvalidCapturedScriptedArguments;
+    const count = (args.len - 4) / 3;
+    const Activation = struct { generation: u32, id: []const u8 };
+    var activations: [8]Activation = undefined;
+    for (activations[0..count], 0..) |*action, i| {
+        const offset = 4 + 3 * i;
+        if (!std.mem.eql(u8, args[offset], "--activate")) return error.InvalidCapturedScriptedArguments;
+        action.* = .{
+            .generation = try number(u32, args[offset + 1], error.InvalidCapturedScriptedArguments),
+            .id = args[offset + 2],
+        };
+    }
+    const port = try number(u16, port_raw, error.InvalidPort);
+    const origin = try transport.CaptureOrigin.parse(args[0]);
+    const html_sha = try captureScriptedSha(args[1]);
+    const href = args[2];
+    const css_sha = try captureScriptedSha(args[3]);
+    var canonical_buffer: [513]u8 = undefined;
+    const route = try transport.capturedStylesheetPath(path, origin, href, &canonical_buffer);
+    if (std.mem.eql(u8, path, route)) return error.InvalidCapturedScriptedArguments;
+
+    const html_buf = try init.gpa.alloc(u8, paint.document_byte_limit);
+    defer init.gpa.free(html_buf);
+    const captured = try transport.fetchDocumentForInitialSnapshotAt(init.io, port, path, html_buf);
+    if (captured.refresh_present) return error.UnsupportedScriptedRefresh;
+    var actual: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(captured.body, &actual, .{});
+    if (!std.mem.eql(u8, &actual, &html_sha)) return error.StylesheetIntegrityMismatch;
+    const css_buf = try init.gpa.alloc(u8, scripted.max_sealed_stylesheet_bytes);
+    defer init.gpa.free(css_buf);
+    const css = try transport.fetchCapturedStylesheetAt(init.io, port, path, origin, href, css_buf);
+    const sealed = try scripted.SealedStylesheet.init(init.gpa, html_sha, href, css_sha, css);
+    defer sealed.deinit();
+    var page = try scripted.Page.initWithStyles(init.gpa, captured.body, &sealed);
+    defer page.deinit();
+    for (activations[0..count]) |action| try page.activate(action.generation, action.id);
+
+    var snapshot: std.Io.Writer.Allocating = .init(init.gpa);
+    defer snapshot.deinit();
+    try paint.paintFrame(init.gpa, page.frame, scripted.view, page.generation, .{ .state = &page, .lookup = lookupHandler }, &snapshot.writer);
+    var out_buf: [4096]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &out_buf);
+    try stdout.interface.writeAll(snapshot.written());
+    try stdout.interface.flush();
+}
+
+fn captureScriptedSha(raw: []const u8) ![32]u8 {
+    if (raw.len != 64) return error.InvalidCapturedScriptedArguments;
+    var digest: [32]u8 = undefined;
+    _ = std.fmt.hexToBytes(&digest, raw) catch return error.InvalidCapturedScriptedArguments;
+    return digest;
 }
 
 const LocalStylesheets = struct {

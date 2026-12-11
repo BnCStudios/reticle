@@ -4,6 +4,7 @@ const std = @import("std");
 const values = @import("cssom_values.zig");
 const Tokens = @import("visual_values.zig").Tokens;
 const Extra = @import("computed_extra.zig");
+const GridResolved = @import("cssom_grid_resolved.zig");
 const Color = @import("color_cssom.zig");
 const Scheme = @import("color_scheme.zig");
 const S = values.Serial;
@@ -93,6 +94,9 @@ pub const Context = struct {
     target_tag: []const u8 = "div",
     target_sibling_index: ?u32 = null,
     target_sibling_count: ?u32 = null,
+    /// DOM witness of no element children or non-whitespace text; the
+    /// scoped setup also rejects generated content and other layout effects.
+    target_empty_grid: bool = false,
     target_parent: []const u8 = "body",
     target_ancestry: []const []const u8 = &.{},
     /// A real direct HTML parent in the ordinary horizontal flow profile.
@@ -578,7 +582,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const active_shadow = isShadowName(prop.name);
     const active_emphasis = same(prop.name, "text-emphasis");
     const active_border_color = Extra.borderColorShorthand(prop.name);
-    const non_grid_tracks = Extra.isGridTemplateTrack(prop.name);
+    const template_tracks = Extra.isGridTemplateTrack(prop.name);
     const physical_inset = word(prop.name, "top right bottom left") != null;
     const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
     // These evaluators share finite typed math and can resolve cqw
@@ -618,7 +622,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 word(d.value, "solid dotted dashed double groove ridge inset outset") != null) continue;
             // A non-grid's serialized computed tracks do not use its
             // rectangular size or the opposite track declaration.
-            if (non_grid_tracks and (Extra.isGridTemplateTrack(d.property) or
+            if (template_tracks and (Extra.isGridTemplateTrack(d.property) or
                 (path.nodeFor(d.selector).? + 1 == path.count and
                     word(d.property, "display width height") != null))) continue;
             if (same(d.property, "writing-mode") and (same(d.value, "horizontal-tb") or
@@ -640,14 +644,18 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             return error.Unsupported;
         }
     }
-    if (non_grid_tracks) {
-        // Genuine grid boxes expose resolved used track sizes. That needs
-        // exact layout/provenance, so this branch must never serialize a
-        // computed-but-unused track list as if it were measured.
+    var grid_axis: ?u32 = null;
+    if (template_tracks) {
         const target = path.count - 1;
         if (winning(ctx, path, target, "display", null)) |decl| {
-            if (word(input(decl), "block inline inline-block flow-root none contents") == null)
-                return error.Unsupported;
+            const terminal = input(decl);
+            if (word(terminal, "grid inline-grid") != null) {
+                if (!ctx.target_empty_grid or !same(ctx.target_tag, "div"))
+                    return error.Unsupported;
+                const axis = if (same(prop.name, "grid-template-columns")) "width" else "height";
+                const authored = winning(ctx, path, target, axis, null) orelse return error.Unsupported;
+                grid_axis = try GridResolved.basis64(explicitPx(authored) orelse return error.Unsupported);
+            } else if (word(terminal, "block inline inline-block flow-root none contents") == null) return error.Unsupported;
         }
     }
     const font = property("font-size").?;
@@ -722,6 +730,8 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 return resolved;
             }
         }
+        if (node + 1 == path.count) if (grid_axis) |available|
+            return GridResolved.value(parent_style.slice(), available);
         if (active_border_color and node + 1 == path.count)
             return Extra.borderColorValue(prop.name, parent_style.slice(), lengths, true);
         if (active_emphasis and node + 1 == path.count)
@@ -1324,4 +1334,27 @@ test "computed tracks on non-grid nodes preserve symbolic structure and local le
     try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "10px", .{
         .inline_history = &.{.{ .property = "grid-template", .value = "1px / 2px" }},
     }).status);
+}
+
+test "empty real grid resolves and retains named used slots rather than guessing layout" {
+    const ctx: Context = .{
+        .target_empty_grid = true,
+        .setup = &.{
+            .{ .selector = "#target", .property = "display", .value = "grid" },
+            .{ .selector = "#target", .property = "width", .value = "100px" },
+            .{ .selector = "#target", .property = "font-size", .value = "10px" },
+        },
+    };
+    try check("grid-template-columns", "[a] 1em [b] repeat(auto-fill, [c] 25% [d]) [e] 1em [f]", ctx, "[a] 10px [b c] 25px [d c] 25px [d c] 25px [d e] 10px [f]");
+    try check("grid-template-columns", "[a] 1em [b] repeat(auto-fit, [c] 25% [d]) [e] 1em [f]", ctx, "[a] 10px [b c] 0px [d c] 0px [d c] 0px [d e] 10px [f]");
+    try check("grid-template-columns", "[a] repeat(2, [b] 1em [c]) [d]", ctx, "[a b] 10px [c b] 10px [c d]");
+    try check("grid-template-columns", "none", ctx, "none");
+    try check("grid-template-columns", "repeat(calc(1 + 3 * sign(100em - 1px)), 150px)", ctx, "150px 150px 150px 150px");
+    try check("grid-template-columns", "repeat(calc(1 - 3 * sign(100em - 1px)), 150px)", ctx, "150px");
+
+    try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "1fr", ctx).status);
+    try std.testing.expectEqual(.unsupported, computed("grid-template-rows", "20%", ctx).status);
+    var no_proof = ctx;
+    no_proof.target_empty_grid = false;
+    try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "10px", no_proof).status);
 }

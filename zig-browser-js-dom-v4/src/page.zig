@@ -6,6 +6,7 @@ const vm = @import("vm");
 const events = @import("events");
 
 pub const max_input = intake.max_input;
+pub const max_sealed_stylesheet_bytes = intake.stylesheet_byte_limit;
 const max_ids = 128;
 const max_handlers = 16;
 const max_text = 192;
@@ -136,11 +137,11 @@ const Index = struct {
     }
 };
 
-fn index(allocator: std.mem.Allocator, source: []const u8) !Index {
+fn index(allocator: std.mem.Allocator, source: []const u8, sealed_profile: bool) !Index {
     const document = try dom.parse(allocator, source, .{ .bytes = max_input, .nodes = 1024, .depth = 64 });
     defer document.deinit(allocator);
     var result: Index = .{};
-    for (document.nodes, 0..) |node, i| {
+    nodes: for (document.nodes, 0..) |node, i| {
         if (node.kind != .element) continue;
         var tag = try Tag.init(source, node.value);
         var id: ?[]const u8 = null;
@@ -172,12 +173,15 @@ fn index(allocator: std.mem.Allocator, source: []const u8) !Index {
             }
         }
         if (dom.eq(node.value, "script")) {
-            const handler_target = click orelse continue;
             var p = node.parent;
             while (p) |ancestor| : (p = document.nodes[ancestor].parent) {
                 const name = document.nodes[ancestor].value;
                 if (dom.eq(name, "template") or dom.eq(name, "svg") or dom.eq(name, "math") or dom.eq(name, "noscript")) break;
             } else {
+                const handler_target = click orelse {
+                    if (sealed_profile) return error.UnboundScriptedStartup;
+                    continue :nodes;
+                };
                 if (!script_plain) return error.ExternalOrUnsupportedScript;
                 const stop = try closing(source, tag.end + 1, node.value);
                 try result.addHandler(handler_target, source[tag.end + 1 .. stop]);
@@ -363,24 +367,90 @@ fn apply(journal: *const Journal, writer: *std.Io.Writer) !void {
     try writer.writeAll(journal.source[at..]);
 }
 
+/// Fully resident, immutable one-sheet authority for the bounded event profile.
+pub const SealedStylesheet = struct {
+    a: std.mem.Allocator,
+    document_sha256: [32]u8,
+    href: []const u8,
+    bytes: []const u8,
+
+    /// The host has already authenticated the fetch origin, route, MIME and
+    /// HTTP policy. Seal the exact authored href and independent byte digest.
+    pub fn init(a: std.mem.Allocator, document_sha256: [32]u8, href: []const u8, expected: [32]u8, body: []const u8) !SealedStylesheet {
+        if (href.len == 0 or href.len > 512 or
+            std.mem.indexOfAny(u8, href, "?#:%&\\") != null or std.mem.startsWith(u8, href, "//"))
+            return error.UnsupportedStylesheetPolicy;
+        for (href) |c| if (c <= ' ' or c >= 0x7f) return error.UnsupportedStylesheetPolicy;
+        if (body.len == 0 or body.len > max_sealed_stylesheet_bytes) return error.StylesheetLimit;
+        if (!std.mem.eql(u8, &sha256(body), &expected)) return error.StylesheetIntegrityMismatch;
+        const owned_href = try a.dupe(u8, href);
+        errdefer a.free(owned_href);
+        const owned_body = try a.dupe(u8, body);
+        return .{ .a = a, .document_sha256 = document_sha256, .href = owned_href, .bytes = owned_body };
+    }
+
+    pub fn deinit(self: SealedStylesheet) void {
+        self.a.free(self.href);
+        self.a.free(self.bytes);
+    }
+
+    fn sha256(bytes: []const u8) [32]u8 {
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+        return digest;
+    }
+
+    const Load = struct {
+        pinned: *const SealedStylesheet,
+        used: bool = false,
+
+        fn load(ctx: *anyopaque, href: []const u8, remaining: usize) ![]const u8 {
+            const self: *Load = @ptrCast(@alignCast(ctx));
+            if (self.used or !std.mem.eql(u8, href, self.pinned.href)) return error.UnlistedCaptureStylesheet;
+            if (self.pinned.bytes.len > remaining) return error.StylesheetLimit;
+            self.used = true;
+            return self.pinned.bytes;
+        }
+    };
+};
+
 pub const Page = struct {
     a: std.mem.Allocator,
     source: []u8,
     map: Index,
     frame: *intake.Frame,
+    styles: ?*const SealedStylesheet = null,
     generation: u32 = 1,
     last_click_prevented: ?bool = null,
 
     pub fn init(a: std.mem.Allocator, html: []const u8) !Page {
+        return initCandidate(a, html, null);
+    }
+
+    /// The immutable stylesheet owner must outlive this page and its candidates.
+    pub fn initWithStyles(a: std.mem.Allocator, html: []const u8, styles: *const SealedStylesheet) !Page {
+        if (html.len > max_input) return error.InputLimit;
+        if (!std.mem.eql(u8, &SealedStylesheet.sha256(html), &styles.document_sha256))
+            return error.StylesheetIntegrityMismatch;
+        return initCandidate(a, html, styles);
+    }
+
+    fn initCandidate(a: std.mem.Allocator, html: []const u8, styles: ?*const SealedStylesheet) !Page {
         if (html.len > max_input) return error.InputLimit;
         const source = try a.dupe(u8, html);
         errdefer a.free(source);
         const frame = try a.create(intake.Frame);
         errdefer a.destroy(frame);
         frame.* = .{};
-        const map = try index(a, source);
-        try intake.build(a, source, view, frame);
-        return .{ .a = a, .source = source, .map = map, .frame = frame };
+        const map = try index(a, source, styles != null);
+        if (styles) |sealed| {
+            var state: SealedStylesheet.Load = .{ .pinned = sealed };
+            try intake.buildWithStyles(a, source, view, .{ .ctx = &state, .load = SealedStylesheet.Load.load }, frame);
+            if (!state.used) return error.UnlistedCaptureStylesheet;
+        } else {
+            try intake.build(a, source, view, frame);
+        }
+        return .{ .a = a, .source = source, .map = map, .frame = frame, .styles = styles };
     }
 
     pub fn deinit(self: *Page) void {
@@ -405,7 +475,7 @@ pub const Page = struct {
         var output: std.Io.Writer.Allocating = .init(self.a);
         defer output.deinit();
         try apply(&journal, &output.writer);
-        var candidate = try Page.init(self.a, output.written());
+        var candidate = try initCandidate(self.a, output.written(), self.styles);
         candidate.generation = next;
         candidate.last_click_prevented = result.default_prevented;
         self.deinit();
@@ -482,4 +552,52 @@ test "rejected layout preserves action and revision; another action can then com
     try page.activate(1, "retry");
     try std.testing.expectEqual(@as(u32, 2), page.generation);
     try std.testing.expectEqualStrings("Saved", page.frame.label(page.map.elements[page.map.find("status").?].index).?);
+}
+
+
+fn expectLinkedStatus(page: *const Page, expected: []const u8) !void {
+    const status = page.map.elements[page.map.find("status").?].index;
+    for (page.frame.boxes[0..page.frame.result.boxes_written]) |item| {
+        if (item.source_node != status) continue;
+        try std.testing.expectEqualStrings(expected, page.frame.label(item.geometry.id).?);
+        const color = item.color orelse return error.ExpectedLinkedColor;
+        try std.testing.expectEqual(@as(u8, 0x13), color.r);
+        try std.testing.expectEqual(@as(u8, 0x7a), color.g);
+        try std.testing.expectEqual(@as(u8, 0x5b), color.b);
+        return;
+    }
+    return error.ExpectedStatusBox;
+}
+
+test "owned linked CSS colors both generations and survives rejected host mutation" {
+    const a = std.testing.allocator;
+    const html = "<link rel=stylesheet href=style.css><p id=status>Ready</p><button id=go>Go</button><button id=bad>Bad</button><script data-on-click=go>dom.setText('status','Saved');</script><script data-on-click=bad>dom.setText('status','Never');dom.setText('missing','oops');</script>";
+    const css = "#status{color:#137a5b}";
+    var host: [css.len]u8 = undefined;
+    @memcpy(&host, css);
+    const sealed = try SealedStylesheet.init(a, SealedStylesheet.sha256(html), "style.css", SealedStylesheet.sha256(css), &host);
+    defer sealed.deinit();
+    @memset(&host, ' ');
+    var page = try Page.initWithStyles(a, html, &sealed);
+    defer page.deinit();
+    try expectLinkedStatus(&page, "Ready");
+    if (page.activate(1, "bad")) |_| return error.ExpectedFailure else |_| {}
+    try std.testing.expectEqual(@as(u32, 1), page.generation);
+    try expectLinkedStatus(&page, "Ready");
+    try page.activate(1, "go");
+    try std.testing.expectEqual(@as(u32, 2), page.generation);
+    try expectLinkedStatus(&page, "Saved");
+}
+
+test "sealed stylesheet authority refuses wrong digest, wrong document and wrong href" {
+    const a = std.testing.allocator;
+    const html = "<link rel=stylesheet href=other.css><p id=status>Ready</p>";
+    const css = "#status{color:#137a5b}";
+    const body_pin = SealedStylesheet.sha256(css);
+    const doc_pin = SealedStylesheet.sha256(html);
+    try std.testing.expectError(error.StylesheetIntegrityMismatch, SealedStylesheet.init(a, doc_pin, "style.css", @splat(0), css));
+    const sealed = try SealedStylesheet.init(a, doc_pin, "style.css", body_pin, css);
+    defer sealed.deinit();
+    try std.testing.expectError(error.StylesheetIntegrityMismatch, Page.initWithStyles(a, "<p>Other</p>", &sealed));
+    try std.testing.expectError(error.UnlistedCaptureStylesheet, Page.initWithStyles(a, html, &sealed));
 }

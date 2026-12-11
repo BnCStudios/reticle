@@ -112,6 +112,11 @@ pub fn build(b: *std.Build) void {
         .target = b.graph.host,
         .optimize = .ReleaseSafe,
     });
+    const cssom_grid_tracks = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-layout/grid_tracks.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    });
     const retained_cssom = b.addSystemCommand(&.{
         python,      "-B",                      "../zig-browser-compliance-v5/standards/goal-css57/retain-cssom.py",
         "--source",  wpt_source,                "--wpt-git",
@@ -130,6 +135,7 @@ pub fn build(b: *std.Build) void {
             .optimize = .ReleaseSafe,
         });
         if (comptime std.mem.eql(u8, probe[0], "--specified")) probe_module.addImport("cascade", cssom_style);
+        if (comptime std.mem.eql(u8, probe[0], "--computed")) probe_module.addImport("grid_tracks", cssom_grid_tracks);
         const artifact = b.addExecutable(.{ .name = probe[2], .root_module = probe_module, .use_llvm = false, .use_lld = false });
         retained_cssom.addArg(probe[0]);
         retained_cssom.addArtifactArg(artifact);
