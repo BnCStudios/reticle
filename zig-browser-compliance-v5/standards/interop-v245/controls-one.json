@@ -1,0 +1,347 @@
+{
+  "native": "cab90ffa930c03c6086c136cafb339ea2fd81db0853a0c1efc8f1b6c0719141b",
+  "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "results": [
+    {
+      "property": "grid-template-columns",
+      "raw": "repeat(2, minmax(16px, auto))",
+      "setup": {
+        "display": "grid",
+        "width": "64px",
+        "min-width": "128px"
+      },
+      "child": {
+        "width": {
+          "preferred": "16px",
+          "minimum": "32px",
+          "maximum": "56px"
+        },
+        "height": {
+          "preferred": "50px",
+          "minimum": "0px",
+          "maximum": "none"
+        }
+      },
+      "expected": "72px 56px",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "72px 56px",
+        "computed_roundtrip": "72px 56px"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-columns",
+      "raw": "repeat(auto-fit, [a] 25%) [z]",
+      "setup": {
+        "display": "grid",
+        "width": "128px"
+      },
+      "child": {
+        "width": {
+          "preferred": "32px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "50px",
+          "minimum": "0px",
+          "maximum": "none"
+        }
+      },
+      "expected": "[a] 32px [a] 0px [a] 0px [a] 0px [z]",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "[a] 32px [a] 0px [a] 0px [a] 0px [z]",
+        "computed_roundtrip": "[a] 32px [a] 0px [a] 0px [a] 0px [z]"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-columns",
+      "raw": "20px repeat(auto-fit, 25%)",
+      "setup": {
+        "display": "grid",
+        "width": "128px"
+      },
+      "child": {
+        "width": {
+          "preferred": "32px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "50px",
+          "minimum": "0px",
+          "maximum": "none"
+        }
+      },
+      "expected": "20px 0px 0px 0px",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "20px 0px 0px 0px",
+        "computed_roundtrip": "20px 0px 0px 0px"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-rows",
+      "raw": "fit-content(20%)",
+      "setup": {
+        "display": "grid",
+        "height": "128px"
+      },
+      "child": {
+        "width": {
+          "preferred": "32px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "74px",
+          "minimum": "0px",
+          "maximum": "64px"
+        }
+      },
+      "expected": "64px",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "64px",
+        "computed_roundtrip": "64px"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-rows",
+      "raw": "32px 1fr",
+      "setup": {
+        "display": "grid",
+        "height": "128px"
+      },
+      "child": {
+        "width": {
+          "preferred": "32px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "74px",
+          "minimum": "0px",
+          "maximum": "64px"
+        }
+      },
+      "expected": "32px 96px",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "32px 96px",
+        "computed_roundtrip": "32px 96px"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-rows",
+      "raw": "none",
+      "setup": {
+        "display": "grid",
+        "height": "128px"
+      },
+      "child": {
+        "width": {
+          "preferred": "32px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "74px",
+          "minimum": "0px",
+          "maximum": "64px"
+        }
+      },
+      "expected": "128px",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "128px",
+        "computed_roundtrip": "128px"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-columns",
+      "raw": "minmax(min-content, calc(10% + 15px)) 10px",
+      "setup": {
+        "display": "grid",
+        "width": "100px"
+      },
+      "child": {
+        "width": {
+          "preferred": "14px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "50px",
+          "minimum": "0px",
+          "maximum": "none"
+        }
+      },
+      "expected": "25px 10px",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "25px 10px",
+        "computed_roundtrip": "25px 10px"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-columns",
+      "raw": "minmax(auto, 0px)",
+      "setup": {
+        "display": "grid",
+        "width": "100px"
+      },
+      "child": {
+        "width": {
+          "preferred": "16px",
+          "minimum": "32px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "50px",
+          "minimum": "0px",
+          "maximum": "none"
+        }
+      },
+      "expected": "32px",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "32px",
+        "computed_roundtrip": "32px"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-columns",
+      "raw": "repeat(auto-fill, minmax(25%, 2fr))",
+      "setup": {
+        "display": "grid",
+        "width": "80px"
+      },
+      "child": {
+        "width": {
+          "preferred": "32px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "50px",
+          "minimum": "0px",
+          "maximum": "none"
+        }
+      },
+      "expected": "20px 20px 20px 20px",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "20px 20px 20px 20px",
+        "computed_roundtrip": "20px 20px 20px 20px"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "grid-template-columns",
+      "raw": "minmax(2px, 99px) 2fr",
+      "setup": {
+        "display": "grid",
+        "width": "100px"
+      },
+      "child": {
+        "width": {
+          "preferred": "14px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "50px",
+          "minimum": "0px",
+          "maximum": "none"
+        }
+      },
+      "expected": "99px 1px",
+      "browser_supports": true,
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true,
+      "declared_hold": true
+    },
+    {
+      "property": "grid-template-rows",
+      "raw": "32px 1fr",
+      "setup": {
+        "display": "grid"
+      },
+      "child": {
+        "width": {
+          "preferred": "32px",
+          "minimum": "0px",
+          "maximum": "none"
+        },
+        "height": {
+          "preferred": "74px",
+          "minimum": "0px",
+          "maximum": "none"
+        }
+      },
+      "expected": "32px 0px",
+      "browser_supports": true,
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true,
+      "declared_hold": true
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+1/6 oracle.test.four pinned Chromium auto RGB controls match byte-for-byte using explicit interior crop...OK
+2/6 background_q4.test.three verified device spans preserve full high contrast Chromium control digests...OK
+3/6 background_q4.test.explicit crop refuses non-finite, degenerate, outside, edge and alpha without clamping...OK
+4/6 indexed_png.test.indexed draw reconstructs all row filters, split IDAT and partial palette alpha...OK
+5/6 indexed_png.test.a CRC-valid source with an invalid palette index cannot publish a partial image...OK
+6/6 indexed_png.test.opaque RGB uses three-byte neighbors for all five filters without changing indexed admission...OK
+All 6 tests passed.

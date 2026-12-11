@@ -6,12 +6,54 @@ const held = error.UnprovedQ4BackgroundSample;
 
 pub const DeviceTile = struct { x: i32, y: i32, width: u32, height: u32 };
 
+/// Source-edge coordinates in the already decoded opaque image.
+/// A caller must independently prove clipping and CSS placement.
+pub const SourceRect = struct { x: f32, y: f32, width: f32, height: f32 };
+
+const Axis = struct {
+    inverse: f32,
+    shift: f32,
+    lower: i32,
+    upper: i32,
+
+    fn full(source: u16, at: i32, size: u32) Axis {
+        @setFloatMode(.strict);
+        const inverse: f32 = @as(f32, @floatFromInt(source)) / @as(f32, @floatFromInt(size));
+        return .{ .inverse = inverse, .shift = -@as(f32, @floatFromInt(at)) * inverse, .lower = 0, .upper = source };
+    }
+
+    fn crop(source: u16, at: f32, extent: f32, dest_at: i32, dest_size: u32) !Axis {
+        @setFloatMode(.strict);
+        if (!std.math.isFinite(at) or !std.math.isFinite(extent) or at < 0 or extent <= 0) return held;
+        const end: f32 = at + extent;
+        if (!std.math.isFinite(end) or end <= at or end > @as(f32, @floatFromInt(source))) return held;
+        const low: f32 = @floor(at);
+        const high: f32 = @ceil(end);
+        if (high - low < 2) return held;
+        const forward: f32 = @as(f32, @floatFromInt(dest_size)) / (end - at);
+        if (!std.math.isFinite(forward) or forward <= 0) return held;
+        const t: f32 = (@as(f32, @floatFromInt(dest_at)) - at * forward) + low * forward;
+        const inverse: f32 = 1.0 / forward;
+        const shift: f32 = -t * inverse;
+        if (!std.math.isFinite(shift) or !std.math.isFinite(inverse) or inverse <= 0 or inverse > 256) return held;
+        return .{ .inverse = inverse, .shift = shift, .lower = @intFromFloat(low), .upper = @intFromFloat(high) };
+    }
+
+    fn map(self: Axis, device: i32) !f32 {
+        @setFloatMode(.strict);
+        const n: f32 = (@as(f32, @floatFromInt(device)) + 0.5) * self.inverse + self.shift;
+        if (!std.math.isFinite(n) or @abs(n) > 131072) return held;
+        return n;
+    }
+};
+
 pub const Span = struct {
     image: png.Image,
     tile: DeviceTile,
     // Start of the actual unbroken raster span, not the sampled test ROI.
     first_x: i32,
     row_y: i32,
+    source_rect: ?SourceRect = null,
 
     pub fn sampleInterior(self: Span, x: i32) ![3]u8 {
         @setFloatMode(.strict);
@@ -25,23 +67,21 @@ pub const Span = struct {
             @as(i64, x) >= @as(i64, t.x) + t.width or
             @as(i64, self.row_y) >= @as(i64, t.y) + t.height) return held;
 
-        const sx: f32 = @as(f32, @floatFromInt(im.width)) / @as(f32, @floatFromInt(t.width));
-        const sy: f32 = @as(f32, @floatFromInt(im.height)) / @as(f32, @floatFromInt(t.height));
-        const tx: f32 = -@as(f32, @floatFromInt(t.x)) * sx;
-        const ty: f32 = -@as(f32, @floatFromInt(t.y)) * sy;
-        const first = (@as(f32, @floatFromInt(self.first_x)) + 0.5) * sx + tx;
-        const row = (@as(f32, @floatFromInt(self.row_y)) + 0.5) * sy + ty;
+        const ax = if (self.source_rect) |src| try Axis.crop(im.width, src.x, src.width, t.x, t.width) else Axis.full(im.width, t.x, t.width);
+        const ay = if (self.source_rect) |src| try Axis.crop(im.height, src.y, src.height, t.y, t.height) else Axis.full(im.height, t.y, t.height);
+        const first = try ax.map(self.first_x);
+        const row = try ay.map(self.row_y);
         const one: f64 = 4294967296;
         const half: i64 = 2147483648;
         const first_fixed: i64 = @intFromFloat(@as(f64, first) * one);
-        const step_fixed: i64 = @intFromFloat(@as(f64, sx) * one);
+        const step_fixed: i64 = @intFromFloat(@as(f64, ax.inverse) * one);
         const row_fixed: i64 = @intFromFloat(@as(f64, row) * one);
-        const x4 = (first_fixed + (@as(i64, x) - self.first_x) * step_fixed - half) >> 28;
-        const y4 = (row_fixed - half) >> 28;
-        // This initial proof does not authorize source-edge clamping,
-        // partial clip pixels, or nonopaque compositing.
-        if (x4 < 0 or y4 < 0 or x4 >= @as(i64, im.width - 1) * 16 or
-            y4 >= @as(i64, im.height - 1) * 16) return held;
+        const x4 = ((first_fixed + (@as(i64, x) - self.first_x) * step_fixed - half) >> 28) + @as(i64, ax.lower) * 16;
+        const y4 = ((row_fixed - half) >> 28) + @as(i64, ay.lower) * 16;
+        // Both interpolation cells must be inside the enclosing source crop.
+        // No edge clamping, partial clip pixels, or nonopaque compositing.
+        if (x4 < @as(i64, ax.lower) * 16 or y4 < @as(i64, ay.lower) * 16 or
+            x4 >= @as(i64, ax.upper - 1) * 16 or y4 >= @as(i64, ay.upper - 1) * 16) return held;
         const ix: usize = @intCast(x4 >> 4);
         const iy: usize = @intCast(y4 >> 4);
         const fx: u32 = @intCast(x4 & 15);
@@ -90,4 +130,28 @@ test "three verified device spans preserve full high contrast Chromium control d
     }
     const excluded: Span = .{ .image = im, .tile = controls[0].t, .first_x = 4, .row_y = 5 };
     try std.testing.expectError(held, excluded.sampleInterior(4));
+}
+
+
+test "explicit crop refuses non-finite, degenerate, outside, edge and alpha without clamping" {
+    var pixels: [16]png.Rgba = @splat(.{ 1, 2, 3, 255 });
+    const im: png.Image = .{ .width = 4, .height = 4, .pixels = &pixels };
+    var span: Span = .{ .image = im, .tile = .{ .x = 5, .y = 0, .width = 36, .height = 36 }, .first_x = 5, .row_y = 18 };
+    const invalid = [_]SourceRect{
+        .{ .x = std.math.nan(f32), .y = 0, .width = 1, .height = 4 },
+        .{ .x = 0, .y = 0, .width = std.math.inf(f32), .height = 4 },
+        .{ .x = 0, .y = 0, .width = 0, .height = 4 },
+        .{ .x = 3.25, .y = 0, .width = 1, .height = 4 },
+        .{ .x = -1, .y = 0, .width = 3, .height = 4 },
+    };
+    for (invalid) |crop| {
+        span.source_rect = crop;
+        try std.testing.expectError(held, span.sampleInterior(20));
+    }
+    span.source_rect = .{ .x = 1.25, .y = 1.25, .width = 1.5, .height = 1.5 };
+    try std.testing.expectError(held, span.sampleInterior(5));
+    try std.testing.expectError(held, span.sampleInterior(39));
+    try std.testing.expectEqual([3]u8{ 1, 2, 3 }, try span.sampleInterior(22));
+    pixels[5][3] = 254;
+    try std.testing.expectError(held, span.sampleInterior(22));
 }

@@ -2429,6 +2429,16 @@ const Parser = struct {
         return if (class == .Test262Error) null else class;
     }
 
+    fn nativeObjectOrArray(ref: CallableRef) ?ObjectIntrinsic {
+        const op = ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base) orelse return null;
+        return if (op == .Array or op == .Object) op else null;
+    }
+
+    fn nativeCollectionConstructor(ref: CallableRef) ?CollectionKind {
+        const op = ref.methodAs(CollectionOp, CallableRef.collection_native_base) orelse return null;
+        return op.constructorKind();
+    }
+
     fn classDefinition(self: *Parser, name: []const u8, active: bool, opening: usize) Error!Value {
         try self.enter();
         defer self.depth -= 1;
@@ -2464,6 +2474,16 @@ const Parser = struct {
                     if (self.parser_dom_syntax) return error.UnsupportedSyntax;
                     parent = heritage.callable;
                     break :blk try self.disposalPrototype();
+                }
+                if (nativeObjectOrArray(heritage.callable)) |kind| {
+                    if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+                    parent = heritage.callable;
+                    break :blk try self.prototypeRoot(if (kind == .Array) .array else .ordinary);
+                }
+                if (nativeCollectionConstructor(heritage.callable)) |kind| {
+                    if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+                    parent = heritage.callable;
+                    break :blk try self.collectionPrototype(kind);
                 }
                 if (!isClassCallable(heritage.callable)) return error.UnsupportedSyntax;
                 parent = heritage.callable;
@@ -2558,6 +2578,13 @@ const Parser = struct {
             }
             if (classNativeErrorParent(current) != null or current.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor)
                 return self.classNativeStaticMember(current, key, receiver);
+            if (nativeObjectOrArray(current) != null or nativeCollectionConstructor(current) != null) {
+                if (key == .symbol) {
+                    if (try self.functionOwnValue(current, key, receiver, false)) |own| return own;
+                    return null;
+                }
+                return self.functionOwnValue(current, key, receiver, true);
+            }
             const record = try self.classRecord(current);
             if (try self.locateProperty(.{ .object = record.properties, .key = key }, true)) |found| {
                 if (!found.accessor) return found.value;
@@ -2669,6 +2696,9 @@ const Parser = struct {
 
     fn functionOwnValue(self: *Parser, ref: CallableRef, key: heap.Key, receiver: Value, materialize: bool) Error!?Value {
         if (try self.virtualClosureMetadata(ref, key)) |value| return value;
+        if (nativeObjectOrArray(ref) == .Array and self.state.object_functions[@backingInt(ObjectIntrinsic.Array)] == null and
+            key == .symbol and key.symbol == @backingInt(SymbolName.species) and !materialize)
+            return try self.objectIntrinsic(.arraySpeciesGetter, receiver, &.{});
         if (materialize) {
             const owner = (try self.reflectFunctionProperties(ref)) orelse return error.UnsupportedSyntax;
             const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
@@ -2794,7 +2824,11 @@ const Parser = struct {
         }
         if (classNativeErrorParent(ref)) |class| return @tagName(class);
         if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |op|
-            return if (op == .errorToString) "toString" else @tagName(op);
+            return switch (op) {
+                .errorToString => "toString",
+                .arraySpeciesGetter => "get [Symbol.species]",
+                else => @tagName(op),
+            };
         if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |op| return @tagName(op);
         if (ref.methodAs(MathMember, CallableRef.math_native_base)) |op| return @tagName(op);
         if (ref.methodAs(NumberMember, CallableRef.number_native_base)) |op| return @tagName(op);
@@ -2852,7 +2886,7 @@ const Parser = struct {
         }
         if (callable.methodAs(FunctionOp, CallableRef.function_native_base)) |op|
             if (op != .ctor) return self.raiseNativeException(.TypeError);
-        if (weakConstructor(callable) != null or classNativeErrorParent(callable) != null) return;
+        if (nativeCollectionConstructor(callable) != null or classNativeErrorParent(callable) != null) return;
         if (callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |op| {
             if (op == .Object or op == .Array) return;
         }
@@ -2901,10 +2935,18 @@ const Parser = struct {
             if (prototype != null) _ = try self.errorPrototype(.Error);
             return self.makeErrorWithPrototype(class, args, prototype);
         }
-        // Object and Array are admitted as newTarget, but their base-target
-        // allocating algorithms are not interchangeable with ordinary user constructors.
-        if (target.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |op| {
-            if (op == .Object or op == .Array) return error.UnsupportedSyntax;
+        if (nativeObjectOrArray(target)) |op| {
+            if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+            const prototype = try self.explicitConstructionPrototype(target, new_target);
+            if (op == .Array) return self.constructArrayWithPrototype(args, prototype);
+            if (std.meta.eql(target, new_target)) return self.makeBox(.Object, args);
+            // Object with a distinct newTarget ignores its first argument,
+            // including an ordinary object that the same-target call returns.
+            return self.allocateOrdinaryWithPrototype(prototype);
+        }
+        if (nativeCollectionConstructor(target)) |kind| {
+            if (self.parser_dom_syntax and !kind.weak()) return error.UnsupportedSyntax;
+            return self.makeCollectionWithPrototype(kind, args, try self.explicitConstructionPrototype(target, new_target));
         }
         try self.requireConstructor(target);
         try self.requireConstructor(new_target);
@@ -2916,7 +2958,6 @@ const Parser = struct {
             try self.state.objects.setPrototype(instance, .{ .object = if (proto == .object) proto.object else try self.iteratorPrototype() });
             return .{ .object = instance };
         }
-        if (weakConstructor(target)) |kind| return self.makeCollectionWithPrototype(kind, args, if (proto == .object) proto.object else null);
         const instance = try self.state.objects.create(.ordinary);
         if (proto == .object) try self.state.objects.setPrototype(instance, .{ .object = proto.object });
         const object: Value = .{ .object = instance };
@@ -2941,6 +2982,10 @@ const Parser = struct {
                 return self.makeErrorWithPrototype(class, args, prototype);
             if (current.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor)
                 return self.makeDisposableStackWithPrototype(prototype);
+            if (nativeObjectOrArray(current)) |op|
+                return if (op == .Array) self.constructArrayWithPrototype(args, prototype) else self.allocateOrdinaryWithPrototype(prototype);
+            if (nativeCollectionConstructor(current)) |kind|
+                return self.makeCollectionWithPrototype(kind, args, prototype);
             const record = try self.classRecord(current);
             if (record.parent) |parent| {
                 current = parent;
@@ -4669,14 +4714,17 @@ const Parser = struct {
         if (input == .undefined or input == .null) return receiver;
         const adder = try self.propertyGet(.{ .object = instance, .key = try heap.Key.fromAscii(if (kind.pairs()) "set" else "add") });
         if (adder != .callable) return self.raiseNative(.TypeError);
-        if (kind.weak() and input == .object) {
+        if ((kind.weak() or derived != null) and input == .object) {
+            // Constructor-derived instances may consume a real custom
+            // iterator. A present Symbol.iterator is never silently replaced
+            // by the default array/enumeration lane.
             const symbol = Property{ .object = input.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } };
             if (try self.locateProperty(symbol, false) != null) {
                 const method = try self.propertyGet(symbol);
                 if (method != .callable) return self.raiseNative(.TypeError);
                 const iterator = try self.iteratorFromCall(method.callable, input);
                 while (try self.setKeysStep(iterator)) |item| {
-                    self.weakConstructorStep(kind, adder.callable, receiver, item) catch |err| {
+                    self.collectionConstructorStep(kind, adder.callable, receiver, item) catch |err| {
                         // IteratorClose on a throw retains the original error
                         // even if retrieving or calling return throws.
                         if (err == error.ScriptThrow or err == error.BigIntTypeError or err == error.SymbolTypeError) {
@@ -4698,7 +4746,7 @@ const Parser = struct {
         var walk = try self.makeEnumeration(&input, .values, &text);
         while (try self.nextEnumeration(&walk)) |item| {
             if (kind.weak()) {
-                try self.weakConstructorStep(kind, adder.callable, receiver, item);
+                try self.collectionConstructorStep(kind, adder.callable, receiver, item);
             } else if (!kind.pairs()) {
                 _ = try self.callFunction(adder.callable, &.{item}, receiver);
             } else {
@@ -4711,8 +4759,8 @@ const Parser = struct {
         return receiver;
     }
 
-    fn weakConstructorStep(self: *Parser, kind: CollectionKind, adder: CallableRef, receiver: Value, item: Value) Error!void {
-        if (kind == .WeakSet) {
+    fn collectionConstructorStep(self: *Parser, kind: CollectionKind, adder: CallableRef, receiver: Value, item: Value) Error!void {
+        if (!kind.pairs()) {
             _ = try self.callFunction(adder, &.{item}, receiver);
             return;
         }
@@ -7216,10 +7264,11 @@ const Parser = struct {
         toLocaleString,
         errorToString,
         isError,
+        arraySpeciesGetter,
 
         fn arity(op: ObjectIntrinsic) f64 {
             return switch (op) {
-                .toString, .toLocaleString, .valueOf, .errorToString => 0,
+                .toString, .toLocaleString, .valueOf, .errorToString, .arraySpeciesGetter => 0,
                 .__defineGetter__, .__defineSetter__ => 2,
                 else => 1,
             };
@@ -7313,6 +7362,7 @@ const Parser = struct {
             .toString => self.objectBaseString(receiver),
             .errorToString => self.errorPrototypeString(receiver),
             .isError => self.errorBrandPredicate(first),
+            .arraySpeciesGetter => receiver,
             .toLocaleString => self.objectLocaleString(receiver),
             .valueOf => switch (receiver) {
                 .undefined, .null => self.raiseNative(.TypeError),
@@ -8153,7 +8203,11 @@ const Parser = struct {
         }
         if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |method| {
             if (method == .Object or method == .Array) return try self.constructorProperties(method);
-            return try self.nativeFunctionProperties(&self.state.object_functions[@backingInt(method)], if (method == .errorToString) "toString" else @tagName(method), method.arity());
+            return try self.nativeFunctionProperties(&self.state.object_functions[@backingInt(method)], switch (method) {
+                .errorToString => "toString",
+                .arraySpeciesGetter => "get [Symbol.species]",
+                else => @tagName(method),
+            }, method.arity());
         }
         if (ref.methodAs(MathMember, CallableRef.math_native_base)) |method|
             return try self.nativeFunctionProperties(&self.state.math_functions[@backingInt(method)], @tagName(method), method.arity());
@@ -9422,8 +9476,26 @@ const Parser = struct {
         return .{ .object = output };
     }
 
+    fn allocateOrdinaryWithPrototype(self: *Parser, prototype: ?heap.Ref) Error!Value {
+        const ref = try self.state.objects.create(.ordinary);
+        if (prototype) |target| try self.state.objects.setPrototype(ref, .{ .object = target });
+        return .{ .object = ref };
+    }
+
+    fn constructArrayWithPrototype(self: *Parser, args: []const Value, prototype: ?heap.Ref) Error!Value {
+        return self.makeArrayWithPrototype(args, true, prototype) catch |err| switch (err) {
+            error.InvalidArrayLength => self.raiseNative(.RangeError),
+            else => err,
+        };
+    }
+
     fn makeArray(self: *Parser, args: []const Value, numeric_length: bool) Error!Value {
+        return self.makeArrayWithPrototype(args, numeric_length, null);
+    }
+
+    fn makeArrayWithPrototype(self: *Parser, args: []const Value, numeric_length: bool, prototype: ?heap.Ref) Error!Value {
         const ref = try self.state.objects.create(.array);
+        if (prototype) |target| try self.state.objects.setPrototype(ref, .{ .object = target });
         if (numeric_length and args.len == 1 and args[0] == .number) {
             const length = args[0].number;
             if (!std.math.isFinite(length) or length < 0 or length > 4294967295 or @trunc(length) != length)
@@ -9567,42 +9639,62 @@ const Parser = struct {
         return error.DepthLimit;
     }
 
-    // Scoped ArraySpeciesCreate: never silently use the default when a
-    // custom species could construct a different receiver. A real ordinary
-    // constructor getter runs before IsConcatSpreadable; unsupported
-    // constructor identities remain a VM refusal, not a JavaScript throw.
-    fn arrayDefaultSpecies(self: *Parser, receiver: heap.Ref) Error!void {
-        if (try self.state.objects.kind(receiver) != .array) return;
+    fn isNativeArrayDerivedClass(self: *Parser, ref: CallableRef) Error!bool {
+        var current = ref;
+        for (0..max_classes) |_| {
+            if (!isClassCallable(current)) return nativeObjectOrArray(current) == .Array;
+            try self.charge(true);
+            current = (try self.classRecord(current)).parent orelse return false;
+        }
+        return error.DepthLimit;
+    }
+
+    // Scoped ArraySpeciesCreate for the standard Array and supported default
+    // Array-derived classes. Non-array species results and general own
+    // constructor callbacks still need the broader result-write contract.
+    fn arraySpeciesSubclass(self: *Parser, receiver: heap.Ref) Error!?CallableRef {
+        if (try self.state.objects.kind(receiver) != .array) return null;
         const constructor_value = try self.arraySpeciesConstructor(receiver);
-        if (constructor_value == .undefined) return;
+        if (constructor_value == .undefined) return null;
         const species_key: heap.Key = .{ .symbol = @backingInt(SymbolName.species) };
         const species = switch (constructor_value) {
             .object => try self.propertyGet(.{ .object = constructor_value.object, .key = species_key }),
             .callable => blk: {
-                const native = constructor_value.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) orelse
-                    return error.UnsupportedSyntax; // General callable prototype topology is not modeled.
-                if (native != .Array and native != .Object) return error.UnsupportedSyntax;
-                const owner = self.state.object_functions[@backingInt(native)] orelse return;
+                if (isClassCallable(constructor_value.callable)) {
+                    if (!try self.isNativeArrayDerivedClass(constructor_value.callable)) return error.UnsupportedSyntax;
+                    break :blk (try self.classStaticMember(constructor_value.callable, species_key, constructor_value)) orelse .undefined;
+                }
+                const native = nativeObjectOrArray(constructor_value.callable) orelse return error.UnsupportedSyntax;
+                const owner = self.state.object_functions[@backingInt(native)] orelse return null;
                 break :blk try self.propertyGet(.{ .object = owner, .key = species_key, .primitive_receiver = constructor_value });
             },
             else => return self.raiseNativeException(.TypeError),
         };
         switch (species) {
-            .undefined, .null => return,
+            .undefined, .null => return null,
             .callable => {
-                if (species.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) == .Array) return;
+                if (nativeObjectOrArray(species.callable) == .Array) return null;
                 if (nonConstructibleIntrinsic(species.callable)) return self.raiseNativeException(.TypeError);
-                return error.UnsupportedSyntax; // Requires Custom [[Construct]].
+                if (isClassCallable(species.callable) and try self.isNativeArrayDerivedClass(species.callable)) return species.callable;
+                return error.UnsupportedSyntax;
             },
             else => return self.raiseNativeException(.TypeError),
         }
     }
 
-    fn createDefaultSpeciesArray(self: *Parser, receiver: heap.Ref) Error!heap.Ref {
+    fn allocateSpeciesArray(self: *Parser, receiver: heap.Ref, length: u32) Error!heap.Ref {
+        if (try self.arraySpeciesSubclass(receiver)) |ctor| {
+            const result = try self.instantiateClass(ctor, &.{.{ .number = @floatFromInt(length) }}, ctor);
+            if (result != .object or try self.state.objects.kind(result.object) != .array) return error.UnsupportedSyntax;
+            return result.object;
+        }
+        return self.state.objects.create(.array);
+    }
+
+    fn createSpeciesArray(self: *Parser, receiver: heap.Ref, length: u32) Error!heap.Ref {
         if (!self.native_dispatch_depth.enter()) return self.raiseNativeException(.RangeError);
         defer self.native_dispatch_depth.leave();
-        try self.arrayDefaultSpecies(receiver);
-        return self.state.objects.create(.array);
+        return self.allocateSpeciesArray(receiver, length);
     }
 
     // Read only existing backing descriptors. Materializing an untouched
@@ -9705,8 +9797,7 @@ const Parser = struct {
     noinline fn arrayConcat(self: *Parser, receiver: heap.Ref, args: []const Value) Error!Value {
         if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
         defer self.native_dispatch_depth.leave();
-        try self.arrayDefaultSpecies(receiver);
-        const result = try self.state.objects.create(.array);
+        const result = try self.allocateSpeciesArray(receiver, 0);
         var n = try self.concatAppend(result, 0, .{ .object = receiver });
         for (args) |value| n = try self.concatAppend(result, n, value);
         try self.state.objects.setLength(result, n);
@@ -9788,7 +9879,7 @@ const Parser = struct {
             .slice => {
                 const begin = try self.arrayClamp(first, length);
                 const finish = if (second == .undefined) length else try self.arrayClamp(second, length);
-                const result = try self.createDefaultSpeciesArray(receiver);
+                const result = try self.createSpeciesArray(receiver, finish -| begin);
                 _ = try self.appendArrayRange(result, receiver, begin, finish, 0);
                 return .{ .object = result };
             },
@@ -10000,7 +10091,7 @@ const Parser = struct {
             if (try objects.kind(receiver) != .array) return error.UnsupportedSyntax;
             return self.raiseNative(.RangeError);
         };
-        const result = if (copy) try objects.create(.array) else try self.createDefaultSpeciesArray(receiver);
+        const result = if (copy) try objects.create(.array) else try self.createSpeciesArray(receiver, deleting);
         // Live coercion and species getters may alter writable bits or
         // change the actual prototype before any indexed splice mutation.
         const generic = !copy and (previously_generic or !try objects.plainArrayMutation(receiver) or !try self.plainIndexedPrototype(receiver));
@@ -10147,7 +10238,7 @@ const Parser = struct {
     fn arrayFlat(self: *Parser, receiver: heap.Ref, method: ArrayMember, length: u32, first: Value, second: Value) Error!Value {
         if (method == .flatMap and first != .callable) return self.raiseNative(.TypeError);
         const depth = if (method == .flatMap or first == .undefined) 1 else @max(0, try self.arrayInteger(first));
-        const result = try self.createDefaultSpeciesArray(receiver);
+        const result = try self.createSpeciesArray(receiver, 0);
         var count: u32 = 0;
         for (0..length) |i| {
             try self.charge(true);
@@ -10173,7 +10264,7 @@ const Parser = struct {
         const second: Value = if (args.len > 1) args[1] else .undefined;
         var accumulated: ?Value = if (reducing and args.len > 1) second else null;
         const objects = &self.state.objects;
-        const result = if (method == .map or method == .filter) try self.createDefaultSpeciesArray(receiver) else null;
+        const result = if (method == .map or method == .filter) try self.createSpeciesArray(receiver, if (method == .map) length else 0) else null;
         if (method == .map) try objects.setLength(result.?, length);
         var written: u32 = 0;
         for (0..length) |step| {
@@ -10300,7 +10391,7 @@ const Parser = struct {
             } else try self.nextPropertyKey(active);
             if (active and receiver == .callable and !self.parser_dom_syntax and
                 (isBoundFunction(receiver.callable) or receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
-                    (key == .symbol and key.symbol == @backingInt(SymbolName.hasInstance)) or
+                    (key == .symbol and (key.symbol == @backingInt(SymbolName.hasInstance) or key.symbol == @backingInt(SymbolName.species))) or
                     (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
                     std.mem.eql(u8, key.name.slice(), "toString") or
                     (self.state.function_owners[@backingInt(FunctionOp.proto)] != null and
@@ -11287,10 +11378,42 @@ const Parser = struct {
         // Known function shapes stay visible, but these operations need
         // Symbol keys or asynchronous iteration, neither of which is admitted.
         if (op == .@"Array.fromAsync") return error.UnsupportedSyntax;
-        if ((op == .@"Array.from" or op == .@"Array.of") and receiver == .callable and
+        if (op == .@"Array.of" and receiver == .callable and nativeObjectOrArray(receiver.callable) != .Array)
+            return self.arrayOfConstruct(receiver.callable, args);
+        if (op == .@"Array.from" and receiver == .callable and
             receiver.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) != .Array and !nonConstructibleIntrinsic(receiver.callable))
             return error.UnsupportedSyntax; // Arbitrary constructors require the full [[Construct]] protocol.
         return (try self.builtin(@tagName(op), args)) orelse unreachable;
+    }
+
+    noinline fn arrayOfConstruct(self: *Parser, ctor: CallableRef, args: []const Value) Error!Value {
+        var target = ctor;
+        for (0..max_call_depth) |_| {
+            if (!isBoundFunction(target)) break;
+            try self.charge(true);
+            target = (try self.boundFunction(target)).target;
+        } else return error.DepthLimit;
+        if (target.methodAs(StaticBuiltin, CallableRef.static_native_base)) |op| {
+            if (op == .String or op == .Number or op == .Boolean) return error.UnsupportedSyntax;
+        }
+        if (nonConstructibleIntrinsic(target)) return self.makeArray(args, false);
+        if (target.epoch != 0 and !isClassCallable(target)) {
+            const function = (try self.getClosure(target)).function;
+            if (function.arrow or function.method) return self.makeArray(args, false);
+        }
+        try self.requireConstructor(ctor);
+        const result = try self.instantiateCallable(ctor, &.{.{ .number = @floatFromInt(args.len) }}, ctor);
+        if (result != .object) return error.UnsupportedSyntax;
+        for (args, 0..) |arg, index| {
+            try self.applyOwnDescriptor(result.object, .{ .index = @intCast(index) }, .{
+                .value = arg,
+                .writable = true,
+                .enumerable = true,
+                .configurable = true,
+            });
+        }
+        try self.genericLength(result.object, @intCast(args.len));
+        return result;
     }
 
     fn materializedStaticOwner(self: *const Parser, initial: []const u8) ?heap.Ref {
@@ -11327,6 +11450,10 @@ const Parser = struct {
                 const op = @field(StaticBuiltin, "Array." ++ name);
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii(name), staticCallable(op));
             }
+            try self.applyOwnDescriptor(owner, .{ .symbol = @backingInt(SymbolName.species) }, .{
+                .getter = intrinsicObject(.arraySpeciesGetter),
+                .configurable = true,
+            });
         }
         return owner;
     }

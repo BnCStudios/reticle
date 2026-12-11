@@ -1,0 +1,36 @@
+{
+  "renderer_sha256": "efc9c3294bd2c6d1167092d1d337d7b22e4cfa4080b898c440a0f62eea30f1c4",
+  "html_tree": [
+    1956,
+    1973
+  ],
+  "css": [
+    2993,
+    40514
+  ],
+  "javascript": [
+    9826,
+    53832
+  ],
+  "renderer_retention": {
+    "count": 2067,
+    "changed": 0,
+    "receipt_sha256": "da7b1778998c603570ed04537a9c634a37f374046473ff778971352c752e3191"
+  },
+  "js_retention": {
+    "count": 19397,
+    "changed": 0,
+    "receipt_sha256": "0177893913d06e084ba9c128d64137156aebc47cb65ac3cb9108436751d0c2c4"
+  },
+  "scripted_cli": {
+    "controls": 16,
+    "unchanged_from_v244": true,
+    "receipt_sha256": "2e4a8efd23b90df04495f18672414c9c047aee03efe25f248d6ac4d066a38e74"
+  },
+  "original_nonblank_frames": [
+    1,
+    10
+  ],
+  "native_bootstrap_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+  "chromium_bootstrap_png_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6"
+}

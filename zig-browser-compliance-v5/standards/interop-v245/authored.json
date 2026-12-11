@@ -1,0 +1,442 @@
+[
+  {
+    "name": "Object construction with different newTarget ignores original argument",
+    "source": "\n class A extends Object {}\n const input={first:7};\n const a=new A(input);\n const b=Reflect.construct(Object,[input],A);\n const c=Reflect.construct(Object,[input]);\n assert.sameValue(a.first,undefined);\n assert.sameValue(b.first,undefined);\n assert.sameValue(c,input);\n assert.sameValue(Object.getPrototypeOf(a),A.prototype);\n assert.sameValue(Object.getPrototypeOf(b),A.prototype);\n assert.sameValue(a instanceof Object,true);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Object construction with different newTarget ignores original argument",
+    "source": "\"use strict\";\n\n class A extends Object {}\n const input={first:7};\n const a=new A(input);\n const b=Reflect.construct(Object,[input],A);\n const c=Reflect.construct(Object,[input]);\n assert.sameValue(a.first,undefined);\n assert.sameValue(b.first,undefined);\n assert.sameValue(c,input);\n assert.sameValue(Object.getPrototypeOf(a),A.prototype);\n assert.sameValue(Object.getPrototypeOf(b),A.prototype);\n assert.sameValue(a instanceof Object,true);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array subclass keeps array exotic holes and constructor identity",
+    "source": "\n class A extends Array {}\n class B extends A {}\n const b=new B(3);\n assert.sameValue(Array.isArray(b),true);\n assert.sameValue(b instanceof B,true);\n assert.sameValue(b instanceof A,true);\n assert.sameValue(b instanceof Array,true);\n assert.sameValue(b.length,3);\n assert.sameValue(0 in b,false);\n assert.sameValue(Object.getPrototypeOf(b),B.prototype);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array subclass keeps array exotic holes and constructor identity",
+    "source": "\"use strict\";\n\n class A extends Array {}\n class B extends A {}\n const b=new B(3);\n assert.sameValue(Array.isArray(b),true);\n assert.sameValue(b instanceof B,true);\n assert.sameValue(b instanceof A,true);\n assert.sameValue(b instanceof Array,true);\n assert.sameValue(b.length,3);\n assert.sameValue(0 in b,false);\n assert.sameValue(Object.getPrototypeOf(b),B.prototype);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Reflect Array custom prototype retains Array exotic independent of instanceof",
+    "source": "\n function N(){}\n const parent={};\n N.prototype=parent;\n const a=Reflect.construct(Array,[6],N);\n assert.sameValue(Array.isArray(a),true);\n assert.sameValue(a.length,6);\n assert.sameValue(0 in a,false);\n assert.sameValue(a instanceof Array,false);\n assert.sameValue(a instanceof N,true);\n Object.defineProperty(a,6,{value:8});\n assert.sameValue(a.length,7);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Reflect Array custom prototype retains Array exotic independent of instanceof",
+    "source": "\"use strict\";\n\n function N(){}\n const parent={};\n N.prototype=parent;\n const a=Reflect.construct(Array,[6],N);\n assert.sameValue(Array.isArray(a),true);\n assert.sameValue(a.length,6);\n assert.sameValue(0 in a,false);\n assert.sameValue(a instanceof Array,false);\n assert.sameValue(a instanceof N,true);\n Object.defineProperty(a,6,{value:8});\n assert.sameValue(a.length,7);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array GetPrototypeFromConstructor is once and before invalid length",
+    "source": "\n let reads=0;\n const N=(function(){}).bind(null);\n Object.defineProperty(N,'prototype',{get(){reads++;return 0;}});\n assert.throws(RangeError,()=>Reflect.construct(Array,[-1],N));\n assert.sameValue(reads,1);\n const a=Reflect.construct(Array,[1,2],N);\n assert.sameValue(reads,2);\n assert.sameValue(Object.getPrototypeOf(a),Array.prototype);\n assert.sameValue(a[1],2);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array GetPrototypeFromConstructor is once and before invalid length",
+    "source": "\"use strict\";\n\n let reads=0;\n const N=(function(){}).bind(null);\n Object.defineProperty(N,'prototype',{get(){reads++;return 0;}});\n assert.throws(RangeError,()=>Reflect.construct(Array,[-1],N));\n assert.sameValue(reads,1);\n const a=Reflect.construct(Array,[1,2],N);\n assert.sameValue(reads,2);\n assert.sameValue(Object.getPrototypeOf(a),Array.prototype);\n assert.sameValue(a[1],2);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Map derived ctor finds actual override on the true branded receiver",
+    "source": "\n let calls=0;\n class M extends Map {\n   set(k,v) { calls++; return Map.prototype.set.call(this,k,v+1); }\n }\n const m=new M([[2,10]]);\n assert.sameValue(calls,1);\n assert.sameValue(m.get(2),11);\n assert.sameValue(m.size,1);\n assert.sameValue(Object.getPrototypeOf(m),M.prototype);\n assert.sameValue(m instanceof Map,true);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Map derived ctor finds actual override on the true branded receiver",
+    "source": "\"use strict\";\n\n let calls=0;\n class M extends Map {\n   set(k,v) { calls++; return Map.prototype.set.call(this,k,v+1); }\n }\n const m=new M([[2,10]]);\n assert.sameValue(calls,1);\n assert.sameValue(m.get(2),11);\n assert.sameValue(m.size,1);\n assert.sameValue(Object.getPrototypeOf(m),M.prototype);\n assert.sameValue(m instanceof Map,true);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Set custom proto retains real brand without spoofing methods",
+    "source": "\n const proto={};\n function N(){}\n N.prototype=proto;\n const s=Reflect.construct(Set,[],N);\n Set.prototype.add.call(s,'item');\n assert.sameValue(Set.prototype.has.call(s,'item'),true);\n assert.sameValue(s instanceof Set,false);\n assert.sameValue(Object.getPrototypeOf(s),proto);\n assert.throws(TypeError,()=>Reflect.construct(Set,[[2]],N));\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Set custom proto retains real brand without spoofing methods",
+    "source": "\"use strict\";\n\n const proto={};\n function N(){}\n N.prototype=proto;\n const s=Reflect.construct(Set,[],N);\n Set.prototype.add.call(s,'item');\n assert.sameValue(Set.prototype.has.call(s,'item'),true);\n assert.sameValue(s instanceof Set,false);\n assert.sameValue(Object.getPrototypeOf(s),proto);\n assert.throws(TypeError,()=>Reflect.construct(Set,[[2]],N));\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array of observes constructor argument, defines indexes then sets length",
+    "source": "\n let log=''; let result;\n function C(n){log+='C'+n;result=this;}\n Object.defineProperty(C.prototype,'0',{set(v){log+='!';}});\n Object.defineProperty(C.prototype,'length',{set(v){if(this===result)log+='L'+v;}});\n const o=Array.of.call(C,'x','y');\n assert.sameValue(log,'C2L2');\n assert.sameValue(o,result);\n assert.sameValue(o[0],'x');\n assert.sameValue(o[1],'y');\n assert.sameValue(o instanceof C,true);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array of observes constructor argument, defines indexes then sets length",
+    "source": "\"use strict\";\n\n let log=''; let result;\n function C(n){log+='C'+n;result=this;}\n Object.defineProperty(C.prototype,'0',{set(v){log+='!';}});\n Object.defineProperty(C.prototype,'length',{set(v){if(this===result)log+='L'+v;}});\n const o=Array.of.call(C,'x','y');\n assert.sameValue(log,'C2L2');\n assert.sameValue(o,result);\n assert.sameValue(o[0],'x');\n assert.sameValue(o[1],'y');\n assert.sameValue(o instanceof C,true);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array of uses true Throw on own index or length definitions",
+    "source": "\n function Sealed(){Object.preventExtensions(this);}\n function Readonly(){Object.defineProperty(this,'length',{value:4});}\n assert.throws(TypeError,()=>Array.of.call(Sealed,1));\n assert.throws(TypeError,()=>Array.of.call(Readonly,1));\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array of uses true Throw on own index or length definitions",
+    "source": "\"use strict\";\n\n function Sealed(){Object.preventExtensions(this);}\n function Readonly(){Object.defineProperty(this,'length',{value:4});}\n assert.throws(TypeError,()=>Array.of.call(Sealed,1));\n assert.throws(TypeError,()=>Array.of.call(Readonly,1));\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array species default allocates actual Array class with sparse length",
+    "source": "\n class A extends Array{}\n const original=new A(4);\n original[1]=9;\n const mapped=original.map(x=>x+1);\n assert.sameValue(mapped instanceof A,true);\n assert.sameValue(mapped.length,4);\n assert.sameValue(0 in mapped,false);\n assert.sameValue(mapped[1],10);\n const sliced=original.slice(1,4);\n assert.sameValue(sliced instanceof A,true);\n assert.sameValue(sliced.length,3);\n assert.sameValue(sliced[0],9);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array species default allocates actual Array class with sparse length",
+    "source": "\"use strict\";\n\n class A extends Array{}\n const original=new A(4);\n original[1]=9;\n const mapped=original.map(x=>x+1);\n assert.sameValue(mapped instanceof A,true);\n assert.sameValue(mapped.length,4);\n assert.sameValue(0 in mapped,false);\n assert.sameValue(mapped[1],10);\n const sliced=original.slice(1,4);\n assert.sameValue(sliced instanceof A,true);\n assert.sameValue(sliced.length,3);\n assert.sameValue(sliced[0],9);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array species accessor receiver and real returned class in concat",
+    "source": "\n class A extends Array{}\n class B extends Array{}\n let calls=0;\n Object.defineProperty(A,Symbol.species,{get(){if(this===A)calls++;return B;}});\n const a=new A(1,2);\n const b=a.concat(3);\n assert.sameValue(calls,1);\n assert.sameValue(b instanceof B,true);\n assert.sameValue(b instanceof A,false);\n assert.sameValue(b.length,3);\n assert.sameValue(b[2],3);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array species accessor receiver and real returned class in concat",
+    "source": "\"use strict\";\n\n class A extends Array{}\n class B extends Array{}\n let calls=0;\n Object.defineProperty(A,Symbol.species,{get(){if(this===A)calls++;return B;}});\n const a=new A(1,2);\n const b=a.concat(3);\n assert.sameValue(calls,1);\n assert.sameValue(b instanceof B,true);\n assert.sameValue(b instanceof A,false);\n assert.sameValue(b.length,3);\n assert.sameValue(b[2],3);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Array species does not silently substitute Array for unknown custom allocator",
+    "source": "\n class A extends Array{}\n function NonArray(n){this.marker=n;}\n Object.defineProperty(A,Symbol.species,{value:NonArray});\n const b=new A(1,2).map(x=>x);\n assert.sameValue(b.marker,2);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "Array species does not silently substitute Array for unknown custom allocator",
+    "source": "\"use strict\";\n\n class A extends Array{}\n function NonArray(n){this.marker=n;}\n Object.defineProperty(A,Symbol.species,{value:NonArray});\n const b=new A(1,2).map(x=>x);\n assert.sameValue(b.marker,2);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]

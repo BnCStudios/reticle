@@ -87,6 +87,17 @@ fn substituteEnvironment(raw: []const u8, safe_area: SafeArea, depth: usize) Fau
 }
 
 pub const Declaration = struct { selector: []const u8, property: []const u8, value: []const u8, @"inline": bool = false };
+pub const GridChildBox = struct {
+    pub const Axis = struct {
+        preferred: []const u8,
+        minimum: []const u8 = "0px",
+        maximum: []const u8 = "none",
+    };
+    // Source witness: one ordinary direct grid child with empty contents,
+    // default auto-placement, and no inset, border, padding or margins.
+    width: Axis,
+    height: Axis,
+};
 pub const Context = struct {
     viewport_width: u32 = 1280,
     viewport_height: u32 = 720,
@@ -97,6 +108,7 @@ pub const Context = struct {
     /// DOM witness of no element children or non-whitespace text; the
     /// scoped setup also rejects generated content and other layout effects.
     target_empty_grid: bool = false,
+    single_grid_child: ?GridChildBox = null,
     target_parent: []const u8 = "body",
     target_ancestry: []const []const u8 = &.{},
     /// A real direct HTML parent in the ordinary horizontal flow profile.
@@ -571,6 +583,12 @@ fn explicitPx(raw: []const u8) ?f64 {
     const n = number(x[0 .. x.len - 2]) orelse return null;
     return if (n >= 0 and n < 1e7) n else null;
 }
+fn measuredGridAxis(source: GridChildBox.Axis) Fault!u32 {
+    const preferred = explicitPx(source.preferred) orelse return error.Unsupported;
+    const minimum = explicitPx(source.minimum) orelse return error.Unsupported;
+    const upper = if (same(input(source.maximum), "none")) null else explicitPx(source.maximum) orelse return error.Unsupported;
+    return GridResolved.basis64(@max(minimum, if (upper) |max| @min(preferred, max) else preferred));
+}
 fn isShadowName(name: []const u8) bool {
     return word(name, "box-shadow text-shadow") != null;
 }
@@ -624,7 +642,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             // rectangular size or the opposite track declaration.
             if (template_tracks and (Extra.isGridTemplateTrack(d.property) or
                 (path.nodeFor(d.selector).? + 1 == path.count and
-                    word(d.property, "display width height") != null))) continue;
+                    word(d.property, "display width height min-width min-height max-width max-height") != null))) continue;
             if (same(d.property, "writing-mode") and (same(d.value, "horizontal-tb") or
                 ((active_emphasis or same(prop.name, "text-emphasis-style")) and word(d.value, "vertical-lr vertical-rl") != null))) continue;
             if (same(d.property, "direction") and same(d.value, "ltr")) continue;
@@ -645,16 +663,25 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
         }
     }
     var grid_axis: ?u32 = null;
+    var grid_child_extent: ?u32 = null;
     if (template_tracks) {
         const target = path.count - 1;
         if (winning(ctx, path, target, "display", null)) |decl| {
             const terminal = input(decl);
             if (word(terminal, "grid inline-grid") != null) {
-                if (!ctx.target_empty_grid or !same(ctx.target_tag, "div"))
+                if (ctx.target_empty_grid == (ctx.single_grid_child != null) or !same(ctx.target_tag, "div"))
                     return error.Unsupported;
-                const axis = if (same(prop.name, "grid-template-columns")) "width" else "height";
-                const authored = winning(ctx, path, target, axis, null) orelse return error.Unsupported;
-                grid_axis = try GridResolved.basis64(explicitPx(authored) orelse return error.Unsupported);
+                const columns = same(prop.name, "grid-template-columns");
+                const axis = if (columns) "width" else "height";
+                const min_axis = if (columns) "min-width" else "min-height";
+                const max_axis = if (columns) "max-width" else "max-height";
+                grid_axis = try measuredGridAxis(.{
+                    .preferred = winning(ctx, path, target, axis, null) orelse return error.Unsupported,
+                    .minimum = winning(ctx, path, target, min_axis, null) orelse "0px",
+                    .maximum = winning(ctx, path, target, max_axis, null) orelse "none",
+                });
+                if (ctx.single_grid_child) |child|
+                    grid_child_extent = try measuredGridAxis(if (columns) child.width else child.height);
             } else if (word(terminal, "block inline inline-block flow-root none contents") == null) return error.Unsupported;
         }
     }
@@ -731,7 +758,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             }
         }
         if (node + 1 == path.count) if (grid_axis) |available|
-            return GridResolved.value(parent_style.slice(), available);
+            return GridResolved.value(parent_style.slice(), available, grid_child_extent, lengths);
         if (active_border_color and node + 1 == path.count)
             return Extra.borderColorValue(prop.name, parent_style.slice(), lengths, true);
         if (active_emphasis and node + 1 == path.count)
@@ -1357,4 +1384,26 @@ test "empty real grid resolves and retains named used slots rather than guessing
     var no_proof = ctx;
     no_proof.target_empty_grid = false;
     try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "10px", no_proof).status);
+}
+
+test "single witnessed grid child contributes authored clamped measurements" {
+    const ctx: Context = .{
+        .single_grid_child = .{
+            .width = .{ .preferred = "16px", .minimum = "32px", .maximum = "56px" },
+            .height = .{ .preferred = "74px", .maximum = "64px" },
+        },
+        .setup = &.{
+            .{ .selector = "#target", .property = "display", .value = "grid" },
+            .{ .selector = "#target", .property = "width", .value = "64px" },
+            .{ .selector = "#target", .property = "min-width", .value = "128px" },
+            .{ .selector = "#target", .property = "height", .value = "128px" },
+        },
+    };
+    try check("grid-template-columns", "repeat(2, minmax(16px, auto))", ctx, "72px 56px");
+    try check("grid-template-columns", "repeat(auto-fit, [a] 25%) [z]", ctx, "[a] 32px [a] 0px [a] 0px [a] 0px [z]");
+    try check("grid-template-columns", "20px repeat(auto-fit, 25%)", ctx, "20px 0px 0px 0px");
+    try check("grid-template-columns", "minmax(16px, max-content) 96px", ctx, "32px 96px");
+    try check("grid-template-rows", "fit-content(20%)", ctx, "64px");
+    try check("grid-template-rows", "32px 1fr", ctx, "32px 96px");
+    try check("grid-template-rows", "none", ctx, "128px");
 }
