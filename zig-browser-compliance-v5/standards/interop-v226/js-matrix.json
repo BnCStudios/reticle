@@ -1,0 +1,2890 @@
+[
+  {
+    "path": "test/built-ins/Error/constructor.js",
+    "blob": "efccd74ba6582f9198becd49b91ce1979cd28e4b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Error/constructor.js",
+    "blob": "efccd74ba6582f9198becd49b91ce1979cd28e4b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Error/instance-prototype.js",
+    "blob": "4da219ffe4fc99120826b7ba8ac442a89142b207",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/instance-prototype.js",
+    "blob": "4da219ffe4fc99120826b7ba8ac442a89142b207",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/internal-prototype.js",
+    "blob": "0bad7eeada771319071cd5fb60f9fd00f715474c",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Error/internal-prototype.js",
+    "blob": "0bad7eeada771319071cd5fb60f9fd00f715474c",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Error/prototype/constructor/S15.11.4.1_A1_T2.js",
+    "blob": "5bf70069cc4f1522f7b894175167f393eec22469",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Error/prototype/constructor/S15.11.4.1_A1_T2.js",
+    "blob": "5bf70069cc4f1522f7b894175167f393eec22469",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Error/prototype/constructor/prop-desc.js",
+    "blob": "a5d43791e6618fbd7369e487ad264e6c8f191465",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/prototype/constructor/prop-desc.js",
+    "blob": "a5d43791e6618fbd7369e487ad264e6c8f191465",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/prototype/message/prop-desc.js",
+    "blob": "dbab0e81e65622f4486dec2d536f4f56a31c73f1",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/prototype/message/prop-desc.js",
+    "blob": "dbab0e81e65622f4486dec2d536f4f56a31c73f1",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/prototype/name/prop-desc.js",
+    "blob": "1c24018517c0acdd893bb3614f89295da232eebe",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/prototype/name/prop-desc.js",
+    "blob": "1c24018517c0acdd893bb3614f89295da232eebe",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/prototype/no-error-data.js",
+    "blob": "b99c04cb11a4977e740fa78352408b708704af89",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/prototype/no-error-data.js",
+    "blob": "b99c04cb11a4977e740fa78352408b708704af89",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/the-initial-value-of-errorprototypemessage-is-the-empty-string.js",
+    "blob": "d47a0e0e6cc14f2e069077a6243a51eb3a8e8464",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Error/the-initial-value-of-errorprototypemessage-is-the-empty-string.js",
+    "blob": "d47a0e0e6cc14f2e069077a6243a51eb3a8e8464",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/instance-proto.js",
+    "blob": "e23febaa9ec1e33a82d755a049a627b12b503d97",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/instance-proto.js",
+    "blob": "e23febaa9ec1e33a82d755a049a627b12b503d97",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/proto.js",
+    "blob": "3cdb848eebd9f5d6beed14bff94eb4a607b7c4b7",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/proto.js",
+    "blob": "3cdb848eebd9f5d6beed14bff94eb4a607b7c4b7",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype.js",
+    "blob": "51df43a2d33d13f13aa197603c0c8471e8d5609d",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype.js",
+    "blob": "51df43a2d33d13f13aa197603c0c8471e8d5609d",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/constructor.js",
+    "blob": "65825823320d015c3d8ca0aff7788b8ee13f2f7c",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/constructor.js",
+    "blob": "65825823320d015c3d8ca0aff7788b8ee13f2f7c",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/message.js",
+    "blob": "01bf52a90b721e3eaa3d5f56a97b266e28b7bbe3",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/message.js",
+    "blob": "01bf52a90b721e3eaa3d5f56a97b266e28b7bbe3",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/name.js",
+    "blob": "fc0574667e8fec6d57da525e14a455b56b46ada9",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/name.js",
+    "blob": "fc0574667e8fec6d57da525e14a455b56b46ada9",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/not-error-object.js",
+    "blob": "d5cd43dbfacf62a6b34cce55e476e90890cabb7f",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/not-error-object.js",
+    "blob": "d5cd43dbfacf62a6b34cce55e476e90890cabb7f",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/proto.js",
+    "blob": "93650d5490c49a6ea836ac7abe48baed41cce9e4",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/EvalError/prototype/proto.js",
+    "blob": "93650d5490c49a6ea836ac7abe48baed41cce9e4",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/instance-proto.js",
+    "blob": "1edda7ac45d822b9f7a8f5674055e5788c92d40f",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/instance-proto.js",
+    "blob": "1edda7ac45d822b9f7a8f5674055e5788c92d40f",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/proto.js",
+    "blob": "63a83aa1489adb181898ab59802380dcfbd9eb4d",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/proto.js",
+    "blob": "63a83aa1489adb181898ab59802380dcfbd9eb4d",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype.js",
+    "blob": "7698cd5eced143dfe77e8870d4949fa1cea00c7c",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype.js",
+    "blob": "7698cd5eced143dfe77e8870d4949fa1cea00c7c",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/constructor.js",
+    "blob": "74ebfcf14467cd7046bc4cc37c7d35c761c5de2b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/constructor.js",
+    "blob": "74ebfcf14467cd7046bc4cc37c7d35c761c5de2b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/message.js",
+    "blob": "aecec5314a9000629cc2081feb68774eb404b8bb",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/message.js",
+    "blob": "aecec5314a9000629cc2081feb68774eb404b8bb",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/name.js",
+    "blob": "433a8b7ababbaf5f41b36f132190dc704600d09d",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/name.js",
+    "blob": "433a8b7ababbaf5f41b36f132190dc704600d09d",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/not-error-object.js",
+    "blob": "08564b9449396ff2c04f66ec7841ec22d15c32aa",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/not-error-object.js",
+    "blob": "08564b9449396ff2c04f66ec7841ec22d15c32aa",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/proto.js",
+    "blob": "159182cba4959ceb256ad1faa693bcb53e165fff",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/RangeError/prototype/proto.js",
+    "blob": "159182cba4959ceb256ad1faa693bcb53e165fff",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/instance-proto.js",
+    "blob": "802ac40691ee8bc24046cca72b6e6e1fc999519c",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/instance-proto.js",
+    "blob": "802ac40691ee8bc24046cca72b6e6e1fc999519c",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/proto.js",
+    "blob": "657a3d6544d3e4fd208937fcd3a1ef4acd1c9871",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/proto.js",
+    "blob": "657a3d6544d3e4fd208937fcd3a1ef4acd1c9871",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype.js",
+    "blob": "b2bbf0b2140f689489032410ba72d611bc44874f",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype.js",
+    "blob": "b2bbf0b2140f689489032410ba72d611bc44874f",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/constructor.js",
+    "blob": "dd87d4d5475f09bae1ea619be36c257f94fa1a1c",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/constructor.js",
+    "blob": "dd87d4d5475f09bae1ea619be36c257f94fa1a1c",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/message.js",
+    "blob": "f85b2b05441be38e371376c6c6f4ae5993b3539c",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/message.js",
+    "blob": "f85b2b05441be38e371376c6c6f4ae5993b3539c",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/name.js",
+    "blob": "1d5df727251d7684c0918a8c7f8ca3f0e97e5e02",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/name.js",
+    "blob": "1d5df727251d7684c0918a8c7f8ca3f0e97e5e02",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/not-error-object.js",
+    "blob": "7321fc556db856fe37e9f14e0698e9e7b9ca4227",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/not-error-object.js",
+    "blob": "7321fc556db856fe37e9f14e0698e9e7b9ca4227",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/proto.js",
+    "blob": "618c11fe5b7494b233f1b647d5ea73403a5eb740",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/ReferenceError/prototype/proto.js",
+    "blob": "618c11fe5b7494b233f1b647d5ea73403a5eb740",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/instance-proto.js",
+    "blob": "c85d40a6e662c04c9f1ca4ececc8be6330164bba",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/instance-proto.js",
+    "blob": "c85d40a6e662c04c9f1ca4ececc8be6330164bba",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/proto.js",
+    "blob": "2830fd400826f733041f093dac0cefae510f89d2",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/proto.js",
+    "blob": "2830fd400826f733041f093dac0cefae510f89d2",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype.js",
+    "blob": "7527f445e76689905840d6ff1dddfe02df68f828",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype.js",
+    "blob": "7527f445e76689905840d6ff1dddfe02df68f828",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/constructor.js",
+    "blob": "7344ac3b994f2c27f8450b7522eeeba363a9651b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/constructor.js",
+    "blob": "7344ac3b994f2c27f8450b7522eeeba363a9651b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/message.js",
+    "blob": "289704aa2f2786c3e638bcaf9232d08d7927b665",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/message.js",
+    "blob": "289704aa2f2786c3e638bcaf9232d08d7927b665",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/name.js",
+    "blob": "d570cda579514d7f0b635a5218da949e962fec2f",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/name.js",
+    "blob": "d570cda579514d7f0b635a5218da949e962fec2f",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/not-error-object.js",
+    "blob": "ae1a79f9cac6d563bc75bfc8be8e34c680aff79b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/not-error-object.js",
+    "blob": "ae1a79f9cac6d563bc75bfc8be8e34c680aff79b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/proto.js",
+    "blob": "fec9bdab05973501b601539581f0f639d1d69da8",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/SyntaxError/prototype/proto.js",
+    "blob": "fec9bdab05973501b601539581f0f639d1d69da8",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/instance-proto.js",
+    "blob": "31b51eb2406a630d471a7502ac5b51d465c3d5a1",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/instance-proto.js",
+    "blob": "31b51eb2406a630d471a7502ac5b51d465c3d5a1",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/proto.js",
+    "blob": "8f490d3a38f6e4b8835dcd4990d2986ffdf74f8e",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/proto.js",
+    "blob": "8f490d3a38f6e4b8835dcd4990d2986ffdf74f8e",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype.js",
+    "blob": "a10f75651e82590320cee7a4061678cc24a48904",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype.js",
+    "blob": "a10f75651e82590320cee7a4061678cc24a48904",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/constructor.js",
+    "blob": "52e93cc197c2d63fcaad3e6122bd33d8f77e3c8d",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/constructor.js",
+    "blob": "52e93cc197c2d63fcaad3e6122bd33d8f77e3c8d",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/message.js",
+    "blob": "7ccddc64ee48f1432e8f36709ddbf5ae5a4ba96d",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/message.js",
+    "blob": "7ccddc64ee48f1432e8f36709ddbf5ae5a4ba96d",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/name.js",
+    "blob": "d03428f10e94a8d77d3725431d9f916312265306",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/name.js",
+    "blob": "d03428f10e94a8d77d3725431d9f916312265306",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/not-error-object.js",
+    "blob": "c477ca34d778f16f7f0576d3cf06e0be2784e06a",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/not-error-object.js",
+    "blob": "c477ca34d778f16f7f0576d3cf06e0be2784e06a",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/proto.js",
+    "blob": "e7879cc2ac157e0a9d04c0276f6bf8c4e4df44b0",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/TypeError/prototype/proto.js",
+    "blob": "e7879cc2ac157e0a9d04c0276f6bf8c4e4df44b0",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/instance-proto.js",
+    "blob": "5f17327602108f9f138226dd21d37ca1e5f307b8",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/instance-proto.js",
+    "blob": "5f17327602108f9f138226dd21d37ca1e5f307b8",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/proto.js",
+    "blob": "159eb128127c81c4802593c8c33f02d4a52cf3a1",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/proto.js",
+    "blob": "159eb128127c81c4802593c8c33f02d4a52cf3a1",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype.js",
+    "blob": "5947e15f74c6647c2e1a4119df561973f2bb42d9",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype.js",
+    "blob": "5947e15f74c6647c2e1a4119df561973f2bb42d9",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/constructor.js",
+    "blob": "8b6af1bbf9a6de696f5376c9d0ca89bb90b025e1",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/constructor.js",
+    "blob": "8b6af1bbf9a6de696f5376c9d0ca89bb90b025e1",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/message.js",
+    "blob": "a060f17971d59c6c531a3d1b58348d7f439184ae",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/message.js",
+    "blob": "a060f17971d59c6c531a3d1b58348d7f439184ae",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/name.js",
+    "blob": "4add9825e112532f745f5e4bacb6efa6bc6539e2",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/name.js",
+    "blob": "4add9825e112532f745f5e4bacb6efa6bc6539e2",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/not-error-object.js",
+    "blob": "5ec99a99a1dfcef54b5150586b08ad010c188653",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/not-error-object.js",
+    "blob": "5ec99a99a1dfcef54b5150586b08ad010c188653",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/proto.js",
+    "blob": "c14c78c79538177fdcb5e6e5b874f2cb42c9ab8d",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/NativeErrors/URIError/prototype/proto.js",
+    "blob": "c14c78c79538177fdcb5e6e5b874f2cb42c9ab8d",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-dot-obj-null-proto.js",
+    "blob": "49f6fe37a1059c69407461dd9fe924a3933f484b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-dot-obj-null-proto.js",
+    "blob": "49f6fe37a1059c69407461dd9fe924a3933f484b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-null-proto.js",
+    "blob": "fe0bbf5596c07011014ee772a08d18df7f82a090",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-null-proto.js",
+    "blob": "fe0bbf5596c07011014ee772a08d18df7f82a090",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  }
+]

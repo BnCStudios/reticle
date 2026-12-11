@@ -963,6 +963,9 @@ pub const BorderImageSlice = union(enum) { percent100, number: u32 };
 const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, outline_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
+    /// Winning direct literal transparent, not an inherited/default reset,
+    /// var() substitution, or a color sample rounded down to 8-bit zero.
+    background_color_literal_transparent: bool = false,
     background_color_paint: ?ColorPaint = null,
     font_px: f64 = font.initial_px,
     root_font_px: ?f64 = null,
@@ -1700,14 +1703,20 @@ pub const Program = struct {
             }
         }
         var retained_background_paint: ?ColorPaint = null;
+        var background_color_literal_transparent = false;
         const palette = out.color_scheme orelse self.color_scheme_options.browser_default;
         if (pending[comptime fieldIndex("background_color")]) |specified| {
             const ink = out.color orelse parent.style.color orelse systemRgb(.canvas_text, palette);
             switch (specified) {
                 .paint_color => |raw| {
-                    const paint: ColorPaint = .{ .raw = raw, .scheme = palette, .font_px = font_px };
-                    out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
-                    retained_background_paint = paint;
+                    if (std.ascii.eqlIgnoreCase(raw, "transparent")) {
+                        out.background_color = .{ .r = 0, .g = 0, .b = 0, .a = 0 };
+                        background_color_literal_transparent = true;
+                    } else {
+                        const paint: ColorPaint = .{ .raw = raw, .scheme = palette, .font_px = font_px };
+                        out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
+                        retained_background_paint = paint;
+                    }
                 },
                 .inherited_paint_color => |paint| {
                     out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
@@ -1809,9 +1818,9 @@ pub const Program = struct {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
             const custom_storage = try resolver.finish(properties, allocator);
-            return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+            return .{ .style = out, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
         }
-        return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
+        return .{ .style = out, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
     }
 };
 
@@ -5931,6 +5940,12 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
     if (comptime @typeInfo(@FieldType(Style, field)).optional.child == Color) {
         if (comptime std.mem.eql(u8, field, "color")) {
             if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.putDeferred(field, index, .{ .system_color = .canvas_text }, important);
+        }
+        if (comptime std.mem.eql(u8, field, "background_color")) {
+            // Use the pending winner slot, without changing the used color or
+            // the separately retained, inheritable context-dependent paint.
+            if (std.ascii.eqlIgnoreCase(value, "transparent"))
+                return declarations.putDeferred(field, index, .{ .paint_color = value }, important);
         }
         if (comptime std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "background_color")) {
             if (ColorCSSOM.isPaintFunction(value)) {
@@ -10839,5 +10854,32 @@ test "owned SVG ovals can keep typed zero border reset but not CSS ink or deferr
             continue;
         };
         try std.testing.expect(!unsafe.canKeepOwnedSvgOvalPaint(circle,&.{svg}));
+    }
+}
+
+test "winning literal transparent provenance is not rounded or inherited alpha" {
+    const styles = [_]struct { declarations: []const u8, literal: bool, alpha: ?u8 }{
+        .{ .declarations = "background-color:TrAnSpArEnT", .literal = true, .alpha = 0 },
+        .{ .declarations = "background-color:red;background-color:transparent", .literal = true, .alpha = 0 },
+        .{ .declarations = "background-color:transparent;background-color:red!important", .literal = false, .alpha = 255 },
+        .{ .declarations = "background-color:transparent;background-color:rgb(0 0 0 / .001)", .literal = false, .alpha = 0 },
+        .{ .declarations = "background-color:transparent;background:0 0", .literal = false, .alpha = 0 },
+        .{ .declarations = "background-color:inherit", .literal = false, .alpha = 0 },
+        .{ .declarations = "--ink:transparent;background-color:var(--ink)", .literal = false, .alpha = 0 },
+        .{ .declarations = "", .literal = false, .alpha = null },
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const parent_program = try parse("div{background-color:transparent}");
+    const parent = try parent_program.computeResolved(.{ .tag = "div" }, &.{}, null, .{}, alloc);
+    for (styles) |entry| {
+        const program = try parse(if (entry.declarations.len == 0) "button{display:flex}" else "button{background-color:transparent}");
+        const used = program.computeResolved(.{ .tag = "button" }, &.{}, if (entry.declarations.len == 0) null else entry.declarations, parent, alloc) catch |err| {
+            std.debug.print("background provenance case: {s}\n", .{entry.declarations});
+            return err;
+        };
+        try std.testing.expectEqual(entry.literal, used.background_color_literal_transparent);
+        try std.testing.expectEqual(entry.alpha, if (used.style.background_color) |color| color.a else null);
     }
 }

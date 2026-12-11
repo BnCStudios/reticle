@@ -1,0 +1,534 @@
+[
+  {
+    "name": "constructor-identity",
+    "source": "let e=new TypeError('x');e.constructor===TypeError",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": null,
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "constructor-identity",
+    "source": "\"use strict\";\nlet e=new TypeError('x');e.constructor===TypeError",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": null,
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "instance-prototype-identity",
+    "source": "let e=new TypeError('x');Object.getPrototypeOf(e)===TypeError.prototype",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "instance-prototype-identity",
+    "source": "\"use strict\";\nlet e=new TypeError('x');Object.getPrototypeOf(e)===TypeError.prototype",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "constructor-is-inherited",
+    "source": "let e=new TypeError;Object.hasOwn(e,'constructor')===false&&TypeError.prototype.constructor===TypeError",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "constructor-is-inherited",
+    "source": "\"use strict\";\nlet e=new TypeError;Object.hasOwn(e,'constructor')===false&&TypeError.prototype.constructor===TypeError",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "error-prototype-parent",
+    "source": "Object.getPrototypeOf(TypeError.prototype)===Error.prototype",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "error-prototype-parent",
+    "source": "\"use strict\";\nObject.getPrototypeOf(TypeError.prototype)===Error.prototype",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "callable-constructor-parent",
+    "source": "Object.getPrototypeOf(TypeError)===Error",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "refusal": "zig-js-core: UnsupportedSyntax"
+    },
+    "boundary": "independent scoped refusal, not native equivalence",
+    "passing": true
+  },
+  {
+    "name": "callable-constructor-parent",
+    "source": "\"use strict\";\nObject.getPrototypeOf(TypeError)===Error",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "refusal": "zig-js-core: UnsupportedSyntax"
+    },
+    "boundary": "independent scoped refusal, not native equivalence",
+    "passing": true
+  },
+  {
+    "name": "live-overrides-not-class-tag",
+    "source": "let e=new TypeError,p={constructor:7};Object.setPrototypeOf(e,p);e.constructor===7&&!(e instanceof TypeError)",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "refusal": "zig-js-core: UnsupportedSyntax"
+    },
+    "boundary": "independent scoped refusal, not native equivalence",
+    "passing": true
+  },
+  {
+    "name": "live-overrides-not-class-tag",
+    "source": "\"use strict\";\nlet e=new TypeError,p={constructor:7};Object.setPrototypeOf(e,p);e.constructor===7&&!(e instanceof TypeError)",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "refusal": "zig-js-core: UnsupportedSyntax"
+    },
+    "boundary": "independent scoped refusal, not native equivalence",
+    "passing": true
+  },
+  {
+    "name": "no-error-brand-on-prototype",
+    "source": "Object.prototype.toString.call(TypeError.prototype)",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "[object Object]"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[object Object]"
+    },
+    "passing": true
+  },
+  {
+    "name": "no-error-brand-on-prototype",
+    "source": "\"use strict\";\nObject.prototype.toString.call(TypeError.prototype)",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "[object Object]"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[object Object]"
+    },
+    "passing": true
+  },
+  {
+    "name": "live-getter-receiver",
+    "source": "let e=new TypeError;Object.defineProperty(TypeError.prototype,'constructor',{get(){return this===e?42:0}});e.constructor",
+    "strict": false,
+    "chromium": {
+      "kind": "number",
+      "value": 42
+    },
+    "native": {
+      "kind": "number",
+      "value": 42
+    },
+    "passing": true
+  },
+  {
+    "name": "live-getter-receiver",
+    "source": "\"use strict\";\nlet e=new TypeError;Object.defineProperty(TypeError.prototype,'constructor',{get(){return this===e?42:0}});e.constructor",
+    "strict": true,
+    "chromium": {
+      "kind": "number",
+      "value": 42
+    },
+    "native": {
+      "kind": "number",
+      "value": 42
+    },
+    "passing": true
+  },
+  {
+    "name": "live-name-and-ordinary-proto",
+    "source": "let e=new TypeError('x');TypeError.prototype.name='Changed';e.toString()+':'+Object.prototype.toString.call(TypeError.prototype)",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "Changed: x:[object Object]"
+    },
+    "native": {
+      "refusal": "zig-js-core: MissingBinding"
+    },
+    "boundary": "existing direct built-in assignment root remains unbound in assignment parser; aliases/reflection tested separately",
+    "passing": true
+  },
+  {
+    "name": "live-name-and-ordinary-proto",
+    "source": "\"use strict\";\nlet e=new TypeError('x');TypeError.prototype.name='Changed';e.toString()+':'+Object.prototype.toString.call(TypeError.prototype)",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "Changed: x:[object Object]"
+    },
+    "native": {
+      "refusal": "zig-js-core: MissingBinding"
+    },
+    "boundary": "existing direct built-in assignment root remains unbound in assignment parser; aliases/reflection tested separately",
+    "passing": true
+  },
+  {
+    "name": "live-name-via-owned-alias",
+    "source": "let e=new TypeError('x');let p=TypeError.prototype;p.name='Changed';e.toString()+':'+Object.prototype.toString.call(p)",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "Changed: x:[object Object]"
+    },
+    "native": {
+      "kind": "string",
+      "value": "Changed: x:[object Object]"
+    },
+    "passing": true
+  },
+  {
+    "name": "live-name-via-owned-alias",
+    "source": "\"use strict\";\nlet e=new TypeError('x');let p=TypeError.prototype;p.name='Changed';e.toString()+':'+Object.prototype.toString.call(p)",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "Changed: x:[object Object]"
+    },
+    "native": {
+      "kind": "string",
+      "value": "Changed: x:[object Object]"
+    },
+    "passing": true
+  },
+  {
+    "name": "message-via-owned-alias",
+    "source": "let e=new Error,p=Error.prototype;p.message='shared';e.message==='shared'&&!Object.hasOwn(e,'message')",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "message-via-owned-alias",
+    "source": "\"use strict\";\nlet e=new Error,p=Error.prototype;p.message='shared';e.message==='shared'&&!Object.hasOwn(e,'message')",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "live-error-parent-mutation",
+    "source": "let e=new TypeError;let p=TypeError.prototype;let old=e instanceof Error;Object.setPrototypeOf(p,null);old&&e instanceof TypeError&&!(e instanceof Error)",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "live-error-parent-mutation",
+    "source": "\"use strict\";\nlet e=new TypeError;let p=TypeError.prototype;let old=e instanceof Error;Object.setPrototypeOf(p,null);old&&e instanceof TypeError&&!(e instanceof Error)",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "no-message-own-property",
+    "source": "let e=new Error;Error.prototype.message='shared';e.message==='shared'&&!Object.hasOwn(e,'message')",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "refusal": "zig-js-core: MissingBinding"
+    },
+    "boundary": "existing direct built-in assignment root remains unbound in assignment parser; aliases/reflection tested separately",
+    "passing": true
+  },
+  {
+    "name": "no-message-own-property",
+    "source": "\"use strict\";\nlet e=new Error;Error.prototype.message='shared';e.message==='shared'&&!Object.hasOwn(e,'message')",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "refusal": "zig-js-core: MissingBinding"
+    },
+    "boundary": "existing direct built-in assignment root remains unbound in assignment parser; aliases/reflection tested separately",
+    "passing": true
+  },
+  {
+    "name": "actual-prototype-toString-object",
+    "source": "Error.prototype.toString.call({name:'Domain',message:'failed'})",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "Domain: failed"
+    },
+    "native": {
+      "kind": "string",
+      "value": "Domain: failed"
+    },
+    "passing": true
+  },
+  {
+    "name": "actual-prototype-toString-object",
+    "source": "\"use strict\";\nError.prototype.toString.call({name:'Domain',message:'failed'})",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "Domain: failed"
+    },
+    "native": {
+      "kind": "string",
+      "value": "Domain: failed"
+    },
+    "passing": true
+  },
+  {
+    "name": "real-thrown-constructor",
+    "source": "try{let o={__proto__:null,m(){return super.x}};o.m()}catch(e){e.constructor===TypeError&&!Object.hasOwn(e,'constructor')}",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "real-thrown-constructor",
+    "source": "\"use strict\";\ntry{let o={__proto__:null,m(){return super.x}};o.m()}catch(e){e.constructor===TypeError&&!Object.hasOwn(e,'constructor')}",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "stable-distinct-native-roots",
+    "source": "TypeError.prototype!==RangeError.prototype&&Object.getPrototypeOf(TypeError.prototype)===Error.prototype&&Object.getPrototypeOf(RangeError.prototype)===Error.prototype",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "stable-distinct-native-roots",
+    "source": "\"use strict\";\nTypeError.prototype!==RangeError.prototype&&Object.getPrototypeOf(TypeError.prototype)===Error.prototype&&Object.getPrototypeOf(RangeError.prototype)===Error.prototype",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  }
+]

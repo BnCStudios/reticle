@@ -381,6 +381,8 @@ pub const State = struct {
     symbol_prototype: ?heap.Ref = null,
     symbol_functions: [@typeInfo(SymbolOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     object_prototype: ?heap.Ref = null,
+    error_prototypes: [@typeInfo(heap.ErrorClass).@"enum".field_names.len]?heap.Ref = @splat(null),
+    error_functions: [@typeInfo(heap.ErrorClass).@"enum".field_names.len]?heap.Ref = @splat(null),
     array_prototype: ?heap.Ref = null,
     reflect_namespace: ?heap.Ref = null,
     reflect_functions: [@typeInfo(Parser.ReflectOperation).@"enum".field_names.len]?heap.Ref = @splat(null),
@@ -3891,6 +3893,10 @@ const Parser = struct {
         if (error_class) |class| {
             if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
             if (candidate != .object) return .{ .boolean = false };
+            if (class != .Test262Error and self.errorRealmObserved()) {
+                const prototype = try self.errorPrototype(class);
+                return self.objectIntrinsic(.isPrototypeOf, .{ .object = prototype }, &.{candidate});
+            }
             const brand = try self.state.objects.errorClass(candidate.object) orelse return .{ .boolean = false };
             return .{ .boolean = brand == class or (class == .Error and brand != .Test262Error) };
         }
@@ -5647,6 +5653,43 @@ const Parser = struct {
         return .{ .object = ref };
     }
 
+    fn errorRealmObserved(self: *const Parser) bool {
+        return self.state.error_prototypes[@backingInt(heap.ErrorClass.Error)] != null;
+    }
+
+    noinline fn errorPrototype(self: *Parser, class: heap.ErrorClass) Error!heap.Ref {
+        if (class == .Test262Error) return error.UnsupportedSyntax;
+        const slot = &self.state.error_prototypes[@backingInt(class)];
+        if (slot.*) |known| return known;
+        const parent = if (class == .Error) try self.prototypeRoot(.ordinary) else try self.errorPrototype(.Error);
+        const root = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(root, .{ .object = parent });
+        try self.state.objects.seedIntrinsic(root, try heap.Key.fromAscii("constructor"), .{ .callable = CallableRef.errorConstructor(class) });
+        try self.state.objects.seedIntrinsic(root, try heap.Key.fromAscii("name"), .{ .string = try String.init(@tagName(class)) });
+        try self.state.objects.seedIntrinsic(root, try heap.Key.fromAscii("message"), .{ .string = .{} });
+        if (class == .Error)
+            try self.state.objects.seedIntrinsic(root, try heap.Key.fromAscii("toString"), intrinsicObject(.errorToString));
+        slot.* = root;
+        return root;
+    }
+
+    noinline fn errorPrototypeString(self: *Parser, receiver: Value) Error!Value {
+        if (receiver == .callable) return error.UnsupportedSyntax;
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        const name = try self.propertyGet(.{ .object = receiver.object, .key = try heap.Key.fromAscii("name") });
+        var label = if (name == .undefined) try String.init("Error") else try self.jsString(name);
+        const message = try self.propertyGet(.{ .object = receiver.object, .key = try heap.Key.fromAscii("message") });
+        const text = if (message == .undefined) String{} else try self.jsString(message);
+        if (label.len == 0) return .{ .string = text };
+        if (text.len != 0) {
+            try label.append(": ");
+            try label.append(text.slice());
+        }
+        return .{ .string = label };
+    }
+
     fn errorString(self: *Parser, ref: heap.Ref, class: heap.ErrorClass) Error!String {
         // No unbounded implicit recursive coercion: nested object values and
         // own data shadowing of native coercion methods are outside this lane.
@@ -5681,6 +5724,8 @@ const Parser = struct {
             if (try self.symbolPrimitiveOverride(value, "string")) |result| return self.jsString(result);
             if (boxed != null) return (try self.boxedCoercion(value, .string)).string;
             const class = try self.state.objects.errorClass(value.object) orelse return error.UnsupportedSyntax;
+            if (class != .Test262Error and self.errorRealmObserved())
+                return self.jsString(try self.hostedOrdinaryPrimitive(value, .string));
             return self.errorString(value.object, class);
         }
         if (value != .bigint) return toString(value);
@@ -6390,10 +6435,11 @@ const Parser = struct {
         __lookupGetter__,
         __lookupSetter__,
         toLocaleString,
+        errorToString,
 
         fn arity(op: ObjectIntrinsic) f64 {
             return switch (op) {
-                .toString, .toLocaleString, .valueOf => 0,
+                .toString, .toLocaleString, .valueOf, .errorToString => 0,
                 .__defineGetter__, .__defineSetter__ => 2,
                 else => 1,
             };
@@ -6449,7 +6495,7 @@ const Parser = struct {
     fn objectBaseString(self: *Parser, receiver: Value) Error!Value {
         var result = try String.init("[object ");
         const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol or self.state.iterator_prototype != null or
-            self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null)
+            self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null or self.errorRealmObserved())
         blk: {
             const owner = switch (receiver) {
                 .symbol => try self.symbolPrototype(),
@@ -6475,7 +6521,7 @@ const Parser = struct {
             return (try self.state.objects.prototype(receiver)) == .standard and
                 (try self.state.objects.boxedPrimitive(receiver)) != null;
         return operation == .toString and ((try self.state.objects.boxedPrimitive(receiver)) != null or
-            try self.state.objects.errorClass(receiver) != null);
+            ((try self.state.objects.errorClass(receiver)) != null and !self.errorRealmObserved()));
     }
     const PrototypeRoots = struct { object: bool = false, array: bool = false };
 
@@ -6485,6 +6531,7 @@ const Parser = struct {
             .Object => self.makeBox(.Object, args),
             .Array => self.makeArray(args, true),
             .toString => self.objectBaseString(receiver),
+            .errorToString => self.errorPrototypeString(receiver),
             .toLocaleString => self.objectLocaleString(receiver),
             .valueOf => switch (receiver) {
                 .undefined, .null => self.raiseNative(.TypeError),
@@ -6658,6 +6705,10 @@ const Parser = struct {
 
     fn nextPrototype(self: *Parser, ref: heap.Ref) Error!?heap.Ref {
         const edge = try self.state.objects.prototype(ref);
+        if (edge == .standard and self.errorRealmObserved()) {
+            if (try self.state.objects.errorClass(ref)) |class|
+                if (class != .Test262Error) return try self.errorPrototype(class);
+        }
         return switch (edge) {
             .none => null,
             .object => edge.object,
@@ -6675,7 +6726,9 @@ const Parser = struct {
             .object => .{ .object = edge.object },
             .standard => blk: {
                 // Error and boxed prototype identities are separate intrinsics.
-                if ((try self.state.objects.errorClass(ref)) != null or (try self.state.objects.boxedPrimitive(ref)) != null)
+                if (try self.state.objects.errorClass(ref)) |class|
+                    break :blk .{ .object = try self.errorPrototype(class) };
+                if ((try self.state.objects.boxedPrimitive(ref)) != null)
                     return error.UnsupportedSyntax;
                 break :blk .{ .object = try self.prototypeRoot(try self.state.objects.kind(ref)) };
             },
@@ -6694,6 +6747,9 @@ const Parser = struct {
     }
 
     fn trySetPrototype(self: *Parser, target: heap.Ref, proto: Value) Error!bool {
+        // Error instance mutation stays separate from observing the native
+        // default parent. Ordinary prototype nodes may be edited normally.
+        if ((try self.state.objects.errorClass(target)) != null) return error.UnsupportedSyntax;
         const current = try self.currentPrototype(target);
         if (Value.equal(current, proto)) return true;
         if (self.state.object_prototype != null and target.identity(self.state.object_prototype.?))
@@ -6770,6 +6826,14 @@ const Parser = struct {
             if (try self.state.objects.descriptor(current, p.key)) |found|
                 return .{ .owner = current, .value = found.value, .accessor = found.accessor, .getter = found.getter orelse .undefined, .setter = found.setter orelse .undefined };
             if (own) return null;
+            if (!self.errorRealmObserved() and p.key == .name and std.mem.eql(u8, p.key.name.slice(), "constructor")) {
+                if (try self.state.objects.errorClass(current)) |class|
+                    if (class != .Test262Error and (try self.state.objects.prototype(current)) == .standard) {
+                        current = try self.errorPrototype(class);
+                        try self.charge(true);
+                        continue;
+                    };
+            }
             current = (try self.nextPrototype(current)) orelse return null;
             try self.charge(true);
         }
@@ -6863,7 +6927,7 @@ const Parser = struct {
         }
         if (try self.standardMember(p)) |standard| return standard;
         if (p.key == .name) if (try self.state.objects.errorClass(p.object)) |class| {
-            if (class != .Test262Error) {
+            if (class != .Test262Error and !self.errorRealmObserved()) {
                 const name = p.key.name.slice();
                 if (std.mem.eql(u8, name, "name")) return .{ .string = try String.init(@tagName(class)) };
                 if (std.mem.eql(u8, name, "message")) return .{ .string = .{} };
@@ -7248,6 +7312,14 @@ const Parser = struct {
     }
 
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (ref.errorClass()) |class| {
+            if (class == .Test262Error) return null;
+            const slot = &self.state.error_functions[@backingInt(class)];
+            if (slot.*) |known| return known;
+            const owner = try self.nativeFunctionProperties(slot, @tagName(class), 1);
+            try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.errorPrototype(class) } });
+            return owner;
+        }
         if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op| {
             const slot = &self.state.iterator_functions[@backingInt(op)];
             if (slot.*) |known| return known;
@@ -7272,7 +7344,7 @@ const Parser = struct {
         }
         if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |method| {
             if (method == .Object or method == .Array) return try self.constructorProperties(method);
-            return try self.nativeFunctionProperties(&self.state.object_functions[@backingInt(method)], @tagName(method), method.arity());
+            return try self.nativeFunctionProperties(&self.state.object_functions[@backingInt(method)], if (method == .errorToString) "toString" else @tagName(method), method.arity());
         }
         if (ref.methodAs(MathMember, CallableRef.math_native_base)) |method|
             return try self.nativeFunctionProperties(&self.state.math_functions[@backingInt(method)], @tagName(method), method.arity());
@@ -9358,7 +9430,7 @@ const Parser = struct {
                 if (active and receiver == .object and key == .name and
                     std.mem.eql(u8, key.name.slice(), "toString"))
                 {
-                    if (try self.state.objects.errorClass(receiver.object)) |class| {
+                    if (try self.state.objects.errorClass(receiver.object)) |class| if (class == .Test262Error or !self.errorRealmObserved()) {
                         if (try self.state.objects.get(receiver.object, key) != null) return error.UnsupportedSyntax;
                         _ = try self.advance();
                         var arguments: [max_args]Value = undefined;
@@ -9366,7 +9438,7 @@ const Parser = struct {
                         const converted = try self.errorString(receiver.object, class);
                         receiver = .{ .string = converted };
                         continue;
-                    }
+                    };
                 }
                 if (active and receiver == .object) {
                     const ref = receiver.object;
@@ -10207,6 +10279,9 @@ const Parser = struct {
     }
 
     fn virtualConstructorProperty(self: *const Parser, ref: CallableRef, key: heap.Key) bool {
+        if (ref.errorClass()) |class|
+            return key == .name and self.state.error_functions[@backingInt(class)] == null and
+                (key.isLength() or std.mem.eql(u8, key.name.slice(), "name"));
         const ctor = ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base) orelse return false;
         if (ctor != .Object and ctor != .Array) return false;
         return key == .name and self.state.object_functions[@backingInt(ctor)] == null and
@@ -13816,4 +13891,26 @@ test "ordinary literal super leaves separate method scopes unavailable" {
     try std.testing.expectError(error.UnsupportedSyntax, vm.run("let o={m(){return (()=>super.x)()}};", null));
     try std.testing.expectError(error.UnsupportedSyntax, vm.run("let o={m(){return delete super.x}};", null));
     try std.testing.expectError(error.UnsupportedSyntax, vm.run("class A{m(){return super.x}}", null));
+}
+
+test "ordinary native errors share stable realm prototypes and inherited constructor descriptors" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let e=new TypeError('x');let p=TypeError.prototype;let d=Object.getOwnPropertyDescriptor(p,'constructor');" ++
+            "e.constructor===TypeError&&Object.getPrototypeOf(e)===p&&Object.getPrototypeOf(p)===Error.prototype&&" ++
+            "!Object.hasOwn(e,'constructor')&&d.value===TypeError&&d.writable&&!d.enumerable&&d.configurable",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "observable ordinary error roots respect live prototype members without changing the error brand" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let e=new TypeError('x');let p=TypeError.prototype;p.constructor=17;p.name='Changed';" ++
+            "e.constructor===17&&e.toString()==='Changed: x'&&e instanceof Error&&e instanceof TypeError&&" ++
+            "Object.prototype.toString.call(p)==='[object Object]'",
+        null,
+    );
+    try std.testing.expect(result.boolean);
 }

@@ -1939,6 +1939,7 @@ const Plan = struct {
     svg_picture: ?*const svg_shapes.Picture = null,
     svg_replaced_column_height_64: ?u32 = null,
     nested_isolation_svg_host: ?usize = null,
+    owned_column_heading_text: bool = false,
     owned_grid_replaced_flex: bool = false,
     grid_responsive_block: ?layout.GridReplacedFlex = null,
     grid_replaced_svg: ?struct { source: u16, fit: layout.GridReplacedFlex } = null,
@@ -7727,6 +7728,11 @@ const RenderOwnerFrontier = struct {
     control_group: ?StaticControlGroup,
     icon_control: ?CompoundIconControl,
     search_plate: ?*OwnedSearchPlate,
+    adjacent_desktop: ?struct {
+        marker: usize,
+        basis: *const layout.AdjacentNavBasis,
+        stage: *const OwnedAdjacentDesktop,
+    },
     positioned_labels: [2]MeasuredPositionedLabel,
     positioned_label_count: usize,
     fixed_painted_controls: [8]CompoundIconControl,
@@ -7996,6 +8002,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
     frontier.control_group = null;
     frontier.icon_control = null;
     frontier.search_plate = null;
+    frontier.adjacent_desktop = null;
     frontier.positioned_label_count = 0;
     frontier.fixed_painted_count = 0;
     // The same fully measured fixed-row type can enter both phases of a
@@ -8132,7 +8139,19 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 }
                 // No ordinary element or flex/grid item may silently use
                 // a typed table role before the table source is lowered.
-                if (computed.style.display) |display| if (display.tableRole()) |role| {
+                // A separately bordered CSS table with a definite content
+                // box and no children has no tracks, cells, inner border
+                // gaps or anonymous layout boxes. The existing integral
+                // ordinary box can carry its exact outer edges. Keep the
+                // actual computed role and source identity untouched.
+                const empty_css_table = computed.style.display == .table and standards_body and receipt != null and trusted and
+                    prefs.recovered_static_xhtml and attrs != null and options.scroll_y == 0 and
+                    prefs.reference_runtime == .chromium_158_linux_headless_stock and isDirectBodyChild(doc, i, frontier.body_index) and
+                    container_stage == null and !flex_item and !grid_item and !generated.active() and
+                    generated.first_letter == null and !node_attrs.hidden and !unproved_direction and dom.eq(tag,"div") and
+                    (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16,@intCast(i))) and
+                    exactEmptySeparatedTable(computed.style);
+                if (!empty_css_table) if (computed.style.display) |display| if (display.tableRole()) |role| {
                     if (role != .table or !standards_body or receipt == null or !trusted or !loaded_ahem or
                         !prefs.recovered_static_xhtml or attrs == null or options.scroll_y != 0 or
                         prefs.reference_runtime != .chromium_158_linux_headless_stock or !isDirectBodyChild(doc, i, frontier.body_index) or
@@ -8302,6 +8321,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                if (empty_css_table) {
+                    // Paint the proven table's true content/padding/border
+                    // geometry without reclassifying its DOM or cascade.
+                    style.display = .block;
+                    style.border_collapse = null;
+                }
                 if (clipTag(style.clip_path) == .local_polygon and !node_attrs.hidden and style.display != .none) {
                     if (!fixed_stock_interaction or !standards_body or container_stage != null or
                         frontier.local_polygon_host != null or !dom.eq(tag, "div") or !isDirectBodyChild(doc, i, frontier.body_index) or
@@ -10243,6 +10268,46 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             }
                         }
                     };
+                    if (frontier.search_plate) |search| desktop: {
+                        if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
+                            !trusted or prefs.navigation_links or options.scroll_y != 0 or container_stage != null or
+                            !is_flex or is_grid or !flex_item or generated.active() or generated.first_letter != null or
+                            generated_scope_count != 0 or unproved_direction or !dom.eq(tag, "div"))
+                            break :desktop;
+                        const parent = admitted_flex_owner orelse break :desktop;
+                        const source_parent = node.parent orelse break :desktop;
+                        if (!plans[parent].sticky_fill_row or plans[parent].id != @as(u32, source_parent) + 1 or
+                            search.owner >= frontier.count or plans[search.owner].admitted_flex_owner != parent or
+                            plans[search.owner].id >= i + 1 or
+                            !OwnedAdjacentDesktop.passiveFlex(style, true))
+                            break :desktop;
+                        const adjacent_source: u16 = @intCast(i);
+                        var direct: [3]u16 = undefined;
+                        OwnedAdjacentDesktop.children(doc, adjacent_source, &direct) catch break :desktop;
+                        if (OwnedDesktopLocalLinks.sourceWrapperCount(doc, direct[0]) != 4) break :desktop;
+                        var roster: [5]u16 = undefined;
+                        OwnedAdjacentDesktop.children(doc, direct[2], &roster) catch break :desktop;
+                        if (frontier.adjacent_desktop != null) return error.UnprovedAdjacentDesktopOwner;
+                        // Carry the real foreground tracked by the normal
+                        // walker; never infer site ink or guess a UA value.
+                        var adjacent_computed = computed;
+                        adjacent_computed.style.color = computed.style.color orelse state.color orelse return error.UnprovedAdjacentDesktopOwner;
+                        const stage = try OwnedAdjacentDesktop.stage(proof_storage.allocator(), allocator, doc, indexes, sheet,
+                            implied_shell, prefs.text_metrics.?, adjacent_source, adjacent_computed);
+                        const basis = try proof_storage.allocator().create(layout.AdjacentNavBasis);
+                        basis.* = try stage.layoutBasis(source_parent);
+                        var marker_style = style;
+                        marker_style.display = .block;
+                        const owner = try addPlan(plans, &frontier.count, i, state, false, marker_style);
+                        plans[owner].flex_item = true;
+                        plans[owner].admitted_flex_owner = parent;
+                        frontier.adjacent_desktop = .{ .marker = owner, .basis = basis, .stage = stage };
+                        // Actual verified text/graphic records now own this
+                        // compound. Any later fail aborts the whole frame.
+                        state.paint_clipped = true;
+                        states[i] = state;
+                        continue;
+                    }
                     const sticky_intrinsic_member = header: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or position != .static or
                             !isAny(tag, &.{ "div", "section", "span" }) or generated.active() or generated.first_letter != null or
@@ -10422,8 +10487,44 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!graphic) break :scope null;
                         break :scope .{ .parent = parent, .isolation = iso };
                     };
+                    const owned_column_heading_text = check: {
+                        if (!is_flex or is_grid or !flex_item or !dom.eq(tag, "h1") or
+                            !fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
+                            prefs.navigation_links or options.scroll_y != 0 or !trusted or container_stage != null or
+                            state.owner != null or state.within_flex_item or unproved_direction or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            !columnHeadingNeutralBox(style) or position != .static or style.display != .flex or
+                            style.align_self != .center or style.animation_effect == .possible or
+                            (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+                            (style.justify_content orelse .normal) != .normal or (style.align_items orelse .normal) != .normal or
+                            (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0 or
+                            (style.flex_shrink orelse 1) != 1 or (style.order orelse 0) != 0 or
+                            (style.white_space orelse state.ws orelse .normal) != .normal or
+                            (style.text_transform orelse .none) != .none or
+                            style.color == null or style.font_size == null or !computed.font_weight_authored or
+                            weightFor(computed) != 600 or (computed.font_px != 40 and computed.font_px != 52))
+                            break :check false;
+                        const owner = admitted_flex_owner orelse break :check false;
+                        const source_parent = node.parent orelse break :check false;
+                        const row = plans[owner].flex_row orelse break :check false;
+                        if (plans[owner].id != @as(u32, source_parent) + 1 or plans[owner].nested_isolation_svg_host == null or
+                            row.direction != .column or row.wrap or row.wrap_reverse)
+                            break :check false;
+                        for (element.attributes) |attr| if (!dom.eq(attr.name, "class")) break :check false;
+                        var seen = false;
+                        for (doc.nodes[i + 1 ..], i + 1 ..) |inner, j| {
+                            if (!isDescendant(doc, j, i)) break;
+                            if (inner.kind != .text or inner.parent != @as(u16, @intCast(i)) or seen or
+                                inner.value.len == 0 or inner.value.len > 32) break :check false;
+                            // No collapsed spaces, mixed glyph styles or
+                            // inner line opportunities in this witness.
+                            for (inner.value) |ch| if (!std.ascii.isAlphanumeric(ch)) break :check false;
+                            seen = true;
+                        }
+                        break :check seen;
+                    };
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and nested_isolation_svg_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and !owned_column_heading_text and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and nested_isolation_svg_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -11343,7 +11444,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         states[i] = state;
                         continue;
                     }
-                    if (is_flex) {
+                    if (is_flex and !owned_column_heading_text) {
                         anonymous_body = null;
                         if (unproved_direction) return error.UnsupportedTextDirection;
                         if (nested_flex_holder == null and card_owner == null and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
@@ -11460,7 +11561,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     else
                         false;
                     if (flex_item and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right) or
-                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button) and card_grid_text == null and !nested_marker_free_item and !passive_flex_rule and !primary_flex_heading and !blockified_inline_grid and !inert_legacy_flex_leaf)))
+                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button) and card_grid_text == null and !nested_marker_free_item and !passive_flex_rule and !primary_flex_heading and !owned_column_heading_text and !blockified_inline_grid and !inert_legacy_flex_leaf)))
                         return error.UnsupportedFlexItem;
                     var href: ?[]const u8 = null;
                     const local_anchor = prefs.navigation_links and dom.eq(tag, "a");
@@ -11723,6 +11824,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         }
                         if (is_multicol) plans[state.owner.?].columns = try mapColumns(style, computed.font_px);
                         plans[state.owner.?].flex_item = flex_item;
+                        plans[state.owner.?].owned_column_heading_text = owned_column_heading_text;
                         if (admitted_flex_owner) |owner| if (plans[owner].rounded_label_in_flow and plans[owner].rounded_label_source == i) {
                             if (!flex_item or grid_item or state.positioned_parent != owner or node.parent == null or
                                 plans[owner].id != @as(u32, node.parent.?) + 1 or !roundedSvgTextStyle(style) or
@@ -12766,6 +12868,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 plan.style.border_width == null and (plan.style.opacity orelse 1) == 1 and
                 plan.style.text_decoration_line != .underline,
             .flex_item = plan.flex_item,
+            .owned_column_flex_text = if (plan.owned_column_heading_text)
+                .{ .source = plan.id, .parent = plans[plan.admitted_flex_owner.?].id }
+            else null,
             .precise_ordinary_row = plan.primary_flex_row,
             .precise_ordinary_text = if (plan.sticky_row_action_text) true else if (plan.flow_parent) |parent|
                 fixed_stock_interaction and metrics != null and text.len != 0 and !plan.block and !plan.flex_item and
@@ -12909,6 +13014,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
     }
     if (frontier.search_plate) |plate| blocks[plate.owner].sticky_centered_control=&plate.basis;
+    if (frontier.adjacent_desktop) |stage| blocks[stage.marker].sticky_adjacent_nav = stage.basis;
     if (frontier.icon_control) |staged| {
         blocks[staged.owner].measured_compound_row = .{ .width_64 = staged.width_64, .height_64 = staged.height_64 };
     }
@@ -13084,6 +13190,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                         plan.navigation_href!=null or placement.position!=.static or placement.level!=null)
                         return error.UnprovenOwnedSearch;
                     sticky_flex_owners[i]=parent;
+                } else if (block.sticky_adjacent_nav) |basis| {
+                    const stage = frontier.adjacent_desktop orelse return error.UnprovedAdjacentDesktopOwner;
+                    if (stage.marker != i or stage.basis != basis or basis.parent != plans[parent].id or basis.owner != plan.id or
+                        !plans[parent].sticky_fill_row or block.text.len != 0 or block.flex_row != null or plan.navigation_href != null or
+                        placement.position != .static or placement.level != null)
+                        return error.UnprovedAdjacentDesktopOwner;
+                    sticky_flex_owners[i] = parent;
                 } else if (plan.sticky_single_text_child != null or plan.sticky_row_action_text) {
                     if (placement.position != .static or placement.level != null or plan.generated or
                         (if (plan.sticky_row_action_text) plans[parent].sticky_single_text_child != @as(u16, @intCast(plan.id - 1)) or
@@ -13589,7 +13702,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (row.precise != null or !(if (version_row) containsVersionRect(wrapper, row) else containmentRect(wrapper.rect, row.rect))) return error.UnsupportedStickyFlexScope;
         for (sticky_flex_owners[0..frontier.count], geometry[0..frontier.count], plans[0..frontier.count]) |parent, item, member| {
             if (parent != i) continue;
-            const exact_version_width = (if(frontier.search_plate) |plate| member.id==plans[plate.owner].id else false) or member.sticky_single_text_child != null or (member.sticky_intrinsic_member and
+            const exact_version_width = (if(frontier.search_plate) |plate| member.id==plans[plate.owner].id else false) or
+                (if (frontier.adjacent_desktop) |stage| member.id == plans[stage.marker].id else false) or member.sticky_single_text_child != null or (member.sticky_intrinsic_member and
                 for (plans[0..frontier.count], sticky_flex_owners[0..frontier.count]) |child, member_parent| {
                     if (member_parent != null and plans[member_parent.?].id == member.id and child.sticky_single_text_child != null) break true;
                 } else false);
@@ -14422,6 +14536,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     }
     if (frontier.control_group) |group| try group.publish(next, geometry[group.owner], options);
     if (frontier.search_plate) |plate| try plate.publish(next,geometry[plate.owner],options,prefs.text_metrics.?);
+    if (frontier.adjacent_desktop) |stage| try stage.stage.publishPaint(next, doc, stage.marker, options);
+    // The existing complete isolation/source ledger must still assert
+    // every published piece. No exception for this group or Search.
+
     if (frontier.icon_control) |staged| try staged.publish(next, geometry[staged.owner], options);
     var fixed_owned_paints: [22]FixedOwnedPaint = undefined;
     var fixed_owned_count: usize = 0;
@@ -18517,6 +18635,44 @@ test "packed layer marks do not expand proof or publish a partial frame" {
 const table_shape = @import("static_table_shape.zig");
 const auto_table = layout.AutoTable;
 const table_unit = layout.subpixels_per_px;
+fn exactEmptySeparatedTable(style: cascade.Style) bool {
+    const width = style.width orelse return false;
+    const height = style.height orelse return false;
+    if (style.border_collapse != .separate or width != .px or height != .px or width.px == 0 or height.px == 0 or
+        (style.box_sizing orelse .content_box) != .content_box or style.min_width != null or style.max_width != null or
+        style.min_height != null or style.max_height != null or style.aspect_ratio != null or
+        style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
+        style.position != null or (style.float orelse .none) != .none or hasTranslation(style) or
+        style.vertical_align != null or style.hasCornerPaint() or hasBackgroundImage(style) or
+        (style.background_clip orelse .border_box) != .border_box or (style.opacity orelse 1) != 1 or
+        style.box_shadow != null or (style.border_image_source orelse .none) != .none or style.filter != null or style.backdrop_filter != null or
+        (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible)
+        return false;
+    const colors = style.borders orelse return (style.border_width orelse 0) == 0;
+    for (colors.edges) |edge| {
+        if (edge.style == .hidden) return false;
+        if (edge.width != 0 and (edge.style != .solid or edge.color != .rgb or edge.color.rgb.a != 255)) return false;
+    }
+    return true;
+}
+
+test "empty separate table requires its actual definite content and passive border model" {
+    const plain: cascade.Style = .{ .display = .table, .border_collapse = .separate, .width = .{ .px = 50 }, .height = .{ .px = 30 } };
+    try std.testing.expect(exactEmptySeparatedTable(plain));
+    var changed = plain;
+    changed.border_image_source = .none;
+    try std.testing.expect(exactEmptySeparatedTable(changed));
+    changed = plain;
+    changed.border_collapse = .collapse;
+    try std.testing.expect(!exactEmptySeparatedTable(changed));
+    changed = plain;
+    changed.box_sizing = .border_box;
+    try std.testing.expect(!exactEmptySeparatedTable(changed));
+    changed = plain;
+    changed.width = .{ .percent = 50 };
+    try std.testing.expect(!exactEmptySeparatedTable(changed));
+}
+
 const TableScope = struct {
     indexes: []const NodeInfo,
     computed: ?[]const cascade.Computed = null,
@@ -19202,7 +19358,12 @@ const OwnedDesktopLocalLinks = struct {
         for (wrappers, &bits, &labels, &hrefs) |wrapper, *bit, *label, *href| {
             const anchor_source = soleInlineGraphicChild(doc, wrapper, "a") orelse return error.UnprovedDesktopLinkRoster;
             var gp: GeneratedBoxes = .{};
-            const ws = try compute(sheet, doc, indexes, wrapper, cs.*, owned, scratch, shell, &gp, null);
+            var ws = try compute(sheet, doc, indexes, wrapper, cs.*, owned, scratch, shell, &gp, null);
+            // An unresolved wrapper foreground is valid when its anchor has
+            // a winning explicit color. Only the anchor's inherit case needs
+            // this optional parent evidence.
+            if (font_proof == .authenticated_stock and ws.style.color == null)
+                ws.style.color = cs.style.color;
             const w = ws.style;
             if (gp.active() or gp.first_letter != null or indexes[wrapper].attrs.hidden or !neutralOneLineBox(w) or
                 !noUsedSize(w) or !zeroRowMargins(w) or w.hasCornerPaint() or w.display != .flex or
@@ -19212,7 +19373,11 @@ const OwnedDesktopLocalLinks = struct {
                 (w.flex_shrink orelse 1) != 1)
                 return error.UnprovedDesktopLinkRoster;
             gp = .{};
-            const kc = try compute(sheet, doc, indexes, anchor_source, ws, owned, scratch, shell, &gp, null);
+            var kc = try compute(sheet, doc, indexes, anchor_source, ws, owned, scratch, shell, &gp, null);
+            // Only a winning explicit inheritance excludes UA LinkText.
+            // A winning author color is still authoritative.
+            if (kc.style.color == null and font_proof == .authenticated_stock and kc.text_color_inherits_parent)
+                kc.style.color = ws.style.color;
             const k = kc.style;
             const fg = k.color orelse return error.UnprovedDesktopLinkRoster;
             if (gp.active() or gp.first_letter != null or indexes[anchor_source].attrs.hidden or indexes[anchor_source].attrs.duplicate_href or
@@ -22938,8 +23103,368 @@ test "desktop link subgroup binds computed authored width and title case without
     };
     try std.testing.expect(try Fixture.measure(source,css,true));
     try std.testing.expect(!try Fixture.measure(source,css,false));
+    try std.testing.expect(try Fixture.measure(source,css++"#links{color:#404756}a{color:inherit}",true));
+    try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{color:inherit}",true));
     try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{outline:1px solid blue}",true));
     try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{width:99%}",true));
     try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{box-sizing:content-box}",true));
     try std.testing.expectError(error.InvalidAnchorHref, Fixture.measure(prefix ++ "https://example.com/blog" ++ suffix, css, true));
 }
+
+/// Candidate source collector for the real regular desktop adjacent owner.
+/// A successful value owns all visible graphics and text, never only boxes.
+/// This intentionally has no publication entry until the actual coupled
+/// sticky fill row leases a native minimum/placement and source ranks.
+const OwnedAdjacentDesktop = struct {
+    const fault = error.UnprovedAdjacentDesktopOwner;
+    const Icon = struct {
+        carrier: u16,
+        control: u16,
+        graphic: u16,
+        picture: *const svg_shapes.Picture,
+        w: u32,
+        h: u32,
+        iw: u32,
+        ih: u32,
+        label: []const u8,
+        href: ?[]const u8,
+    };
+    owner: u16,
+    links: *const OwnedDesktopLocalLinks,
+    icons_source: u16,
+    icons: [3]Icon,
+    gap_64: u32,
+    minimum_64: u32,
+    height_64: u32,
+
+    /// Called only by the right compound's genuine parent collector.
+    /// A measured minimum cannot pretend to be a raster or action receipt.
+    fn layoutBasis(self: *const OwnedAdjacentDesktop, actual_parent: u16) !layout.AdjacentNavBasis {
+        var icon_w: u32 = 0;
+        var icon_h: u32 = 0;
+        for (self.icons) |icon| {
+            icon_w = try std.math.add(u32, icon_w, icon.w);
+            icon_h = @max(icon_h, icon.h);
+        }
+        const measured: layout.AdjacentNavBasis = .{
+            .owner = @as(u32, self.owner) + 1,
+            .parent = @as(u32, actual_parent) + 1,
+            .links = .{ .source = @as(u32, self.links.geometry.source) + 1,
+                .min_inline_64 = self.links.geometry.intrinsic_inline_64, .block_64 = self.links.geometry.intrinsic_block_64,
+                .before_64 = self.links.margin_start_64, .after_64 = self.links.margin_end_64 },
+            .icons = .{ .source = @as(u32, self.icons_source) + 1, .min_inline_64 = icon_w, .block_64 = icon_h },
+            .gap_64 = self.gap_64,
+        };
+        const d = try measured.dimensions();
+        if (d.inline_64 != self.minimum_64 or d.block_64 != self.height_64) return fault;
+        return measured;
+    }
+
+    fn children(doc: dom.Document, parent: u16, target: []u16) !void {
+        var count: usize = 0;
+        for (doc.nodes[parent + 1 ..], parent + 1 ..) |node, n| {
+            if (!isDescendant(doc, n, parent)) break;
+            if (node.parent != parent) continue;
+            if (node.kind == .text and dom.trim(node.value).len == 0) continue;
+            if (node.kind != .element or count == target.len) return fault;
+            target[count] = @intCast(n);
+            count += 1;
+        }
+        if (count != target.len) return fault;
+    }
+
+    fn resolve(proof_alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
+        sheet: *const cascade.Program, shell: ImpliedShell, at: u16, parent: cascade.Computed) !cascade.Computed
+    {
+        var gen: GeneratedBoxes = .{};
+        var cs = try compute(sheet, doc, indexes, at, parent, proof_alloc, scratch, shell, &gen, null);
+        if (gen.active() or gen.first_letter != null or indexes[at].attrs.hidden) return fault;
+        if (cs.style.color == null and cs.style.display != .none) {
+            const tag = doc.nodes[at].value;
+            // Plain div/SVG inherit normally; links and buttons must prove
+            // the computed author inheritance to exclude UA defaults.
+            if (!isAny(tag, &.{ "div", "svg" }) and
+                !(isAny(tag, &.{ "a", "button" }) and cs.text_color_inherits_parent)) return fault;
+            cs.style.color = parent.style.color orelse return fault;
+        }
+        return cs;
+    }
+
+    fn attribute(el: cascade.Element, name: []const u8) !?[]const u8 {
+        var found: ?[]const u8 = null;
+        for (el.attributes) |attr| {
+            if (!dom.eq(attr.name, name)) continue;
+            if (found != null) return fault;
+            found = attr.value;
+        }
+        return found;
+    }
+
+    fn equalAttr(maybe: ?[]const u8, expected: []const u8) bool {
+        return if (maybe) |v| dom.eq(v, expected) else false;
+    }
+
+    fn passiveFlex(s: cascade.Style, center: bool) bool {
+        // Caller owns fixed inactive paint, no hit/action. Rounded empty
+        // control edges need not decorate ink; do not admit active outline.
+        return s.display == .flex and (s.position orelse .static) == .static and
+            (s.flex_direction orelse .row) == .row and (s.flex_wrap orelse .nowrap) == .nowrap and
+            (s.flex_basis orelse .auto) == .auto and (s.flex_grow orelse 0) == 0 and (s.flex_shrink orelse 1) == 1 and
+            (s.order orelse 0) == 0 and s.z_index == null and s.background_color == null and
+            (s.opacity orelse 1) == 1 and !hasPhysicalBorder(s) and zeroIntrinsicPadding(s) and zeroRowMargins(s) and
+            stickyViewportVisible(s) and !hiddenVisibility(s) and (s.mix_blend_mode orelse .normal) == .normal and
+            s.clip == null and s.clip_path == null and s.contain == null and s.isolation == null and
+            s.filter == null and s.backdrop_filter == null and s.box_shadow == null and !hasBackgroundImage(s) and
+            !hasTranslation(s) and s.transform == null and s.translate == null and
+            (s.outline_style orelse .none) == .none and s.min_width == null and s.max_width == null and
+            s.min_height == null and s.max_height == null and s.aspect_ratio == null and
+            (if (center) s.justify_content == .center and s.align_items == .center
+             else (s.justify_content orelse .normal) == .normal);
+    }
+
+    fn passiveIconControlPaint(control: cascade.Computed, element: cascade.Element, roster_slot: usize) bool {
+        const style = control.style;
+        if (style.animation_effect == .possible) return false;
+        if (roster_slot != 1 and roster_slot != 2)
+            return (style.appearance == null or style.appearance == .none) and passiveFlex(style, true);
+        // Called only for the checked fixed stock replay with no published
+        // actions. Explicit author styling suppresses this platform button
+        // surface; this does not admit an independently painted form control.
+        if (!ordinaryExplicitButton(element.attributes) or style.appearance != .button or
+            style.box_sizing != .border_box or !control.background_color_literal_transparent or
+            style.background_color == null or style.background_color.?.a != 0) return false;
+        const edges = style.borders orelse return false;
+        if (edges.style_explicit_mask != 0b1111) return false;
+        for (edges.edges) |edge| if (edge.width != 0 or edge.style != .solid) return false;
+        // Source style and selector evidence stay live; only the local
+        // contribution witness sent to the existing passive check is empty.
+        var projected = style;
+        projected.background_color = null;
+        return passiveFlex(projected, true);
+    }
+
+    fn modeFor(el: cascade.Element, index: usize) !struct { label: []const u8, href: ?[]const u8 } {
+        const label = try attribute(el, "aria-label") orelse return fault;
+        const allowed: []const []const u8 = switch (index) {
+            1 => &.{ "class", "type", "aria-label" },
+            2 => &.{ "class", "type", "aria-label" },
+            3 => &.{ "class", "href", "aria-label" },
+            4 => &.{ "class", "href", "target", "rel", "aria-label" },
+            else => return fault,
+        };
+        for (el.attributes) |at| if (!isAny(at.name, allowed)) return fault;
+        if (index <= 2) {
+            if (!dom.eq(el.tag, "button") or !equalAttr(try attribute(el, "type"), "button") or
+                !dom.eq(label, if (index == 1) "Use Dark Mode" else "Use Light Mode")) return fault;
+            return .{ .label = label, .href = null };
+        }
+        if (!dom.eq(el.tag, "a")) return fault;
+        const href = try attribute(el, "href") orelse return fault;
+        if (index == 3) {
+            if (!dom.eq(label, "Translations") or !std.mem.eql(u8, href, "/community/translations")) return fault;
+        } else {
+            if (!dom.eq(label, "Open on GitHub") or !std.mem.eql(u8, href, "https://github.com/react/react/releases") or
+                !equalAttr(try attribute(el, "target"), "_blank") or !equalAttr(try attribute(el, "rel"), "noreferrer noopener")) return fault;
+        }
+        return .{ .label = label, .href = href };
+    }
+
+    fn dims(s: cascade.Style, attrs: []const cascade.Attribute) !struct { w: u32, h: u32 } {
+        const w = if (s.width) |v| if (v == .px) v.px else return fault else (try svgIntegerGeometry(attrs, "width")) orelse return fault;
+        const h = if (s.height != null) fixedHeight(s.height) orelse return fault else (try svgIntegerGeometry(attrs, "height")) orelse return fault;
+        if (w == 0 or h == 0 or w > 128 or h > 128) return fault;
+        return .{ .w = w, .h = h };
+    }
+
+    /// Only called from a certified inert linked stock capture in the real
+    /// sticky fill slot, navigation disabled and pointer/focus fixed.
+    noinline fn stage(proof_alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
+        sheet: *const cascade.Program, shell: ImpliedShell, provider: TextMetricsProvider, root: u16, cs: cascade.Computed) !*OwnedAdjacentDesktop
+    {
+        const s = cs.style;
+        if (!dom.eq(doc.nodes[root].value, "div") or !passiveFlex(s, true) or !noUsedSize(s)) return fault;
+        var direct: [3]u16 = undefined;
+        try children(doc, root, &direct);
+        for (direct) |i| if (!dom.eq(doc.nodes[i].value, "div")) return fault;
+        const local_cs = try resolve(proof_alloc, scratch, doc, indexes, sheet, shell, direct[0], cs);
+        const spacer_cs = try resolve(proof_alloc, scratch, doc, indexes, sheet, shell, direct[1], cs);
+        const icons_cs = try resolve(proof_alloc, scratch, doc, indexes, sheet, shell, direct[2], cs);
+        // The source varies at real responsive boundaries; this first mode
+        // keeps only desktop links + exactly the exposed three icon owners.
+        if (spacer_cs.style.display != .none or !passiveFlex(icons_cs.style, false) or
+            !noUsedSize(icons_cs.style) or icons_cs.style.align_items != .center or
+            icons_cs.style.flexGridColumnGap() != 0) return fault;
+        try children(doc, direct[1], &.{});
+        const local = (try OwnedDesktopLocalLinks.stage(proof_alloc, scratch, doc, indexes, sheet, shell,
+            direct[0], root, &local_cs, provider, .authenticated_stock)) orelse return fault;
+        var roster: [5]u16 = undefined;
+        try children(doc, direct[2], &roster);
+        var rows: [3]Icon = undefined;
+        var count: usize = 0;
+        var seen_theme = false;
+        var width_64 = try std.math.add(u32, local.geometry.intrinsic_inline_64, local.margin_start_64);
+        width_64 = try std.math.add(u32, width_64, local.margin_end_64);
+        const gap: u32 = @as(u32, s.flexGridColumnGap()) * 64;
+        width_64 = try std.math.add(u32, width_64, gap);
+        var height_64 = local.geometry.intrinsic_block_64;
+        for (roster, 0..) |at, j| {
+            if (!dom.eq(doc.nodes[at].value, "div")) return fault;
+            const carrier = try resolve(proof_alloc, scratch, doc, indexes, sheet, shell, at, icons_cs);
+            if (carrier.style.display == .none) {
+                if (j == 0 or j == 1 or j == 2) continue;
+                return fault;
+            }
+            if (j == 0 or !passiveFlex(carrier.style, false) or !noUsedSize(carrier.style) or
+                carrier.style.flexGridColumnGap() != 0 or count == rows.len) return fault;
+            if (j <= 2) {
+                if (seen_theme) return fault;
+                seen_theme = true;
+            }
+            var one: [1]u16 = undefined;
+            try children(doc, at, &one);
+            const control_node = one[0];
+            const ael = indexes[control_node].element orelse return fault;
+            const metadata = try modeFor(ael, j);
+            const control = try resolve(proof_alloc, scratch, doc, indexes, sheet, shell, control_node, carrier);
+            if (!passiveIconControlPaint(control, ael, j)) return fault;
+            const act = try dims(control.style, &.{});
+            try children(doc, control_node, &one);
+            const graphic_node = one[0];
+            const gel = indexes[graphic_node].element orelse return fault;
+            for (gel.attributes) |attr| _ = try attribute(gel, attr.name);
+            if (!dom.eq(gel.tag, "svg") or !onlyPassiveViewBoxAttributes(gel.attributes)) return fault;
+            const graphic = try resolve(proof_alloc, scratch, doc, indexes, sheet, shell, graphic_node, control);
+            var vg = graphic.style;
+            if (vg.display != .block or (vg.position orelse .static) != .static or
+                (vg.overflow_x != null and vg.overflow_x != .hidden) or (vg.overflow_y != null and vg.overflow_y != .hidden) or
+                !zeroRowMargins(vg) or !zeroIntrinsicPadding(vg) or hasPhysicalBorder(vg) or
+                presenceUnprovenSvg(vg) or (vg.opacity orelse 1) != 1 or vg.transform != null or vg.translate != null or
+                (vg.stroke != null and vg.stroke.? != .none) or vg.background_color != null) return fault;
+            const art = try dims(vg, gel.attributes);
+            if (art.w > act.w or art.h > act.h) return fault;
+            vg.width = .{ .px = art.w };
+            vg.height = .{ .px = art.h };
+            const picture = try attachSvgPictureScoped(proof_alloc, doc, indexes, graphic_node, vg, control.style.color, sheet, .block_closed_fill);
+            if (picture.count == 0) return fault;
+            rows[count] = .{ .carrier = at, .control = control_node, .graphic = graphic_node, .w = act.w * 64, .h = act.h * 64,
+                .iw = art.w * 64, .ih = art.h * 64, .picture = picture, .label = metadata.label, .href = metadata.href };
+            count += 1;
+            width_64 = try std.math.add(u32, width_64, act.w * 64);
+            height_64 = @max(height_64, act.h * 64);
+        }
+        if (count != rows.len or !seen_theme) return fault;
+        const out = try proof_alloc.create(OwnedAdjacentDesktop);
+        out.* = .{ .owner = root, .links = local, .icons_source = direct[2], .icons = rows, .gap_64 = gap,
+            .minimum_64 = width_64, .height_64 = height_64 };
+        return out;
+    }
+    /// Run after the coupled sticky row has emitted the real source box.
+    /// Caller must propagate failure for the whole frame transaction; no
+    /// interaction state is produced or borrowed from the DOM owner.
+    noinline fn publishPaint(self: *const OwnedAdjacentDesktop, out: *Frame, doc: dom.Document, marker_slot: usize, options: layout.Options) !void {
+        const existing = out.result.boxes_written;
+        if (marker_slot >= existing or self.owner >= doc.nodes.len or options.scroll_y != 0) return fault;
+        const frame_owner = out.boxes[marker_slot];
+        const marker = frame_owner.geometry;
+        const id = @as(u32,self.owner) + 1;
+        if (frame_owner.source_node != id or marker.id != id or marker.actionable or frame_owner.control or marker.line_count != 0 or
+            marker.continuations != null or marker.visible == null or frame_owner.hidden_box_paint or
+            frame_owner.opacity != 1 or frame_owner.line_scroll_clip != null or
+            out.svg_graphics[marker_slot] != null) return fault;
+        const h = marker.horizontal orelse return fault;
+        const v = marker.precise orelse layout.VerticalGeometry.fromRect(marker.rect);
+        if (h.width_px64 != self.minimum_64 or v.height_64 != self.height_64 or
+            @as(u64,h.x_px64) + h.width_px64 > @as(u64,options.width)*64 or
+            @as(u64,v.y_64) + v.height_64 > @as(u64,options.height)*64) return fault;
+        // Unclipped scope: preserve any effective clip on the source marker
+        // rather than assuming that an overlay at the same x/y inherits it.
+        const viewport_clip = layout.clipVertical(marker.rect, marker.precise, options.height, options.scroll_y) orelse return fault;
+        if (!std.meta.eql(marker.visible.?,viewport_clip.rect) or !std.meta.eql(marker.visible_precise,viewport_clip.precise)) return fault;
+
+        const parent_id = @as(u32,doc.nodes[self.owner].parent orelse return fault) + 1;
+        const rank = frame_owner.paint_order;
+        var parent_seen = false;
+        for (out.boxes[0..existing],0..) |other,j| {
+            if (j == marker_slot) continue;
+            if (other.source_node == parent_id) {
+                if (parent_seen or j >= marker_slot or other.paint_order != rank or !containmentRect(other.geometry.rect,marker.rect))
+                    return fault;
+                parent_seen = true;
+            }
+            if (!intersects(other.geometry.rect,marker.rect)) continue;
+            if (other.source_node > id and other.source_node <= doc.nodes.len and
+                isDescendant(doc,other.source_node-1,self.owner)) return fault; // duplicate publication or a real dangling child
+            // Sorting is stable for equal ranks; tail-appended descendants
+            // would leapfrog a later peer's ink. Never silently reorder it.
+            if (other.paint_order == rank and (j > marker_slot or other.source_node > id) and adjacentHasInk(out,other,j)) return fault;
+        }
+        if (!parent_seen) return fault;
+
+        const links = self.links.geometry;
+        if (links.source <= self.owner or links.source >= doc.nodes.len or doc.nodes[links.source].parent != self.owner or
+            self.icons_source <= links.source or self.icons_source >= doc.nodes.len or doc.nodes[self.icons_source].parent != self.owner or
+            links.intrinsic_block_64 > v.height_64) return fault;
+        const x = h.x_px64 + self.links.margin_start_64;
+        const link_y = v.y_64 + (v.height_64 - links.intrinsic_block_64)/2;
+        const icons_x = x + links.intrinsic_inline_64 + self.links.margin_end_64 + self.gap_64;
+        if (icons_x > h.x_px64 + h.width_px64) return fault;
+        try links.validateAssignedInline(icons_x - x - self.links.margin_end_64 - self.gap_64);
+
+        _ = try appendPassive(out,links.source,x,link_y,links.intrinsic_inline_64,links.intrinsic_block_64,rank,options);
+        for (links.members,self.links.labels) |member,label| {
+            if (member.wrapper >= doc.nodes.len or member.anchor >= doc.nodes.len or member.anchor != label.node or
+                doc.nodes[member.wrapper].parent != links.source or doc.nodes[member.anchor].parent != member.wrapper or
+                member.border_block_64 != links.intrinsic_block_64) return fault;
+            const left = x + member.inline_offset_64;
+            _ = try appendPassive(out,member.wrapper,left,link_y,member.border_inline_64,member.border_block_64,rank,options);
+            const slot = try appendPassive(out,member.anchor,left,link_y,member.border_inline_64,member.border_block_64,rank,options);
+            out.boxes[slot].color = label.foreground;
+            out.boxes[slot].used_padding = label.pads;
+            const line_y = link_y + member.label_block_64;
+            const baseline = line_y + (try measuredAtomicStrut(label.metrics)).above;
+            try appendControlLabel(out,slot,@as(u32,member.anchor)+1,label,x+member.label_inline_64,line_y,baseline);
+        }
+
+        var icons_h: u32 = 0;
+        for (self.icons) |ico| icons_h = @max(icons_h,ico.h);
+        if (icons_h == 0 or icons_h > v.height_64) return fault;
+        const icons_y = v.y_64 + (v.height_64-icons_h)/2;
+        _ = try appendPassive(out,self.icons_source,icons_x,icons_y,h.x_px64+h.width_px64-icons_x,icons_h,rank,options);
+        var left = icons_x;
+        var previous = self.icons_source;
+        for (self.icons) |ico| {
+            if (ico.carrier <= previous or ico.carrier >= doc.nodes.len or ico.control >= doc.nodes.len or ico.graphic >= doc.nodes.len or
+                doc.nodes[ico.carrier].parent != self.icons_source or doc.nodes[ico.control].parent != ico.carrier or
+                doc.nodes[ico.graphic].parent != ico.control or ico.iw == 0 or ico.ih == 0 or
+                ico.iw > ico.w or ico.ih > ico.h or ico.picture.count == 0 or left+ico.w > h.x_px64+h.width_px64)
+                return fault;
+            const top = icons_y + (icons_h-ico.h)/2;
+            _ = try appendPassive(out,ico.carrier,left,top,ico.w,ico.h,rank,options);
+            _ = try appendPassive(out,ico.control,left,top,ico.w,ico.h,rank,options);
+            const slot = try appendPassive(out,ico.graphic,left+(ico.w-ico.iw)/2,top+(ico.h-ico.ih)/2,ico.iw,ico.ih,rank,options);
+            try out.appendSvg(slot,ico.picture,false);
+            // The real nested SVG replaced viewport clips its own artwork
+            // to the box. Do not promote HTML control radii to an SVG clip.
+            out.svg_graphics[slot].?.exact_block_viewport = true;
+            left += ico.w;
+            previous = ico.graphic;
+        }
+        if (left != h.x_px64 + h.width_px64) return fault;
+    }
+
+    fn appendPassive(out: *Frame, source: u16, x: u32, y: u32, w: u32, h: u32, rank: i64, options: layout.Options) !usize {
+        if (w == 0 or h == 0) return fault;
+        const slot = try placeDesktopLinkBox(out,source,x,y,w,h,options);
+        out.boxes[slot].paint_order = rank;
+        out.boxes[slot].intrinsic_overlay = true;
+        return slot;
+    }
+
+    fn adjacentHasInk(out: *const Frame, box: StyledBox, slot: usize) bool {
+        return box.geometry.actionable or box.geometry.line_count != 0 or out.svg_graphics[slot] != null or
+            out.background_svgs[slot] != null or box.background_color != null or box.border_edges != null or
+            box.border_width != 0 or box.border_image != null or box.outline != null or box.paint_sticky_inset_band or
+            box.exterior_shadow != null or box.inset_shadow != null or box.column_rule != null or
+            box.inline_bands != null or box.orthogonal_overlay != null or box.native_plate != null;
+    }
+};

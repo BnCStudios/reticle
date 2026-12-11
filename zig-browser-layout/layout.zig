@@ -92,6 +92,37 @@ pub const CenteredControlBasis = struct {
     }
 };
 
+/// The real regular desktop adjacent cluster: an already measured
+/// nowrap local-link group, followed by the complete visible icon run.
+/// This is a private sizing lease, not a new DOM box or paint receipt.
+pub const AdjacentNavBasis = struct {
+    pub const Group = struct {
+        source: u32,
+        min_inline_64: u32,
+        block_64: u32,
+        before_64: u32 = 0,
+        after_64: u32 = 0,
+    };
+    owner: u32,
+    parent: u32,
+    links: Group,
+    icons: Group,
+    gap_64: u32,
+
+    pub fn dimensions(self: AdjacentNavBasis) LayoutError!struct { inline_64: u32, block_64: u32 } {
+        if (self.parent == 0 or self.parent >= self.owner or self.owner >= self.links.source or self.links.source >= self.icons.source or
+            self.links.min_inline_64 == 0 or self.icons.min_inline_64 == 0 or self.links.block_64 == 0 or self.icons.block_64 == 0 or
+            self.icons.before_64 != 0 or self.icons.after_64 != 0 or self.gap_64 > 64 * subpixels_per_px or
+            self.links.block_64 % subpixels_per_px != 0 or self.icons.block_64 % subpixels_per_px != 0)
+            return error.UnsupportedFlexDescendantFlow;
+        const inline_64 = @as(u64, self.links.before_64) + self.links.min_inline_64 + self.links.after_64 + self.gap_64 + self.icons.min_inline_64;
+        const block_64 = @max(self.links.block_64, self.icons.block_64);
+        if (inline_64 > max_viewport_axis * subpixels_per_px or block_64 > 128 * subpixels_per_px)
+            return error.UnsupportedFlexDescendantFlow;
+        return .{ .inline_64 = @intCast(inline_64), .block_64 = block_64 };
+    }
+};
+
 pub const AspectRatio = struct { wide: u32, tall: u32, content_basis: bool = false };
 
 pub const BlockKind = enum { text, control, link };
@@ -533,6 +564,8 @@ pub const Block = struct {
     /// CSS used content height of an independently proved replaced block.
     replaced_block_height_64: ?u32 = null,
     replaced_column_height_64: ?u32 = null,
+    /// Single anonymous in-flow text item in a source-owned flex heading.
+    owned_column_flex_text: ?struct { source: u32, parent: u32 } = null,
     ordinary_raster_figure: ?OrdinaryRasterFigure = null,
     /// Exact used block size of a separately proved terminal inert leaf.
     terminal_block_height_64: ?u32 = null,
@@ -707,6 +740,7 @@ pub const Block = struct {
     sticky_single_text_row: bool = false,
     sticky_row_action_text: bool = false,
     sticky_centered_control: ?*const CenteredControlBasis = null,
+    sticky_adjacent_nav: ?*const AdjacentNavBasis = null,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
     precise_inline_replaced: bool = false,
@@ -1138,7 +1172,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             const column_x = if (placed.columns) |columns| columns.x(fragment.column) catch unreachable else 0;
             const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + placed.grid_content_offset_64 + fragment.y_64;
             const origin_x = box_x + model.content_inset.left + column_x;
-            const line_width = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
+            const line_width = if (block.owned_column_flex_text != null or block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
             const free_64 = if (block.font != null) line_width - span.advance_64 else 0;
             const chosen_align: Align = if (block.font) |font| alignment: {
                 const last = span.end == block.text.len or
@@ -1150,7 +1184,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             } else .left;
             const slots: u32 = if (chosen_align == .justify) @intCast(std.mem.count(u8, block.text[span.start..span.end], " ")) else 0;
             const distributed = if (slots != 0) free_64 else 0;
-            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) placed.inline_offset_px64 else 0) + switch (chosen_align) {
+            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.owned_column_flex_text != null or block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) placed.inline_offset_px64 else 0) + switch (chosen_align) {
                 .left, .justify => @as(u32, 0),
                 .center => free_64 / 2,
                 .right => free_64,
@@ -1389,6 +1423,20 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
         // This passive carrier never impersonates a source box already
         // owned by an independently formatted sibling/descendant.
         for (blocks) |part| if (part.id == centered.child) return error.UnsupportedFlexDescendantFlow;
+    }
+
+    var adjacent_seen = false;
+    for (blocks, 0..) |block, i| {
+        const basis = block.sticky_adjacent_nav orelse continue;
+        const owner = block.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
+        if (adjacent_seen or basis.owner != block.id or block.sticky_centered_control != null or
+            !block.flex_item or owner >= i or !blocks[owner].sticky_fill_row or !blocks[owner].flex_item or basis.parent != blocks[owner].id)
+            return error.UnsupportedFlexDescendantFlow;
+        for (blocks) |part|
+            if (part.id == basis.links.source or part.id == basis.icons.source)
+                return error.UnsupportedFlexDescendantFlow;
+        _ = try basis.dimensions();
+        adjacent_seen = true;
     }
 
     if (blocks.len > max_blocks) return error.InputLimit;
@@ -2205,6 +2253,25 @@ fn measureStickyIntrinsicMembers(source: []const Block, opt: Options, scratch: *
             compact[count].measured_nested_row_inline_64 = minimum;
             compact[count].measured_owned_min_64 = minimum;
             compact[count].flex_flow_height_64 = control.block_height_64;
+        } else if (item.sticky_adjacent_nav) |basis| {
+            const sizing = item.flex_sizing orelse FlexSizing{};
+            if (basis.owner != item.id or basis.parent != source[0].id or item.flex_row != null or item.kind != .text or
+                item.text.len != 0 or item.content_width != null or item.content_height != null or item.relative_width != null or
+                item.relative_height != null or item.min_width != null or item.max_width != null or item.min_height != null or item.max_height != null or
+                item.fractional_width != null or item.intrinsic_width != null or item.aspect_ratio != null or
+                item.percent_padding.any() or item.flex_overflow != .visible or (item.flex_main_scrollable orelse false) or
+                !std.meta.eql(item.padding orelse Insets.uniform(opt.padding), Insets{}) or
+                !std.meta.eql(item.border_edges orelse Insets.uniform(item.border_width), Insets{}) or
+                !std.meta.eql(item.margin, Margins{}) or !std.meta.eql(item.auto_margin, AutoMargins{}) or
+                !std.meta.eql(item.percent_margin, @TypeOf(item.percent_margin){}) or sizing.basis != .auto or
+                sizing.grow != 0 or sizing.shrink != 1 or sizing.order != 0 or sizing.alignment_override != null)
+                return error.UnsupportedFlexDescendantFlow;
+            for (source[i + 1 ..]) |descendant| if (descendant.admitted_flex_owner == i)
+                return error.UnsupportedFlexDescendantFlow;
+            const used = try basis.dimensions();
+            compact[count].measured_nested_row_inline_64 = used.inline_64;
+            compact[count].measured_owned_min_64 = used.inline_64;
+            compact[count].flex_flow_height_64 = used.block_64;
         } else if (item.flex_row != null) return error.UnsupportedFlexDescendantFlow;
         count += 1;
     }
@@ -2271,6 +2338,16 @@ fn measureStickyIntrinsicMembers(source: []const Block, opt: Options, scratch: *
                 return error.UnsupportedFlexDescendantFlow;
             if (item.sticky_centered_control) |control|
                 _ = try control.localButton(scratch[j].model.exactWidth(), scratch[j].height_64);
+            if (item.sticky_adjacent_nav) |basis| {
+                const used = try basis.dimensions();
+                if (scratch[j].model.exactWidth() != used.inline_64 or scratch[j].height_64 != used.block_64)
+                    return error.UnsupportedFlexDescendantFlow;
+                // Real ordinary space-between placement must retain the
+                // full measured outer width, not distribute clipped slots.
+                if (count != 4 or j != 3 or !source[origins[1]].sticky_intrinsic_member or
+                    source[origins[2]].sticky_centered_control == null)
+                    return error.UnsupportedFlexDescendantFlow;
+            }
             staged[i] = scratch[j];
         } else {
             const owner = item.admitted_flex_owner.?;
@@ -2791,7 +2868,9 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             sizing.shrink != 1 or sizing.order != 0 or block.flex_overflow != .visible or
             block.margin.left != 0 or block.margin.right != 0 or block.auto_margin.left or block.auto_margin.right))
             return error.InvalidFlex;
-        const auto_main_64 = if (block.replaced_column_height_64) |replaced|
+        const auto_main_64 = if (block.owned_column_flex_text != null)
+            natural_height
+        else if (block.replaced_column_height_64) |replaced|
             replaced
         else if (!vertical and block.measured_nested_row_inline_64 != null)
             block.measured_nested_row_inline_64.?
@@ -2833,6 +2912,8 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             block.replaced_line.?.width_64
         else if (!vertical and block.measured_compound_row != null and !main_scrollable)
             block.measured_compound_row.?.width_64
+        else if (block.owned_column_flex_text != null and !main_scrollable)
+            natural_height
         else if (block.replaced_column_height_64 != null and !main_scrollable)
             block.replaced_column_height_64.?
         else if (vertical and block.flex_flow_height_64 != null and !main_scrollable)
@@ -2855,7 +2936,9 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             authored_cross == null and (!vertical or block.relative_width == null) and
                 (vertical or (block.min_height == null and block.max_height == null))
         else if (vertical) block.content_width == null and block.relative_width == null else block.content_height == null;
-        const natural_cross = if (vertical) (if (automatic_cross and block.text.len == 0) item.model.content_inset.horizontal() else item.model.content_inset.horizontal() + item.model.content_width) * subpixels_per_px else item.height_64;
+        const natural_cross = if (block.owned_column_flex_text != null)
+            item.model.exactWidth()
+        else if (vertical) (if (automatic_cross and block.text.len == 0) item.model.content_inset.horizontal() else item.model.content_inset.horizontal() + item.model.content_width) * subpixels_per_px else item.height_64;
         const first_baseline: ?u32 = if ((sizing.alignment_override orelse row.alignment) == .baseline) baseline: {
             if (vertical or row.wrap_reverse) return error.InvalidFlex;
             // With no in-flow line box, synthesize the alphabetic baseline
@@ -2942,7 +3025,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             return error.UnsupportedFractionalFlexGap;
     }
     const precise_items = measured_children or for (blocks[start..end], prepared[start..end]) |block, item| {
-        if (block.precise_inline_replaced or block.measured_owned_min_64 != null or block.replaced_column_height_64 != null) break true;
+        if (block.owned_column_flex_text != null or block.precise_inline_replaced or block.measured_owned_min_64 != null or block.replaced_column_height_64 != null) break true;
         if (block.flex_precise_text) {
             if (vertical or item.flex_inline == null or block.kind != .text) return error.UnsupportedFractionalFlexGap;
             break true;
@@ -2964,15 +3047,26 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt, .vertical = vertical, .alignment = row.alignment, .definite_stretch_cross = if (row.wrap) null else cross_size }, FlexCrossMeasurement.used);
     prepared[container].height_64 = (if (vertical) planned.main else planned.cross) + container_model.content_inset.vertical() * subpixels_per_px;
     for (blocks[start..end], prepared[start..end], positions[0 .. end - start]) |block, *item, slot| {
-        const x_64 = if (vertical) slot.cross else slot.main;
         const width_64 = if (vertical) slot.cross_size else slot.main_size;
+        const x_64 = if (block.owned_column_flex_text != null) heading: {
+            if (!vertical or width_64 > container_model.exactWidth())
+                return error.UnsupportedFlexDescendantFlow;
+            const free = container_model.exactWidth() - width_64;
+            // Chromium floors the positive fixed-point half remainder here.
+            // Keep the shared solver result and verify only this bounded tie
+            // can differ before adjusting this certified centered item.
+            const floor = free / 2;
+            if (slot.cross < floor or slot.cross > floor + free % 2)
+                return error.UnsupportedFlexDescendantFlow;
+            break :heading floor;
+        } else if (vertical) slot.cross else slot.main;
         if (visible_distributed_overhang and @as(u64, x_64) + width_64 > container_model.exactWidth()) {
             const absolute_end = (@as(u64, container_model.x) + container_model.content_inset.left) * subpixels_per_px + x_64 + width_64;
             if (absolute_end > @as(u64, opt.width) * subpixels_per_px)
                 return error.UnsupportedFlexOverflow;
         }
         const fractional_box = x_64 % subpixels_per_px != 0 or width_64 % subpixels_per_px != 0;
-        if (!fractional and !exact_column_cross and fractional_box and (!precise_items or block.kind != .text or
+        if (block.owned_column_flex_text == null and !fractional and !exact_column_cross and fractional_box and (!precise_items or block.kind != .text or
             (block.text.len != 0 and width_64 % subpixels_per_px != 0 and !block.flex_precise_text)))
             return error.UnsupportedFractionalFlexGap;
         const inset = item.model.content_inset.horizontal() * subpixels_per_px;
@@ -2984,6 +3078,9 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             item.inline_offset_px64 = @intCast(x_64 % subpixels_per_px);
         }
         const height = if (vertical) slot.main_size else slot.cross_size;
+        if (block.owned_column_flex_text != null and (!vertical or
+            used_content_64 != (try intrinsicInlineSize(block)).max_64 or item.line_count != 1 or item.height_64 != height))
+            return error.UnsupportedFlexDescendantFlow;
         if (block.text.len != 0 and (item.model.content_width != used_content_width or item.height_64 > height))
             return error.InvalidFlex;
         if (block.precise_inline_replaced and
@@ -4500,6 +4597,36 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 return error.UnsupportedMulticolScope;
             break :blk try configuration.geometry(model.content_width);
         } else null;
+        if (block.owned_column_flex_text) |ownership| {
+            const parent = container orelse return error.UnsupportedFlexDescendantFlow;
+            const host = blocks[parent];
+            const row = host.flex_row orelse return error.UnsupportedFlexDescendantFlow;
+            const sizing = block.flex_sizing orelse FlexSizing{};
+            if (!block.flex_item or block.admitted_flex_owner != parent or block.id != ownership.source or
+                host.id != ownership.parent or !host.owned_nested_replaced_column or row.direction != .column or
+                row.wrap or row.wrap_reverse or grid_area != null or block.kind != .text or block.flex_row != null or
+                block.flow_parent != null or block.text.len == 0 or block.font == null or
+                block.white_space != .normal or block.forced_break or block.inline_metric_runs.len != 0 or
+                block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null or
+                block.content_width != null or block.relative_width != null or block.fractional_width != null or
+                block.min_width != null or block.max_width != null or block.intrinsic_width != null or
+                block.aspect_ratio != null or block.replaced_column_height_64 != null or block.flex_flow_height_64 != null or
+                block.percent_padding.any() or model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
+                !std.meta.eql(block.margin, Margins{}) or block.auto_margin.left or block.auto_margin.right or
+                block.flex_overflow != .visible or sizing.alignment_override != .center or
+                sizing.basis != .auto or sizing.grow != 0 or sizing.shrink != 1 or sizing.order != 0)
+                return error.UnsupportedFlexDescendantFlow;
+            const font = block.font.?;
+            if (!((font.font_px == 40 and lineHeight64(block, local) == 3520) or
+                (font.font_px == 52 and lineHeight64(block, local) == 4576)))
+                return error.UnsupportedFlexDescendantFlow;
+            for (block.text) |ch| if (!std.ascii.isAlphanumeric(ch)) return error.UnsupportedFlexDescendantFlow;
+            const shape = try intrinsicInlineSize(block);
+            if (shape.min_64 == 0 or shape.min_64 != shape.max_64 or shape.max_64 > prepared[parent].model.exactWidth())
+                return error.UnsupportedFlexDescendantFlow;
+            model.content_width = shape.max_64 / subpixels_per_px;
+            model.inline_px64 = shape.max_64;
+        }
         var text_model = model;
         if (columns) |geometry| text_model.content_width = geometry.width;
         if (grid_area) |area| if (model.content_width + model.content_inset.horizontal() > area.width / subpixels_per_px and
@@ -6161,7 +6288,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
     if (block.font) |font| return .{ .trusted = .{
         .text = block.text,
         .font = font,
-        .width_64 = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) model.exactWidth() else model.content_width * subpixels_per_px,
+        .width_64 = if (block.owned_column_flex_text != null or block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) model.exactWidth() else model.content_width * subpixels_per_px,
         .white_space = block.white_space,
         .overflow_wrap = block.overflow_wrap,
         .simple_wrap = simpleWrapForBlock(block),
@@ -8481,4 +8608,38 @@ test "sticky fill solves a measured neutral control carrier with actual growth, 
     typed_plate.child = 99;
     try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(previous, boxes);
+}
+
+test "owned nested column heading uses fractional shaped cross and line height with real follower" {
+    const opt: Options = .{ .width = 1280, .height = 800, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var font: TextMetrics = .{
+        .face = .{ .face_id = 2, .ascent_64 = 3500, .descent_64 = 1050, .normal_line_height = 72, .advances_64 = @splat(1865) },
+        .font_px = 52, .line_height = 72, .line_height_64 = 4576,
+    };
+    font.face.advances_64['t'-' '] = 1869;
+    var blocks = [_]Block{
+        .{ .id = 10, .text = "" },
+        .{ .id = 185, .text = "", .flow_parent = 0, .margin = .{ .left = 20, .right = 20 }, .flex_row = .{ .direction = .column, .justify = .center }, .owned_nested_replaced_column = true },
+        .{ .id = 187, .text = "", .flex_item = true, .admitted_flex_owner = 1, .content_width = 112, .replaced_column_height_64 = 6451, .flex_sizing = .{ .alignment_override = .center }, .margin = .{ .bottom = 12 } },
+        .{ .id = 194, .text = "React", .font = &font, .flex_item = true, .admitted_flex_owner = 1, .flex_sizing = .{ .alignment_override = .center }, .owned_column_flex_text = .{ .source = 194, .parent = 185 } },
+        .{ .id = 196, .text = "", .flex_item = true, .admitted_flex_owner = 1, .content_height = 52 },
+    };
+    var boxes: [5]Box = undefined;
+    var lines: [4]Line = undefined;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 1), boxes[3].line_count);
+    try std.testing.expectEqual(@as(u32, 36295), boxes[3].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 9329), boxes[3].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 36295), lines[0].font.?.x_64);
+    try std.testing.expectEqual(@as(u32, 9329), lines[0].font.?.advance_64);
+    try std.testing.expectEqual(@as(u32, 4576), boxes[3].precise.?.height_64);
+    try std.testing.expectEqual(boxes[3].precise.?.y_64 + 4576, boxes[4].precise.?.y_64);
+    const before = boxes;
+    blocks[3].owned_column_flex_text.?.parent = 180;
+    try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(before, boxes);
+    blocks[3].owned_column_flex_text.?.parent = 185;
+    blocks[3].text = "React title";
+    try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(before, boxes);
 }
