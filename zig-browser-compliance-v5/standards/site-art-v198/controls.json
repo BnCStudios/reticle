@@ -1,0 +1,656 @@
+{
+  "positive": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 0,
+    "bytes": 1227,
+    "stderr": "",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ],
+      [
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ],
+    "actions": 0,
+    "only_authored_paints": true,
+    "painted_boxes": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"1232.0\" height=\"100.0\" rx=\"0.0\" fill=\"#ff0000\" fill-opacity=\"1.00\"/>"
+    ]
+  },
+  "fractional": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          40032,
+          20016
+        ],
+        "natural": [
+          639,
+          319
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          27440,
+          80832,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 0,
+    "bytes": 1227,
+    "stderr": "",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ],
+      [
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ],
+    "actions": 0,
+    "only_authored_paints": true,
+    "painted_boxes": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"1263.0\" height=\"100.0\" rx=\"0.0\" fill=\"#ff0000\" fill-opacity=\"1.00\"/>"
+    ]
+  },
+  "fallback-mismatch": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          40064,
+          20032
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          27456,
+          80896,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "Archive CSS images: 2 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedOrderedGridPictureAsset\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedOrderedGridPictureAsset\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ],
+      [
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ]
+  },
+  "fallback-real-fit": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          40064,
+          20032
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          27456,
+          80896,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 0,
+    "bytes": 1227,
+    "stderr": "",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ],
+      [
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ],
+    "actions": 0,
+    "only_authored_paints": true,
+    "painted_boxes": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"1264.0\" height=\"100.0\" rx=\"0.0\" fill=\"#ff0000\" fill-opacity=\"1.00\"/>"
+    ]
+  },
+  "one-visible": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "Archive CSS images: 2 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedOrderedGridPicturePaint\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedOrderedGridPicturePaint\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ],
+      [
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ]
+  },
+  "missing": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnprovedBackgroundImageOutcome\nzig-styled-browser: UnprovedBackgroundImageOutcome\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        404
+      ]
+    ]
+  },
+  "wrong-mime": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnprovedBackgroundImageMediaType\nzig-styled-browser: UnprovedBackgroundImageMediaType\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ]
+  },
+  "digest-mismatch": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnprovedBackgroundImageDigest\nzig-styled-browser: UnprovedBackgroundImageDigest\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ]
+  },
+  "wrong-dims": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnprovedBackgroundImageOutcome\nzig-styled-browser: UnprovedBackgroundImageOutcome\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ]
+  },
+  "no-pin": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedOrderedGridColumnMember\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridColumnMember\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ]
+    ]
+  },
+  "source-height": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "Archive CSS images: 2 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedOrderedGridPictureAsset\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedOrderedGridPictureAsset\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ],
+      [
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ]
+  },
+  "source-width": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "Archive CSS images: 2 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedOrderedGridPictureAsset\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedOrderedGridPictureAsset\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ],
+      [
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ]
+  },
+  "style-wrong": {
+    "geometry": [
+      {
+        "src": "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "rect": [
+          1536,
+          6400,
+          39040,
+          19520
+        ],
+        "natural": [
+          624,
+          312
+        ]
+      },
+      {
+        "src": null,
+        "rect": [
+          1536,
+          26944,
+          78848,
+          1920
+        ],
+        "natural": [
+          0,
+          0
+        ]
+      }
+    ],
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "Archive CSS images: 2 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnsupportedOrderedGridPicture\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridPicture\n",
+    "wire": [
+      [
+        "/fixture",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        200
+      ],
+      [
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        200
+      ]
+    ]
+  }
+}

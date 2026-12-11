@@ -27,6 +27,24 @@ pub const Result = struct {
     type: ?Mime,
 };
 
+/// Keep the authored selected source's aspect hint distinct from the
+/// non-selected IMG hint. This geometry-only lane keeps the old inline
+/// width cap, independently verifies response width and ratio, and does
+/// not let absent source dimensions stand in for alternate art direction.
+pub fn provesDecodedGeometry(selected: Result, sources: []const Source, fallback: Dimensions, response: Dimensions, mime_type: Mime) bool {
+    if (!selected.hint.valid() or !fallback.valid() or !response.valid() or
+        (selected.type != null and selected.type.? != mime_type) or response.width != selected.candidate.width or
+        selected.hint.width != fallback.width or
+        @as(u64, response.width) * selected.hint.height != @as(u64, response.height) * selected.hint.width)
+        return false;
+    if (selected.source) |index| {
+        if (index >= sources.len) return false;
+        const explicit = sources[index].dimensions orelse fallback;
+        return std.meta.eql(explicit, selected.hint);
+    }
+    return std.meta.eql(fallback, selected.hint);
+}
+
 fn trim(s: []const u8) []const u8 {
     return std.mem.trim(u8, s, " \t\r\n\x0c");
 }
@@ -130,4 +148,33 @@ test "an unproved applicable source never demotes to an invented IMG fallback" {
     bad.type = "image/png";
     bad.srcset = "https://elsewhere.example/unknown.png 800w";
     try std.testing.expectError(error.UnsupportedResponsiveImage, select(&.{bad}, good, "https://fixture.example", 1280));
+}
+
+test "a selected art-directed source owns its ratio but cannot replace the fallback or inline cap" {
+    const origin = "https://fixture.example";
+    const wide: Source = .{
+        .media = "(max-width: 1311px)", .type = "image/jpeg",
+        .srcset = "/current.jpg 800w", .sizes = "624px",
+        .dimensions = .{ .width = 1400, .height = 700 },
+    };
+    const img: Source = .{
+        .srcset = "/portrait.jpg 800w", .sizes = "624px",
+        .dimensions = .{ .width = 1400, .height = 1120 },
+    };
+    const landscape: Dimensions = .{ .width = 800, .height = 400 };
+    const portrait: Dimensions = .{ .width = 800, .height = 640 };
+    const chosen = try select(&.{wide}, img, origin, 1280);
+    try std.testing.expect(provesDecodedGeometry(chosen, &.{wide}, img.dimensions.?, landscape, .jpeg));
+    try std.testing.expect(!provesDecodedGeometry(chosen, &.{wide}, img.dimensions.?, portrait, .jpeg));
+    try std.testing.expect(!provesDecodedGeometry(chosen, &.{wide}, img.dimensions.?, landscape, .png));
+    var missing = wide;
+    missing.dimensions = null;
+    try std.testing.expect(!provesDecodedGeometry(chosen, &.{missing}, img.dimensions.?, landscape, .jpeg));
+    var wrong_width = wide;
+    wrong_width.dimensions = .{ .width = 1600, .height = 800 };
+    const changed = try select(&.{wrong_width}, img, origin, 1280);
+    try std.testing.expect(!provesDecodedGeometry(changed, &.{wrong_width}, img.dimensions.?, landscape, .jpeg));
+    const fallback = try select(&.{wide}, img, origin, 1312);
+    try std.testing.expect(provesDecodedGeometry(fallback, &.{wide}, img.dimensions.?, portrait, .jpeg));
+    try std.testing.expect(!provesDecodedGeometry(fallback, &.{wide}, img.dimensions.?, landscape, .jpeg));
 }

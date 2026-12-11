@@ -6217,9 +6217,8 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     const chosen = try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
     const decoded = images.availablePictureGeometry(chosen.candidate.route) orelse return error.UnprovedOrderedGridPictureAsset;
     const hint = chosen.hint;
-    if ((chosen.type != null and chosen.type.? != decoded.mime) or decoded.size.width != chosen.candidate.width or
-        @as(u64, decoded.size.width) * hint.height != @as(u64, decoded.size.height) * hint.width or
-        hint.width != img.dimensions.?.width or hint.height != img.dimensions.?.height)
+    if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?,
+        .{ .width = decoded.size.width, .height = decoded.size.height }, decoded.mime))
         return error.UnprovedOrderedGridPictureAsset;
 
     var generated: GeneratedBoxes = .{};
