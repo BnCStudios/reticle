@@ -30,6 +30,7 @@ pub const CapturedFonts = struct {
     calibrated_integral_baseline: [max_faces]bool = @splat(false),
     inline_band_strut: [max_faces]bool = @splat(false),
     inline_band_ink: [max_faces]bool = @splat(false),
+    body_bolder_ink: [max_faces]bool = @splat(false),
     unavailable_active: [unavailable_aliases.len]bool = @splat(false),
     prove_helvetica_absent: bool = false,
 
@@ -70,6 +71,9 @@ pub const CapturedFonts = struct {
         self.inline_band_ink[@backingInt(id)] =
             std.mem.eql(u8, &hashed, "2ae85fab1ac83cdc5387845335e10f88f89c02180b8a0196f253ff2fc8364e48") and
             std.mem.eql(u8, &wire_hashed, "435b82048776b334bfb6768a3909aee9147d13bb43d7526fd4923ae110da80a1");
+        self.body_bolder_ink[@backingInt(id)] =
+            std.mem.eql(u8, &hashed, "20b32c8e6a6698fa29de0e8d924bf514b6a4a06576085d04264b876e3745e7fa") and
+            std.mem.eql(u8, &wire_hashed, "d3f1e13f9d0567c4aeaef24d0945bc7d6884b7a0b37228dfccb58f2c846f9afb");
         // Grid-fit calibration belongs to the prepared bytes, not the
         // family label, URL, or arbitrary font registered under that name.
         self.calibrated_zero[@backingInt(id)] = for ([_][]const u8{
@@ -901,6 +905,8 @@ pub const FontSet = struct {
             if (fonts.inline_band_strut[slot] and req.font_px == 24 and req.weight == 500)
                 out.capture_inline_band_role = .strut_24_regular_for_500;
             if (fonts.inline_band_ink[slot] and (req.font_px == 24 or req.font_px == 32)) out.capture_inline_band_role = .ink;
+            if (fonts.body_bolder_ink[slot] and req.font_px == 24 and req.weight == 700)
+                out.capture_inline_band_role = .bolder_24_authentic_700;
         }
         if (id == ahem_face_id) {
             // The SHA-pinned Ahem's ASCII alphanumerics fill their exact

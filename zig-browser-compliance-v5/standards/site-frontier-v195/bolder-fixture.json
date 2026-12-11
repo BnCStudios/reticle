@@ -1,0 +1,504 @@
+{
+  "wide": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1920
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          76992,
+          1856
+        ],
+        "rgb(35, 69, 103)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1920,
+          78848,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "b8a3448d50a3f1ad8bdb004aa40fcbcb85602c19a1f2f57f16ba97a756864c90",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 20530,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"220\"/></clipPath>",
+      "<rect width=\"1280\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect x=\"0.000\" y=\"30.000\" width=\"1232.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"0.000\" y=\"30.000\" width=\"1232.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      1,
+      5,
+      1202,
+      27
+    ],
+    "rgb_delta_pixels": 5530
+  },
+  "black": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1920
+        ],
+        "rgb(0, 0, 0)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          76992,
+          1856
+        ],
+        "rgb(0, 0, 0)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1920,
+          78848,
+          768
+        ],
+        "rgb(0, 0, 0)",
+        "500"
+      ]
+    ],
+    "png_sha256": "e0d9566923876409c830730a34bb8086344f6eaadc7ea98cfbc7e8092bb0c769",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 20530,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"220\"/></clipPath>",
+      "<rect width=\"1280\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect x=\"0.000\" y=\"30.000\" width=\"1232.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"0.000\" y=\"30.000\" width=\"1232.000\" height=\"12.000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      1,
+      5,
+      1202,
+      27
+    ],
+    "rgb_delta_pixels": 5635
+  },
+  "narrow": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          65536,
+          3840
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          40384,
+          3776
+        ],
+        "rgb(35, 69, 103)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          3840,
+          65536,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "39fdf96427d09642285996cd0aa4d7d1ec6e0a20ce1e566e72f271e383771b84",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedTextWrapping\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTextWrapping\n",
+    "native_stdout_bytes": 0
+  },
+  "mixed": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          3840
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          40384,
+          3776
+        ],
+        "rgb(35, 69, 103)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          3840,
+          78848,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "28cd7559a7c5aefcdd6452683b566b64baacd4894dafa61ee992a02b1f7eef54",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+    "native_stdout_bytes": 0
+  },
+  "distinct-ink": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1920
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          76992,
+          1856
+        ],
+        "rgb(255, 0, 0)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1920,
+          78848,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "1ef8063265096f76589550faf5966ce413c2c7096b776984e86eeddec723fd99",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+    "native_stdout_bytes": 0
+  },
+  "parent-metrics": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1984
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          64,
+          76992,
+          1856
+        ],
+        "rgb(35, 69, 103)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1984,
+          78848,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "ca78d2ecff54ebc78e39a9e97dfe8f68a96146349d5946a9f89b3e53c0da26eb",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrdinaryBolderText\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrdinaryBolderText\n",
+    "native_stdout_bytes": 0
+  },
+  "child-metrics": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1920
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          76992,
+          1856
+        ],
+        "rgb(35, 69, 103)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1920,
+          78848,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "b8a3448d50a3f1ad8bdb004aa40fcbcb85602c19a1f2f57f16ba97a756864c90",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+    "native_stdout_bytes": 0
+  },
+  "clipped": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1920
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          76992,
+          1856
+        ],
+        "rgb(35, 69, 103)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1920,
+          78848,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "4b9f663866f88d277758ca6c2484f4ecf1dbeeea5759764d177bcc83bb07c174",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 20437,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"20\"/></clipPath>",
+      "<rect width=\"1280\" height=\"20\" fill=\"#ffffff\"/>"
+    ],
+    "red": [],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      1,
+      5,
+      1202,
+      20
+    ],
+    "rgb_delta_pixels": 4080
+  },
+  "transparent-owner": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1920
+        ],
+        "rgba(0, 0, 0, 0)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          76992,
+          1856
+        ],
+        "rgba(0, 0, 0, 0)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1920,
+          78848,
+          768
+        ],
+        "rgba(0, 0, 0, 0)",
+        "500"
+      ]
+    ],
+    "png_sha256": "a3199826f3d76af118373b8f22a7a406b6dd1b5ef721924ee38dc4a257386d26",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+    "native_stdout_bytes": 0
+  },
+  "transformed": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1920
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          76992,
+          1856
+        ],
+        "rgb(35, 69, 103)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1920,
+          78848,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "b8a3448d50a3f1ad8bdb004aa40fcbcb85602c19a1f2f57f16ba97a756864c90",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+    "native_stdout_bytes": 0
+  },
+  "unicode-hold": {
+    "chromium": [
+      [
+        "p",
+        [
+          0,
+          0,
+          78848,
+          1920
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ],
+      [
+        "b",
+        [
+          0,
+          0,
+          77568,
+          1856
+        ],
+        "rgb(35, 69, 103)",
+        "700"
+      ],
+      [
+        "div",
+        [
+          0,
+          1920,
+          78848,
+          768
+        ],
+        "rgb(35, 69, 103)",
+        "500"
+      ]
+    ],
+    "png_sha256": "6f906a0a457100774b182bad011582b717b9a770533b563ad6139f0867eda3fd",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrdinaryBolderText\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrdinaryBolderText\n",
+    "native_stdout_bytes": 0
+  }
+}

@@ -1275,6 +1275,18 @@ pub const Program = struct {
     /// source-backed static path client. Still run ordinary cascade to
     /// resolve the current winner, layer/inheritance and custom tokens.
     pub fn svgPrimitiveFillProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool) PrimitiveFillProof {
+        return self.svgPrimitiveScopedProof(element, ancestors, allow_fill, allow_fill);
+    }
+
+    /// A CSS reset with explicitly zero literal border widths cannot draw a
+    /// border on an owned SVG oval/presentation group. Keep all normal
+    /// selector matching and refuse every unproved ink declaration.
+    pub fn canKeepOwnedSvgOvalPaint(self: *const Program, element: Element, ancestors: []const Element) bool {
+        if (!std.mem.eql(u8, element.tag, "circle") and !std.mem.eql(u8, element.tag, "ellipse") and !std.mem.eql(u8, element.tag, "g")) return false;
+        return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
+    }
+
+    fn svgPrimitiveScopedProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool, allow_zero_border: bool) PrimitiveFillProof {
         var saw_fill = false;
         for (self.ruleView()[0..self.count]) |rule| {
             var could_match = false;
@@ -1303,7 +1315,7 @@ pub const Program = struct {
                     saw_fill = true;
                     style.fill = null;
                 }
-                const zero_border = allow_fill and rule.declarations.borders.active and provedZeroSvgPrimitiveBorders(rule.declarations.borders);
+                const zero_border = allow_zero_border and rule.declarations.borders.active and provedZeroSvgPrimitiveBorders(rule.declarations.borders);
                 if (!std.meta.eql(style, Style{}) or (rule.declarations.borders.active and !zero_border)) return .unproven;
                 for (rule.declarations.deferred, rule.declarations.inherit, 0..) |deferred, inherit, index| {
                     if (allow_fill and index == (comptime fieldIndex("fill")) and (deferred != null or inherit)) {
@@ -10478,4 +10490,31 @@ test "archived diagonal variable declarations and signed-axis matrix are typed i
     try checkArchiveInline("background-image:linear-gradient(-45.00deg, var(--peel-paper) 23.20px, var(--peel-shade) 61.20px, var(--peel-highlight) 76.20px, var(--peel-crease) 79.20px)");
     try checkArchiveInline("transform:translate(-112px, -112px) matrix(-0.0000, -1.0000, -1.0000, -0.0000, 0, 0)");
     try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("transform:matrix(0,2,-1,0,0,0)"));
+}
+
+test "owned SVG ovals can keep typed zero border reset but not CSS ink or deferred widths" {
+    const circle: Element = .{ .tag = "circle" };
+    const ellipse: Element = .{ .tag = "ellipse" };
+    const group: Element = .{ .tag = "g" };
+    const svg: Element = .{ .tag = "svg" };
+    const ok = try parse("*{box-sizing:border-box;border:0 solid #e5e7eb}");
+    for ([_]Element{circle, ellipse, group}) |primitive| {
+        try std.testing.expect(!ok.canKeepSvgPrimitivePaint(primitive, &.{svg}));
+        try std.testing.expect(ok.canKeepOwnedSvgOvalPaint(primitive, &.{svg}));
+    }
+    try std.testing.expect(!ok.canKeepOwnedSvgOvalPaint(.{.tag="path"},&.{svg}));
+    for ([_][]const u8{
+        "*{border:1px solid #e5e7eb}",
+        "circle{fill:red}",
+        "circle{stroke:red}",
+        "circle{transform:rotate(60deg)}",
+        "circle{border-inline-start:0 solid red}",
+        "circle{margin:0}",
+    }) |css| {
+        const unsafe = parse(css) catch |err| {
+            try std.testing.expect(err == error.UnsupportedValue);
+            continue;
+        };
+        try std.testing.expect(!unsafe.canKeepOwnedSvgOvalPaint(circle,&.{svg}));
+    }
 }

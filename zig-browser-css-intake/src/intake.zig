@@ -1822,6 +1822,7 @@ const Plan = struct {
     owned_column_summary: bool = false,
     owned_summary_paragraph: bool = false,
     summary_label_source: ?u16 = null,
+    ordinary_bolder_source: ?u16 = null,
     measured_hidden_grid_control: ?struct { width: u32, height: u32 } = null,
     owned_relative_title: bool = false,
     /// Positive z-index on an intake-proved static item of a source-owned
@@ -1950,7 +1951,7 @@ fn bodyInlinePlan(plans: []Plan, count: *usize, active: *?usize, index: usize, b
 }
 
 fn ownerComputed(plan: Plan, states: []const State, body: State) cascade.Computed {
-    return if (plan.summary_label_source) |label| states[label].computed else if (plan.anonymous_body) body.computed else states[plan.id - 1].computed;
+    return if (plan.summary_label_source orelse plan.ordinary_bolder_source) |label| states[label].computed else if (plan.anonymous_body) body.computed else states[plan.id - 1].computed;
 }
 
 fn addGeneratedPlan(plans: []Plan, count: *usize, index: usize, after: bool, style: cascade.Style) !void {
@@ -2404,6 +2405,21 @@ fn ordinaryFixedPaintOwner(doc: dom.Document, source: ?u16, owner: *const Plan, 
         (style.float orelse .none) == .none and style.z_index == null and style.isolation != .isolate and
         (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible and
         !hasPhysicalBorder(style) and !style.hasCornerPaint() and fixedSubtreeStyle(style);
+}
+
+// Prove a complete one-run child. Whitespace outside it collapses at
+// paragraph edges; surrounding visible weight runs are deliberately held.
+fn soleBolderText(doc: dom.Document, p: usize, b: usize) bool {
+    if (b + 1 >= doc.nodes.len or doc.nodes[b + 1].kind != .text or
+        doc.nodes[b + 1].parent != @as(u16, @intCast(b)) or dom.trim(doc.nodes[b + 1].value).len < 2)
+        return false;
+    for (doc.nodes[p + 1 ..], p + 1..) |child, i| {
+        if (!isDescendant(doc, i, p)) break;
+        if (i == b or i == b + 1) continue;
+        if (child.parent != @as(u16, @intCast(p)) or child.kind != .text or dom.trim(child.value).len != 0)
+            return false;
+    }
+    return true;
 }
 
 fn cssBolderWeight(inherited: f64) f64 {
@@ -5547,6 +5563,7 @@ const SvgAttributes = struct {
     sheet: ?*const cascade.Program,
 
     support_direct_fill: ?DirectSvgFill = null,
+    support_owned_oval_zero_border: bool = false,
 
     fn read(ptr: *const anyopaque, i: usize) []const cascade.Attribute {
         const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
@@ -5563,6 +5580,9 @@ const SvgAttributes = struct {
             if (cloned_under_use == null and self.doc.nodes[i].parent == direct.host and dom.eq(el.tag, "path"))
                 return sheet.svgPrimitiveFillProof(el, original, true) != .unproven;
         }
+        if (self.support_owned_oval_zero_border and cloned_under_use == null and
+            isAny(el.tag, &.{ "circle", "ellipse", "g" }))
+            return sheet.canKeepOwnedSvgOvalPaint(el, original);
         if (!sheet.canKeepSvgPrimitivePaint(el, original)) return false;
         if (cloned_under_use) |use_node| {
             // Cloned symbol is the sole child of use. Its path siblings
@@ -5730,12 +5750,15 @@ fn measureInlineSvgLine(metrics: layout.TextMetrics, width: u32, height: u32, va
 }
 
 fn attachSvgPicture(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program) !*const svg_shapes.Picture {
+    return attachSvgPictureOwnedOval(allocator, doc, indexes, i, style, initial_color, sheet, false);
+}
+fn attachSvgPictureOwnedOval(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, owned_reset: bool) !*const svg_shapes.Picture {
     if (style.width == null or style.width.? != .px or style.width.?.px == 0 or
         fixedHeight(style.height) == null or fixedHeight(style.height) == 0)
         return error.UnsupportedSvgViewport;
-    return attachSvgPictureToMeasuredViewport(allocator, doc, indexes, i, style, initial_color, sheet, .{
+    return attachSvgPictureToViewport(allocator, doc, indexes, i, style, initial_color, sheet, .{
         .x = 0, .y = 0, .width = @floatFromInt(style.width.?.px), .height = @floatFromInt(fixedHeight(style.height).?),
-    });
+    }, null, owned_reset);
 }
 
 const DirectSvgFill = struct {
@@ -5746,7 +5769,7 @@ const DirectSvgFill = struct {
 };
 
 fn attachSvgPictureToMeasuredViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band) !*const svg_shapes.Picture {
-    return attachSvgPictureToViewport(allocator, doc, indexes, i, style, initial_color, sheet, viewport, null);
+    return attachSvgPictureToViewport(allocator, doc, indexes, i, style, initial_color, sheet, viewport, null, false);
 }
 
 fn attachBlockSvgPictureWithFill(allocator: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, svg_computed: cascade.Computed, initial_color: ?cascade.Color, sheet: *const cascade.Program, viewport: svg_shapes.Band) !*const svg_shapes.Picture {
@@ -5755,10 +5778,10 @@ fn attachBlockSvgPictureWithFill(allocator: std.mem.Allocator, scratch: std.mem.
         .inherited = svg_computed,
         .allocator = allocator,
         .scratch = scratch,
-    });
+    }, false);
 }
 
-fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band, direct: ?DirectSvgFill) !*const svg_shapes.Picture {
+fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band, direct: ?DirectSvgFill, owned_reset: bool) !*const svg_shapes.Picture {
     // Caller has certified there are no style rules capable of reaching a
     // cloned path. An inline host declaration wins its presentation attr.
     const inherited: svg_shapes.Paint = if (style.fill) |fill| switch (fill) {
@@ -5778,7 +5801,7 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
         .rgb => |rgb| .{ .rgb = rgb },
     };
     const stroke_width = if (style.stroke_width) |value| value.scalar else 1;
-    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct };
+    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .support_owned_oval_zero_border = owned_reset };
     const result = try allocator.create(svg_shapes.Picture);
     result.* = try svg_shapes.extract(doc, .{
         .ptr = &reader_state,
@@ -7821,21 +7844,50 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (parent_weight == 400) {
                         computed.style.font_weight = 700;
                     } else {
-                        // A transparent glyph still has real metrics. Keep
-                        // the inherited font context and CSS Fonts bolder
-                        // request; the captured registry picks its face.
-                        const parent = node.parent orelse return error.UnsupportedTrustedTypographyElement;
-                        const owner = state.owner orelse return error.UnsupportedTrustedTypographyElement;
-                        const c = computed.style.color orelse return error.UnsupportedTrustedTypographyElement;
-                        if (!fixed_stock_interaction or !dom.eq(tag, "b") or plans[owner].grid_card_text == null or
-                            plans[owner].id != parent + 1 or plans[owner].card_weight_suffix or c.a != 0 or
-                            generated.active() or generated.first_letter != null or
-                            computed.style.display != null and computed.style.display != .inline_box or
-                            i + 1 >= doc.nodes.len or doc.nodes[i + 1].kind != .text or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or
-                            (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i))))
-                            return error.UnsupportedTrustedTypographyElement;
-                        computed.style.font_weight = cssBolderWeight(parent_weight);
-                        plans[owner].card_weight_suffix = true;
+                        const whole = whole_bolder: {
+                            const parent = node.parent orelse break :whole_bolder false;
+                            const owner = state.owner orelse break :whole_bolder false;
+                            const plan = &plans[owner];
+                            const style = &computed.style;
+                            const ink = style.color orelse state.color orelse state.ua_text_color;
+                            if (!fixed_stock_interaction or prefs.navigation_links or !state.english_default_latin or
+                                !dom.eq(doc.nodes[parent].value, "p") or plan.id != parent + 1 or
+                                parent_weight != 500 or computed.font_px != 24 or style.letter_spacing != null or
+                                plan.ordinary_bolder_source != null or plan.summary_label_source != null or
+                                plan.block or plan.flex_item or plan.generated or plan.navigation_href != null or plan.first_letter != null or
+                                !ordinaryGridHolderPaint(plan.style) or !ordinaryGridHolderPaint(style.*) or
+                                plan.style.clip != null or plan.style.clip_path != null or style.clip != null or style.clip_path != null or
+                                hasBoxStyle(style.*) or (style.display != null and style.display != .inline_box) or
+                                (style.position orelse .static) != .static or (style.vertical_align orelse .baseline) != .baseline or
+                                (style.white_space orelse .normal) != .normal or (style.text_transform orelse .none) != .none or
+                                (style.text_align orelse .start) != .start or (style.text_decoration_line orelse .none) != .none or
+                                generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                                ink == null or ink.?.a != 255 or !std.meta.eql(ink, plan.color) or
+                                !soleBolderText(doc, parent, i))
+                                break :whole_bolder false;
+                            for (element.attributes) |attr| if (!isAny(attr.name, &.{ "id", "class" })) break :whole_bolder false;
+                            compatibleTextRun(state.computed, computed) catch break :whole_bolder false;
+                            computed.style.font_weight = cssBolderWeight(parent_weight);
+                            plan.ordinary_bolder_source = @intCast(i);
+                            break :whole_bolder true;
+                        };
+                        if (!whole) {
+                            // A transparent glyph still has real metrics. Keep
+                            // the inherited font context and CSS Fonts bolder
+                            // request; the captured registry picks its face.
+                            const parent = node.parent orelse return error.UnsupportedTrustedTypographyElement;
+                            const owner = state.owner orelse return error.UnsupportedTrustedTypographyElement;
+                            const c = computed.style.color orelse return error.UnsupportedTrustedTypographyElement;
+                            if (!fixed_stock_interaction or !dom.eq(tag, "b") or plans[owner].grid_card_text == null or
+                                plans[owner].id != parent + 1 or plans[owner].card_weight_suffix or c.a != 0 or
+                                generated.active() or generated.first_letter != null or
+                                computed.style.display != null and computed.style.display != .inline_box or
+                                i + 1 >= doc.nodes.len or doc.nodes[i + 1].kind != .text or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or
+                                (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i))))
+                                return error.UnsupportedTrustedTypographyElement;
+                            computed.style.font_weight = cssBolderWeight(parent_weight);
+                            plans[owner].card_weight_suffix = true;
+                        }
                     }
                 }
                 const parent_ua_text = state.ua_text_color;
@@ -10147,7 +10199,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style.min_width == null and style.max_width == null and style.min_height == null and style.max_height == null and
                             style.padding_top == null and style.padding_bottom == null and style.padding_left == null and style.padding_right == null;
                         if (!svg) return error.UnsupportedInlineSvg;
-                        const picture = try attachSvgPicture(proof_storage.allocator(), doc, indexes, i, style, state.color orelse state.ua_text_color, if (css_len != 0) sheet else null);
+                        const owned_reset = if (rounded_svg_owner) |parent| plans[parent].sticky_svg_anchor else false;
+                        const picture = try attachSvgPictureOwnedOval(proof_storage.allocator(), doc, indexes, i, style, state.color orelse state.ua_text_color, if (css_len != 0) sheet else null, owned_reset);
                         if (!flex_item) anonymous_body = null;
                         style.display = .block;
                         const owner = try addPlan(plans, &frontier.count, i, state, false, style);
@@ -11122,7 +11175,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         return error.UnsupportedDimensionTarget;
                     } else if (state.owner) |owner_index| {
                         if (trusted) {
-                            compatibleTextRun(ownerComputed(plans[owner_index], states, if (frontier.body_index) |body| states[body] else frontier.fragment_state), computed) catch {
+                            const inline_owner = if (plans[owner_index].ordinary_bolder_source == @as(u16, @intCast(i)))
+                                state.computed
+                            else
+                                ownerComputed(plans[owner_index], states, if (frontier.body_index) |body| states[body] else frontier.fragment_state);
+                            compatibleTextRun(inline_owner, computed) catch {
                                 const plan = plans[owner_index];
                                 if (!standards_body or !dom.eq(tag, "span") or plan.anonymous_body or plan.block or
                                     plan.flex_item or plan.flow_parent != null or plan.navigation_href != null or
@@ -11600,6 +11657,43 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 if (ink.left_64 < 0 or ink.right_64 < 0 or ink.right_64 > advance or
                     -@as(i64, ink.top_64) > calibrated.above or ink.bottom_64 > calibrated.below)
                     return error.UnsupportedInlineBandScope;
+                stored.face.positioned_inline_ink = .{
+                    .above = @intCast(@max(@as(i64, 0), -@as(i64, ink.top_64))),
+                    .below = @intCast(@max(0, ink.bottom_64)), .right = @intCast(ink.right_64),
+                };
+                stored.calibrated_baseline_64 = calibrated.above;
+                positioned_runs[plan_index] = positions;
+                break :metrics stored;
+            }
+            if (plan.ordinary_bolder_source != null) {
+                if (mixed != null or allow_breaks or text.len < 2 or text.len > 128)
+                    return error.UnsupportedOrdinaryBolderText;
+                const ordinary = states[plan.id - 1].computed;
+                const owner_metrics = try resolveTrustedMetrics(provider, ordinary, "N", false, loaded_ahem);
+                if (owner_metrics.face.capture_inline_band_role != .strut_24_regular_for_500 or owner_metrics.advanceY() != 30 * 64)
+                    return error.UnsupportedOrdinaryBolderText;
+                const position = provider.position_ascii orelse return error.UnsupportedOrdinaryBolderText;
+                const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
+                const face = position(provider.ctx, .{
+                    .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal, .features = usedFontFeatures(strut),
+                    .text = text, .measure_outline_run_ink = true,
+                }, positions) orelse return error.UnsupportedOrdinaryBolderText;
+                if (face.capture_inline_band_role != .bolder_24_authentic_700)
+                    return error.UnsupportedOrdinaryBolderText;
+                stored.* = try metricsWithLineHeight(strut, face);
+                if (stored.advanceY() != owner_metrics.advanceY() or face.ascent_64 != owner_metrics.face.ascent_64 or face.descent_64 != owner_metrics.face.descent_64)
+                    return error.UnsupportedOrdinaryBolderText;
+                const calibrated = try measuredAtomicStrut(owner_metrics);
+                const ink = face.measured_outline_run_ink orelse return error.UnsupportedOrdinaryBolderText;
+                var advance: u32 = 0;
+                for (positions) |measured_glyph| {
+                    if (measured_glyph.substitute_glyph != 0) return error.UnsupportedOrdinaryBolderText;
+                    advance = std.math.add(u32, advance, measured_glyph.layout_advance_64) catch return error.InputLimit;
+                }
+                if (ink.left_64 < 0 or ink.right_64 < 0 or ink.right_64 > advance or
+                    -@as(i64, ink.top_64) > calibrated.above or ink.bottom_64 > calibrated.below)
+                    return error.UnsupportedOrdinaryBolderText;
                 stored.face.positioned_inline_ink = .{
                     .above = @intCast(@max(@as(i64, 0), -@as(i64, ink.top_64))),
                     .below = @intCast(@max(0, ink.bottom_64)), .right = @intCast(ink.right_64),
@@ -12835,6 +12929,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     return error.UnsupportedOrderedGridHeading;
             }
         }
+        if (plan.ordinary_bolder_source != null and
+            (box.line_count != 1 or box.continuations != null or box.visible_text_overflow or box.actionable or
+                next.lines[box.first_line].byte_start != 0 or next.lines[box.first_line].byte_end != block.text.len))
+            return error.UnsupportedOrdinaryBolderText;
         if (plan.style.text_wrap_style == .balance and plan.white_space != .nowrap and plan.white_space != .pre and block.text.len != 0) {
             // Balance cannot repartition a complete one-line text run.
             // Require actual measured shaping and no continuation or
