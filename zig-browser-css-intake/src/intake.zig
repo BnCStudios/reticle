@@ -75,6 +75,12 @@ pub const TextMetricsProvider = struct {
 // their glyphs and pens after wrap. The admitted model does not support
 // substitution, soft hyphen, bidi, multiple collapsed bytes, or justification.
 fn proveCapturedAsciiWrap(provider: TextMetricsProvider, request: FontRequest, original: []const PositionedAsciiGlyph, lines: []const layout.Line, expected_face: u32) !void {
+    return proveCapturedAsciiWrapInScope(provider, request, original, lines, expected_face, false);
+}
+
+fn proveCapturedAsciiWrapInScope(provider: TextMetricsProvider, request: FontRequest, original: []const PositionedAsciiGlyph,
+    lines: []const layout.Line, expected_face: u32, terminal_period: bool) !void
+{
     if (request.text.len < 3 or request.text.len > 128 or request.text.len != original.len or
         request.letter_spacing_px != 0 or request.ligatures != .normal or !request.features.isNormal() or
         request.measure_clip_ink or request.measure_positioned_inline_ink or lines.len < 2 or lines.len > 8)
@@ -83,7 +89,10 @@ fn proveCapturedAsciiWrap(provider: TextMetricsProvider, request: FontRequest, o
         if (byte == ' ') {
             if (index == 0 or index + 1 == request.text.len or request.text[index - 1] == ' ')
                 return error.UnsupportedCapturedAsciiWrapping;
-        } else if (!std.ascii.isAlphanumeric(byte)) return error.UnsupportedCapturedAsciiWrapping;
+        } else if (!std.ascii.isAlphanumeric(byte) and
+            !(terminal_period and byte == '.' and index + 1 == request.text.len and index != 0 and
+                std.ascii.isAlphanumeric(request.text[index - 1])))
+            return error.UnsupportedCapturedAsciiWrapping;
         if (original[index].substitute_glyph != 0) return error.UnsupportedCapturedAsciiWrapping;
     }
     const position = provider.position_ascii orelse return error.UnsupportedCapturedAsciiWrapping;
@@ -336,7 +345,14 @@ pub const SvgPath = struct {
     rule: svg_shapes.Rule,
     stroke: ?svg_shapes.Stroke = null,
 };
+pub const ClippedSvgLabel = struct {
+    source_node: u32,
+    x_64: i64,
+    y_64: i64,
+};
 pub const SvgGraphic = struct {
+    clipped_label_index: ?u8 = null,
+    rounded_clip_owner: ?u16 = null,
     view_box: SvgViewport,
     blockified_flex: bool = false,
     exact_block_viewport: bool = false,
@@ -390,6 +406,8 @@ pub const Frame = struct {
     svg_path_count: u8 = 0,
     svg_ovals: [16]svg_shapes.Oval = undefined,
     svg_oval_count: u8 = 0,
+    clipped_svg_labels: [8]ClippedSvgLabel = undefined,
+    clipped_svg_label_count: u8 = 0,
     svg_graphics: [layout.max_blocks]?SvgGraphic = @splat(null),
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
     diagonal_gradients: [max_diagonal_gradients]cascade.StaticBackground.DiagonalLinear.Gradient = undefined,
@@ -1764,6 +1782,7 @@ const Plan = struct {
     /// Its author relative positioning remains intact.
     owned_zero_offset_grid: bool = false,
     owned_relative_subgrid: bool = false,
+    centered_independent_subgrid_child: bool = false,
     owned_static_normal_flow_grid: bool = false,
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
@@ -1771,6 +1790,9 @@ const Plan = struct {
     owned_grid_column_order: ?i32 = null,
     owned_column_heading: ?ColumnHeading = null,
     owned_column_picture: ?ColumnPicture = null,
+    owned_column_summary: bool = false,
+    owned_summary_paragraph: bool = false,
+    summary_label_source: ?u16 = null,
     measured_hidden_grid_control: ?struct { width: u32, height: u32 } = null,
     owned_relative_title: bool = false,
     /// Positive z-index on an intake-proved static item of a source-owned
@@ -1787,6 +1809,10 @@ const Plan = struct {
     unpainted_responsive_image: bool = false,
     terminal_block_height_64: ?u32 = null,
     inline_svg_child: ?usize = null,
+    rounded_svg_child: ?usize = null,
+    rounded_label_source: ?usize = null,
+    rounded_label_confirmed: bool = false,
+    rounded_svg_owner: ?usize = null,
     fixed_block_svg: bool = false,
     inline_svg_line: ?InlineSvgLine = null,
     anonymous_flex_text: bool = false,
@@ -1891,7 +1917,7 @@ fn bodyInlinePlan(plans: []Plan, count: *usize, active: *?usize, index: usize, b
 }
 
 fn ownerComputed(plan: Plan, states: []const State, body: State) cascade.Computed {
-    return if (plan.anonymous_body) body.computed else states[plan.id - 1].computed;
+    return if (plan.summary_label_source) |label| states[label].computed else if (plan.anonymous_body) body.computed else states[plan.id - 1].computed;
 }
 
 fn addGeneratedPlan(plans: []Plan, count: *usize, index: usize, after: bool, style: cascade.Style) !void {
@@ -5555,6 +5581,14 @@ const SvgAttributes = struct {
 /// specificity zero and precede author CSS. Integer length attributes are
 /// a bounded fallback only when cascade proved no declaration won that
 /// axis. Explicit/invalid-at-computed-value CSS auto is not absence.
+fn presenceUnprovenSvg(s: cascade.Style) bool {
+    return !zeroRowMargins(s) or !zeroIntrinsicPadding(s) or hasBackgroundImage(s) or s.background_color != null or
+        s.outline_style != null or s.filter != null or s.backdrop_filter != null or s.clip_path != null or
+        s.isolation == .isolate or s.contain != null or sizeContainer(s) or preferredAspectRatio(s) != null or
+        s.animation_effect == .possible or hiddenVisibility(s) or s.flex_basis != null or
+        (s.flex_grow orelse 0) != 0 or (s.order orelse 0) != 0;
+}
+
 fn svgIntegerGeometry(attrs: []const cascade.Attribute, name: []const u8) !?u32 {
     for (attrs) |attr| {
         if (!dom.eq(attr.name, name)) continue;
@@ -5578,6 +5612,27 @@ fn soleInlineGraphicChild(doc: dom.Document, parent: usize, child_tag: []const u
         child = i;
     }
     return child;
+}
+
+const RoundedSvgChildren = struct { svg: usize, label: ?usize = null };
+fn roundedSvgChildren(doc: dom.Document, parent: usize) ?RoundedSvgChildren {
+    var result: ?RoundedSvgChildren = null;
+    var i = parent + 1;
+    while (i < doc.nodes.len and isDescendant(doc, i, parent)) : (i += 1) {
+        const child = doc.nodes[i];
+        if (child.parent != @as(u16, @intCast(parent))) continue;
+        if (child.kind == .text and dom.trim(child.value).len == 0) continue;
+        if (child.kind != .element) return null;
+        if (result == null and dom.eq(child.value, "svg")) {
+            result = .{ .svg = i };
+        } else if (result != null and result.?.label == null and dom.eq(child.value, "span")) {
+            if (i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or
+                doc.nodes[i + 1].kind != .text or dom.trim(doc.nodes[i + 1].value).len == 0 or
+                (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i)))) return null;
+            result.?.label = i;
+        } else return null;
+    }
+    return result;
 }
 
 fn measureInlineSvgLine(metrics: layout.TextMetrics, width: u32, height: u32, valign: cascade.VerticalAlign) !InlineSvgLine {
@@ -5844,6 +5899,57 @@ fn equalZeroMinimumColumns(style: cascade.Style) bool {
     }
     return true;
 }
+
+noinline fn neutralSummaryParagraph(style: *const cascade.Style) bool {
+    var plain = style.*;
+    plain.margin_top = null;
+    plain.margin_bottom = null;
+    return columnHeadingNeutralBox(plain);
+}
+
+noinline fn neutralSummaryLabel(style: *const cascade.Style) bool {
+    var plain = style.*;
+    plain.text_decoration_line = null;
+    plain.text_decoration_color = null;
+    plain.text_decoration_thickness = null;
+    plain.text_underline_offset = null;
+    return columnHeadingNeutralBox(plain);
+}
+
+fn orderedSummaryShape(doc: dom.Document, wrapper: usize) bool {
+    var direct: usize = 0;
+    for (doc.nodes[wrapper + 1 ..], wrapper + 1..) |node, i| {
+        if (!isDescendant(doc, i, wrapper)) break;
+        if (node.parent != @as(u16, @intCast(wrapper))) continue;
+        if (node.kind == .text and dom.trim(node.value).len == 0) continue;
+        if (node.kind != .element or !dom.eq(node.value, "p") or direct == 4) return false;
+        direct += 1;
+    }
+    return direct != 0;
+}
+
+const SummaryParagraphShape = struct {
+    source: u16,
+    label: ?u16 = null,
+
+    fn check(doc: dom.Document, p: usize) ?SummaryParagraphShape {
+        var label: ?u16 = null;
+        var source_text: ?u16 = null;
+        for (doc.nodes[p + 1 ..], p + 1..) |node, i| {
+            if (!isDescendant(doc, i, p)) break;
+            if (node.kind == .text) {
+                if (dom.trim(node.value).len == 0) continue;
+                if (source_text != null or node.parent != (label orelse @as(u16, @intCast(p)))) return null;
+                source_text = @intCast(i);
+            } else if (node.kind == .element and label == null and source_text == null and
+                node.parent == @as(u16, @intCast(p)) and dom.eq(node.value, "span"))
+            {
+                label = @intCast(i);
+            } else return null;
+        }
+        return .{ .source = source_text orelse return null, .label = label };
+    }
+};
 
 const ColumnPicture = struct {
     source_img: u16,
@@ -6123,9 +6229,12 @@ fn validateRelativeSubgridPaint(plans: []const Plan, placements: []const positio
         for (plans[carrier_index + 1 ..], placements[carrier_index + 1 ..], blocks[carrier_index + 1 ..]) |child, child_place, box| {
             if (child.id == 0 or child.id > doc.nodes.len) return error.UnsupportedRelativeSubgridPaint;
             if (!isDescendant(doc, child.id - 1, carrier.id - 1)) continue;
-            if (!staticFlexStackStyle(child.style) or !stickyViewportVisible(child.style) or
+            const centered = child.centered_independent_subgrid_child;
+            var paint_scope = child.style;
+            if (centered) paint_scope.isolation = null;
+            if (!staticFlexStackStyle(paint_scope) or !stickyViewportVisible(child.style) or
                 child.generated or child.block or child.navigation_href != null or child_place.level != null or
-                child.style.isolation != null or hasBackgroundImage(child.style) or child.style.box_shadow != null or
+                (!centered and child.style.isolation != null) or hasBackgroundImage(child.style) or child.style.box_shadow != null or
                 child.style.outline_style != null or child.style.hasCornerPaint() or hasPhysicalBorder(child.style))
                 return error.UnsupportedRelativeSubgridPaint;
             if (child_place.position == .absolute) {
@@ -6140,8 +6249,15 @@ fn validateRelativeSubgridPaint(plans: []const Plan, placements: []const positio
                     (isAutoPositionInset(css.top) == isAutoPositionInset(css.bottom)))
                     return error.UnsupportedRelativeSubgridPaint;
                 detached = true;
-            } else if (detached or child_place.position != .static or child.grid_owner != carrier_index or
-                child.grid_template != null or box.text.len != 0) return error.UnsupportedRelativeSubgridPaint;
+            } else {
+                const grid_parent = child.grid_owner orelse return error.UnsupportedRelativeSubgridPaint;
+                const owned_child_row = plans[grid_parent].centered_independent_subgrid_child and plans[grid_parent].grid_owner == carrier_index;
+                if (detached or child_place.position != .static or (grid_parent != carrier_index and !owned_child_row) or
+                    (child.grid_template != null and !centered) or box.text.len != 0)
+                    return error.UnsupportedRelativeSubgridPaint;
+                if (centered and (grid_parent != carrier_index or child.style.isolation != .isolate))
+                    return error.UnsupportedRelativeSubgridPaint;
+            }
         }
     }
 }
@@ -7555,6 +7671,12 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             plans[owner].clipped_action_name = authored_name orelse return error.UnsupportedClippedActionLabel;
                         }
                     }
+                    if (admitted_flex_owner) |owner| if (plans[owner].rounded_label_source == i) {
+                        if (state.positioned_parent != owner or node.parent == null or
+                            plans[owner].id != @as(u32, node.parent.?) + 1 or plans[owner].rounded_label_confirmed)
+                            return error.UnsupportedRoundedSvgOwner;
+                        plans[owner].rounded_label_confirmed = true;
+                    };
                     state.paint_clipped = true;
                     state.computed = computed;
                     states[i] = state;
@@ -7976,6 +8098,27 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                     };
                     const sole_inline_picture = fixed_graphic_anchor orelse only_inline_svg orelse sole_replaced_image;
                     if (sole_replaced_image != null) style.display = .block;
+                    if (state.owner) |owner| if (plans[owner].summary_label_source) |label| {
+                        const host = &plans[owner];
+                        if (i != label or node.parent == null or host.id != node.parent.? + 1 or
+                            !fixed_stock_interaction or prefs.navigation_links or !dom.eq(tag, "span") or
+                            (style.display != null and style.display != .inline_box) or (style.position orelse .static) != .static or
+                            (style.white_space orelse .normal) != .normal or (style.vertical_align orelse .baseline) != .baseline or
+                            (style.text_transform orelse .none) != .none or style.text_indent != null or
+                            !neutralSummaryLabel(&style) or generated.active() or generated.first_letter != null or
+                            !std.meta.eql(style.color orelse state.color orelse state.ua_text_color, host.color) or
+                            style.text_decoration_line != .underline)
+                            return error.UnsupportedOrderedGridSummary;
+                        for (element.attributes) |attr| if (!isAny(attr.name, &.{ "id", "class" }))
+                            return error.UnsupportedOrderedGridSummary;
+                        try compatibleTextRun(states[host.id - 1].computed, computed);
+                        state.color = style.color orelse state.color;
+                        state.computed = computed;
+                        state.computed.style.color = state.color;
+                        state.ws = .normal;
+                        states[i] = state;
+                        continue;
+                    };
                     const column_heading: ?ColumnHeading = heading: {
                         if (!columnHeadingInteractionProfile(fixed_stock_interaction, prefs.navigation_links, options.scroll_y) or
                             receipt == null or !standards_body or !trusted or container_stage != null or
@@ -8221,6 +8364,54 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                     const svg_leaf = dom.eq(tag, "svg") and (fixed_stock_interaction or quiet_flex_svg) and
                         overflow_x == overflow_y and (overflow_x == .hidden or
                         (overflow_x == .visible and style.overflow_x == null and style.overflow_y == null));
+                    const rounded_svg_owner = rounded: {
+                        if (!svg_leaf or !fixed_stock_interaction or !flex_item or grid_item or state.within_flex_item or
+                            presenceUnprovenSvg(style)) break :rounded @as(?usize, null);
+                        const owner = admitted_flex_owner orelse break :rounded null;
+                        if (plans[owner].rounded_svg_child != i or node.parent == null or
+                            plans[owner].id != @as(u32, node.parent.?) + 1)
+                            break :rounded null;
+                        break :rounded owner;
+                    };
+                    // Bounded first member of the real relative rounded clip
+                    // lane: an explicitly sized, neutral direct-body flex box
+                    // containing one actual CSS-sized replaced SVG. The
+                    // renderer keeps its own ordered clip; no ink is inferred
+                    // from a child rectangle or removed from the source.
+                    const rounded_children: ?RoundedSvgChildren = clip: {
+                        if (!fixed_stock_interaction or !standards_body or receipt == null or options.scroll_y != 0 or
+                            prefs.navigation_links or !is_flex or is_grid or flex_item or state.within_flex_item or
+                            state.owner != null or !isDirectBodyChild(doc, i, body_index) or !isAny(tag, &.{ "a", "div" }) or
+                            style.display != .flex or style.position != .relative or style.z_index != null or
+                            !isAutoPositionInset(style.left) or !isAutoPositionInset(style.top) or
+                            !isAutoPositionInset(style.right) or !isAutoPositionInset(style.bottom) or
+                            overflow_x != .hidden or overflow_y != .hidden or !style.hasCornerPaint() or
+                            style.width == null or style.width.? != .px or fixedHeight(style.height) == null or
+                            style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+                            style.box_sizing != .border_box or !zeroRowMargins(style) or hasPhysicalBorder(style) or
+                            percentagePaddingFor(style).any() or style.background_color != null or
+                            style.outline_style != null or style.box_shadow != null or hasBackgroundImage(style) or
+                            style.hasColumns() or preferredAspectRatio(style) != null or sizeContainer(style) or style.contain != null or
+                            style.clip != null or style.clip_path != null or style.filter != null or style.backdrop_filter != null or
+                            style.isolation == .isolate or hasTranslation(style) or opacity != 1 or hiddenVisibility(style) or
+                            unproved_direction or generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+                            (style.justify_content orelse .start) != .start or style.align_items != .center)
+                            break :clip null;
+                        if (dom.eq(tag, "a") and (node_attrs.href == null or node_attrs.duplicate_href or
+                            style.text_decoration_line != .none or style.color == null)) break :clip null;
+                        const roster = roundedSvgChildren(doc, i) orelse break :clip null;
+                        if (roster.label) |label| {
+                            var pseudos: GeneratedBoxes = .{};
+                            const label_cs = try compute(sheet, doc, indexes, label, computed, variable_storage.allocator(), allocator, implied_shell, &pseudos, null);
+                            const ls = label_cs.style;
+                            if (ls.display == .none or pseudos.active() or pseudos.first_letter != null or
+                                (ls.clip != .empty_rect and clipTag(ls.clip_path) != .empty_border_box) or
+                                !passiveEmptyClip(ls, "span", true, false, false)) break :clip null;
+                        }
+                        break :clip roster;
+                    };
+                    const rounded_svg_child: ?usize = if (rounded_children) |roster| roster.svg else null;
                     const hidden_bfc = !svg_leaf and !flex_item and overflow_x == .hidden and overflow_y == .hidden;
                     const clipped_initial_indent: ?i32 = indent: {
                         const amount = style.text_indent orelse 0;
@@ -8302,7 +8493,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                     const clipped_control_label = author_custom_button and clipped_initial_indent != null;
                     // A fixed one-text-child control has no descendant flow to lay out. Its
                     // hidden overflow remains a separate shaped-ink proof, not a generic BFC.
-                    const is_flow_root = style.display == .flow_root or (hidden_bfc and !clipped_control_label) or paint_containment;
+                    const is_flow_root = style.display == .flow_root or (hidden_bfc and !clipped_control_label and rounded_svg_child == null) or paint_containment;
                     const is_float = (style.float orelse .none) != .none;
                     // CSS Display §2.7: a floated inline box blockifies.
                     // This formatting context owns at most its own text
@@ -8363,7 +8554,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         if (dom.eq(tag, "a") and node_attrs.href != null) return error.UnsupportedFragmentedAction;
                         if (is_multicol) return error.UnsupportedMulticolScope;
                     };
-                    if (style.hasCornerPaint() and (!standards_body or state.owner != null or button or horizontal_rule or
+                    if (style.hasCornerPaint() and rounded_svg_child == null and (!standards_body or state.owner != null or button or horizontal_rule or
                         is_flex or generated.active() or generated_scope_count != 0 or
                         (!closed_select and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p" }))))
                         return error.UnsupportedCornerPaintScope;
@@ -8445,7 +8636,26 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             break :eligible false;
                         break :eligible true;
                     };
-                    if (complexMargin(style) and (!standards_body or unproved_direction or
+                    const centered_grid_child = center: {
+                        const owner = grid_parent orelse break :center false;
+                        if (!fixed_stock_interaction or !standards_body or receipt == null or !plans[owner].owned_relative_subgrid or
+                            node.parent == null or plans[owner].id != node.parent.? + 1 or !is_grid or !flex_item or
+                            position != .static or !normalBlockTag(tag) or style.isolation != .isolate or
+                            style.box_sizing != .border_box or style.width == null or style.width.? != .percent or style.width.?.percent != 100 or
+                            (style.min_width != null and style.min_width.? != .px) or (style.max_width != null and style.max_width.? != .px) or
+                            style.height != null or style.min_height != null or style.max_height != null or
+                            !marginIsAuto(style.margin_left) or !marginIsAuto(style.margin_right) or
+                            !cascade.MarginLength.isZero(style.margin_top) or !cascade.MarginLength.isZero(style.margin_bottom) or
+                            is_float or is_flow_root or clear or button or unproved_direction or !stickyViewportVisible(style) or hiddenVisibility(style) or
+                            hasPhysicalBorder(style) or hasBackgroundImage(style) or style.hasCornerPaint() or style.box_shadow != null or
+                            style.outline_style != null or percentagePaddingFor(style).any() or generated.active() or generated_scope_count != 0)
+                            break :center false;
+                        const columns = style.grid_template_columns orelse break :center false;
+                        var local_style = style;
+                        local_style.isolation = null; // Test independent effects; keep actual isolation in the plan.
+                        break :center !columns.subgrid and staticFlexStackStyle(local_style);
+                    };
+                    if (!centered_grid_child and complexMargin(style) and (!standards_body or unproved_direction or
                         button or (flex_item and !flex_auto_margin and !flex_auto_block and !grid_replaced_host)))
                         return error.UnsupportedMarginContainingBlock;
                     const flex_ratio = preferredAspectRatio(style) != null and flex_item and !grid_item;
@@ -8702,9 +8912,9 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             style.z_index == null and options.scroll_y == 0;
                         if (absolute_clipped_control) style.display = .block;
                         if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or (flex_item and !ordered_grid_column and !relative_grid_cell and !relative_subgrid) or
-                            (is_flex and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column and !relative_subgrid) or
+                            (is_flex and rounded_svg_child == null and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column and !relative_subgrid) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
-                            (!absolute_clipped_control and !absolute_svg_leaf and card_owner == null and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
+                            (!absolute_clipped_control and !absolute_svg_leaf and rounded_svg_child == null and card_owner == null and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
                             return error.UnsupportedPositionScope;
                         if (position == .absolute and !isDirectBodyChild(doc, i, body_index)) {
                             const anchor = state.positioned_parent;
@@ -9098,7 +9308,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !nested_flex_item and !sticky_fill_row and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -9404,22 +9614,23 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         // Row/column flex items blockify their outer display.
                         // Use the same computed host values and the true flex
                         // solver, never substitute a fixed-position icon.
-                        const fixed_in_flow = state.owner == null and
+                        const fixed_in_flow = rounded_svg_owner != null or (state.owner == null and
                             (if (flex_item)
                                 !grid_item and !state.within_flex_item and !unproved_direction and
                                     (style.display == null or style.display == .block or style.display == .inline_block or style.display == .inline_box) and
                                     !marginIsNegative(style.margin_left) and !marginIsNegative(style.margin_right)
                             else
-                                style.display == .block and isDirectBodyChild(doc, i, body_index));
+                                style.display == .block and isDirectBodyChild(doc, i, body_index)));
                         const svg = svg_leaf and (fixed_in_flow and position == .static or
                             absolute_svg_leaf and position_parent != null and style.width != null and style.width.? == .px and
                                 fixedHeight(style.height) != null and zeroRowMargins(style) and style.background_color == null and
                                 !hasBackgroundImage(style) and style.clip_path == null and style.filter == null and style.backdrop_filter == null) and
-                            !is_flex and !is_float and !clear and !is_multicol and
+                            (!is_flex or rounded_svg_owner != null) and !is_float and !clear and !is_multicol and
                             !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
                             style.z_index == null and style.clip == null and
                             !hasPhysicalBorder(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
-                            style.vertical_align == null and opacity == 1 and style.width != null and style.height != null and
+                            (style.vertical_align == null or (rounded_svg_owner != null and style.vertical_align.? == .baseline)) and
+                            opacity == 1 and style.width != null and style.height != null and
                             style.min_width == null and style.max_width == null and style.min_height == null and style.max_height == null and
                             style.padding_top == null and style.padding_bottom == null and style.padding_left == null and style.padding_right == null;
                         if (!svg) return error.UnsupportedInlineSvg;
@@ -9429,6 +9640,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         const owner = try addPlan(plans, &count, i, state, false, style);
                         plans[owner].flex_item = flex_item;
                         plans[owner].svg_picture = picture;
+                        plans[owner].rounded_svg_owner = rounded_svg_owner;
                         plans[owner].admitted_flex_owner = admitted_flex_owner;
                         plans[owner].positioned_parent = position_parent;
                         // Descendants are graphical primitives, not CSS boxes
@@ -9803,6 +10015,28 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         states[i] = state;
                         continue;
                     }
+                    if (state.owner) |parent| if (plans[parent].owned_column_summary) {
+                        if (!trusted or !fixed_stock_interaction or prefs.navigation_links or
+                            !dom.eq(tag, "p") or node.parent == null or plans[parent].id != node.parent.? + 1 or
+                            (style.display orelse .block) != .block or (style.position orelse .static) != .static or
+                            !neutralSummaryParagraph(&style) or !zeroIntrinsicPadding(style) or
+                            complexMargin(style) or marginIsNegative(style.margin_top) or marginIsNegative(style.margin_bottom) or
+                            (style.white_space orelse .normal) != .normal or (style.text_align orelse .start) != .start or
+                            (style.text_transform orelse .none) != .none or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0)
+                            return error.UnsupportedOrderedGridSummary;
+                        const cohort = SummaryParagraphShape.check(doc, i) orelse return error.UnsupportedOrderedGridSummary;
+                        for (element.attributes) |attr| if (!isAny(attr.name, &.{ "id", "class" }))
+                            return error.UnsupportedOrderedGridSummary;
+                        const slot = try addPlan(plans, &count, i, state, false, style);
+                        plans[slot].flow_parent = parent;
+                        plans[slot].owned_grid_flow_leaf = true;
+                        plans[slot].owned_summary_paragraph = true;
+                        plans[slot].summary_label_source = cohort.label;
+                        state.owner = slot;
+                        states[i] = state;
+                        continue;
+                    };
                     if (state.owner) |parent| if (plans[parent].owned_grid_column) {
                         if (node.parent == null or plans[parent].id != node.parent.? + 1 or
                             (!normalBlockTag(tag) and column_heading == null) or (style.display orelse .block) != .block or
@@ -9836,7 +10070,12 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             }
                             break :picture null;
                         };
-                        if (picture == null) for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
+                        const summary = picture == null and column_heading == null and trusted and
+                            fixed_stock_interaction and fixed_capture_attributes and receipt != null and !prefs.navigation_links and
+                            columnHeadingNeutralBox(style) and zeroIntrinsicPadding(style) and
+                            (style.white_space orelse .normal) == .normal and (style.text_align orelse .start) == .start and
+                            orderedSummaryShape(doc, i);
+                        if (picture == null and !summary) for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                             if (!isDescendant(doc, j, i)) break;
                             if ((child.kind == .element and column_heading == null) or
                                 (child.kind == .text and dom.trim(child.value).len != 0 and !trusted))
@@ -9852,6 +10091,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         plans[member].owned_grid_column_order = style.order orelse 0;
                         plans[member].owned_column_heading = column_heading;
                         plans[member].owned_column_picture = picture;
+                        plans[member].owned_column_summary = summary;
                         state.owner = member;
                         if (picture != null) {
                             // The checked wrapper/member consumes the exact
@@ -9896,18 +10136,24 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             if (zero_offset_relative_grid or owned_static_normal_flow_grid != null)
                                 plans[owner].grid_template.?.pinned_equal_flex_rounding = true;
                             if (zero_offset_relative_grid or relative_subgrid) state.positioned_parent = owner;
-                            if (nested_column_subgrid) {
+                            if (nested_column_subgrid or centered_grid_child) {
                                 const parent = grid_parent.?;
                                 if (node.parent == null or plans[parent].id != node.parent.? + 1 or plans[parent].grid_template == null)
                                     return error.UnsupportedGridScope;
                                 plans[owner].flex_item = true;
                                 plans[owner].grid_owner = parent;
+                                plans[owner].centered_independent_subgrid_child = centered_grid_child;
                                 plans[owner].grid_item = try mapGridItem(style, plans[parent].style);
                             }
                             state.owner = null;
                             state.grid_parent = owner;
                         } else {
                             plans[owner].flex_row = try mapFlexRow(style);
+                            plans[owner].rounded_svg_child = rounded_svg_child;
+                            if (rounded_children) |roster| {
+                                plans[owner].rounded_label_source = roster.label;
+                                state.positioned_parent = owner;
+                            }
                             state.admitted_flex_parent = owner;
                             if (nested_flex_item or sticky_fill_row or max_content_toolbar or fixed_intrinsic_flex) {
                                 plans[owner].sticky_fill_row = sticky_fill_row;
@@ -10804,7 +11050,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                     doc.nodes[source_index + 1].parent == @as(u16, @intCast(source_index)) and
                     doc.nodes[source_index + 1].kind == .text and
                     (source_index + 2 >= doc.nodes.len or doc.nodes[source_index + 2].parent != @as(u16, @intCast(source_index)));
-                if (bounded_scope and (plan.closed_select or direct_leaf or plan.inline_bands_anchor != null or plan.owned_column_heading != null)) {
+                if (bounded_scope and (plan.closed_select or direct_leaf or plan.inline_bands_anchor != null or plan.owned_column_heading != null or plan.owned_summary_paragraph)) {
                     const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
                     const font_metrics = position(provider.ctx, .{
                         .family = strut.style.font_family,
@@ -10817,6 +11063,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         .measure_clip_ink = plan.clipped_initial_indent != null,
                     }, positions) orelse return error.UnsupportedCapturedAsciiShaping;
                     stored.* = try metricsWithLineHeight(strut, font_metrics);
+                    if (plan.summary_label_source != null) {
+                        const ordinary = states[plan.id - 1].computed;
+                        const normal_metrics = try resolveTrustedMetrics(provider, ordinary, "N", false, loaded_ahem);
+                        if (normal_metrics.face.ascent_64 != stored.face.ascent_64 or
+                            normal_metrics.face.descent_64 != stored.face.descent_64 or
+                            normal_metrics.advanceY() != stored.advanceY())
+                            return error.UnsupportedOrderedGridSummary;
+                    }
                     positioned_runs[plan_index] = positions;
                     break :metrics stored;
                 }
@@ -11038,6 +11292,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             .grid_template = plan.grid_template,
             .grid_item = plan.grid_item,
             .grid_owner = plan.grid_owner,
+            .centered_independent_subgrid_child = plan.centered_independent_subgrid_child,
             .owned_grid_card_role = plan.owned_grid_card_role,
             .grid_card_text = plan.grid_card_text,
             .grid_direct_heading = plan.grid_direct_heading,
@@ -11144,6 +11399,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             .owned_grid_column = plan.owned_grid_column,
             .owned_grid_column_order = plan.owned_grid_column_order,
             .ordered_grid_picture = if (plan.owned_column_picture) |picture| picture.fit else null,
+            .ordered_grid_summary = plan.owned_column_summary,
+            .ordered_grid_summary_paragraph = plan.owned_summary_paragraph and plan.summary_label_source == null,
             .owned_ordinary_inline_band = plan.owned_ordinary_inline_band,
             .owned_grid_margin_after_64 = plan.owned_grid_margin_after_64,
             .owned_relative_title = plan.owned_relative_title,
@@ -11161,7 +11418,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 plans[plan.admitted_flex_owner.?].flex_row.?.justify == .space_between and
                 plans[plan.admitted_flex_owner.?].admitted_flex_owner != null and
                 plans[plans[plan.admitted_flex_owner.?].admitted_flex_owner.?].fit_auto_scroll),
-            .flex_overflow = if ((if (responsive_table) |t| t.plan == plan_index else false) or plan.overflow_hidden_bfc or (has_scope_sticky and !plan.flex_item and plan.style.overflow_x == .clip and plan.style.overflow_y == .clip))
+            .flex_overflow = if (plan.rounded_svg_child != null or (if (responsive_table) |t| t.plan == plan_index else false) or plan.overflow_hidden_bfc or (has_scope_sticky and !plan.flex_item and plan.style.overflow_x == .clip and plan.style.overflow_y == .clip))
                 .visible
             else if ((plan.style.overflow_x orelse cascade.Overflow.visible).scrollable() or
                 (plan.style.overflow_y orelse cascade.Overflow.visible).scrollable())
@@ -11852,6 +12109,19 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
     for (plans[0..count], geometry[0..count], blocks[0..count], 0..) |plan, box, block, i| {
+        if (plan.owned_summary_paragraph) {
+            const owner = plan.flow_parent orelse return error.UnsupportedOrderedGridSummary;
+            const summary_box = geometry[owner];
+            const used = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const region = summary_box.precise orelse layout.VerticalGeometry.fromRect(summary_box.rect);
+            if (!plans[owner].owned_column_summary or box.actionable or box.visible_text_overflow or box.continuations != null or
+                box.line_count == 0 or block.font == null or positioned_runs[i] == null or used.y_64 < region.y_64 or
+                used.y_64 + used.height_64 > region.y_64 + region.height_64)
+                return error.UnsupportedOrderedGridSummary;
+            if (plan.summary_label_source != null and (box.line_count != 1 or
+                next.lines[box.first_line].byte_start != 0 or next.lines[box.first_line].byte_end != block.text.len))
+                return error.UnsupportedOrderedGridSummary;
+        }
         if (plan.owned_column_picture) |picture| {
             const parent = plan.flow_parent orelse return error.UnprovedOrderedGridPicturePaint;
             const tile = geometry[parent];
@@ -11950,15 +12220,19 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 // First production consumer: an ordinary, directly owned,
                 // definite-width leaf. A detached menu still has to prove
                 // its ownership, actual used width and atomic publication.
-                if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or !capturedWrapDefiniteWidth(plan.style) or
+                const summary_wrap = plan.owned_summary_paragraph and plan.summary_label_source == null and
+                    plan.flow_parent != null and plans[plan.flow_parent.?].owned_column_summary and
+                    plan.style.width == null and box.horizontal != null;
+                const ordinary_wrap = !plan.owned_summary_paragraph and capturedWrapDefiniteWidth(plan.style) and
+                    plan.flow_parent == null and isDirectBodyChild(doc, plan.id - 1, body_index);
+                if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or (!ordinary_wrap and !summary_wrap) or
                     plan.white_space != .normal or box.visible_text_overflow or box.continuations != null or
-                    plan.block or plan.flex_item or plan.grid_item != null or plan.flow_parent != null or plan.generated or
+                    plan.block or plan.flex_item or plan.grid_item != null or plan.generated or
                     plan.closed_select or plan.inline_bands_anchor != null or plan.navigation_href != null or plan.anonymous_body or
-                    !isDirectBodyChild(doc, plan.id - 1, body_index) or
                     ((plan.style.position orelse .static) != .static and !unshiftedRelativeCapturedText(plan.style)) or
                     (plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible)
                     return error.UnsupportedCapturedAsciiWrapping;
-                if (plan.style.width.? == .percent) {
+                if (ordinary_wrap and plan.style.width.? == .percent) {
                     const owner = body_flow orelse return error.UnsupportedCapturedAsciiWrapping;
                     const content = if (box.horizontal) |hor| hor.content_px64 else box.rect.width * layout.subpixels_per_px;
                     const padding = block.padding orelse layout.Insets{};
@@ -11970,12 +12244,12 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 const provider = prefs.text_metrics orelse return error.UnsupportedCapturedAsciiWrapping;
                 const strut = ownerComputed(plan, states, body_strut);
                 const face = if (block.font) |f| f.face.face_id else return error.UnsupportedCapturedAsciiWrapping;
-                try proveCapturedAsciiWrap(provider, .{
+                try proveCapturedAsciiWrapInScope(provider, .{
                     .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
                     .letter_spacing_px = plan.style.letter_spacing orelse 0,
                     .ligatures = strut.style.font_variant_ligatures orelse .normal, .features = usedFontFeatures(strut),
                     .text = block.text,
-                }, positions, next.lines[box.first_line..][0..box.line_count], face);
+                }, positions, next.lines[box.first_line..][0..box.line_count], face, summary_wrap);
                 // Keep the measured line box and text origins intact. A
                 // prepared-byte-bound model may replace the generic strut's
                 // baseline only inside this scoped wrapped stock route.
@@ -12345,12 +12619,13 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         }
         const relative_grid_parent = parent: {
             const owner = plan.grid_owner orelse break :parent null;
-            break :parent if (plans[owner].owned_zero_offset_grid or plans[owner].owned_relative_subgrid or plans[owner].owned_static_normal_flow_grid) owner else null;
+            break :parent if (plans[owner].owned_zero_offset_grid or plans[owner].owned_relative_subgrid or plans[owner].centered_independent_subgrid_child or plans[owner].owned_static_normal_flow_grid) owner else null;
         };
         const capped_paint_parent = paint: {
             const owner = plan.admitted_flex_owner orelse break :paint null;
             break :paint if (plans[owner].capped_nested_row) owner else null;
         };
+        const decoration = if (plan.summary_label_source) |label| states[label].computed.style else plan.style;
         next.boxes[i] = .{
             .programmatic_viewport_fixed = prefs.plain_root_programmatic and placements[i].position == .fixed,
             .inline_underline = inline_underline,
@@ -12387,16 +12662,18 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             .background_clip = plan.style.background_clip orelse .border_box,
             .used_padding = box.resolved_percent_padding orelse block.padding orelse .{ .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding },
             .opacity = plan.style.opacity orelse 1,
-            .underline = plan.style.text_decoration_line == .underline,
-            .underline_offset = plan.style.text_underline_offset orelse .auto,
-            .underline_thickness = plan.style.text_decoration_thickness orelse .auto,
-            .underline_color = if (plan.style.text_decoration_color) |ink| switch (ink) {
+            .underline = decoration.text_decoration_line == .underline,
+            .underline_offset = decoration.text_underline_offset orelse .auto,
+            .underline_thickness = decoration.text_decoration_thickness orelse .auto,
+            .underline_color = if (decoration.text_decoration_color) |ink| switch (ink) {
                 .current_color => null,
                 .rgba => |color| color,
             } else null,
             .cursor = plan.style.cursor,
             .paint_order = if (owned_static_stack[i]) |rank|
                 rank
+            else if (plan.rounded_svg_owner) |owner|
+                next.boxes[owner].paint_order
             else if (inFixedGroup(fixed_group, i))
                 placements[fixed_group.?.first].paintOrder()
             else if (hasTranslation(plan.style) and placements[i].position == .static)
@@ -12473,6 +12750,39 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 if (width != expected_width or height != expected_height) return error.UnsupportedSvgFlexViewport;
             }
             try next.appendSvg(i, picture, plan.flex_item and plan.inline_svg_line == null);
+            if (plan.rounded_svg_owner) |owner| {
+                if (owner >= i or plans[owner].rounded_svg_child != plan.id - 1 or !plan.flex_item or
+                    plan.inline_svg_line != null or !std.meta.eql(geometry[owner].rect, next.boxes[owner].geometry.rect) or
+                    geometry[owner].horizontal != null or geometry[owner].precise != null or
+                    geometry[owner].visible == null or !std.meta.eql(geometry[owner].visible.?, geometry[owner].rect) or
+                    geometry[owner].rect.x + geometry[owner].rect.width > options.width or
+                    box.rect.x < geometry[owner].rect.x or box.rect.y < geometry[owner].rect.y or
+                    box.rect.x + box.rect.width > geometry[owner].rect.x + geometry[owner].rect.width or
+                    box.rect.y + box.rect.height > geometry[owner].rect.y + geometry[owner].rect.height or
+                    picture.count == 0)
+                    return error.UnsupportedRoundedSvgOwner;
+                next.svg_graphics[i].?.rounded_clip_owner = @intCast(owner);
+                if (plans[owner].rounded_label_source) |label| {
+                    if (!plans[owner].rounded_label_confirmed or next.clipped_svg_label_count == next.clipped_svg_labels.len)
+                        return error.UnsupportedRoundedSvgOwner;
+                    const host = geometry[owner].rect;
+                    const pad = blocks[owner].padding orelse layout.Insets{};
+                    if ((pad.top + pad.bottom) >= host.height or (pad.left + pad.right) >= host.width) return error.UnsupportedRoundedSvgOwner;
+                    // CSS's abspos static position for a sole hypothetical
+                    // flex item: main start, cross centered margin box.
+                    // The real 1px label has -1px margins on all axes.
+                    const start_px64 = @as(i64, host.x + pad.left) * 64 - 64;
+                    const center_px64 = @as(i64, host.y + pad.top) * 64 +
+                        @as(i64, host.height - pad.top - pad.bottom) * 32 - 32;
+                    const slot = next.clipped_svg_label_count;
+                    next.clipped_svg_labels[slot] = .{
+                        .source_node = @as(u32, @intCast(label)) + 1,
+                        .x_64 = start_px64, .y_64 = center_px64,
+                    };
+                    next.clipped_svg_label_count += 1;
+                    next.svg_graphics[i].?.clipped_label_index = slot;
+                }
+            }
             for (picture.items()) |primitive| if (primitive.vector_lab != null) {
                 if (!plan.fixed_block_svg or plan.inline_svg_line == null or box.horizontal == null or
                     plan.inline_svg_line.?.offset_y_64 != 0 or plan.inline_svg_line.?.svg_height_64 != plan.inline_svg_line.?.line_height_64)

@@ -505,6 +505,7 @@ pub const Block = struct {
     owned_auto_column_gap: ?u32 = null,
     owned_auto_column_start: bool = false,
     owned_column_text: bool = false,
+    centered_independent_subgrid_child: bool = false,
     /// The scoped rectangular scrollport consumer clips detached output.
     owned_clipped_scrollport: bool = false,
     /// Preorder index of the direct normal-flow containing block.
@@ -551,6 +552,8 @@ pub const Block = struct {
     owned_grid_column: bool = false,
     owned_grid_column_order: ?i32 = null,
     ordered_grid_picture: ?OrderedGridPicture = null,
+    ordered_grid_summary: bool = false,
+    ordered_grid_summary_paragraph: bool = false,
     owned_ordinary_inline_band: bool = false,
     owned_grid_margin_after_64: u32 = 0,
     /// Transaction-internal compact replay; never supplied by intake.
@@ -1022,7 +1025,8 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
         if (block.grid_flow_contents.len != 0 or
             (block.owned_grid_column and !block.owned_grid_flow_root) or
             (block.owned_grid_column_order != null and !block.owned_grid_flow_leaf) or
-            (block.ordered_grid_picture != null and block.owned_grid_column_order == null)) return error.UnsupportedGridScope;
+            ((block.ordered_grid_picture != null or block.ordered_grid_summary) and
+                block.owned_grid_column_order == null)) return error.UnsupportedGridScope;
         owned_grid_flow = owned_grid_flow or block.owned_grid_flow_root or block.owned_grid_flow_leaf;
     }
     const preflight = if (owned_grid_flow)
@@ -1146,16 +1150,23 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
         return error.UnsupportedGridScope;
     var nodes: [64]subgrid_scene.Node = undefined;
     for (blocks, 0..) |*block, i| {
+        const centered = block.centered_independent_subgrid_child;
+        if (centered and (i == 0 or block.relative_width != 100 or block.box_sizing != .border_box or
+            !block.auto_margin.left or !block.auto_margin.right or block.grid_template == null or block.grid_template.?.subgrid_columns or
+            (block.min_width != null and (block.min_width.? != .px or block.min_width.?.px > max_viewport_axis)) or
+            (block.max_width != null and (block.max_width.? != .px or block.max_width.?.px > max_viewport_axis)) or
+            (block.padding != null and !block.padding.?.bounded())))
+            return error.UnsupportedGridScope;
         if (block.kind != .text or block.text.len != 0 or block.font != null or
             block.flow_parent != null or block.floating != null or block.clear_float != .none or
-            block.flex_row != null or block.columns != null or block.flow_root or block.relative_width != null or
+            block.flex_row != null or block.columns != null or block.flow_root or (!centered and block.relative_width != null) or
             block.relative_height != null or block.max_height != null or
-            (i != 0 and block.min_height != null) or block.min_width != null or block.max_width != null or
+            (i != 0 and block.min_height != null) or (!centered and (block.min_width != null or block.max_width != null)) or
             block.fractional_width != null or block.intrinsic_width != null or block.aspect_ratio != null or block.stretch.any() or
-            (i != 0 and block.padding != null and (block.padding.?.horizontal() != 0 or block.padding.?.vertical() != 0)) or
+            (i != 0 and !centered and block.padding != null and (block.padding.?.horizontal() != 0 or block.padding.?.vertical() != 0)) or
             block.percent_padding.any() or block.border_width != 0 or block.border_edges != null or
             block.margin.left != 0 or block.margin.right != 0 or block.margin.top != 0 or block.margin.bottom != 0 or
-            block.auto_margin.left or block.auto_margin.right or block.percent_margin.left != 0 or
+            (!centered and (block.auto_margin.left or block.auto_margin.right)) or block.percent_margin.left != 0 or
             block.percent_margin.right != 0 or (i != 0 and block.content_width != null) or block.rtl_containing or
             block.inline_grid_line != null or block.fit_auto_scroll or block.flex_overflow != .visible or
             block.grid_inline_self != null or block.grid_block_self != null)
@@ -1185,7 +1196,14 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
                 };
             } else placement = input;
         }
-        nodes[i] = .{ .parent = block.grid_owner, .placement = placement, .content = if (block.grid_template) |template| upper: {
+        const pad = block.padding orelse Insets{};
+        const center: ?subgrid_scene.CenteredInline = if (centered) .{
+            .minimum = if (block.min_width) |min| min.px * subpixels_per_px else 0,
+            .maximum = if (block.max_width) |max| max.px * subpixels_per_px else null,
+            .start_padding = pad.left * subpixels_per_px,
+            .end_padding = pad.right * subpixels_per_px,
+        } else null;
+        nodes[i] = .{ .parent = block.grid_owner, .placement = placement, .centered_inline = center, .content = if (block.grid_template) |template| upper: {
             if (block.content_height != null or template.column_repeat != null or template.row_repeat != null or
                 template.column_gap > max_viewport_axis or template.row_gap > max_viewport_axis or
                 (template.subgrid_column_gap orelse 0) > max_viewport_axis or template.auto_columns.len != 0 or template.auto_rows.len != 0 or template.mode != .row_sparse or
@@ -1198,8 +1216,8 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
                 .column_gap = if (template.subgrid_columns) (if (template.subgrid_column_gap) |gap| gap * subpixels_per_px else null) else template.column_gap * subpixels_per_px,
                 .row_gap = template.row_gap * subpixels_per_px,
                 .min_content_block = if (i == 0) root_geom.height_bounds.min * subpixels_per_px else 0,
-                .block_start_padding = if (i == 0) root_geom.content_inset.top * subpixels_per_px else 0,
-                .block_end_padding = if (i == 0) root_geom.content_inset.bottom * subpixels_per_px else 0,
+                .block_start_padding = if (i == 0) root_geom.content_inset.top * subpixels_per_px else if (centered) pad.top * subpixels_per_px else 0,
+                .block_end_padding = if (i == 0) root_geom.content_inset.bottom * subpixels_per_px else if (centered) pad.bottom * subpixels_per_px else 0,
             } };
         } else .{ .leaf = .{ .ctx = block, .measure = subgridEmptyMeasure } } };
     }
@@ -1221,11 +1239,13 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
         const delta: u6 = @intCast(rect.x % subpixels_per_px);
         // The line compositor is not invoked on this empty leaf path, but
         // retain the geometry lattice for raster coverage and hit bounds.
+        const inset = if (block.centered_independent_subgrid_child) block.padding orelse Insets{} else Insets{};
+        const content_width = rect.width - inset.horizontal() * subpixels_per_px;
         out.* = .{
             .model = .{
-                .content_inset = .{},
-                .content_width = rect.width / subpixels_per_px,
-                .inline_px64 = if (rect.width % subpixels_per_px != 0) rect.width else null,
+                .content_inset = inset,
+                .content_width = content_width / subpixels_per_px,
+                .inline_px64 = if (content_width % subpixels_per_px != 0) content_width else null,
                 .content_height = block.content_height,
             },
             .parent = block.grid_owner,
@@ -2649,20 +2669,44 @@ fn ownedGridFlowLayout(children: []const Block, width_64: u32, opt: Options, scr
 fn orderedGridColumnLayout(children: []const Block, width_64: u32, used_height_64: ?u32, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
     if (children.len == 0 or children.len > max_grid_flow_children) return error.UnsupportedGridScope;
     var clean: [max_grid_flow_children]Block = undefined;
-    for (children, clean[0..children.len]) |child, *block| {
-        if (child.flow_parent != null or child.owned_grid_column_order == null or child.margin.left != 0 or
-            child.margin.right != 0 or child.owned_grid_margin_after_64 != 0 or child.owned_grid_column)
+    var direct: [max_grid_flow_children]usize = undefined;
+    var direct_count: usize = 0;
+    var direct_slot: [max_grid_flow_children]?usize = @splat(null);
+    for (children, clean[0..children.len], 0..) |child, *block, i| {
+        if (child.margin.left != 0 or child.margin.right != 0 or
+            child.owned_grid_margin_after_64 != 0 or child.owned_grid_column)
             return error.UnsupportedGridScope;
         block.* = child;
-        block.margin.top = 0;
-        block.margin.bottom = 0;
+        if (child.flow_parent) |up| {
+            if (up >= i or !children[up].ordered_grid_summary or direct_slot[up] == null or
+                child.owned_grid_column_order != null or child.ordered_grid_summary or child.ordered_grid_picture != null)
+                return error.UnsupportedGridScope;
+        } else {
+            if (child.owned_grid_column_order == null) return error.UnsupportedGridScope;
+            direct[direct_count] = i;
+            direct_slot[i] = direct_count;
+            direct_count += 1;
+            block.margin.top = 0;
+            block.margin.bottom = 0;
+            if (child.ordered_grid_summary) {
+                if (child.text.len != 0 or child.ordered_grid_picture != null or child.content_height != null)
+                    return error.UnsupportedGridScope;
+                // A flex item establishes an independent formatting
+                // context. Keep paragraph siblings' adjoining struts, but
+                // never collapse a paragraph margin through the flex item.
+                block.flow_root = true;
+            }
+        }
     }
+    if (direct_count == 0) return error.UnsupportedGridScope;
     var result = try ownedGridFlowLayout(clean[0..children.len], width_64, opt, scratch);
     if (result.visible_child_overflow_end_64 != null) return error.UnsupportedGridScope;
     var inputs: [max_grid_flow_children]advanced_flex.Item = undefined;
     var slots: [max_grid_flow_children]advanced_flex.Slot = undefined;
     var natural_64: u64 = 0;
-    for (children, scratch[0..children.len], inputs[0..children.len]) |child, box, *input| {
+    for (direct[0..direct_count], inputs[0..direct_count]) |i, *input| {
+        const child = children[i];
+        const box = scratch[i];
         if (box.x != 0 or box.inline_offset_px64 != 0 or
             box.model.exactWidth() + box.model.content_inset.horizontal() * subpixels_per_px != width_64)
             return error.UnsupportedGridScope;
@@ -2689,13 +2733,24 @@ fn orderedGridColumnLayout(children: []const Block, width_64: u32, used_height_6
     if (natural_64 > max_document_height * subpixels_per_px or
         (used_height_64 != null and used_height_64.? < natural_64))
         return error.UnsupportedGridScope;
-    const used = try advanced_flex.place(inputs[0..children.len], .{
+    const used = try advanced_flex.place(inputs[0..direct_count], .{
         .main = used_height_64,
         .cross = width_64,
-    }, slots[0..children.len]);
+    }, slots[0..direct_count]);
     if (used.main != (used_height_64 orelse @as(u32, @intCast(natural_64))) or used.cross != width_64)
         return error.UnsupportedGridScope;
-    for (scratch[0..children.len], slots[0..children.len]) |*box, slot| {
+    for (children, 0..) |child, i| {
+        const up = child.flow_parent orelse continue;
+        const box = &scratch[i];
+        const old = scratch[up];
+        const slot = slots[direct_slot[up].?];
+        const offset = std.math.sub(u32, box.y_64, old.y_64) catch return error.UnsupportedGridScope;
+        if (offset + box.height_64 > old.height_64 or slot.main + offset + box.height_64 > used.main)
+            return error.UnsupportedGridScope;
+        box.y_64 = slot.main + offset;
+    }
+    for (direct[0..direct_count], slots[0..direct_count]) |i, slot| {
+        const box = &scratch[i];
         if (slot.main_size != box.height_64 or slot.cross != 0 or slot.cross_size != width_64 or
             slot.main + slot.main_size > used.main)
             return error.UnsupportedGridScope;
@@ -2726,7 +2781,8 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
             owned_by[i] = if (blocks[parent].owned_grid_flow_root) parent else owned_by[parent];
         }
         if ((owned_by[i] != null and (!ownedGridFlowChild(block) or
-                (blocks[owned_by[i].?].owned_grid_column != (block.owned_grid_column_order != null)))) or
+                ((blocks[owned_by[i].?].owned_grid_column and block.flow_parent == owned_by[i]) !=
+                    (block.owned_grid_column_order != null)))) or
             (owned_by[i] == null and block.owned_grid_flow_leaf))
             return error.UnsupportedGridScope;
     }
@@ -5464,10 +5520,12 @@ fn simpleWrap(text: []const u8, forced_break: bool) bool {
 /// in the authored ASCII Latin word. Existing space/hyphen handling
 /// remains the only discretionary break inside this bounded stratum.
 fn simpleWrapForBlock(block: Block) bool {
-    if (block.grid_card_weighted_suffix and !block.forced_break and block.white_space == .normal and block.text.len > 1) {
+    if ((block.grid_card_weighted_suffix or block.ordered_grid_summary_paragraph) and
+        !block.forced_break and block.white_space == .normal and block.text.len > 1) {
         const end = block.text.len - 1;
         const tail = block.text[end];
-        if ((tail == ':' or tail == ';' or tail == ',' or tail == '.') and std.ascii.isAlphabetic(block.text[end - 1]))
+        if ((tail == '.' or (block.grid_card_weighted_suffix and (tail == ':' or tail == ';' or tail == ','))) and
+            std.ascii.isAlphabetic(block.text[end - 1]))
             return simpleWrap(block.text[0..end], false);
     }
     return simpleWrap(block.text, block.forced_break or block.white_space == .pre_line);

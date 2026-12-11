@@ -1544,6 +1544,31 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
     const ph = if (exact_viewport) |r| r.height else if (snap_viewport) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
     const px = if (exact_viewport) |r| r.x else svg.rect.x * layout.subpixels_per_px;
     const pw = if (exact_viewport) |r| r.width else svg.rect.width * layout.subpixels_per_px;
+    if (svg.graphic.rounded_clip_owner) |owner| {
+        if (svg.graphic.cover or svg.scroll_y != 0 or owner >= svg.page.result.boxes_written)
+            return error.UnsupportedRoundedSvgOwner;
+        const host = svg.page.boxes[owner];
+        const rect = host.geometry.rect;
+        if (host.hidden_box_paint or host.geometry.actionable or rect.width == 0 or rect.height == 0)
+            return error.UnsupportedRoundedSvgOwner;
+        const wpx: f64 = @floatFromInt(rect.width);
+        const hpx: f64 = @floatFromInt(rect.height);
+        const radii = try cascade.PaintRadius.resolve(host.radii, wpx, hpx);
+        // One circular uniform radius retains the authored rect semantics of
+        // the CSS overflow shape. Unequal/elliptical radii are not projected.
+        for (radii) |r| if (r.x != radii[0].x or r.y != radii[0].x)
+            return error.UnsupportedRoundedSvgOwner;
+        if (radii[0].x == 0) return error.UnsupportedRoundedSvgOwner;
+        try w.print("<clipPath id=\"svg-owner-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" rx=\"{d}\">" ++
+            "</rect></clipPath><g clip-path=\"url(#svg-owner-{d})\"",
+            .{ event_id, rect.x, rect.y, rect.width, rect.height, radii[0].x, event_id });
+        if (svg.graphic.clipped_label_index) |slot| {
+            const label = svg.page.clipped_svg_labels[slot];
+            try w.print(" data-css-clipped-label=\"{d}\" data-css-clipped-label-layout-px64=\"{d} {d} 64 64\"",
+                .{ label.source_node, label.x_64, label.y_64 });
+        }
+        try w.writeAll(">\n");
+    }
     if (svg.graphic.cover) {
         try w.print("<clipPath id=\"object-cover-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"", .{event_id});
         try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
@@ -1612,7 +1637,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
         try w.writeAll("/>\n");
     }
     try w.writeAll("</svg>\n");
-    if (svg.graphic.cover) try w.writeAll("</g>\n");
+    if (svg.graphic.cover or svg.graphic.rounded_clip_owner != null) try w.writeAll("</g>\n");
 }
 
 
@@ -1659,7 +1684,7 @@ fn paintPrefix(out: []backdrop_witness.Draw, rects: []const Instance, events: []
 // empty coverage. Convert the actual typed source once and emit only its
 // exact covered pixels. No assumption about backdrop or neighboring paint.
 fn writeIntegralGamutSvg(w: *std.Io.Writer, svg: SvgPaint, in_group: bool) !bool {
-    if (in_group or !svg.graphic.exact_block_viewport or svg.graphic.cover or svg.inline_strut or svg.scroll_y != 0 or svg.graphic.count != 1)
+    if (in_group or !svg.graphic.exact_block_viewport or svg.graphic.rounded_clip_owner != null or svg.graphic.cover or svg.inline_strut or svg.scroll_y != 0 or svg.graphic.count != 1)
         return false;
     const h = svg.horizontal orelse return false;
     const path = svg.page.svg_paths[svg.graphic.start];
@@ -1833,7 +1858,7 @@ fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, optio
         if (path.vector_lab != null) has_lab = true;
     }
     if (!has_lab) return false;
-    if (isolated or !svg.graphic.exact_block_viewport or svg.graphic.cover or svg.inline_strut or svg.scroll_y != 0)
+    if (isolated or !svg.graphic.exact_block_viewport or svg.graphic.rounded_clip_owner != null or svg.graphic.cover or svg.inline_strut or svg.scroll_y != 0)
         return error.UnsupportedSvgFill;
     const x = svg.horizontal orelse return error.UnsupportedSvgViewport;
     const lab = paths[0].vector_lab orelse return error.UnsupportedSvgFill;

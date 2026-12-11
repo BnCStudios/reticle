@@ -6,7 +6,7 @@ const grid = @import("grid_tracks.zig");
 const subgrid = @import("grid_subgrid.zig");
 
 const max_nodes = 64;
-pub const Error = grid.Error || subgrid.Error || error{ InvalidScene, MissingContribution, UnsupportedStretch };
+pub const Error = grid.Error || subgrid.Error || error{ InvalidScene, MissingContribution, UnsupportedStretch, UnsupportedCenteredInline };
 pub const Leaf = struct {
     ctx: *const anyopaque,
     measure: *const fn (*const anyopaque, u32) ?u32,
@@ -23,9 +23,28 @@ pub const Template = struct {
     block_start_padding: u32 = 0,
     block_end_padding: u32 = 0,
 };
+/// A separate grid establishes independent tracks after its source member
+/// has a used border-box inline size. Width is the full containing track
+/// (100%) subject to fixed min/max bounds and paired auto margins.
+pub const CenteredInline = struct {
+    minimum: u32 = 0,
+    maximum: ?u32 = null,
+    start_padding: u32 = 0,
+    end_padding: u32 = 0,
+
+    const Used = struct { border: u32, content: u32, start: u32 };
+    fn measure(self: CenteredInline, available: u32) Error!Used {
+        const edge = try add(self.start_padding, self.end_padding);
+        const border = @max(@max(edge, self.minimum), @min(available, self.maximum orelse available));
+        if (border == 0 or border > available or (available - border) % 2 != 0 or border <= edge)
+            return error.UnsupportedCenteredInline;
+        return .{ .border = border, .content = border - edge, .start = (available - border) / 2 };
+    }
+};
 pub const Node = struct {
     parent: ?usize,
     placement: grid.Item = .{},
+    centered_inline: ?CenteredInline = null,
     content: union(enum) { container: Template, leaf: Leaf },
 };
 
@@ -46,6 +65,9 @@ pub fn format(nodes: []const Node, width: u32, out: []grid.Rect) Error!grid.Exte
     var containers: [max_nodes]bool = undefined;
     for (nodes, 0..) |node, i| {
         if (i != 0 and node.parent == null) return error.InvalidScene;
+        if (node.centered_inline != null and
+            (i == 0 or node.content != .container or node.content.container.columns != .independent))
+            return error.UnsupportedCenteredInline;
         links[i] = node.parent;
         containers[i] = node.content == .container;
     }
@@ -94,7 +116,8 @@ fn visit(nodes: []const Node, owners: *const subgrid.Ownership, i: usize, width:
     const cells = try grid.locate(tpl.rows.len, inline_axis.tracks.len, selected);
 
     var measurements: [max_nodes]subgrid.RowContribution = undefined;
-    for (children[0..n], selected, cells[0..n], measurements[0..n]) |child, item, cell, *contribution| {
+    var inline_used: [max_nodes]?CenteredInline.Used = undefined;
+    for (children[0..n], selected, cells[0..n], measurements[0..n], inline_used[0..n]) |child, item, cell, *contribution, *resolved| {
         const start = x_slots[cell.column].offset;
         const last = x_slots[cell.column + item.column_span - 1];
         const area_width = (try add(last.offset, last.size)) - start;
@@ -109,10 +132,11 @@ fn visit(nodes: []const Node, owners: *const subgrid.Ownership, i: usize, width:
             })
         else
             null;
+        resolved.* = if (nodes[child].centered_inline) |center| try center.measure(area_width) else null;
         contribution.* = .{
             .start = cell.row,
             .span = item.row_span,
-            .maximum = try visit(nodes, owners, child, .{ .amount = area_width, .inheritance = child_subgrid }, place),
+            .maximum = try visit(nodes, owners, child, .{ .amount = if (resolved.*) |used| used.content else area_width, .inheritance = child_subgrid }, place),
         };
     }
 
@@ -157,11 +181,16 @@ fn visit(nodes: []const Node, owners: *const subgrid.Ownership, i: usize, width:
     // When no supported flex track owns additional minimum block space,
     // the stage cannot infer which auto rows would stretch.
     if (extent.height < tpl.min_content_block) return error.UnsupportedStretch;
-    for (children[0..n], measurements[0..n], local[0..n]) |child, measurement, slot| {
+    for (children[0..n], measurements[0..n], local[0..n], inline_used[0..n]) |child, measurement, slot, resolved| {
         if (slot.area.height < measurement.maximum.? or
             (nodes[child].content == .container and slot.area.height != measurement.maximum.?))
             return error.UnsupportedStretch;
         place[child] = slot.area;
+        if (resolved) |used| {
+            place[child].x = try add(place[child].x, used.start);
+            place[child].width = used.border;
+        }
+        if (nodes[i].centered_inline) |center| place[child].x = try add(place[child].x, center.start_padding);
         place[child].y = try add(place[child].y,tpl.block_start_padding);
     }
     return try add(try add(extent.height,tpl.block_start_padding),tpl.block_end_padding);
@@ -244,4 +273,68 @@ test "parent row measurement comes from actual nested subgrid and the bound is n
     nodes[0].content.container.min_content_block=2550*px;
     try std.testing.expectError(error.UnsupportedStretch,format(&nodes,1280*px,&rects));
     try std.testing.expectEqualDeep(before,rects);
+}
+
+test "centered independent grid contributes real measured rows and keeps them in its content box" {
+    const cols = [_]grid.Track{
+        .{ .fixed = .{ .px_64 = 32 * px } },
+        .{ .flex = .{ .factor = grid.scale, .minimum = .{ .px_64 = 0 } } },
+        .{ .fixed = .{ .px_64 = 16 * px } },
+    };
+    const child_cols = [_]grid.Track{.{ .flex = .{ .factor = grid.scale, .minimum = .{ .px_64 = 0 } } }};
+    const row = [_]grid.Track{.auto};
+    const rows = [_]grid.Track{ .auto, .auto };
+    const Wrap = struct {
+        runs: u32,
+        const token = 95 * px;
+        fn measure(ctx: *const anyopaque, width: u32) ?u32 {
+            const self: *const @This() = @ptrCast(@alignCast(ctx));
+            if (width < token) return null;
+            const fit = width / token;
+            return ((self.runs + fit - 1) / fit) * 20 * px;
+        }
+        fn leaf(self: *const @This()) @FieldType(Node, "content") {
+            return .{ .leaf = .{ .ctx = self, .measure = measure } };
+        }
+    };
+    const first: Wrap = .{ .runs = 4 };
+    const second: Wrap = .{ .runs = 2 };
+    var nodes = [_]Node{
+        .{ .parent = null, .content = .{ .container = .{ .columns = .{ .independent = &cols }, .rows = &row, .block_start_padding = 13 * px } } },
+        .{ .parent = 0, .placement = .{ .column_start = 1 }, .content = .{ .container = .{ .columns = .subgrid, .rows = &row } } },
+        .{
+            .parent = 1,
+            .centered_inline = .{
+                .minimum = 120 * px,
+                .maximum = 300 * px,
+                .start_padding = 9 * px,
+                .end_padding = 3 * px,
+            },
+            .content = .{ .container = .{ .columns = .{ .independent = &child_cols }, .rows = &rows, .row_gap = 8 * px, .block_start_padding = 5 * px, .block_end_padding = 13 * px } },
+        },
+        .{ .parent = 2, .placement = .{ .row_start = 0 }, .content = first.leaf() },
+        .{ .parent = 2, .placement = .{ .row_start = 1 }, .content = second.leaf() },
+    };
+    var boxes: [nodes.len]grid.Rect = undefined;
+    _ = try format(&nodes, 448 * px, &boxes);
+    try std.testing.expectEqualDeep([5]grid.Rect{
+        .{ .x = 0, .y = 0, .width = 448 * px, .height = 99 * px },
+        .{ .x = 32 * px, .y = 13 * px, .width = 400 * px, .height = 86 * px },
+        .{ .x = 82 * px, .y = 13 * px, .width = 300 * px, .height = 86 * px },
+        .{ .x = 91 * px, .y = 18 * px, .width = 288 * px, .height = 40 * px },
+        .{ .x = 91 * px, .y = 66 * px, .width = 288 * px, .height = 20 * px },
+    }, boxes);
+    // A narrowed track actually changes each row's native contribution.
+    _ = try format(&nodes, 239 * px, &boxes);
+    try std.testing.expectEqualDeep(grid.Rect{ .x = 32 * px, .y = 13 * px, .width = 191 * px, .height = 146 * px }, boxes[2]);
+    try std.testing.expectEqual(@as(u32, 80 * px), boxes[3].height);
+    try std.testing.expectEqual(@as(u32, 40 * px), boxes[4].height);
+    const before = boxes;
+    nodes[2].centered_inline.?.minimum = 192 * px;
+    try std.testing.expectError(error.UnsupportedCenteredInline, format(&nodes, 239 * px, &boxes));
+    try std.testing.expectEqualDeep(before, boxes);
+    nodes[2].centered_inline.?.minimum = 100 * px;
+    nodes[2].centered_inline.?.maximum = 100 * px;
+    try std.testing.expectError(error.MissingContribution, format(&nodes, 239 * px, &boxes));
+    try std.testing.expectEqualDeep(before, boxes);
 }
