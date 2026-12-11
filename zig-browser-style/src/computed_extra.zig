@@ -48,8 +48,23 @@ fn boxKind(name: []const u8) ?Box {
     }
     return null;
 }
-pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, overflow, grid, text_decoration, text_emphasis };
+pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, border_color, overflow, grid, text_decoration, text_emphasis };
+fn borderColorScope(name: []const u8) ?Scope {
+    if (eq(name, "border-color")) return .whole;
+    if (word(name, "border-block-color border-inline-color") != null) return .pair;
+    if (word(name, "border-top-color border-right-color border-bottom-color border-left-color border-block-start-color border-block-end-color border-inline-start-color border-inline-end-color") != null) return .one;
+    return null;
+}
+
+pub fn borderColorShorthand(name: []const u8) bool {
+    return switch (borderColorScope(name) orelse return false) {
+        .one => false,
+        .pair, .whole => true,
+    };
+}
+
 pub fn stateGroup(name: []const u8) ?StateGroup {
+    if (borderColorScope(name) != null) return .border_color;
     if (word(name, "text-emphasis text-emphasis-style text-emphasis-color") != null)
         return .text_emphasis;
     if (word(name, "text-decoration text-decoration-line text-decoration-thickness text-decoration-style text-decoration-color") != null)
@@ -121,6 +136,7 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (borderColorShorthand(name)) return .{ .initial = "currentcolor" };
     if (eq(name, "outline")) return .{ .initial = "0px none currentcolor" };
     if (eq(name, "outline-width")) return .{ .initial = "3px" };
     if (eq(name, "outline-offset")) return .{ .initial = "0px" };
@@ -267,6 +283,48 @@ fn pair(a: S, b: S) F!S {
     if (!eq(a.slice(), b.slice())) try append(&out, b.slice(), " ");
     return out;
 }
+/// Resolve each color component before finding the minimum shorthand.
+/// The requested setter writes the exact physical or logical components
+/// it later serializes, so no geometric axis substitution is needed.
+pub fn borderColorValue(name: []const u8, raw: []const u8, c: V.LengthContext, resolve_current: bool) F!S {
+    const scope = borderColorScope(name) orelse return error.Unsupported;
+    const pieces = try words(raw);
+    const parts = pieces.slice();
+    if (parts.len > switch (scope) {
+        .one => @as(usize, 1),
+        .pair => 2,
+        .whole => 4,
+    }) return error.Invalid;
+    const colors = @import("color_cssom.zig");
+    var values: [4]S = undefined;
+    for (parts, 0..) |token, i| {
+        if (eq(token, "currentcolor")) {
+            // Preserve a bare currentcolor through explicit inherit.
+            values[i] = try V.one(if (resolve_current) c.current_color orelse return error.Unsupported else "currentcolor");
+            continue;
+        }
+        // Dependency-bearing expressions need a separate symbolic
+        // evaluator on the exposed element. Do not freeze them here.
+        for (0..token.len) |offset| {
+            if (std.ascii.startsWithIgnoreCase(token[offset..], "currentcolor")) return error.Unsupported;
+        }
+        values[i] = switch (colors.computed(token, .{
+            .current = c.current_color,
+            .font_px = c.em,
+            .scheme = c.filter_color_scheme,
+        })) {
+            .valid => |value| try V.one(value.slice()),
+            .invalid => return error.Invalid,
+            .unsupported => return error.Unsupported,
+        };
+    }
+    return switch (scope) {
+        .one => values[0],
+        .pair => pair(values[0], if (parts.len == 2) values[1] else values[0]),
+        .whole => serializedQuad(quad(values[0..parts.len])),
+    };
+}
+
 fn boxValue(b: Box, raw: []const u8, c: V.LengthContext, basis: ?f64) F!S {
     const parsed = try words(raw);
     const vals = parsed.slice();
@@ -623,7 +681,9 @@ pub fn emphasisShorthand(raw: []const u8, c: V.LengthContext, resolve_current: b
             if (!eq(item, "currentcolor")) {
                 const colors = @import("color_cssom.zig");
                 color = switch (colors.computed(item, .{
-                    .current = c.current_color, .font_px = c.em, .scheme = c.filter_color_scheme,
+                    .current = c.current_color,
+                    .font_px = c.em,
+                    .scheme = c.filter_color_scheme,
                 })) {
                     .valid => |v| try V.one(v.slice()),
                     .invalid => return error.Invalid,

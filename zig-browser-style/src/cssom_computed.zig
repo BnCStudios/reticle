@@ -503,6 +503,10 @@ fn cascadeValue(p: Property, raw: ?[]const u8, parent: S, ctx: values.LengthCont
         if (p.inherited) return parent;
         return (try values.gapRuleComputedInitial(p.name, ctx)) orelse one(p.initial);
     });
+    if (Extra.borderColorShorthand(p.name)) {
+        if (try wide(declaration, p, parent)) |result| return result;
+        return Extra.borderColorValue(p.name, declaration, ctx, false);
+    }
     if (values.gapNeedsColor(p.name)) {
         if (lookupWide(declaration)) |keyword| {
             if (same(keyword, "inherit")) return parent;
@@ -573,6 +577,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const active_filter = values.isFilterProperty(prop.name);
     const active_shadow = isShadowName(prop.name);
     const active_emphasis = same(prop.name, "text-emphasis");
+    const active_border_color = Extra.borderColorShorthand(prop.name);
     const physical_inset = word(prop.name, "top right bottom left") != null;
     const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
     // These evaluators share finite typed math and can resolve cqw
@@ -658,7 +663,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             root_font = lengths.em;
             lengths.rem = root_font;
         }
-        if (active_filter or active_shadow or active_emphasis or same(prop.name, "text-decoration") or values.gapNeedsColor(prop.name)) {
+        if (active_filter or active_shadow or active_emphasis or active_border_color or same(prop.name, "text-decoration") or values.gapNeedsColor(prop.name)) {
             inherited_scheme = try cascadeValue(scheme_prop, winning(ctx, path, node, "color-scheme", null), inherited_scheme, lengths);
             const scheme_value = Scheme.parse(inherited_scheme.slice()) catch return error.Unsupported;
             const active_scheme = Scheme.choose(&scheme_value, .{ .preferred = ctx.preferred_color_scheme }).scheme;
@@ -701,6 +706,8 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 return resolved;
             }
         }
+        if (active_border_color and node + 1 == path.count)
+            return Extra.borderColorValue(prop.name, parent_style.slice(), lengths, true);
         if (active_emphasis and node + 1 == path.count)
             return Extra.emphasisShorthand(parent_style.slice(), lengths, true);
         if (active_shadow and node + 1 == path.count)
@@ -735,10 +742,13 @@ fn concreteColor(raw: []const u8, current: ?[]const u8, font: f64, scheme_used: 
 fn colorCore(name: []const u8, initial: []const u8, raw: []const u8, ctx: Context) Fault!S {
     const deferred_decoration_color = word(name, "text-decoration-color text-emphasis-color") != null;
     if (ctx.inline_history.len != 0) {
-        if (!deferred_decoration_color) return error.Unsupported;
+        const border_color_side = Extra.stateGroup(name) == .border_color;
+        if (!deferred_decoration_color and !border_color_side) return error.Unsupported;
         for (ctx.inline_history) |d| {
-            if (!same(d.property, name) or d.value.len > values.max_input)
-                return error.Unsupported;
+            // The new side setter overwrites that side; unrelated
+            // declarations and opaque shorthand resets aren't admitted.
+            const owned = if (border_color_side) Extra.stateGroup(d.property) == .border_color else same(d.property, name);
+            if (!owned or d.value.len > values.max_input) return error.Unsupported;
         }
     }
     const path = try makePath(ctx);
@@ -816,7 +826,7 @@ pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
                 return .{ .status = .unsupported, .computed_property_exposed = true };
         }
     }
-    if (values.gapRuleInitial(name) == null) {
+    if (values.gapRuleInitial(name) == null and !Extra.borderColorShorthand(name)) {
         if (colorInitial(name)) |initial| return computedColor(name, initial, raw, ctx);
     }
     const p = property(name) orelse return .{ .status = .unsupported };
@@ -1191,7 +1201,6 @@ test "outline lengths use signed CSS-pixel snapping independent of the paint sty
     } }).status);
 }
 
-
 test "shadow lengths compute on the declaring node and current color resolves on the exposed node" {
     const c: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
         .{ .selector = "#container", .property = "font-size", .value = "20px" },
@@ -1203,7 +1212,6 @@ test "shadow lengths compute on the declaring node and current color resolves on
     try std.testing.expectEqual(Status.invalid, computed("box-shadow", "1px 2px -3px", .{}).status);
     try std.testing.expectEqual(Status.invalid, computed("box-shadow", "10% 0", .{}).status);
 }
-
 
 test "ordinary direct block resolves percentage margins and padding from real parent content width" {
     const cx: Context = .{ .target_parent = "parent", .target_ancestry = &.{"parent"}, .ordinary_flow_parent_tag = .div, .setup = &.{
@@ -1223,7 +1231,6 @@ test "ordinary direct block resolves percentage margins and padding from real pa
     try std.testing.expectEqual(Status.unsupported, computed("margin", "auto", cx).status);
 }
 
-
 test "decoration computes color at the queried descendant and serializes actual shorthand components" {
     const c: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
         .{ .selector = "#container", .property = "color", .value = "red" },
@@ -1235,7 +1242,6 @@ test "decoration computes color at the queried descendant and serializes actual 
     try check("text-decoration", "underline calc(0.5em + 2px) dashed currentcolor", .{}, "underline 10px dashed");
 }
 
-
 test "emphasis caches real color and style components with the target currentcolor" {
     try check("text-emphasis", "'*'", .{}, "\"*\" rgb(0, 0, 0)");
     const c: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
@@ -1243,4 +1249,40 @@ test "emphasis caches real color and style components with the target currentcol
         .{ .selector = "#target", .property = "color", .value = "lime" },
     } };
     try check("text-emphasis", "inherit", c, "open sesame rgb(0, 255, 0)");
+}
+
+test "border color computes each side before equivalent shorthand folding" {
+    const context: Context = .{
+        .setup = &.{.{ .selector = "#target", .property = "color", .value = "lime" }},
+        .inline_history = &.{
+            .{ .property = "border-inline-start-color", .value = "blue" },
+            .{ .property = "border-color", .value = "red blue yellow" },
+        },
+    };
+    try check("border-color", "currentcolor red lime red", context, "rgb(0, 255, 0) rgb(255, 0, 0)");
+    try check("border-block-color", "currentcolor lime", context, "rgb(0, 255, 0)");
+    try check("border-inline-color", "transparent rgb(1, 2, 3)", context, "rgba(0, 0, 0, 0) rgb(1, 2, 3)");
+    try check("border-inline-end-color", "CurrentColor", context, "rgb(0, 255, 0)");
+    try check("border-left-color", "color-mix(in srgb, currentcolor, red)", context, "color(srgb 0.5 0.5 0)");
+    try std.testing.expectEqual(.unsupported, computed("border-left-color", "red", .{
+        .inline_history = &.{.{ .property = "border", .value = "solid blue" }},
+    }).status);
+    try std.testing.expectEqual(.invalid, computed("border-inline-color", "red green blue", context).status);
+    try std.testing.expectEqual(.invalid, computed("border-color", "red currentcolor potato", context).status);
+    try std.testing.expectEqual(.unsupported, computed("border-color", "red var(--unknown)", context).status);
+    try std.testing.expectEqual(.unsupported, computed("border-color", "color-mix(in srgb, currentcolor, red)", context).status);
+    try std.testing.expectEqual(.unsupported, computed("border-color", "red", .{
+        .setup = &.{.{ .selector = "body", .property = "border", .value = "solid blue" }},
+    }).status);
+}
+
+test "explicit border color inheritance defers currentcolor but does not inherit ordinary initial" {
+    const context: Context = .{ .setup = &.{
+        .{ .selector = "body", .property = "color", .value = "red" },
+        .{ .selector = "body", .property = "border-color", .value = "currentcolor yellow currentcolor" },
+        .{ .selector = "#target", .property = "color", .value = "green" },
+    } };
+    try check("border-color", "inherit", context, "rgb(0, 128, 0) rgb(255, 255, 0)");
+    try check("border-color", "unset", context, "rgb(0, 128, 0)");
+    try check("border-color", "initial", context, "rgb(0, 128, 0)");
 }

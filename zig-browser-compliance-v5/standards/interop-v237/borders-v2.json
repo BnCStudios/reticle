@@ -1,0 +1,1064 @@
+{
+  "probe_sha256": "803cc08305a8fe79f95fc766e7a3389502d85c250f49742465d8b8ed02a808c7",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "fixtures": {
+    "/css/css-borders/parsing/border-color-computed.html": {
+      "source_sha256": "62aa498aa2f521a73e863ea246add644ecc46f7b3fd1ec972adfd67f3bbfffcb",
+      "reference": {
+        "status": 0,
+        "results": [
+          {
+            "name": "Property border-color value 'currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-color value 'red yellow'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-color value 'red yellow currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-color value 'red yellow green blue'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-top-color value 'red'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-right-color value 'yellow'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-bottom-color value 'green'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-left-color value 'blue'",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "operations": [
+        {
+          "args": [
+            "border-color",
+            "currentcolor",
+            "rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [],
+          "unsupported": false,
+          "serialized": "rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 255, 0)",
+            "computed_roundtrip": "rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-color",
+            "red yellow",
+            "rgb(255, 0, 0) rgb(255, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-top-color",
+              "value": "rgb(0, 255, 0)"
+            },
+            {
+              "property": "border-right-color",
+              "value": "rgb(0, 255, 0)"
+            },
+            {
+              "property": "border-bottom-color",
+              "value": "rgb(0, 255, 0)"
+            },
+            {
+              "property": "border-left-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(255, 0, 0) rgb(255, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(255, 0, 0) rgb(255, 255, 0)",
+            "computed_roundtrip": "rgb(255, 0, 0) rgb(255, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-color",
+            "red yellow currentcolor",
+            "rgb(255, 0, 0) rgb(255, 255, 0) rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-top-color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "property": "border-right-color",
+              "value": "rgb(255, 255, 0)"
+            },
+            {
+              "property": "border-bottom-color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "property": "border-left-color",
+              "value": "rgb(255, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(255, 0, 0) rgb(255, 255, 0) rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(255, 0, 0) rgb(255, 255, 0) rgb(0, 255, 0)",
+            "computed_roundtrip": "rgb(255, 0, 0) rgb(255, 255, 0) rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-color",
+            "red yellow green blue",
+            "rgb(255, 0, 0) rgb(255, 255, 0) rgb(0, 128, 0) rgb(0, 0, 255)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-top-color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "property": "border-right-color",
+              "value": "rgb(255, 255, 0)"
+            },
+            {
+              "property": "border-bottom-color",
+              "value": "rgb(0, 255, 0)"
+            },
+            {
+              "property": "border-left-color",
+              "value": "rgb(255, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(255, 0, 0) rgb(255, 255, 0) rgb(0, 128, 0) rgb(0, 0, 255)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(255, 0, 0) rgb(255, 255, 0) rgb(0, 128, 0) rgb(0, 0, 255)",
+            "computed_roundtrip": "rgb(255, 0, 0) rgb(255, 255, 0) rgb(0, 128, 0) rgb(0, 0, 255)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-top-color",
+            "red",
+            "rgb(255, 0, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-top-color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "property": "border-right-color",
+              "value": "rgb(255, 255, 0)"
+            },
+            {
+              "property": "border-bottom-color",
+              "value": "rgb(0, 128, 0)"
+            },
+            {
+              "property": "border-left-color",
+              "value": "rgb(0, 0, 255)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(255, 0, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(255, 0, 0)",
+            "computed_roundtrip": "rgb(255, 0, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-right-color",
+            "yellow",
+            "rgb(255, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-right-color",
+              "value": "rgb(255, 255, 0)"
+            },
+            {
+              "property": "border-bottom-color",
+              "value": "rgb(0, 128, 0)"
+            },
+            {
+              "property": "border-left-color",
+              "value": "rgb(0, 0, 255)"
+            },
+            {
+              "property": "border-top-color",
+              "value": "rgb(255, 0, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(255, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(255, 255, 0)",
+            "computed_roundtrip": "rgb(255, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-bottom-color",
+            "green",
+            "rgb(0, 128, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-bottom-color",
+              "value": "rgb(0, 128, 0)"
+            },
+            {
+              "property": "border-left-color",
+              "value": "rgb(0, 0, 255)"
+            },
+            {
+              "property": "border-top-color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "property": "border-right-color",
+              "value": "rgb(255, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(0, 128, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 128, 0)",
+            "computed_roundtrip": "rgb(0, 128, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-left-color",
+            "blue",
+            "rgb(0, 0, 255)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-left-color",
+              "value": "rgb(0, 0, 255)"
+            },
+            {
+              "property": "border-top-color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "property": "border-right-color",
+              "value": "rgb(255, 255, 0)"
+            },
+            {
+              "property": "border-bottom-color",
+              "value": "rgb(0, 128, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(0, 0, 255)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 0, 255)",
+            "computed_roundtrip": "rgb(0, 0, 255)"
+          },
+          "match": true
+        }
+      ],
+      "qualifies": true,
+      "requests": [
+        [
+          "/css/css-borders/parsing/border-color-computed.html",
+          "62aa498aa2f521a73e863ea246add644ecc46f7b3fd1ec972adfd67f3bbfffcb"
+        ],
+        [
+          "/resources/testharness.js",
+          "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+        ],
+        [
+          "/resources/testharnessreport.js",
+          "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+        ],
+        [
+          "/css/support/computed-testcommon.js",
+          "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+        ]
+      ],
+      "unserved_requests": []
+    },
+    "/css/css-logical/parsing/border-block-color-computed.html": {
+      "source_sha256": "e9be83983c04e381b1c7a2a1f7e8f6c5322a5afc298378ffdd7c250e7eba55b7",
+      "reference": {
+        "status": 0,
+        "results": [
+          {
+            "name": "Property border-block-start-color value 'currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-block-start-color value 'rgb(2, 3, 4)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-block-end-color value 'rgb(34, 51, 68)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-block-end-color value 'transparent'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-block-color value 'rgb(34, 51, 68)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-block-color value 'transparent rgb(2, 3, 4)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-block-color value 'rgb(2, 3, 4) rgb(2, 3, 4)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-block-color value 'currentcolor lime'",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "operations": [
+        {
+          "args": [
+            "border-block-start-color",
+            "currentcolor",
+            "rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [],
+          "unsupported": false,
+          "serialized": "rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 255, 0)",
+            "computed_roundtrip": "rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-block-start-color",
+            "rgb(2, 3, 4)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-block-start-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(2, 3, 4)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(2, 3, 4)",
+            "computed_roundtrip": "rgb(2, 3, 4)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-block-end-color",
+            "rgb(34, 51, 68)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-block-start-color",
+              "value": "rgb(2, 3, 4)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(34, 51, 68)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(34, 51, 68)",
+            "computed_roundtrip": "rgb(34, 51, 68)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-block-end-color",
+            "transparent",
+            "rgba(0, 0, 0, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-block-start-color",
+              "value": "rgb(2, 3, 4)"
+            },
+            {
+              "property": "border-block-end-color",
+              "value": "rgb(34, 51, 68)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgba(0, 0, 0, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgba(0, 0, 0, 0)",
+            "computed_roundtrip": "rgba(0, 0, 0, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-block-color",
+            "rgb(34, 51, 68)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-block-start-color",
+              "value": "rgb(2, 3, 4)"
+            },
+            {
+              "property": "border-block-end-color",
+              "value": "rgba(0, 0, 0, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(34, 51, 68)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(34, 51, 68)",
+            "computed_roundtrip": "rgb(34, 51, 68)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-block-color",
+            "transparent rgb(2, 3, 4)",
+            "rgba(0, 0, 0, 0) rgb(2, 3, 4)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-block-start-color",
+              "value": "rgb(34, 51, 68)"
+            },
+            {
+              "property": "border-block-end-color",
+              "value": "rgb(34, 51, 68)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgba(0, 0, 0, 0) rgb(2, 3, 4)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgba(0, 0, 0, 0) rgb(2, 3, 4)",
+            "computed_roundtrip": "rgba(0, 0, 0, 0) rgb(2, 3, 4)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-block-color",
+            "rgb(2, 3, 4) rgb(2, 3, 4)",
+            "rgb(2, 3, 4)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-block-start-color",
+              "value": "rgba(0, 0, 0, 0)"
+            },
+            {
+              "property": "border-block-end-color",
+              "value": "rgb(2, 3, 4)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(2, 3, 4)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(2, 3, 4)",
+            "computed_roundtrip": "rgb(2, 3, 4)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-block-color",
+            "currentcolor lime",
+            "rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-block-start-color",
+              "value": "rgb(2, 3, 4)"
+            },
+            {
+              "property": "border-block-end-color",
+              "value": "rgb(2, 3, 4)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 255, 0)",
+            "computed_roundtrip": "rgb(0, 255, 0)"
+          },
+          "match": true
+        }
+      ],
+      "qualifies": true,
+      "requests": [
+        [
+          "/css/css-logical/parsing/border-block-color-computed.html",
+          "e9be83983c04e381b1c7a2a1f7e8f6c5322a5afc298378ffdd7c250e7eba55b7"
+        ],
+        [
+          "/resources/testharness.js",
+          "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+        ],
+        [
+          "/resources/testharnessreport.js",
+          "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+        ],
+        [
+          "/css/support/computed-testcommon.js",
+          "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+        ]
+      ],
+      "unserved_requests": []
+    },
+    "/css/css-logical/parsing/border-inline-color-computed.html": {
+      "source_sha256": "c9935d7174fa2619b5432622ccdf341351516c4f8b707aa95f1d27c7fce83a8b",
+      "reference": {
+        "status": 0,
+        "results": [
+          {
+            "name": "Property border-inline-start-color value 'currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-inline-start-color value 'rgb(2, 3, 4)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-inline-end-color value 'rgb(34, 51, 68)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-inline-end-color value 'transparent'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-inline-color value 'rgb(34, 51, 68)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-inline-color value 'transparent rgb(2, 3, 4)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-inline-color value 'rgb(2, 3, 4) rgb(2, 3, 4)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property border-inline-color value 'currentcolor lime'",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "operations": [
+        {
+          "args": [
+            "border-inline-start-color",
+            "currentcolor",
+            "rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [],
+          "unsupported": false,
+          "serialized": "rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 255, 0)",
+            "computed_roundtrip": "rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-inline-start-color",
+            "rgb(2, 3, 4)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-inline-start-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(2, 3, 4)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(2, 3, 4)",
+            "computed_roundtrip": "rgb(2, 3, 4)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-inline-end-color",
+            "rgb(34, 51, 68)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-inline-start-color",
+              "value": "rgb(2, 3, 4)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(34, 51, 68)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(34, 51, 68)",
+            "computed_roundtrip": "rgb(34, 51, 68)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-inline-end-color",
+            "transparent",
+            "rgba(0, 0, 0, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-inline-start-color",
+              "value": "rgb(2, 3, 4)"
+            },
+            {
+              "property": "border-inline-end-color",
+              "value": "rgb(34, 51, 68)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgba(0, 0, 0, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgba(0, 0, 0, 0)",
+            "computed_roundtrip": "rgba(0, 0, 0, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-inline-color",
+            "rgb(34, 51, 68)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-inline-start-color",
+              "value": "rgb(2, 3, 4)"
+            },
+            {
+              "property": "border-inline-end-color",
+              "value": "rgba(0, 0, 0, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(34, 51, 68)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(34, 51, 68)",
+            "computed_roundtrip": "rgb(34, 51, 68)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-inline-color",
+            "transparent rgb(2, 3, 4)",
+            "rgba(0, 0, 0, 0) rgb(2, 3, 4)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-inline-start-color",
+              "value": "rgb(34, 51, 68)"
+            },
+            {
+              "property": "border-inline-end-color",
+              "value": "rgb(34, 51, 68)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgba(0, 0, 0, 0) rgb(2, 3, 4)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgba(0, 0, 0, 0) rgb(2, 3, 4)",
+            "computed_roundtrip": "rgba(0, 0, 0, 0) rgb(2, 3, 4)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-inline-color",
+            "rgb(2, 3, 4) rgb(2, 3, 4)",
+            "rgb(2, 3, 4)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-inline-start-color",
+              "value": "rgba(0, 0, 0, 0)"
+            },
+            {
+              "property": "border-inline-end-color",
+              "value": "rgb(2, 3, 4)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(2, 3, 4)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(2, 3, 4)",
+            "computed_roundtrip": "rgb(2, 3, 4)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "border-inline-color",
+            "currentcolor lime",
+            "rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "border-inline-start-color",
+              "value": "rgb(2, 3, 4)"
+            },
+            {
+              "property": "border-inline-end-color",
+              "value": "rgb(2, 3, 4)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 255, 0)",
+            "computed_roundtrip": "rgb(0, 255, 0)"
+          },
+          "match": true
+        }
+      ],
+      "qualifies": true,
+      "requests": [
+        [
+          "/css/css-logical/parsing/border-inline-color-computed.html",
+          "c9935d7174fa2619b5432622ccdf341351516c4f8b707aa95f1d27c7fce83a8b"
+        ],
+        [
+          "/resources/testharness.js",
+          "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+        ],
+        [
+          "/resources/testharnessreport.js",
+          "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+        ],
+        [
+          "/css/support/computed-testcommon.js",
+          "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+        ]
+      ],
+      "unserved_requests": []
+    }
+  }
+}
