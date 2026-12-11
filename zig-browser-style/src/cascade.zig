@@ -233,7 +233,7 @@ pub const BackgroundAttachment = enum { scroll, fixed, local };
 /// Non-none filter functions (even visually identity functions) need
 /// separate stacking/isolation and containing-block semantics.
 pub const PeelComposition = @import("peel_composition.zig");
-pub const Filter = enum { none, calibrated_peel10 };
+pub const Filter = enum { none, calibrated_peel10, calibrated_svg_rect2 };
 pub const BackdropFilter = union(enum) {
     none,
     blur_saturate: struct { sigma_px: f32, saturation: f32 },
@@ -3854,6 +3854,8 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Filter => filter: {
             if (std.ascii.eqlIgnoreCase(value, "none")) break :filter .none;
             const parsed = PeelComposition.DropShadow.parse(value) catch return error.UnsupportedValue;
+            if (parsed.x_64 == 0 and parsed.y_64 == 64 and parsed.blur_64 == 128 and parsed.alpha == 0.04 and
+                std.meta.eql(parsed.rgb, [3]f64{ 0, 0, 0 })) break :filter .calibrated_svg_rect2;
             if (parsed.x_64 != 4*64 or parsed.y_64 != 6*64 or parsed.blur_64 != 10*64 or
                 parsed.alpha != 0.16 or !std.meta.eql(parsed.rgb, [3]f64{0,0,0})) return error.UnsupportedValue;
             break :filter .calibrated_peel10;

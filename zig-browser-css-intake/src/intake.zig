@@ -13,6 +13,7 @@ const positioned = @import("positioned.zig");
 const panel_order = @import("panel_order.zig");
 const svg_shapes = @import("svg_symbols.zig");
 pub const SvgSymbols = svg_shapes;
+pub const SvgRectSource = @import("svg_rect_source.zig");
 pub const SvgPathCoverage = @import("svg_path_coverage.zig");
 const grouped_controls = @import("button_group.zig");
 const fixed_row = @import("fixed_intrinsic_row.zig");
@@ -124,6 +125,52 @@ fn proveCapturedAsciiWrapInScope(provider: TextMetricsProvider, request: FontReq
         at = if (i + 1 == lines.len) end else end + 1;
     }
     if (at != request.text.len) return error.UnsupportedCapturedAsciiWrapping;
+}
+
+// Replay every line at its actual certified content width. The full run
+// supplies provisional break candidates, not paint pens. A changed legal
+// break is an atomic refusal; independently shaped lines supply paint.
+fn proveCappedParagraphLines(a_: std.mem.Allocator, provider: TextMetricsProvider, request: FontRequest, lines: []layout.Line, width: u32) ![]const PositionedAsciiGlyph {
+    if (!layout.plainCommaPeriodWords(request.text) or lines.len == 0 or lines.len > 8 or width == 0)
+        return error.UnsupportedCapturedAsciiWrapping;
+    const shape = provider.position_ascii orelse return error.UnsupportedCapturedAsciiWrapping;
+    const output = try a_.alloc(PositionedAsciiGlyph, request.text.len);
+    var candidate: [256]PositionedAsciiGlyph = undefined;
+    var at: usize = 0;
+    for (lines, 0..) |*line, k| {
+        const font = if (line.font) |*value| value else return error.UnsupportedCapturedAsciiWrapping;
+        const end = line.byte_end;
+        if (line.byte_start != at or end <= at or end > request.text.len or font.justification_slots != 0 or
+            (k + 1 < lines.len and (end == request.text.len or request.text[end] != ' ')))
+            return error.UnsupportedCapturedAsciiWrapping;
+        var piece = request;
+        piece.text = request.text[at..end];
+        const real = shape(provider.ctx, piece, output[at..end]) orelse return error.UnsupportedCapturedAsciiWrapping;
+        if (real.face_id != font.face_id or font.font_px != request.font_px)
+            return error.UnsupportedCapturedAsciiWrapping;
+        var advance: u32 = 0;
+        for (output[at..end]) |slot| {
+            if (slot.draw_pen_65536 / 1024 != advance or slot.layout_advance_64 == 0)
+                return error.UnsupportedCapturedAsciiWrapping;
+            advance = std.math.add(u32, advance, slot.layout_advance_64) catch return error.UnsupportedCapturedAsciiWrapping;
+        }
+        if (advance > width) return error.UnsupportedCapturedAsciiWrapping;
+        if (k + 1 < lines.len) {
+            const after_word = std.mem.indexOfScalarPos(u8, request.text, end + 1, ' ') orelse request.text.len;
+            piece.text = request.text[at..after_word];
+            const trial = shape(provider.ctx, piece, candidate[0..piece.text.len]) orelse return error.UnsupportedCapturedAsciiWrapping;
+            if (trial.face_id != real.face_id) return error.UnsupportedCapturedAsciiWrapping;
+            var extra: u32 = 0;
+            for (candidate[0..piece.text.len]) |slot|
+                extra = std.math.add(u32, extra, slot.layout_advance_64) catch return error.UnsupportedCapturedAsciiWrapping;
+            if (extra <= width) return error.UnsupportedCapturedAsciiWrapping;
+        }
+        font.advance_64 = advance;
+        line.rect.width = (font.x_64 + advance + 63) / 64 - line.rect.x;
+        at = if (k + 1 == lines.len) end else end + 1;
+    }
+    if (at != request.text.len) return error.UnsupportedCapturedAsciiWrapping;
+    return output;
 }
 
 pub const CaptureFaceSink = viewport_media.CaptureFaceSink;
@@ -428,6 +475,7 @@ pub const Frame = struct {
     diagonal_gradient_count: u8 = 0,
     local_polygon: ?LocalPolygonPaint = null,
     calibrated_peel: ?CalibratedPeelPaint = null,
+    calibrated_svg_rect: ?SvgRectSource.Scope = null,
     card_decorations: [32]CardDecoration = undefined,
     card_decoration_count: u8 = 0,
     card_rasters: [4]CardRaster = undefined,
@@ -1198,7 +1246,7 @@ fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, inde
         break :computed computed;
     } else try program.computeResolvedWithScratchForRender(element, parents, inline_source, inherited, allocator, scratch_allocator);
     if (!indexes[index].attrs.hidden and resolved.style.display != .none) {
-        if (resolved.style.filter == .calibrated_peel10) return error.UnprovedCalibratedPeelScope;
+        if (resolved.style.filter == .calibrated_peel10 or resolved.style.filter == .calibrated_svg_rect2) return error.UnprovedCalibratedPeelScope;
         if (resolved.style.text_overflow == .ellipsis and !dom.eq(element.tag, "select"))
             return error.UnsupportedTextOverflowScope;
         if (clipTag(resolved.style.clip_path) == .polygon) return error.UnsupportedClipPathGeometry;
@@ -1263,7 +1311,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
     inline for (.{ .before, .after }) |target| {
         const generated = try program.computeGeneratedWithScratch(target, element, ancestors, origin, storage.allocator(), scratch_allocator);
         if (generated.style.display != .none) {
-            if (generated.style.filter == .calibrated_peel10 and generated.style.content != null)
+            if ((generated.style.filter == .calibrated_peel10 or generated.style.filter == .calibrated_svg_rect2) and generated.style.content != null)
                 return error.UnprovedCalibratedPeelScope;
             if (generated.style.content) |content| switch (content) {
                 .suppressed => {},
@@ -1818,6 +1866,8 @@ const Plan = struct {
     owned_zero_offset_grid: bool = false,
     owned_relative_subgrid: bool = false,
     subgrid_relative_panel: bool = false,
+    capped_paragraph_panel: bool = false,
+    capped_paragraph_text: bool = false,
     signed_tabs: bool = false,
     signed_tabs_member: bool = false,
     tab_role: layout.TabRole = .none,
@@ -7480,7 +7530,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
         prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         (std.ascii.findIgnoreCase(compiler_source, "drop-shadow(") != null or std.ascii.findIgnoreCase(source, "drop-shadow(") != null) and
-        try bindCalibratedPeel(allocator, variable_storage.allocator(),doc,indexes,sheet,options,next))
+        (try bindSvgRectShadow(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next) or
+            try bindCalibratedPeel(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next)))
     {
         out.* = next.*;
         return;
@@ -9868,13 +9919,60 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         }
                         break :panel false;
                     };
+                    // A capped ordinary panel is not a flex/grid item. Keep its
+                    // single in-flow paragraph and optional passive clipped heading
+                    // in their authored roles. No class or text identity is used.
+                    const capped_paragraph_panel = capped: {
+                        if (!subgrid_relative_panel or !dom.eq(tag, "div") or style.z_index == null or
+                            style.z_index.? != .level or style.max_width == null or style.max_width.? != .px or
+                            style.max_width.?.px == 0 or style.max_width.?.px > layout.max_viewport_axis or
+                            style.height != null or style.min_height != null or style.max_height != null or
+                            !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
+                            !cascade.MarginLength.isZero(style.margin_top) or !cascade.MarginLength.isZero(style.margin_left) or
+                            !cascade.MarginLength.isZero(style.margin_right) or
+                            (style.margin_bottom != null and (style.margin_bottom.? != .px or style.margin_bottom.?.px < 0)))
+                            break :capped false;
+                        var paragraph = false;
+                        var heading_before = false;
+                        for (doc.nodes[i + 1 ..], i + 1 ..) |child, ix| {
+                            if (!isDescendant(doc, ix, i)) break;
+                            if (child.parent != @as(u16, @intCast(i))) continue;
+                            if (child.kind == .text and dom.trim(child.value).len != 0) break :capped false;
+                            if (child.kind != .element) continue;
+                            if (!paragraph and !heading_before and isAny(child.value, &.{ "h1", "h2", "h3", "h4", "h5", "h6" })) {
+                                heading_before = true;
+                                continue;
+                            }
+                            if (paragraph or !dom.eq(child.value, "p")) break :capped false;
+                            paragraph = true;
+                        }
+                        break :capped paragraph;
+                    };
+                    if (state.owner) |owner| if (plans[owner].capped_paragraph_panel) {
+                        // The existing clipped, passive absolute heading proof above
+                        // exits before here. A live heading is not a separator alias.
+                        if (!dom.eq(tag, "p") or node.parent == null or plans[owner].id != node.parent.? + 1 or
+                            i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or
+                            doc.nodes[i + 1].kind != .text or dom.trim(doc.nodes[i + 1].value).len == 0 or
+                            (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i))) or
+                            position != .static or !noUsedSize(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
+                            !cascade.MarginLength.isZero(style.margin_left) or !cascade.MarginLength.isZero(style.margin_right) or
+                            style.margin_bottom == null or !cascade.MarginLength.isZero(style.margin_bottom) or
+                            style.margin_top == null or style.margin_top.? != .px or style.margin_top.?.px <= 0 or
+                            (style.white_space orelse .normal) != .normal or (style.overflow_wrap orelse .normal) != .normal or
+                            (style.text_align orelse .start) != .start or (style.text_align_last orelse .auto) != .auto or
+                            (style.text_transform orelse .none) != .none or (style.letter_spacing orelse 0) != 0 or
+                            style.text_decoration_line == .underline or style.text_indent != null)
+                            return error.UnsupportedCappedParagraphPanel;
+                    };
                     const owned_grid_flow_parent: ?usize = owned_grid: {
                         if (!standards_body or !fixed_stock_interaction or !trusted or prefs.navigation_links or
                             is_flex or flex_item or grid_item or is_float or clear or is_flow_root or (position != .static and !subgrid_relative_panel) or
                             generated.active() or generated.first_letter != null or generated_scope_count != 0 or
                             !staticFlexStackStyle(style) or (!signed_tabs and !stickyViewportVisible(style)) or hiddenVisibility(style) or
                             style.hasCornerPaint() or style.hasColumns() or hasBackgroundImage(style) or style.box_shadow != null or
-                            (style.z_index != null and !subgrid_relative_panel) or style.width != null or style.min_width != null or style.max_width != null or
+                            (style.z_index != null and !subgrid_relative_panel) or style.width != null or style.min_width != null or
+                            (style.max_width != null and !capped_paragraph_panel) or
                             percentagePaddingFor(style).any() or unproved_direction or
                             (!normalBlockTag(tag) and !dom.eq(tag, "p") and !ordinary_heading and tab_role == .none) or
                             (style.display != null and style.display != .block))
@@ -10992,6 +11090,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             if (nested_parent != owner) return error.UnsupportedGridScope;
                             plans[state.owner.?].owned_grid_flow_leaf = true;
                             plans[state.owner.?].subgrid_relative_panel = subgrid_relative_panel;
+                            plans[state.owner.?].capped_paragraph_panel = capped_paragraph_panel;
+                            plans[state.owner.?].capped_paragraph_text = plans[owner].capped_paragraph_panel;
                             plans[state.owner.?].signed_tabs = signed_tabs;
                             plans[state.owner.?].signed_tabs_member = signed_tabs_member;
                             plans[state.owner.?].tab_role = tab_role;
@@ -11784,6 +11884,15 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                         .measure_clip_ink = plan.clipped_initial_indent != null,
                     }, positions) orelse return error.UnsupportedCapturedAsciiShaping;
                     stored.* = try metricsWithLineHeight(strut, font_metrics);
+                    if (plan.capped_paragraph_text) {
+                        if (!layout.plainCommaPeriodWords(text)) return error.UnsupportedCapturedAsciiWrapping;
+                        // Stock positioning attests dense advances; retain
+                        // actual-present ASCII slots for cluster validation.
+                        for (text, positions) |byte, glyph| {
+                            if (glyph.layout_advance_64 == 0) return error.UnsupportedCapturedAsciiShaping;
+                            stored.face.advances_64[byte - ' '] = glyph.layout_advance_64;
+                        }
+                    }
                     if (plan.summary_label_source != null) {
                         const ordinary = states[plan.id - 1].computed;
                         const normal_metrics = try resolveTrustedMetrics(provider, ordinary, "N", false, loaded_ahem);
@@ -12124,6 +12233,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .owned_intrinsic_row = plan.owned_intrinsic_row,
             .owned_grid_flow_root = plan.owned_grid_flow_root,
             .owned_grid_flow_leaf = plan.owned_grid_flow_leaf,
+            .capped_paragraph_panel = plan.capped_paragraph_panel,
+            .capped_paragraph_text = plan.capped_paragraph_text,
+            .allow_nested_leading_margin = plan.capped_paragraph_panel,
             .tab_role = plan.tab_role,
             .tab_gap = plan.tab_gap,
             .tab_margin_after = plan.tab_margin_after,
@@ -12987,8 +13099,19 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 (block.font == null or block.font.?.face.clipped_run_right_ink_64 == null)))
                 return error.UnsupportedTextIndent;
         }
+        var paragraph_positions: ?[]const PositionedAsciiGlyph = null;
+        if (plan.capped_paragraph_text) if (positioned_runs[i]) |_| {
+            const provider = prefs.text_metrics orelse return error.UnsupportedCapturedAsciiWrapping;
+            const strut = ownerComputed(plan, states, body_strut);
+            const exact_inline = if (box.horizontal) |exact| exact.content_px64 else box.rect.width * layout.subpixels_per_px;
+            paragraph_positions = try proveCappedParagraphLines(variable_storage.allocator(), provider, .{
+                .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
+                .features = usedFontFeatures(strut), .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                .text = block.text,
+            }, next.lines[box.first_line..][0..box.line_count], exact_inline);
+        };
         var proved_reshaped_wrap = false;
-        if (plan.clipped_initial_indent == null) if (positioned_runs[i]) |positions| {
+        if (plan.clipped_initial_indent == null and paragraph_positions == null) if (positioned_runs[i]) |positions| {
             if (box.line_count != 1 or next.lines[box.first_line].byte_start != 0 or
                 next.lines[box.first_line].byte_end != block.text.len)
             {
@@ -13050,9 +13173,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     const cluster = block.clusterAt(j) orelse return error.UnsupportedText;
                     const absolute = spans[i].start + j;
                     next.glyph_origins_64[absolute] = x_64 + line_font.afterWordSpaces(spaces);
-                    if (positioned_runs[i]) |positions| {
+                    if (paragraph_positions orelse positioned_runs[i]) |positions| {
                         const pen = positions[j].draw_pen_65536 - if (proved_reshaped_wrap) positions[line.byte_start].draw_pen_65536 else 0;
-                        if (line_font.justification_slots != 0 or pen / 1024 + line_font.x_64 != x_64)
+                        if (paragraph_positions != null)
+                            next.glyph_origins_64[absolute] = line_font.x_64 + pen / 1024;
+                        if (line_font.justification_slots != 0 or (paragraph_positions == null and pen / 1024 + line_font.x_64 != x_64))
                             return error.UnsupportedCapturedAsciiShaping;
                         next.glyph_draw_sub64[absolute] = @intCast(pen % 1024);
                         if (positions[j].substitute_glyph != 0) {
@@ -13675,6 +13800,105 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
 
 // The filter enum carries no implicit paint permission. This explicit
 // profile owns exactly one nested absolute leaf and both different clips.
+noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
+    sheet: *const cascade.Program, opt: layout.Options, out: *Frame) !bool
+{
+    if (opt.scroll_y != 0 or @as(u64, opt.width) * opt.height > 100_000) return false;
+    var head: ?u16 = null;
+    var tree: [5]u16 = undefined;
+    const tags = [_][]const u8{ "html", "body", "svg", "g", "rect" };
+    var n: usize = 0;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind == .text) {
+            if (dom.trim(node.value).len != 0 and
+                (if (node.parent) |p| !isAny(doc.nodes[p].value, &.{ "style", "title" }) else true)) return false;
+            continue;
+        }
+        if (node.kind != .element) continue;
+        if (dom.eq(node.value, "head")) {
+            if (head != null or n != 1 or node.parent != tree[0]) return false;
+            head = @intCast(i);
+        } else if (isAny(node.value, &.{ "style", "link", "meta", "title" })) {
+            if (head == null or node.parent != head) return false;
+        } else {
+            if (n == tags.len or !dom.eq(node.value, tags[n])) return false;
+            if (node.parent != (if (n == 0) @as(?u16, null) else tree[n - 1])) return false;
+            tree[n] = @intCast(i);
+            n += 1;
+        }
+    }
+    if (n != tags.len) return false;
+    var parents: [5]cascade.Element = undefined;
+    const values = try alloc.alloc(cascade.Style, 5);
+    defer alloc.free(values);
+    var computed: cascade.Computed = .{};
+    var root_computed: cascade.Computed = .{};
+    var view: ?svg_shapes.Band = null;
+    var attrs: [4]?f64 = @splat(null);
+    var white = false;
+    for (tree, 0..) |idx, i| {
+        const item = indexes[idx];
+        if (item.attrs.hidden) return false;
+        const e = item.element orelse return false;
+        for (e.attributes) |attr| {
+            if (isAny(attr.name, &.{ "id", "class", "style" })) continue;
+            if (i == 2 and isAny(attr.name, &.{ "viewBox", "viewbox" }) and view == null) {
+                view = try svg_shapes.viewBox(attr.value);
+            } else if (i == 2 and dom.eq(attr.name, "xmlns") and dom.eq(attr.value, "http://www.w3.org/2000/svg")) {
+                continue;
+            } else if (i == 4 and dom.eq(attr.name, "fill") and !white and dom.eq(attr.value, "white")) {
+                white = true;
+            } else if (i == 4) {
+                const names = [_][]const u8{ "x", "y", "width", "height" };
+                const k = for (names, 0..) |name, k| {
+                    if (dom.eq(attr.name, name)) break k;
+                } else return false;
+                if (attrs[k] != null or attr.value.len == 0) return false;
+                const digits = if (attr.value[0] == '+' or attr.value[0] == '-') attr.value[1..] else attr.value;
+                if (digits.len == 0) return false;
+                for (digits) |c| if (!std.ascii.isDigit(c)) return false;
+                attrs[k] = @floatFromInt(std.fmt.parseInt(i16, attr.value, 10) catch return false);
+            } else return false;
+        }
+        computed = try sheet.computeResolvedWithScratchForRender(e, parents[0..i], item.attrs.style, computed, arena, alloc);
+        if (i == 0) root_computed = computed;
+        if (computed.background_color_paint != null) return false;
+        const generated = try observeGenerated(sheet, e, parents[0..i], computed, alloc);
+        if (generated.active() or generated.first_letter != null) return false;
+        values[i] = computed.style;
+        var j = i;
+        while (j > 0) : (j -= 1) parents[j] = parents[j - 1];
+        parents[0] = e;
+    }
+    if (values[3].filter != .calibrated_svg_rect2) return false;
+    values[3].filter = null;
+    try peelMetadata(alloc, arena, doc, indexes, sheet, tree[0], head orelse return false, root_computed);
+    for (0..values.len) |i| try checkTableTypography(&values[i]);
+    for ([_]@TypeOf(values[1].margin_left){ values[1].margin_left, values[1].margin_right, values[1].margin_top, values[1].margin_bottom }) |margin|
+        if (margin == null or try tableMargin(margin) != 0) return false;
+    values[1].margin_left = null; values[1].margin_right = null; values[1].margin_top = null; values[1].margin_bottom = null;
+    const bg = values[1].background_color orelse return false;
+    if (bg.a != 255 or !white) return false;
+    values[1].background_color = null;
+    for ([_]usize{ 0, 1, 3, 4 }) |i| if (!std.meta.eql(values[i], cascade.Style{})) return false;
+    if (!(peelOverflow(&values[2], .hidden) orelse return false)) return false;
+    const host = try peelRect(&values[2], .{ .x = 0, .y = 0, .width = opt.width * 64, .height = opt.height * 64 }, opt);
+    const band = view orelse return false;
+    const scope: SvgRectSource.Scope = .{
+        .host = .{ .x = @as(f64, @floatFromInt(host.x)) / 64, .y = @as(f64, @floatFromInt(host.y)) / 64, .width = @as(f64, @floatFromInt(host.width)) / 64, .height = @as(f64, @floatFromInt(host.height)) / 64 },
+        .view_box = .{ .x = band.x, .y = band.y, .width = band.width, .height = band.height },
+        .clip = .overflow_hidden_rectangle, .unit_identity_axes = true, .sole_flat_unstroked_group_primitive = true, .unmasked = true,
+        .shape = .{ .opaque_white_rect = .{ .x = attrs[0] orelse return false, .y = attrs[1] orelse return false, .width = attrs[2] orelse return false, .height = attrs[3] orelse return false } },
+        .filter = .black_0_1_sigma2_opacity_04,
+    };
+    _ = try SvgRectSource.raster(alloc, scope);
+    out.canvas_color = bg;
+    out.body_geometry = .{ .x = 0, .y = 0, .width = opt.width, .height = 0 };
+    out.result.document_height = opt.height;
+    out.calibrated_svg_rect = scope;
+    return true;
+}
+
 noinline fn bindCalibratedPeel(alloc:std.mem.Allocator, arena:std.mem.Allocator, doc:dom.Document, indexes:[]const NodeInfo,
     sheet:*const cascade.Program, opt:layout.Options, out:*Frame) !bool
 {

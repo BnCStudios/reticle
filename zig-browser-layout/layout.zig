@@ -576,6 +576,8 @@ pub const Block = struct {
     /// A direct Grid item owns separately represented static block flow.
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
+    capped_paragraph_panel: bool = false,
+    capped_paragraph_text: bool = false,
     signed_tabs: ?struct { left: u32, right: u32 } = null,
     tab_role: TabRole = .none,
     tab_gap: u32 = 0,
@@ -2990,7 +2992,11 @@ fn plainOwnedFlowChild(block: Block) bool {
         !block.flex_item and block.flex_row == null and block.grid_template == null and block.grid_item == null and
         block.admitted_flex_owner == null and block.grid_flow_contents.len == 0 and !block.owned_grid_flow_root and
         block.fractional_width == null and block.content_width == null and block.relative_width == null and
-        block.min_width == null and block.max_width == null and block.relative_height == null and
+        block.min_width == null and (block.max_width == null or (block.capped_paragraph_panel and
+            block.max_width.? == .px and block.max_width.?.px > 0 and block.allow_nested_leading_margin and
+            block.text.len == 0 and block.content_height == null and block.border_edges == null and block.border_width == 0 and
+            std.meta.eql(block.padding orelse Insets{}, Insets{}) and block.margin.top == 0 and block.margin.left == 0 and
+            block.margin.right == 0)) and block.relative_height == null and
         block.min_height == null and block.max_height == null and block.intrinsic_width == null and block.aspect_ratio == null and
         block.terminal_block_height_64 == null and block.replaced_line == null and block.replaced_block_height_64 == null and
         block.measured_compound_row == null and block.columns == null and block.floating == null and !block.flow_root and
@@ -4192,7 +4198,13 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 basis_px64 = std.math.add(u32, basis_px64, (signed.left + signed.right) * subpixels_per_px) catch return error.UnsupportedGridScope;
             const inset = @as(u32, @intCast(block.margin.left + block.margin.right)) + model.content_inset.horizontal();
             if (inset * subpixels_per_px >= basis_px64) return error.UnsupportedGridScope;
-            const used_64 = basis_px64 - inset * subpixels_per_px;
+            const available_64 = basis_px64 - inset * subpixels_per_px;
+            const used_64 = if (block.capped_paragraph_panel) capped: {
+                const cap = block.max_width orelse return error.UnsupportedGridScope;
+                if (cap != .px or cap.px == 0 or cap.px > max_viewport_axis or inset != 0)
+                    return error.UnsupportedGridScope;
+                break :capped @min(available_64, cap.px * subpixels_per_px);
+            } else available_64;
             model.content_width = used_64 / subpixels_per_px;
             model.inline_px64 = used_64;
         }
@@ -6007,7 +6019,24 @@ fn simpleWrap(text: []const u8, forced_break: bool) bool {
 /// UAX #14 LB13 prevents a break before terminal infix separators
 /// in the authored ASCII Latin word. Existing space/hyphen handling
 /// remains the only discretionary break inside this bounded stratum.
+pub fn plainCommaPeriodWords(text: []const u8) bool {
+    if (text.len < 3 or text.len > 256) return false;
+    for (text, 0..) |byte, at| {
+        if (std.ascii.isAlphanumeric(byte)) continue;
+        if (at == 0 or !std.ascii.isAlphanumeric(text[at - 1]) and text[at - 1] != ',') return false;
+        switch (byte) {
+            ' ' => if (at + 1 == text.len or !std.ascii.isAlphanumeric(text[at + 1])) return false,
+            ',' => if (!std.ascii.isAlphabetic(text[at - 1]) or at + 1 == text.len or text[at + 1] != ' ') return false,
+            '.' => if (!std.ascii.isAlphabetic(text[at - 1]) or at + 1 != text.len) return false,
+            else => return false,
+        }
+    }
+    return true;
+}
+
 fn simpleWrapForBlock(block: Block) bool {
+    if (block.capped_paragraph_text and !block.forced_break and block.white_space == .normal)
+        return plainCommaPeriodWords(block.text);
     if ((block.grid_card_weighted_suffix or block.ordered_grid_summary_paragraph) and
         !block.forced_break and block.white_space == .normal and block.text.len > 1) {
         const end = block.text.len - 1;

@@ -1,0 +1,528 @@
+{
+  "fails": [],
+  "cases": {
+    "interior": {
+      "native": {
+        "exit": 0,
+        "stdout_bytes": 3558,
+        "stderr": "",
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+          "source_sha256": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea",
+          "document_sha256": "f0dba2ea0100e483cbf3812da16f2872903510d257dba3cec40e5f442574b762",
+          "rules_examined": 3,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 3,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "root": [
+          "schema",
+          "generation",
+          "viewport",
+          "body_geometry",
+          "compositing",
+          "actions",
+          "certificate",
+          "svg"
+        ],
+        "rgb_sha256": "15e32e82b82febce3a2157da426dd53f08b595f1f70ebf9c0fe8e85a163e1b74",
+        "exact_rgb": true,
+        "different_pixels": 0,
+        "largest_channel_delta": 0
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "982467e7814bdc1f93999b198c52eeb3852d1db0ee982d7701454e92e2985d8b",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "15e32e82b82febce3a2157da426dd53f08b595f1f70ebf9c0fe8e85a163e1b74"
+      },
+      "assets": {
+        "/": "f0dba2ea0100e483cbf3812da16f2872903510d257dba3cec40e5f442574b762",
+        "/base.css": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea"
+      }
+    },
+    "outside_only": {
+      "native": {
+        "exit": 0,
+        "stdout_bytes": 3558,
+        "stderr": "",
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+          "source_sha256": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea",
+          "document_sha256": "12cf05b5db35e1e8e8d6328fb91f8634d0804ed61986b4763edbc2592ca1a5d7",
+          "rules_examined": 3,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 3,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "root": [
+          "schema",
+          "generation",
+          "viewport",
+          "body_geometry",
+          "compositing",
+          "actions",
+          "certificate",
+          "svg"
+        ],
+        "rgb_sha256": "fd3c863f3c6e73835637c2761d0b356bd80880c790204e96d89dc49644f01d57",
+        "exact_rgb": true,
+        "different_pixels": 0,
+        "largest_channel_delta": 0
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "53d56e6501eae18eb7b20e17676c4ae0b68656af5d8f84236c251b610b119ffb",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "fd3c863f3c6e73835637c2761d0b356bd80880c790204e96d89dc49644f01d57"
+      },
+      "assets": {
+        "/": "12cf05b5db35e1e8e8d6328fb91f8634d0804ed61986b4763edbc2592ca1a5d7",
+        "/base.css": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea"
+      }
+    },
+    "cross_left": {
+      "native": {
+        "exit": 0,
+        "stdout_bytes": 3558,
+        "stderr": "",
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+          "source_sha256": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea",
+          "document_sha256": "3a445d541e61fc1c083dd3b3758995e732e80471e53d409b3a4bcb752b4a8089",
+          "rules_examined": 3,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 3,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "root": [
+          "schema",
+          "generation",
+          "viewport",
+          "body_geometry",
+          "compositing",
+          "actions",
+          "certificate",
+          "svg"
+        ],
+        "rgb_sha256": "70f4e864c70babb69a46a88d1629c634c96b11ff4a4ec7211261124242e3d764",
+        "exact_rgb": true,
+        "different_pixels": 0,
+        "largest_channel_delta": 0
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "d93381ea93564efcd9b59dc5a2e7eff4fb6bd86961f9bdcad1d7aed27bd45b5c",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "70f4e864c70babb69a46a88d1629c634c96b11ff4a4ec7211261124242e3d764"
+      },
+      "assets": {
+        "/": "3a445d541e61fc1c083dd3b3758995e732e80471e53d409b3a4bcb752b4a8089",
+        "/base.css": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea"
+      }
+    },
+    "cross_right": {
+      "native": {
+        "exit": 0,
+        "stdout_bytes": 3558,
+        "stderr": "",
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+          "source_sha256": "c77bce66ae1f50a6269aff4d02bb58c0c70e5c86e9116fc4db5efa7c5bb213ff",
+          "document_sha256": "deb1314bd565f81a3a40dbea40f4cbf22b2a34e5aec01aa710ab411665e11a8d",
+          "rules_examined": 5,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 5,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "root": [
+          "schema",
+          "generation",
+          "viewport",
+          "body_geometry",
+          "compositing",
+          "actions",
+          "certificate",
+          "svg"
+        ],
+        "rgb_sha256": "a205953ecc756e97b6506ecbdeb09b30f235c3cc5f6b196698784aa0f64e8ca1",
+        "exact_rgb": true,
+        "different_pixels": 0,
+        "largest_channel_delta": 0
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "e6e318811ffa172a14cf2a1d9e86e30f43c832f533b0fbb8a68eb56e758c4f7f",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "a205953ecc756e97b6506ecbdeb09b30f235c3cc5f6b196698784aa0f64e8ca1"
+      },
+      "assets": {
+        "/": "deb1314bd565f81a3a40dbea40f4cbf22b2a34e5aec01aa710ab411665e11a8d",
+        "/base.css": "c77bce66ae1f50a6269aff4d02bb58c0c70e5c86e9116fc4db5efa7c5bb213ff"
+      }
+    },
+    "cross_bottom": {
+      "native": {
+        "exit": 0,
+        "stdout_bytes": 3558,
+        "stderr": "",
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+          "source_sha256": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea",
+          "document_sha256": "dd42f0478dd9bc58736027057d1ef81d8b2b74b24907ecfbebd84977496199b8",
+          "rules_examined": 3,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 3,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "root": [
+          "schema",
+          "generation",
+          "viewport",
+          "body_geometry",
+          "compositing",
+          "actions",
+          "certificate",
+          "svg"
+        ],
+        "rgb_sha256": "76b24a3418149bab10e82ea0dd86ec63090f0aac67647dc331e005e823db62cc",
+        "exact_rgb": true,
+        "different_pixels": 0,
+        "largest_channel_delta": 0
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "72ee3de6c9b42c47f39253bc00da7576e554d3bb72d45a4a7d574a830c79b817",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "76b24a3418149bab10e82ea0dd86ec63090f0aac67647dc331e005e823db62cc"
+      },
+      "assets": {
+        "/": "dd42f0478dd9bc58736027057d1ef81d8b2b74b24907ecfbebd84977496199b8",
+        "/base.css": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea"
+      }
+    },
+    "fractional": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnprovedCalibratedPeelScope\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedCalibratedPeelScope\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "f3c3d7bb01e2d7d35ba341b6fce9d4ef71721a14c82467aac5e3590297bd8744",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "071fc07e7adc673a0d619f5d24c2b0f56758fd7f6288fd219e56dd5c206003ff"
+      },
+      "assets": {
+        "/": "f0dba2ea0100e483cbf3812da16f2872903510d257dba3cec40e5f442574b762",
+        "/base.css": "c07897d1c568fa2039cefdf0fc8b493f06255e129ab76fed4a47312beefd1116"
+      }
+    },
+    "reflection": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 4, byte 168: UnsupportedProperty\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "726b23fb22cba4f9f22f914f90ccda3f1182d4033beecd2cfbbc7ba9f15bc729",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "657521f1296b638a249c604d93a68ffae332d22a692b0ceea9736d3ca93a4508"
+      },
+      "assets": {
+        "/": "f0dba2ea0100e483cbf3812da16f2872903510d257dba3cec40e5f442574b762",
+        "/base.css": "9cf1fcae844c8a0ae5af9e31270cfe0b452168b637763cc293f1817ef57b52dc"
+      }
+    },
+    "unclipped": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "964d2e3aa7683de70344f3ec895a333b8956bd0e1212d6b7c66ed733fde32fcf",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "3a85ef99e1c05a62fc2ede3d74bee3981fe7da57c4d341fa80b2bc2d86e79165"
+      },
+      "assets": {
+        "/": "f0dba2ea0100e483cbf3812da16f2872903510d257dba3cec40e5f442574b762",
+        "/base.css": "e8ecaa8bf2c509feabeeebde3975680b7e7a4a53671f550d7cd7c5ae7c8449fd"
+      }
+    },
+    "different_sigma": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 4, byte 168: UnsupportedValue\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "12304cc3cbdaa706f472167df5cb0496f88a8d3c6b6498f134c80c4785a8f2a8",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "fd137b5f4c1a62bebdebea7a69d8a9d32f4a319db30207e5286e39c3356c388c"
+      },
+      "assets": {
+        "/": "f0dba2ea0100e483cbf3812da16f2872903510d257dba3cec40e5f442574b762",
+        "/base.css": "1f7b0a296777dc4c069d3657833ecc318e3113fd26c9f4150c321e31f168c45a"
+      }
+    },
+    "real_curve": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "c06bf24a1494af241eb9aec8ba54823985c221cafe7740673faea34733ee531e",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "f21d86ab9c186aaaf71bd6fd0c8a836e0df81e06d7652d31aef7473f8a02cbd1"
+      },
+      "assets": {
+        "/": "2db3123b1b663ee0d23e0c5ecf0e32676d9a29ac62360a80f20cf7b9c83b7b19",
+        "/base.css": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea"
+      }
+    },
+    "multiple": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "982467e7814bdc1f93999b198c52eeb3852d1db0ee982d7701454e92e2985d8b",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "15e32e82b82febce3a2157da426dd53f08b595f1f70ebf9c0fe8e85a163e1b74"
+      },
+      "assets": {
+        "/": "883b39d411640ed7f64180ddacf25ebe8e72549c0a11475aa20b0c8bb22221d6",
+        "/base.css": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea"
+      }
+    },
+    "stroke": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "c4865ffddc0db4949995d9eacf384c250379686ce4cd04e8d669f9fa50ba061a",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "0081457fbe3f61b3b4f2836fb426fcdf327f6f5ab54ea7bf709ee0b8be02c9f3"
+      },
+      "assets": {
+        "/": "d47c156d714b95df71fc9da7b9ba3473ce52a989764d83e59d41d4be0ab69d28",
+        "/base.css": "cc58edc37c2f330279b4717a6bb276d71f1eb9780b47cee53e45db9ecb5281ea"
+      }
+    },
+    "body_margin": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "982467e7814bdc1f93999b198c52eeb3852d1db0ee982d7701454e92e2985d8b",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "15e32e82b82febce3a2157da426dd53f08b595f1f70ebf9c0fe8e85a163e1b74"
+      },
+      "assets": {
+        "/": "f0dba2ea0100e483cbf3812da16f2872903510d257dba3cec40e5f442574b762",
+        "/base.css": "69e5e2b9101594a886b00bd0fd916bb273f9f9dca4592b140bb268221c7ef88b"
+      }
+    },
+    "non_white": {
+      "native": {
+        "exit": 1,
+        "stdout_bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n",
+        "requests": [
+          "/",
+          "/base.css"
+        ]
+      },
+      "chromium": {
+        "requests": [
+          "/",
+          "/base.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "ca89fcda21f62aaa455c041c2ef5e151e7a0a4859244d44a5d736cf39d965da8",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "rgb_sha256": "8ba0aedcf85b7540c9228237767d905a46b026807bf9a648a3ae00baa6667a7c"
+      },
+      "assets": {
+        "/": "f0dba2ea0100e483cbf3812da16f2872903510d257dba3cec40e5f442574b762",
+        "/base.css": "4d7b1a415f20a8c34080ef1e5151609d0a3a3437a26c67abec36a9d60de6a3d3"
+      }
+    }
+  }
+}

@@ -274,6 +274,13 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         try addEvent(&events,allocator,0,.{.peel10=&page.calibrated_peel.?});
         decorated=true;
     }
+    if (page.calibrated_svg_rect) |*scope| {
+        if (page.result.boxes_written != 0 or page.result.lines_written != 0 or page.body_paint != null or
+            page.backdrops.count != 0 or options.scroll_y != 0 or page.local_polygon != null or page.calibrated_peel != null)
+            return error.UnprovedSvgRectScope;
+        try addEvent(&events, allocator, 0, .{ .svg_rect2 = scope });
+        decorated = true;
+    }
     var paint_indices: [layout.max_blocks]usize = undefined;
     const painted = paint_indices[0..input.boxes.len];
     for (painted, 0..) |*entry, i| entry.* = i;
@@ -842,6 +849,7 @@ const PaintMaterial = union(enum) {
     diagonal_linear: struct { paint: intake.DiagonalLinearPaint, page: *const intake.Frame },
     local_polygon: *const intake.LocalPolygonPaint,
     peel10: *const intake.CalibratedPeelPaint,
+    svg_rect2: *const intake.SvgRectSource.Scope,
     conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
     underline: Underline,
@@ -1868,7 +1876,7 @@ fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_can
                 },
                 .ordered_plate => |p| if (intersectsInk(box,p.bounds)) return error.UnprovedNativePlate,
                 // A standalone tiled gradient is not an authenticated ordered plate prefix.
-                .diagonal_linear, .repeat_diagonal, .local_polygon, .peel10 => return error.UnprovedNativePlate,
+                .diagonal_linear, .repeat_diagonal, .local_polygon, .peel10, .svg_rect2 => return error.UnprovedNativePlate,
                 else => return error.UnprovedNativePlate,
             }
         }
@@ -2054,6 +2062,24 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,");
                     try w.writeAll(b64);
                     try w.writeAll("\"/>\n");
+                },
+                .svg_rect2 => |scope| {
+                    if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1) return error.UnprovedSvgRectScope;
+                    const backdrop: [3]u8 = .{ @intFromFloat(@round(canvas[0] * 255)), @intFromFloat(@round(canvas[1] * 255)), @intFromFloat(@round(canvas[2] * 255)) };
+                    const raster = try intake.SvgRectSource.raster(allocator, scope.*);
+                    var rgb: [24 * 24][3]u8 = undefined;
+                    for (raster.alpha, raster.premultiplied_white, 0..) |alpha, source_channel, px| {
+                        for (backdrop, 0..) |bg, c|
+                            rgb[px][c] = source_channel + @as(u8, @intCast((@as(u32, bg) * (256 - @as(u32, alpha))) >> 8));
+                    }
+                    const png = try conic_png.encodePeelRgb(allocator, &rgb, 24, 24);
+                    defer allocator.free(png);
+                    const enc = std.base64.standard.Encoder;
+                    const b64 = try allocator.alloc(u8, enc.calcSize(png.len));
+                    defer allocator.free(b64);
+                    _ = enc.encode(b64, png);
+                    try w.print("<image data-kind=\"native-svg-rect2\" x=\"{d}\" y=\"{d}\" width=\"24\" height=\"24\" href=\"data:image/png;base64,{s}\"/>\n",
+                        .{ @as(u32, @intFromFloat(scope.host.x)), @as(u32, @intFromFloat(scope.host.y)), b64 });
                 },
                 .peel10 => |owned| {
                     if(in_group or canvas[3]!=1 or rects.len!=0 or placed.len!=1)return error.UnprovedCalibratedPeelScope;
