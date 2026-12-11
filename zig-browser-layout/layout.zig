@@ -573,6 +573,7 @@ pub const Block = struct {
     /// A direct Grid item owns separately represented static block flow.
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
+    signed_tabs: ?struct { left: u32, right: u32 } = null,
     /// Detached ordered column, compacted and replayed at its real Grid area.
     owned_grid_column: bool = false,
     owned_grid_column_order: ?i32 = null,
@@ -3066,6 +3067,13 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
             const res = @as(u32, item.inline_offset_px64) + parent.inline_offset_px64;
             item.x += parent.x + parent.model.content_inset.left + res / subpixels_per_px;
             item.inline_offset_px64 = @intCast(res % subpixels_per_px);
+            var source: ?usize = j;
+            var start: u32 = 0;
+            while (source) |at| : (source = blocks[at].flow_parent) {
+                if (at == i) break;
+                if (blocks[at].signed_tabs) |signed| start += signed.left;
+            }
+            item.x = std.math.sub(u32, item.x, start) catch return error.UnsupportedGridScope;
             item.y_64 += parent.y_64 + parent.model.content_inset.top * subpixels_per_px;
             if (@as(u64, item.x) * subpixels_per_px + item.inline_offset_px64 + item.model.exactWidth() +
                 item.model.content_inset.horizontal() * subpixels_per_px > @as(u64, opt.width) * subpixels_per_px or
@@ -3691,6 +3699,15 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             }
             local.outer = 0;
             local.padding = 0;
+            if (block.signed_tabs) |signed| {
+                if (grid_basis_64 == null or !block.owned_grid_flow_leaf or !blocks[parent].owned_grid_flow_leaf or
+                    prepared[parent].model.exactWidth() % subpixels_per_px != 0 or
+                    signed.left == 0 or signed.right == 0 or signed.left > 128 or signed.right > 128 or
+                    block.content_width != null or block.relative_width != null or block.fractional_width != null)
+                    return error.UnsupportedGridScope;
+                local.width = std.math.add(u32, local.width, signed.left + signed.right) catch return error.UnsupportedGridScope;
+                if (local.width > max_viewport_axis) return error.UnsupportedGridScope;
+            }
             if (block.grid_template != null) {
                 if (block.kind != .text or block.text.len != 0 or block.font != null or blocks[parent].columns != null)
                     return error.UnsupportedGridScope;
@@ -3998,7 +4015,9 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             else
                 0, nested_intrinsic);
         if (grid_basis_64) |root_basis| {
-            const basis_px64 = if (block.flow_parent) |parent| prepared[parent].model.exactWidth() else root_basis;
+            var basis_px64 = if (block.flow_parent) |parent| prepared[parent].model.exactWidth() else root_basis;
+            if (block.signed_tabs) |signed|
+                basis_px64 = std.math.add(u32, basis_px64, (signed.left + signed.right) * subpixels_per_px) catch return error.UnsupportedGridScope;
             const inset = @as(u32, @intCast(block.margin.left + block.margin.right)) + model.content_inset.horizontal();
             if (inset * subpixels_per_px >= basis_px64) return error.UnsupportedGridScope;
             const used_64 = basis_px64 - inset * subpixels_per_px;
