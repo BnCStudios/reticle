@@ -3663,6 +3663,44 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     return null;
 }
 
+// Admit CSS Text shorthand spellings only when their used mode already
+// exists in layout. In particular preserve-breaks + nowrap is distinct
+// from pre, and white-space-trim has no represented rendering semantics.
+fn renderWhiteSpace(value: []const u8) ParseError!WhiteSpace {
+    if (keyword(value, WhiteSpace, &.{
+        .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap },
+        .{ "pre-line", .pre_line }, .{ "break-spaces", .break_spaces },
+    })) |old| return old else |_| {}
+    const Collapse = enum { collapse, preserve, preserve_breaks, break_spaces };
+    var collapse: ?Collapse = null;
+    var wrap: ?bool = null;
+    var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+    var count: usize = 0;
+    while (tokens.next()) |part| {
+        count += 1;
+        if (count > 2) return error.UnsupportedValue;
+        if (std.ascii.eqlIgnoreCase(part, "wrap") or std.ascii.eqlIgnoreCase(part, "nowrap")) {
+            if (wrap != null) return error.UnsupportedValue;
+            wrap = std.ascii.eqlIgnoreCase(part, "wrap");
+        } else {
+            if (collapse != null) return error.UnsupportedValue;
+            collapse = try keyword(part, Collapse, &.{
+                .{ "collapse", .collapse }, .{ "preserve", .preserve },
+                .{ "preserve-breaks", .preserve_breaks }, .{ "break-spaces", .break_spaces },
+            });
+        }
+    }
+    if (count == 0) return error.UnsupportedValue;
+    const wraps = wrap orelse true;
+    return switch (collapse orelse .collapse) {
+        .collapse => if (wraps) .normal else .nowrap,
+        .preserve => if (wraps) .pre_wrap else .pre,
+        .preserve_breaks => if (wraps) .pre_line else error.UnsupportedValue,
+        .break_spaces => if (wraps) .break_spaces else error.UnsupportedValue,
+    };
+}
+
+
 fn parseBackdropFilter(value: []const u8) ParseError!BackdropFilter {
     if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
     var tokens: Visual.Tokens = .{ .raw = value };
@@ -3878,9 +3916,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             .{ "auto", .auto },   .{ "start", .start },   .{ "end", .end },         .{ "left", .left },
             .{ "right", .right }, .{ "center", .center }, .{ "justify", .justify },
         }),
-        WhiteSpace => try keyword(value, WhiteSpace, &.{
-            .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap }, .{ "pre-line", .pre_line }, .{ "break-spaces", .break_spaces },
-        }),
+        WhiteSpace => try renderWhiteSpace(value),
         Color => if (comptime std.mem.eql(u8, field, "background_color")) blk: {
             if (parseColor(value)) |old| break :blk old else |err| {
                 const c = ColorCSSOM.paintSolidBackground(value, .{}) orelse return err;

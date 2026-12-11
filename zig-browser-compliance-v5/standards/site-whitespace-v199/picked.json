@@ -1,0 +1,134 @@
+{
+  "positive": [
+    [
+      "collapse",
+      "normal",
+      "normal"
+    ],
+    [
+      "wrap",
+      "normal",
+      "normal"
+    ],
+    [
+      "collapse wrap",
+      "normal",
+      "normal"
+    ],
+    [
+      "wrap collapse",
+      "normal",
+      "normal"
+    ],
+    [
+      "preserve nowrap",
+      "pre",
+      "pre"
+    ],
+    [
+      "nowrap preserve",
+      "pre",
+      "pre"
+    ],
+    [
+      "nowrap",
+      "nowrap",
+      "nowrap"
+    ],
+    [
+      "collapse nowrap",
+      "nowrap",
+      "nowrap"
+    ],
+    [
+      "nowrap collapse",
+      "nowrap",
+      "nowrap"
+    ],
+    [
+      "preserve",
+      "pre-wrap",
+      "pre_wrap"
+    ],
+    [
+      "preserve wrap",
+      "pre-wrap",
+      "pre_wrap"
+    ],
+    [
+      "wrap preserve",
+      "pre-wrap",
+      "pre_wrap"
+    ],
+    [
+      "break-spaces",
+      "break-spaces",
+      "break_spaces"
+    ],
+    [
+      "break-spaces wrap",
+      "break-spaces",
+      "break_spaces"
+    ],
+    [
+      "wrap break-spaces",
+      "break-spaces",
+      "break_spaces"
+    ],
+    [
+      "preserve-breaks",
+      "pre-line",
+      "pre_line"
+    ],
+    [
+      "preserve-breaks wrap",
+      "pre-line",
+      "pre_line"
+    ],
+    [
+      "wrap preserve-breaks",
+      "pre-line",
+      "pre_line"
+    ]
+  ],
+  "negative": [
+    "balance",
+    "collapse balance",
+    "balance collapse",
+    "preserve balance",
+    "balance preserve",
+    "normal discard-before",
+    "discard-before normal",
+    "pre discard-before",
+    "pre-wrap discard-before",
+    "pre-line discard-before",
+    "discard-before discard-before",
+    "discard-before discard-after discard-inner discard-before"
+  ],
+  "held": [
+    "preserve-breaks nowrap",
+    "nowrap preserve-breaks",
+    "discard-before",
+    "discard-after",
+    "discard-inner",
+    "collapse wrap discard-before",
+    "wrap collapse discard-before",
+    "discard-before collapse wrap",
+    "preserve discard-before",
+    "discard-before preserve",
+    "nowrap discard-after",
+    "discard-after nowrap",
+    "preserve nowrap discard-inner",
+    "discard-inner nowrap preserve",
+    "discard-inner preserve nowrap",
+    "discard-after discard-before",
+    "collapse wrap discard-after discard-before",
+    "discard-before discard-after discard-inner",
+    "discard-inner discard-after discard-before",
+    "discard-after discard-inner discard-before",
+    "collapse wrap discard-before discard-after discard-inner",
+    "discard-inner discard-before discard-after collapse wrap",
+    "preserve nowrap discard-inner discard-before discard-after",
+    "discard-after discard-inner discard-before preserve nowrap"
+  ]
+}
