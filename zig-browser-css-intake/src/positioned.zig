@@ -245,6 +245,14 @@ pub fn delta(before: ?i64, after: ?i64) i64 {
 }
 
 pub fn shift(box: *layout.Box, lines: []layout.Line, x_shift: i64, y_shift: i64, opt: layout.Options) !void {
+    return shiftCore(box, lines, x_shift, y_shift, opt, false);
+}
+
+pub fn shiftOwnedColumnItem(box: *layout.Box, lines: []layout.Line, x_shift: i64, y_shift: i64, opt: layout.Options) !void {
+    return shiftCore(box, lines, x_shift, y_shift, opt, true);
+}
+
+fn shiftCore(box: *layout.Box, lines: []layout.Line, x_shift: i64, y_shift: i64, opt: layout.Options, preserve_inline: bool) !void {
     const unit = layout.subpixels_per_px;
     var v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
     const x = @as(i64, box.rect.x) + x_shift;
@@ -252,7 +260,13 @@ pub fn shift(box: *layout.Box, lines: []layout.Line, x_shift: i64, y_shift: i64,
     if (x < 0 or x + box.rect.width > layout.max_viewport_axis or y64 < 0 or
         y64 + v.height_64 > @as(i64, layout.max_document_height) * unit) return error.UnsupportedPositionClipping;
     v.y_64 = @intCast(y64);
-    box.rect = v.toRect(@intCast(x), box.rect.width);
+    if (if (preserve_inline and box.horizontal != null) &box.horizontal.? else null) |h| {
+        const x64 = @as(i64, h.x_px64) + x_shift * unit;
+        if (x64 < 0 or x64 + h.width_px64 > @as(i64, layout.max_viewport_axis) * unit)
+            return error.UnsupportedPositionClipping;
+        h.x_px64 = @intCast(x64);
+        box.rect = h.project(v);
+    } else box.rect = v.toRect(@intCast(x), box.rect.width);
     box.precise = v.optional();
     const clipped = layout.clipVertical(box.rect, box.precise, opt.height, opt.scroll_y);
     box.visible = if (clipped) |c| c.rect else null;

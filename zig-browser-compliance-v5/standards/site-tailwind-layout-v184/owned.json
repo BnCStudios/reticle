@@ -1,0 +1,466 @@
+{
+  "positive": {
+    "1024": {
+      "view": [
+        1024,
+        800
+      ],
+      "chromium": {
+        "port": {
+          "rect": [
+            0,
+            67,
+            288,
+            460
+          ],
+          "text": "InstallationUsing Zig"
+        },
+        "nav": {
+          "rect": [
+            12,
+            79,
+            264,
+            261
+          ],
+          "text": "InstallationUsing Zig"
+        },
+        "row": {
+          "rect": [
+            16,
+            119,
+            256,
+            24
+          ],
+          "text": "Installation"
+        },
+        "short": {
+          "rect": [
+            16,
+            119,
+            101.4375,
+            24
+          ],
+          "text": "Installation"
+        },
+        "row2": {
+          "rect": [
+            16,
+            148,
+            256,
+            24
+          ],
+          "text": "Using Zig"
+        },
+        "wide": {
+          "rect": [
+            16,
+            148,
+            87.5,
+            24
+          ],
+          "text": "Using Zig"
+        },
+        "h2": {
+          "rect": [
+            16,
+            186,
+            256,
+            28
+          ],
+          "text": ""
+        },
+        "long": {
+          "rect": [
+            16,
+            222,
+            118,
+            10
+          ],
+          "text": ""
+        }
+      },
+      "native_paint_rects": {
+        "row": [
+          16.0,
+          119.0,
+          256.0,
+          24.0
+        ],
+        "row2": [
+          16.0,
+          148.0,
+          256.0,
+          24.0
+        ],
+        "short": [
+          16.0,
+          119.0,
+          101.0,
+          24.0
+        ],
+        "wide": [
+          16.0,
+          148.0,
+          88.0,
+          24.0
+        ]
+      },
+      "rgb_sha256": "ad14ffe123732d750fb5f994ff7fde994786bd3ba2de1854ae035d03f26b1fee",
+      "differing_pixels": 941,
+      "diff_bbox": [
+        33,
+        125,
+        117,
+        170
+      ]
+    },
+    "1280": {
+      "view": [
+        1280,
+        900
+      ],
+      "chromium": {
+        "port": {
+          "rect": [
+            0,
+            67,
+            288,
+            460
+          ],
+          "text": "InstallationUsing Zig"
+        },
+        "nav": {
+          "rect": [
+            12,
+            79,
+            264,
+            261
+          ],
+          "text": "InstallationUsing Zig"
+        },
+        "row": {
+          "rect": [
+            16,
+            119,
+            256,
+            24
+          ],
+          "text": "Installation"
+        },
+        "short": {
+          "rect": [
+            16,
+            119,
+            101.4375,
+            24
+          ],
+          "text": "Installation"
+        },
+        "row2": {
+          "rect": [
+            16,
+            148,
+            256,
+            24
+          ],
+          "text": "Using Zig"
+        },
+        "wide": {
+          "rect": [
+            16,
+            148,
+            87.5,
+            24
+          ],
+          "text": "Using Zig"
+        },
+        "h2": {
+          "rect": [
+            16,
+            186,
+            256,
+            28
+          ],
+          "text": ""
+        },
+        "long": {
+          "rect": [
+            16,
+            222,
+            118,
+            10
+          ],
+          "text": ""
+        }
+      },
+      "native_paint_rects": {
+        "row": [
+          16.0,
+          119.0,
+          256.0,
+          24.0
+        ],
+        "row2": [
+          16.0,
+          148.0,
+          256.0,
+          24.0
+        ],
+        "short": [
+          16.0,
+          119.0,
+          101.0,
+          24.0
+        ],
+        "wide": [
+          16.0,
+          148.0,
+          88.0,
+          24.0
+        ]
+      },
+      "rgb_sha256": "6c2052794fa660c489b522d8403fd734888d5685c15e08fb33ad7949f094c21b",
+      "differing_pixels": 941,
+      "diff_bbox": [
+        33,
+        125,
+        117,
+        170
+      ]
+    },
+    "1440": {
+      "view": [
+        1440,
+        900
+      ],
+      "chromium": {
+        "port": {
+          "rect": [
+            0,
+            67,
+            288,
+            460
+          ],
+          "text": "InstallationUsing Zig"
+        },
+        "nav": {
+          "rect": [
+            12,
+            79,
+            264,
+            261
+          ],
+          "text": "InstallationUsing Zig"
+        },
+        "row": {
+          "rect": [
+            16,
+            119,
+            256,
+            24
+          ],
+          "text": "Installation"
+        },
+        "short": {
+          "rect": [
+            16,
+            119,
+            101.4375,
+            24
+          ],
+          "text": "Installation"
+        },
+        "row2": {
+          "rect": [
+            16,
+            148,
+            256,
+            24
+          ],
+          "text": "Using Zig"
+        },
+        "wide": {
+          "rect": [
+            16,
+            148,
+            87.5,
+            24
+          ],
+          "text": "Using Zig"
+        },
+        "h2": {
+          "rect": [
+            16,
+            186,
+            256,
+            28
+          ],
+          "text": ""
+        },
+        "long": {
+          "rect": [
+            16,
+            222,
+            118,
+            10
+          ],
+          "text": ""
+        }
+      },
+      "native_paint_rects": {
+        "row": [
+          16.0,
+          119.0,
+          256.0,
+          24.0
+        ],
+        "row2": [
+          16.0,
+          148.0,
+          256.0,
+          24.0
+        ],
+        "short": [
+          16.0,
+          119.0,
+          101.0,
+          24.0
+        ],
+        "wide": [
+          16.0,
+          148.0,
+          88.0,
+          24.0
+        ]
+      },
+      "rgb_sha256": "fd09c54afb3eb3b9cc3e99327c0641aeecc2ce7b132b9bafeedc4081ff005983",
+      "differing_pixels": 941,
+      "diff_bbox": [
+        33,
+        125,
+        117,
+        170
+      ]
+    },
+    "1300": {
+      "view": [
+        1300,
+        900
+      ],
+      "chromium": {
+        "port": {
+          "rect": [
+            0,
+            67,
+            288,
+            460
+          ],
+          "text": "InstallationUsing Zig"
+        },
+        "nav": {
+          "rect": [
+            12,
+            79,
+            264,
+            261
+          ],
+          "text": "InstallationUsing Zig"
+        },
+        "row": {
+          "rect": [
+            16,
+            119,
+            256,
+            24
+          ],
+          "text": "Installation"
+        },
+        "short": {
+          "rect": [
+            16,
+            119,
+            101.4375,
+            24
+          ],
+          "text": "Installation"
+        },
+        "row2": {
+          "rect": [
+            16,
+            148,
+            256,
+            24
+          ],
+          "text": "Using Zig"
+        },
+        "wide": {
+          "rect": [
+            16,
+            148,
+            87.5,
+            24
+          ],
+          "text": "Using Zig"
+        },
+        "h2": {
+          "rect": [
+            16,
+            186,
+            256,
+            28
+          ],
+          "text": ""
+        },
+        "long": {
+          "rect": [
+            16,
+            222,
+            118,
+            10
+          ],
+          "text": ""
+        }
+      },
+      "native_paint_rects": {
+        "row": [
+          16.0,
+          119.0,
+          256.0,
+          24.0
+        ],
+        "row2": [
+          16.0,
+          148.0,
+          256.0,
+          24.0
+        ],
+        "short": [
+          16.0,
+          119.0,
+          101.0,
+          24.0
+        ],
+        "wide": [
+          16.0,
+          148.0,
+          88.0,
+          24.0
+        ]
+      },
+      "rgb_sha256": "dfad91140c2a8b8294c3dd503f8ed24a0f249cd8a3735485a2ddc6a6490d8908",
+      "differing_pixels": 941,
+      "diff_bbox": [
+        33,
+        125,
+        117,
+        170
+      ]
+    }
+  },
+  "holds": {
+    "outside_parent": "zig-styled-browser: UnsupportedNestedFlex",
+    "cross_axis_center": "zig-styled-browser: UnsupportedOwnedAutoColumnMember",
+    "clipped_ink_border": "zig-styled-browser: UnsupportedOwnedScrollportPaint",
+    "order": "zig-styled-browser: UnsupportedNestedFlex"
+  }
+}

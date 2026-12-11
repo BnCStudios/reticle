@@ -503,6 +503,8 @@ pub const Block = struct {
     /// their outer vertical margins never collapse and the typed row gap
     /// applies only between real direct items.
     owned_auto_column_gap: ?u32 = null,
+    owned_auto_column_start: bool = false,
+    owned_column_text: bool = false,
     /// The scoped rectangular scrollport consumer clips detached output.
     owned_clipped_scrollport: bool = false,
     /// Preorder index of the direct normal-flow containing block.
@@ -1049,7 +1051,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             const column_x = if (placed.columns) |columns| columns.x(fragment.column) catch unreachable else 0;
             const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + placed.grid_content_offset_64 + fragment.y_64;
             const origin_x = box_x + model.content_inset.left + column_x;
-            const line_width = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf or block.grid_card_text != null) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
+            const line_width = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
             const free_64 = if (block.font != null) line_width - span.advance_64 else 0;
             const chosen_align: Align = if (block.font) |font| alignment: {
                 const last = span.end == block.text.len or
@@ -1061,7 +1063,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             } else .left;
             const slots: u32 = if (chosen_align == .justify) @intCast(std.mem.count(u8, block.text[span.start..span.end], " ")) else 0;
             const distributed = if (slots != 0) free_64 else 0;
-            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf or block.grid_card_text != null) placed.inline_offset_px64 else 0) + switch (chosen_align) {
+            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) placed.inline_offset_px64 else 0) + switch (chosen_align) {
                 .left, .justify => @as(u32, 0),
                 .center => free_64 / 2,
                 .right => free_64,
@@ -3706,7 +3708,13 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             try fitContentChildren(blocks, i)
         else
             null;
-        var model = if (block.capped_nested_row) capped: {
+        const owned_column_parent = if (block.flow_parent) |p|
+            if (blocks[p].owned_auto_column_gap != null) p else null
+        else
+            null;
+        var model = if (owned_column_parent) |p|
+            try modelForOwnedColumnItem(local, block, prepared[p].model, blocks[p].owned_auto_column_start)
+        else if (block.capped_nested_row) capped: {
             const parent = block.flow_parent orelse return error.UnsupportedNestedFlex;
             if (blocks[parent].flow_parent == null or prepared[parent].model.inline_px64 != null or
                 block.flex_row == null or block.relative_width != 100 or block.box_sizing != .border_box or
@@ -4580,7 +4588,7 @@ fn placeOwnedAutoColumn(blocks: []const Block, prepared: *[max_blocks]Prepared, 
         cursor += @as(u64, @intCast(child.margin.top)) * unit;
         const y = cursor + inset.top * unit;
         if (y + item.height_64 > @as(u64, max_document_height) * unit) return error.InputLimit;
-        item.x += inset.left;
+        item.x = item.model.x;
         item.y_64 = @intCast(y);
         cursor += item.height_64 + @as(u64, @intCast(child.margin.bottom)) * unit;
         members += 1;
@@ -5076,6 +5084,39 @@ fn modelForFractional(opt: Options, block: Block, containing_px64: ?u32) LayoutE
 /// but represent its signed origin in the parent's nonnegative border space.
 /// A negative physical margin can borrow only the corresponding parent
 /// padding, never cross the border or require negative document coordinates.
+fn modelForOwnedColumnItem(opt: Options, block: Block, parent: BoxModel, start: bool) LayoutError!BoxModel {
+    if (parent.inline_px64 != null or block.percent_padding.any() or !std.meta.eql(block.percent_margin, Margins{}) or
+        block.auto_margin.left or block.auto_margin.right or block.rtl_containing or block.aspect_ratio != null or
+        block.flow_root or block.fractional_width != null or block.relative_width != null or block.stretch.any() or
+        block.min_width != null or block.max_width != null or block.intrinsic_width != null)
+        return error.UnsupportedNestedFlex;
+    const left = @as(i64, parent.content_inset.left) + block.margin.left;
+    const right = @as(i64, parent.content_inset.right) + block.margin.right;
+    // A signed margin may overlap the parent's border, but cannot place
+    // the item outside the parent's border space in this bounded model.
+    if (left < 0 or right < 0 or @max(left, right) > max_viewport_axis)
+        return error.UnsupportedNestedFlex;
+    var local = opt;
+    local.width += parent.content_inset.horizontal();
+    if (local.width > max_viewport_axis) return error.UnsupportedNestedFlex;
+    var projected = block;
+    projected.margin.left = @intCast(left);
+    projected.margin.right = @intCast(right);
+    var result = try modelFor(local, projected);
+    if (start and block.content_width == null) {
+        if (!block.owned_column_text or block.owned_auto_column_gap != null or block.text.len == 0)
+            return error.UnsupportedNestedFlex;
+        const measured = try intrinsicInlineSize(block);
+        const available = result.content_width * subpixels_per_px;
+        if (measured.min_64 > available) return error.UnsupportedNestedFlex;
+        const used = @min(measured.max_64, available);
+        result.content_width = used / subpixels_per_px;
+        if (used % subpixels_per_px != 0) result.inline_px64 = used;
+    }
+    return result;
+}
+
+/// Measure the auto-width flex carrier in the bounded ordinary lane.
 fn modelForNestedFlex(opt: Options, block: Block, parent: BoxModel) LayoutError!BoxModel {
     // In this logical-axis subset, a zero-margin border-box at width:100%
     // has the same used inline size as auto. Refuse fractional parent bases
@@ -5363,7 +5404,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
     if (block.font) |font| return .{ .trusted = .{
         .text = block.text,
         .font = font,
-        .width_64 = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf or block.grid_card_text != null) model.exactWidth() else model.content_width * subpixels_per_px,
+        .width_64 = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) model.exactWidth() else model.content_width * subpixels_per_px,
         .white_space = block.white_space,
         .overflow_wrap = block.overflow_wrap,
         .simple_wrap = simpleWrapForBlock(block),
@@ -7528,4 +7569,38 @@ test "owned auto columns keep source boxes, line wrapping, list indentation and 
     try std.testing.expectEqual(@as(u32, 70), boxes[3].rect.width);
     try std.testing.expectEqual(boxes[3].rect.y + 32 + 5, boxes[4].rect.y);
     try std.testing.expectEqual((boxes[4].rect.y + 9) * unit, got.document_height_64 orelse got.document_height * unit);
+}
+
+test "owned start-aligned members preserve signed origin and shaped exact widths" {
+    const unit = subpixels_per_px;
+    const opt: Options = .{ .width = 80, .height = 200, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const font = TextMetrics{
+        .face = .{ .face_id = 1, .normal_line_height = 16, .ascent_64 = 11*unit, .descent_64 = 3*unit, .advances_64 = @splat(5*unit + 17) },
+        .line_height = 16,
+        .font_px = 14,
+    };
+    var blocks = [_]Block{
+        .{ .id = 7, .text = "", .owned_auto_column_gap = 8, .border_edges = .{ .left = 1 } },
+        .{ .id = 12, .text = "", .flow_parent = 0, .owned_auto_column_gap = 4, .owned_auto_column_start = true, .margin = .{ .left = -1 } },
+        .{ .id = 13, .text = "Abc", .flow_parent = 1, .owned_column_text = true, .font = &font, .padding = .{ .left = 4 }, .border_edges = .{ .left = 1 } },
+        .{ .id = 14, .text = "Abc Abc Abc Abc Abc Abc", .flow_parent = 1, .owned_column_text = true, .font = &font, .padding = .{ .left = 4 }, .border_edges = .{ .left = 1 } },
+    };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [3]Line = undefined;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 0), boxes[1].rect.x);
+    try std.testing.expectEqual(@as(u32, 80), boxes[1].rect.width);
+    try std.testing.expectEqual(@as(u32, 13), boxes[2].id);
+    try std.testing.expectEqual(@as(u32, 0), boxes[2].rect.x);
+    try std.testing.expectEqual(@as(u32, 5*unit + 3*(5*unit + 17)), boxes[2].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 5*unit), lines[0].font.?.x_64);
+    try std.testing.expectEqual(@as(u32, 80), boxes[3].rect.width);
+    try std.testing.expectEqual(@as(u32, 20), boxes[3].rect.y);
+    try std.testing.expectEqual(@as(usize, 2), boxes[3].line_count);
+    const before_boxes = boxes;
+    const before_lines = lines;
+    blocks[1].margin.left = -2;
+    try std.testing.expectError(error.UnsupportedNestedFlex, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(before_boxes, boxes);
+    try std.testing.expectEqualDeep(before_lines, lines);
 }

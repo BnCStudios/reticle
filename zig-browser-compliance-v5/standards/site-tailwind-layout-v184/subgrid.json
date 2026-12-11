@@ -1,0 +1,159 @@
+{
+  "fixture": "a36da64d7526c809f763f1f03d8e61d9b4b828fb1d077c253d715a1333809cc6",
+  "renderer": "f93db5c1f82ec864cd3d44de4a43b4fc8755eca9dfe3c3c5435dd63513bbc231",
+  "positives": {
+    "360": {
+      "chromium": {
+        "carrier": [
+          75,
+          13,
+          269,
+          42
+        ],
+        "member": [
+          75,
+          13,
+          269,
+          42
+        ],
+        "target": [
+          313,
+          24,
+          24,
+          10
+        ],
+        "root": [
+          0,
+          13,
+          360,
+          42
+        ],
+        "offsetParent": "SECTION"
+      },
+      "zig_target": [
+        313.0,
+        24.0,
+        24.0,
+        10.0
+      ],
+      "rgb_sha256": "4f2a808b4c0e85e9994640e1bced2d552a1df8316aed58b6c4b501b40385107a"
+    },
+    "320": {
+      "chromium": {
+        "carrier": [
+          83,
+          13,
+          221,
+          52
+        ],
+        "member": [
+          83,
+          13,
+          221,
+          52
+        ],
+        "target": [
+          261,
+          22,
+          24,
+          10
+        ],
+        "root": [
+          0,
+          13,
+          320,
+          52
+        ],
+        "offsetParent": "SECTION"
+      },
+      "zig_target": [
+        261.0,
+        22.0,
+        24.0,
+        10.0
+      ],
+      "rgb_sha256": "2d47f336382b5651c08fa1c921ea59753acdd83eed8dd4294d5f8722958eaf28"
+    },
+    "680": {
+      "chromium": {
+        "carrier": [
+          73,
+          13,
+          591,
+          68
+        ],
+        "member": [
+          73,
+          13,
+          591,
+          68
+        ],
+        "target": [
+          609,
+          14,
+          24,
+          10
+        ],
+        "root": [
+          0,
+          13,
+          680,
+          68
+        ],
+        "offsetParent": "SECTION"
+      },
+      "zig_target": [
+        609.0,
+        14.0,
+        24.0,
+        10.0
+      ],
+      "rgb_sha256": "0325573310353f0cf97b027a337f6652d73abf79e5e4428730432041218fb731"
+    },
+    "1280": {
+      "chromium": {
+        "carrier": [
+          314,
+          13,
+          950,
+          88
+        ],
+        "member": [
+          314,
+          13,
+          950,
+          88
+        ],
+        "target": [
+          1230,
+          30,
+          24,
+          10
+        ],
+        "root": [
+          0,
+          13,
+          1280,
+          88
+        ],
+        "offsetParent": "SECTION"
+      },
+      "zig_target": [
+        1230.0,
+        30.0,
+        24.0,
+        10.0
+      ],
+      "rgb_sha256": "3e154d08f631b2037fa28f7a865bca5b4f7dbe70524af2905087aae4c4ee2eb0"
+    }
+  },
+  "negative": {
+    "nonzero_relative_inset": "zig-styled-browser: UnsupportedPositionScope",
+    "overflowing_overlay": "zig-styled-browser: UnsupportedPositionContainingBlock",
+    "fractional_carrier": "zig-styled-browser: UnsupportedPositionContainingBlock",
+    "later_paint": "zig-styled-browser: UnsupportedRelativeSubgridPaint",
+    "overlay_z_index": "zig-styled-browser: UnsupportedRelativeSubgridPaint",
+    "unowned_static_position": "zig-styled-browser: UnsupportedRelativeSubgridPaint",
+    "effect_isolation": "zig-styled-browser: UnsupportedRelativeSubgridPaint"
+  }
+}

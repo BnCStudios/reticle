@@ -276,9 +276,22 @@ pub const StockCapture = struct {
         const self: *StockCapture = @ptrCast(@alignCast(raw));
         return self.source.finished();
     }
+    fn exactTailwindPlanSource(raw: *anyopaque) bool {
+        const self: *StockCapture = @ptrCast(@alignCast(raw));
+        return self.host.profile == .tailwind and self.source.profile == .tailwind and
+            self.source.binding.authenticated and self.source.finished();
+    }
+
     fn sink(self: *StockCapture) intake.CaptureFaceSink {
         self.source = .{ .profile = self.host.profile };
-        return .{ .ctx = self, .prepare = prepare, .enroll = enroll, .complete = complete, .broad_class_inventory = self.host.profile == .vercel };
+        return .{
+            .ctx = self,
+            .prepare = prepare,
+            .enroll = enroll,
+            .complete = complete,
+            .broad_class_inventory = self.host.profile == .vercel,
+            .exact_tailwind_plan_source = if (self.host.profile == .tailwind) exactTailwindPlanSource else null,
+        };
     }
 
     pub fn expected(self: *const StockCapture) usize {

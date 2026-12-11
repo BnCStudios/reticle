@@ -1763,6 +1763,7 @@ const Plan = struct {
     /// Scoped in-flow grid container with no current relative displacement.
     /// Its author relative positioning remains intact.
     owned_zero_offset_grid: bool = false,
+    owned_relative_subgrid: bool = false,
     owned_static_normal_flow_grid: bool = false,
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
@@ -1809,11 +1810,41 @@ const Plan = struct {
     positioned_parent: ?usize = null,
     owned_auto_port: ?usize = null,
     owned_auto_column_gap: ?u32 = null,
+    owned_auto_column_start: bool = false,
+    owned_column_text: bool = false,
     static_position_parent: ?usize = null,
     inline_static_block_start: bool = false,
 };
 
-fn addPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, state: State, button: bool, authored_style: cascade.Style) !usize {
+// The larger allocation belongs only to the immutable Tailwind planning
+// transaction. It changes neither layout arrays nor their acceptance bound.
+const exact_tailwind_plan_limit = 768;
+const max_exact_tailwind_plan_bytes = 16 * 1024 * 1024;
+comptime {
+    if (exact_tailwind_plan_limit * @sizeOf(Plan) > max_exact_tailwind_plan_bytes)
+        @compileError("exact Tailwind plan allocation exceeds its byte budget");
+}
+
+fn planCapacity(prefs: Preferences, options: layout.Options, authenticated_archive: bool, fixed_stock_interaction: bool, has_container_stage: bool) usize {
+    if (!authenticated_archive or !fixed_stock_interaction or has_container_stage or
+        !prefs.fragmentless_initial_snapshot or prefs.navigation_links or
+        prefs.color != .light or prefs.motion != .no_preference or prefs.linked_css_byte_input != .legacy or
+        prefs.expanded_capture_css_budget or prefs.recovered_static_html or prefs.recovered_static_xhtml or prefs.plain_root_programmatic or prefs.plain_root_wheel or
+        prefs.pinned_ahem != null or prefs.offline_images != null or
+        prefs.linked_container_generation != null or prefs.authored_container_generation != null or
+        options.scroll_y != 0 or options.width != 1280 or options.height != 800)
+        return layout.max_blocks;
+    const sink = prefs.capture_faces orelse return layout.max_blocks;
+    const attest = sink.exact_tailwind_plan_source orelse return layout.max_blocks;
+    return if (attest(sink.ctx)) exact_tailwind_plan_limit else layout.max_blocks;
+}
+
+fn requirePlanMaterialization(count: usize) !void {
+    // Larger source storage does not prove larger layout or paint arrays.
+    if (count > layout.max_blocks) return error.UnsupportedExpandedPlanLayout;
+}
+
+fn addPlan(plans: []Plan, count: *usize, index: usize, state: State, button: bool, authored_style: cascade.Style) !usize {
     var style = authored_style;
     style.overflow_wrap = state.computed.style.overflow_wrap;
     style.text_wrap_style = state.computed.style.text_wrap_style;
@@ -1850,7 +1881,7 @@ fn noPointerAction(original: layout.Box) layout.Box {
     return projected;
 }
 
-fn bodyInlinePlan(plans: *[layout.max_blocks]Plan, count: *usize, active: *?usize, index: usize, body: State) !usize {
+fn bodyInlinePlan(plans: []Plan, count: *usize, active: *?usize, index: usize, body: State) !usize {
     if (active.*) |slot| return slot;
     const slot = try addPlan(plans, count, index, body, false, .{});
     plans[slot].anonymous_body = true;
@@ -1863,7 +1894,7 @@ fn ownerComputed(plan: Plan, states: []const State, body: State) cascade.Compute
     return if (plan.anonymous_body) body.computed else states[plan.id - 1].computed;
 }
 
-fn addGeneratedPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, after: bool, style: cascade.Style) !void {
+fn addGeneratedPlan(plans: []Plan, count: *usize, index: usize, after: bool, style: cascade.Style) !void {
     if (hiddenVisibility(style)) return error.UnsupportedVisibilityScope;
     if (count.* == plans.len) return error.InputLimit;
     if (style.hasCornerPaint()) return error.UnsupportedCornerPaintScope;
@@ -2320,7 +2351,7 @@ fn ordinaryClearanceMarginLeaf(plan: Plan) bool {
 /// descendant has a real computed clear declaration. Each ancestor owns
 /// exactly one authored block child and no text run; earlier paint/order
 /// cannot be retroactively changed.
-fn materializeClearAncestors(plans: *[layout.max_blocks]Plan, count: *usize, doc: dom.Document, at: usize, body_index: ?usize, states: []State) !?usize {
+fn materializeClearAncestors(plans: []Plan, count: *usize, doc: dom.Document, at: usize, body_index: ?usize, states: []State) !?usize {
     var candidates: [cascade.max_ancestors]usize = undefined;
     var length: usize = 0;
     var child = at;
@@ -4711,7 +4742,11 @@ const BodyFlow = struct {
                         .left = blocks[parent].border_width,
                     };
                     const rect = boxes[parent].rect;
-                    if (boxes[parent].precise != null or rect.width < border.left + border.right or rect.height < border.top + border.bottom)
+                    const relative_subgrid_box = placements[parent].position == .relative and
+                        blocks[parent].grid_owner != null and
+                        (if (blocks[parent].grid_template) |template| template.subgrid_columns else false);
+                    if (boxes[parent].precise != null or (relative_subgrid_box and boxes[parent].horizontal != null) or
+                        rect.width < border.left + border.right or rect.height < border.top + border.bottom)
                         return error.UnsupportedPositionContainingBlock;
                     containing = .{ .x = rect.x + border.left, .y = rect.y + border.top, .width = rect.width - border.left - border.right, .height = rect.height - border.top - border.bottom };
                 }
@@ -4797,7 +4832,9 @@ const BodyFlow = struct {
                 const y = try positioned.axisOrigin(.{ .before = t, .after = b }, containing.height, box.rect.height, margin.top, margin.bottom, placement.auto_top, placement.auto_bottom, auto_y, .vertical);
                 try positioned.shift(&box, lines, @as(i64, containing.x) + x, @as(i64, containing.y) + y, opt);
                 if (placement.parent) |parent| {
-                    if (placements[parent].position == .sticky and
+                    const relative_subgrid_box = placements[parent].position == .relative and blocks[parent].grid_owner != null and
+                        (if (blocks[parent].grid_template) |template| template.subgrid_columns else false);
+                    if ((placements[parent].position == .sticky or relative_subgrid_box) and
                         (box.horizontal != null or box.precise != null or !containmentRect(containing, box.rect)))
                         return error.UnsupportedPositionContainingBlock;
                 }
@@ -4881,8 +4918,8 @@ fn ownedAutoPortMembership(blocks: []const layout.Block, placements: []const pos
 fn ownedScrollportPaint(plan: Plan, block: layout.Block, host: bool) bool {
     const style = plan.style;
     const ink_confined = if (block.font) |font|
-        (font.face.tight_cell_ink or font.face.ordinary_cell_ink) and font.canFitInkInLine() and
-            block.inline_advances_64.len == 0 and block.inline_metric_runs.len == 0
+        ((font.face.tight_cell_ink or font.face.ordinary_cell_ink) and font.canFitInkInLine() and
+            block.inline_advances_64.len == 0 or (plan.owned_column_text and font.canFitWholeRunInkInLine())) and block.inline_metric_runs.len == 0
     else
         false;
     return (block.text.len == 0 or (!host and plan.flow_parent != null and ink_confined)) and
@@ -4967,18 +5004,37 @@ noinline fn publishOwnedAutoPort(
     const top = @as(i64, parent.rect.y) + @divExact(shift, unit);
     for (geometry[0..count], source[0..count], 0..) |b, at, j| {
         var box = b;
-        if (box.precise != null or box.horizontal != null or box.continuations != null or box.column_bands != null)
+        if (box.precise != null or box.continuations != null or box.column_bands != null)
             return error.UnsupportedOwnedScrollport;
+        if (box.horizontal != null) {
+            const column = flow[j].flow_parent orelse return error.UnsupportedOwnedScrollport;
+            if (!flow[column].owned_auto_column_start or box.horizontal.?.x_px64 % unit != 0)
+                return error.UnsupportedOwnedScrollport;
+        }
         box.first_line += line_base;
-        try positioned.shift(&box, lines, x, top, opt);
+        if (flow[j].font) |font| if (flow[j].text.len != 0 and
+            (!(font.face.tight_cell_ink or font.face.ordinary_cell_ink) or !font.canFitInkInLine() or flow[j].inline_advances_64.len != 0))
+        {
+            if (box.line_count != 1 or !font.canFitWholeRunInkInLine()) return error.UnsupportedOwnedScrollportPaint;
+            const only = lines[box.first_line];
+            if (only.byte_start != 0 or only.byte_end != flow[j].text.len) return error.UnsupportedOwnedScrollportPaint;
+        };
+        try positioned.shiftOwnedColumnItem(&box, lines, x, top, opt);
         if (j != 0) if (box.visible) |v| {
             const clip = boxes[index].rect;
             const x0 = @max(v.x, clip.x);
             const x1 = @min(v.x + v.width, clip.x + clip.width);
             const y0 = @max(v.y, clip.y);
             const y1 = @min(v.y + v.height, clip.y + clip.height);
-            const wholly_inside_port = containmentRect(clip, box.rect);
-            const wholly_outside_port = box.rect.x + box.rect.width <= clip.x or box.rect.x >= clip.x + clip.width or
+            // A device-snapped short anchor can appear wholly inside the
+            // port while its fractional geometry still crosses the edge.
+            const exact_start = if (box.horizontal) |h| h.x_px64 else box.rect.x * unit;
+            const exact_end = if (box.horizontal) |h| h.x_px64 + h.width_px64 else (box.rect.x + box.rect.width) * unit;
+            const clip_start = clip.x * unit;
+            const clip_end = (clip.x + clip.width) * unit;
+            const wholly_inside_port = exact_start >= clip_start and exact_end <= clip_end and
+                box.rect.y >= clip.y and box.rect.y + box.rect.height <= clip.y + clip.height;
+            const wholly_outside_port = exact_end <= clip_start or exact_start >= clip_end or
                 box.rect.y + box.rect.height <= clip.y or box.rect.y >= clip.y + clip.height;
             const block = blocks[at];
             const border = block.border_edges orelse positioned.uniformInsets(block.border_width);
@@ -6057,6 +6113,39 @@ fn validateZeroOffsetGridPaint(plans: []const Plan, placements: []const position
     }
 }
 
+fn validateRelativeSubgridPaint(plans: []const Plan, placements: []const positioned.Placement, blocks: []const layout.Block, doc: dom.Document) !void {
+    for (plans, placements, 0..) |carrier, placement, carrier_index| {
+        if (!carrier.owned_relative_subgrid) continue;
+        if (placement.position != .relative or placement.level != null or carrier.grid_owner == null or
+            carrier.id == 0 or carrier.id > doc.nodes.len)
+            return error.UnsupportedRelativeSubgridPaint;
+        var detached = false;
+        for (plans[carrier_index + 1 ..], placements[carrier_index + 1 ..], blocks[carrier_index + 1 ..]) |child, child_place, box| {
+            if (child.id == 0 or child.id > doc.nodes.len) return error.UnsupportedRelativeSubgridPaint;
+            if (!isDescendant(doc, child.id - 1, carrier.id - 1)) continue;
+            if (!staticFlexStackStyle(child.style) or !stickyViewportVisible(child.style) or
+                child.generated or child.block or child.navigation_href != null or child_place.level != null or
+                child.style.isolation != null or hasBackgroundImage(child.style) or child.style.box_shadow != null or
+                child.style.outline_style != null or child.style.hasCornerPaint() or hasPhysicalBorder(child.style))
+                return error.UnsupportedRelativeSubgridPaint;
+            if (child_place.position == .absolute) {
+                const css = child.style;
+                // A solid, empty block is painted after the in-flow children
+                // only when it is the final source-owned box in this lane.
+                if (detached or child_place.parent != carrier_index or child.grid_owner != null or
+                    child.flow_parent != null or box.text.len != 0 or child.grid_template != null or
+                    !zeroRowMargins(css) or !zeroIntrinsicPadding(css) or (css.width == null or css.width.? != .px) or
+                    fixedHeight(css.height) == null or (css.background_color == null or css.background_color.?.a != 255) or
+                    (isAutoPositionInset(css.left) == isAutoPositionInset(css.right)) or
+                    (isAutoPositionInset(css.top) == isAutoPositionInset(css.bottom)))
+                    return error.UnsupportedRelativeSubgridPaint;
+                detached = true;
+            } else if (detached or child_place.position != .static or child.grid_owner != carrier_index or
+                child.grid_template != null or box.text.len != 0) return error.UnsupportedRelativeSubgridPaint;
+        }
+    }
+}
+
 fn ownedIntrinsicFlowStyle(style: cascade.Style) bool {
     return (style.position orelse .static) == .static and (style.float orelse .none) == .none and
         (style.opacity orelse 1) == 1 and !hasTranslation(style) and !style.hasCornerPaint() and
@@ -7015,8 +7104,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         return;
     }
     // Document-owned bounded storage avoids scaling the process stack with the style record.
-    const plans = try allocator.create([layout.max_blocks]Plan);
-    defer allocator.destroy(plans);
+    const plans = try allocator.alloc(Plan, planCapacity(prefs, options, authenticated_archive, fixed_stock_interaction, container_stage != null));
+    defer allocator.free(plans);
     var isolation_hosts: [16]usize = undefined;
     var isolation_host_count: usize = 0;
     var fixed_subtree_node: ?usize = null;
@@ -8020,7 +8109,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             container_stage != null or options.scroll_y != 0 or style.display != .flex or
                             (style.position orelse .static) != .static or flex_item or grid_item or state.within_flex_item or
                             generated.active() or generated.first_letter != null or generated_scope_count != 0 or
-                            !isAny(tag, &.{ "div", "nav", "ul", "ol", "section", "aside" }) or
+                            !isAny(tag, &.{ "div", "nav", "ul", "ol", "section", "aside", "li" }) or
                             style.height != null or style.min_height != null or style.max_height != null or
                             !stickyViewportVisible(style) or style.aspect_ratio != null or hasTranslation(style))
                             break :lane null;
@@ -8043,10 +8132,24 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         }
                         const row = try mapFlexRow(style);
                         if (row.direction != .column or row.wrap or row.wrap_reverse or row.justify != .start or
-                            row.alignment != .stretch or row.align_content != null)
+                            (row.alignment != .stretch and style.align_items != .start and style.align_items != .flex_start) or row.align_content != null or
+                            (dom.eq(tag, "li") and (fore.owned_auto_column_gap == null or fore.style.list_style != .none or
+                                !isAny(doc.nodes[parent].value, &.{ "ul", "ol" }))))
                             break :lane null;
                         break :lane row.row_gap;
                     };
+                    const owned_column_start = owned_column_gap != null and
+                        (style.align_items == .start or style.align_items == .flex_start);
+                    const owned_column_anchor = anchor: {
+                        const owner = state.owner orelse break :anchor false;
+                        if (!fixed_stock_interaction or prefs.navigation_links or !trusted or !dom.eq(tag, "a") or
+                            !plans[owner].owned_auto_column_start or node.parent == null or plans[owner].id != node.parent.? + 1 or
+                            !hasOnlyInlineChildren(doc, i) or generated.active() or generated_scope_count != 0 or
+                            (style.display != null and style.display != .inline_box and style.display != .inline_block and style.display != .block))
+                            break :anchor false;
+                        break :anchor true;
+                    };
+                    if (owned_column_anchor) style.display = .block;
                     if (owned_column_gap != null) {
                         // This is a proof-driven flow model, not a style
                         // override in the cascade. Real nested flex columns
@@ -8574,6 +8677,19 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         !prefs.navigation_links and !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
                         !is_float and !clear and !is_flow_root and !unproved_direction and !button and
                         normalBlockTag(tag);
+                    const relative_subgrid = carrier: {
+                        const owner = grid_parent orelse break :carrier false;
+                        if (!is_grid or !flex_item or position != .relative or !fixed_stock_interaction or !standards_body or
+                            receipt == null or prefs.navigation_links or node.parent == null or plans[owner].id != node.parent.? + 1 or
+                            plans[owner].grid_template == null or !flatFlexStackPosition(style) or !staticFlexStackStyle(style) or
+                            !stickyViewportVisible(style) or hiddenVisibility(style) or !normalBlockTag(tag) or
+                            !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or !zeroRowMargins(style) or !noUsedSize(style) or
+                            style.box_shadow != null or style.outline_style != null or hasBackgroundImage(style) or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            is_float or clear or is_flow_root or unproved_direction or button)
+                            break :carrier false;
+                        break :carrier if (style.grid_template_columns) |tracks| tracks.subgrid else false;
+                    };
                     if (position != .static) {
                         const absolute_clipped_control = clipped_control_label and position == .absolute and
                             !isDirectBodyChild(doc, i, body_index) and state.positioned_parent != null and
@@ -8585,8 +8701,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             isAutoPositionInset(style.left) and isAutoPositionInset(style.bottom) and
                             style.z_index == null and options.scroll_y == 0;
                         if (absolute_clipped_control) style.display = .block;
-                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or (flex_item and !ordered_grid_column and !relative_grid_cell) or
-                            (is_flex and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column) or
+                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or (flex_item and !ordered_grid_column and !relative_grid_cell and !relative_subgrid) or
+                            (is_flex and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column and !relative_subgrid) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
                             (!absolute_clipped_control and !absolute_svg_leaf and card_owner == null and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
                             return error.UnsupportedPositionScope;
@@ -8978,7 +9094,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                     };
                     const owned_intrinsic_inner = owned_flex_chain != null and is_flex;
                     const nested_column_subgrid = is_grid and flex_item and grid_parent != null and
-                        standards_body and receipt != null and position == .static and !generated.active() and opacity == 1 and
+                        standards_body and receipt != null and (position == .static or relative_subgrid) and !generated.active() and opacity == 1 and
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
@@ -9086,7 +9202,9 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             !solePlainInlineAnchor(doc, parent, i)) break :direct_grid_band null;
                         break :direct_grid_band owner;
                     };
-                    if (state.within_flex_item and !detached_grid_cell_child and responsive_candidate == null and grid_band_holder == null and anchor_flex_holder == null and primary_flex_holder == null and !owned_intrinsic_inner and !ordinary_flex_descendant and
+                    const owned_subgrid_absolute = position == .absolute and
+                        (if (position_parent) |parent| plans[parent].owned_relative_subgrid else false);
+                    if (state.within_flex_item and !detached_grid_cell_child and !owned_subgrid_absolute and responsive_candidate == null and grid_band_holder == null and anchor_flex_holder == null and primary_flex_holder == null and !owned_intrinsic_inner and !ordinary_flex_descendant and
                         !(if (state.owner) |owner| plans[owner].inline_svg_child == i or
                             (plans[owner].card_weight_suffix and dom.eq(tag, "b") and node.parent != null and
                                 plans[owner].id == node.parent.? + 1 and computed.style.color != null and computed.style.color.?.a == 0) else false) and
@@ -9773,10 +9891,11 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                                 plans[owner].card_pseudos = card_pseudos;
                             }
                             plans[owner].owned_zero_offset_grid = zero_offset_relative_grid;
+                            plans[owner].owned_relative_subgrid = relative_subgrid;
                             plans[owner].owned_static_normal_flow_grid = owned_static_normal_flow_grid != null;
                             if (zero_offset_relative_grid or owned_static_normal_flow_grid != null)
                                 plans[owner].grid_template.?.pinned_equal_flex_rounding = true;
-                            if (zero_offset_relative_grid) state.positioned_parent = owner;
+                            if (zero_offset_relative_grid or relative_subgrid) state.positioned_parent = owner;
                             if (nested_column_subgrid) {
                                 const parent = grid_parent.?;
                                 if (node.parent == null or plans[parent].id != node.parent.? + 1 or plans[parent].grid_template == null)
@@ -9923,7 +10042,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
                             hasTranslation(style) or hasTranslation(owner_style) or
                             generated.active() or generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
-                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list) or (owner_style.display != null and owner_style.display != .block) or
+                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list and plans[owner].owned_auto_column_gap == null) or (owner_style.display != null and owner_style.display != .block) or
                             !(normalBlockTag(tag) or ordinary_heading or dom.eq(tag, "p") or style.display == .block or marker_free_item) or
                             marginIsNegative(style.margin_bottom))
                             break :parent null;
@@ -9992,7 +10111,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedBodyMarginCollapse;
-                        if (standards_body and !position.outOfFlow() and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
+                        if (standards_body and !position.outOfFlow() and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)) and
+                            (nested_parent == null or plans[nested_parent.?].owned_auto_column_gap == null))
                             return error.UnsupportedBodyGeometryOverflow;
                         state.button = button;
                         state.disabled = button and indexes[i].element.?.disabled;
@@ -10134,6 +10254,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         plans[state.owner.?].positioned_parent = position_parent;
                         plans[state.owner.?].owned_auto_port = owned_auto_port;
                         plans[state.owner.?].owned_auto_column_gap = owned_column_gap;
+                        plans[state.owner.?].owned_auto_column_start = owned_column_start;
+                        plans[state.owner.?].owned_column_text = owned_column_anchor;
                         plans[state.owner.?].static_position_parent = static_position_parent;
                         plans[state.owner.?].inline_static_block_start = inline_static_block_start;
                         if (position == .sticky or position == .relative or position.outOfFlow()) state.positioned_parent = state.owner;
@@ -10280,6 +10402,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             return error.UnsupportedPositionContainingBlock;
         _ = try addPlan(plans, &count, root.index, states[root.index], false, root.style);
     }
+    try requirePlanMaterialization(count);
     var containing_rtl: [layout.max_blocks]bool = @splat(false);
     var observed_rtl = explicit_rtl_attribute or body_strut.computed.style.direction == .rtl;
     for (states) |state| {
@@ -10904,6 +11027,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 (plan.style.display == null or plan.style.display == .block),
             .flow_parent = plan.flow_parent,
             .owned_auto_column_gap = plan.owned_auto_column_gap,
+            .owned_auto_column_start = plan.owned_auto_column_start,
+            .owned_column_text = plan.owned_column_text,
             .replaced_block_height_64 = if (plan.replaced_block_size) |dims| dims.height_64 else null,
             .terminal_block_height_64 = plan.terminal_block_height_64,
             .flex_row = plan.flex_row,
@@ -11132,6 +11257,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     var owned_static_stack: [layout.max_blocks]?i64 = @splat(null);
     try buildOwnedFlexStack(plans[0..count], placements[0..count], doc, &owned_static_stack);
     try validateZeroOffsetGridPaint(plans[0..count], placements[0..count], doc);
+    try validateRelativeSubgridPaint(plans[0..count], placements[0..count], blocks[0..count], doc);
     const owned_auto_ports = try ownedAutoPortMembership(blocks[0..count], placements[0..count]);
     for (plans[0..count], blocks[0..count], owned_auto_ports[0..count], 0..) |plan, block, owner, at| if (owner) |port| {
         if (!root_viewport_overflow_visible or !ownedScrollportPaint(plan, block, at == port))
@@ -12219,7 +12345,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         }
         const relative_grid_parent = parent: {
             const owner = plan.grid_owner orelse break :parent null;
-            break :parent if (plans[owner].owned_zero_offset_grid or plans[owner].owned_static_normal_flow_grid) owner else null;
+            break :parent if (plans[owner].owned_zero_offset_grid or plans[owner].owned_relative_subgrid or plans[owner].owned_static_normal_flow_grid) owner else null;
         };
         const capped_paint_parent = paint: {
             const owner = plan.admitted_flex_owner orelse break :paint null;
@@ -18334,4 +18460,61 @@ test "ordered heading only projects empty no-ink overlay in fixed links-disabled
     overlay.background_color = null;
     overlay.animation_effect = .possible;
     try std.testing.expect(!inklessColumnHeadingOverlay(overlay));
+}
+
+test "authenticated Tailwind expands only owned plan storage, not materialization" {
+    const T = struct {
+        fn enroll(_: *anyopaque, _: []const u8) bool { return true; }
+        fn attest(raw: *anyopaque) bool {
+            const verified: *const bool = @ptrCast(@alignCast(raw));
+            return verified.*;
+        }
+    };
+    var verified = true;
+    var prefs: Preferences = .{
+        .fragmentless_initial_snapshot = true,
+        .capture_faces = .{ .ctx = &verified, .enroll = T.enroll, .exact_tailwind_plan_source = T.attest },
+    };
+    const options: layout.Options = .{ .width = 1280, .height = 800 };
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(.{}, options, true, true, false));
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, options, false, true, false));
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, options, true, false, false));
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, options, true, true, true));
+    verified = false;
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, options, true, true, false));
+    verified = true;
+    var off_viewport = options;
+    off_viewport.width = 1281;
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, off_viewport, true, true, false));
+    prefs.navigation_links = true;
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, options, true, true, false));
+    prefs.navigation_links = false;
+    prefs.color = .dark;
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, options, true, true, false));
+    prefs.color = .light;
+    prefs.motion = .reduce;
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, options, true, true, false));
+    prefs.motion = .no_preference;
+    prefs.linked_css_byte_input = .utf8_document;
+    try std.testing.expectEqual(@as(usize, 256), planCapacity(prefs, options, true, true, false));
+    prefs.linked_css_byte_input = .legacy;
+    try std.testing.expectEqual(@as(usize, 768), planCapacity(prefs, options, true, true, false));
+
+    const plan_allocator = std.testing.allocator;
+    const plans = try plan_allocator.alloc(Plan, exact_tailwind_plan_limit);
+    defer plan_allocator.free(plans);
+    var count: usize = 0;
+    for (0..layout.max_blocks) |i| _ = try addPlan(plans[0..layout.max_blocks], &count, i, .{}, false, .{});
+    try requirePlanMaterialization(count);
+    try std.testing.expectError(error.InputLimit, addPlan(plans[0..layout.max_blocks], &count, count, .{}, false, .{}));
+    try std.testing.expectEqual(@as(usize, 256), count);
+    try std.testing.expectEqual(@as(u32, 256), plans[count - 1].id);
+
+    for (layout.max_blocks..plans.len) |i| _ = try addPlan(plans, &count, i, .{}, false, .{});
+    try std.testing.expectError(error.InputLimit, addPlan(plans, &count, count, .{}, false, .{}));
+    try std.testing.expectEqual(@as(usize, 768), count);
+    try std.testing.expectEqual(@as(u32, 768), plans[count - 1].id);
+    try std.testing.expectError(error.UnsupportedExpandedPlanLayout, requirePlanMaterialization(count));
+    std.debug.print("plan slots default={d} exact={d}; record={d} bytes; exact allocation={d} bytes\n",
+        .{ layout.max_blocks, exact_tailwind_plan_limit, @sizeOf(Plan), exact_tailwind_plan_limit * @sizeOf(Plan) });
 }
