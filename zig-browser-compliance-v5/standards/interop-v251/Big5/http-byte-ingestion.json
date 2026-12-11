@@ -1,0 +1,85 @@
+{
+  "scope": "actual byte-ingestion sizes and provenance; ASCII sibling paints, visible East Asian glyphs held; exhaustive decoder oracle separate",
+  "renderer_sha256": "167e0094b16964d1f48678f28c046d5b4001c47b03c80a6b6b3a9bbae55bac3b",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cases": [
+    {
+      "name": "big5_transport",
+      "transport_mime": "text/html; charset=cn-big5",
+      "chromium_character_set": "Big5",
+      "native_encoding": "big5",
+      "decoder_provenance": "transport",
+      "chromium_decoded_text": "中文",
+      "profiles": {
+        "ascii_paint": {
+          "body_sha256": "5423a3b3cdc15863125b52c404a2c18c953c66a54b11b4b499d227ee3e3d2d2e",
+          "returncode": 0,
+          "stdout_bytes": 2716,
+          "archive_paths": [
+            "/page"
+          ]
+        },
+        "unicode_paint_held": {
+          "body_sha256": "1f5bedd773dd9b8d6d8ea7d1deeeec932f0e6aa6bd91599171912fa5887749dc",
+          "returncode": 1,
+          "stdout_bytes": 0,
+          "archive_paths": [
+            "/page"
+          ]
+        }
+      }
+    },
+    {
+      "name": "big5_meta",
+      "transport_mime": "text/html",
+      "chromium_character_set": "Big5",
+      "native_encoding": "big5",
+      "decoder_provenance": "meta_prescan",
+      "chromium_decoded_text": "中文𧉧",
+      "profiles": {
+        "ascii_paint": {
+          "body_sha256": "151779f0e9a52d535780c87d5b4de091a7c69cf246a81bb68b88703312bfa0f9",
+          "returncode": 0,
+          "stdout_bytes": 2716,
+          "archive_paths": [
+            "/page"
+          ]
+        },
+        "unicode_paint_held": {
+          "body_sha256": "d05e7ed84c3b4145aa5e808eadda4bb0b62a5bfd425d960b7e5f80fb76095f44",
+          "returncode": 1,
+          "stdout_bytes": 0,
+          "archive_paths": [
+            "/page"
+          ]
+        }
+      }
+    },
+    {
+      "name": "big5_bom",
+      "transport_mime": "text/html; charset=Big5",
+      "chromium_character_set": "UTF-8",
+      "native_encoding": "utf-8",
+      "decoder_provenance": "bom",
+      "chromium_decoded_text": "中文",
+      "profiles": {
+        "ascii_paint": {
+          "body_sha256": "39b39bdf820e506d22a1c26df181b2c84e95d8a01080b45e182e16810a4d5bdc",
+          "returncode": 0,
+          "stdout_bytes": 2716,
+          "archive_paths": [
+            "/page"
+          ]
+        },
+        "unicode_paint_held": {
+          "body_sha256": "fa679dc9e166b051ed775865b9e3d385addec0e2673bd602183fd008d87353ed",
+          "returncode": 1,
+          "stdout_bytes": 0,
+          "archive_paths": [
+            "/page"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -926,14 +926,25 @@ fn invisibleText(value: []const u8, ctx: ColorCSSOM.Context) ?Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = 0 };
 }
 
-fn resolvePaintColor(paint: ColorPaint, current: Color) ParseError!Color {
+fn resolvePaintColor(paint: ColorPaint, current: Color, stock_rgba: bool) ParseError!Color {
     if (std.ascii.eqlIgnoreCase(paint.raw, "currentcolor")) return current;
     var color_buffer: [10]u8 = undefined;
     const rgba = @as(u32, current.r) << 24 | @as(u32, current.g) << 16 | @as(u32, current.b) << 8 | @as(u32, current.a);
     const text = std.fmt.bufPrint(&color_buffer, "#{x:0>8}", .{rgba}) catch unreachable;
     const ctx: ColorCSSOM.Context = .{ .current = text, .scheme = paint.scheme, .font_px = paint.font_px };
-    const c = ColorCSSOM.paintFunctionWithContext(paint.raw, ctx) orelse return invisibleText(paint.raw, ctx) orelse error.UncertifiedComputedValue;
-    return .{ .r = c[0], .g = c[1], .b = c[2] };
+    if (ColorCSSOM.paintFunctionWithContext(paint.raw, ctx)) |c|
+        return .{ .r = c[0], .g = c[1], .b = c[2] };
+    if (invisibleText(paint.raw, ctx)) |invisible| return invisible;
+    if (stock_rgba) {
+        // Same bounded typed SDR RGBA path as the already admitted stock
+        // literal foreground. Preserve channels and alpha independently;
+        // do not pre-composite against an assumed backdrop. Unproved gamut,
+        // missing components, and partial alpha rounding to 0/255 stay held.
+        const c = ColorCSSOM.paintSdrSample(paint.raw, ctx) orelse return error.UncertifiedComputedValue;
+        if (c[3] > 0 and c[3] < 255)
+            return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
+    }
+    return error.UncertifiedComputedValue;
 }
 
 fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
@@ -5222,7 +5233,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (deferred == .paint_color) {
         if (comptime !std.mem.eql(u8, field, "color")) unreachable;
         const palette = used_scheme orelse scheme_options.browser_default;
-        return try resolvePaintColor(.{ .raw = deferred.paint_color, .scheme = palette, .font_px = bases.em }, parent.style.color orelse systemRgb(.canvas_text, palette));
+        return try resolvePaintColor(.{ .raw = deferred.paint_color, .scheme = palette, .font_px = bases.em }, parent.style.color orelse systemRgb(.canvas_text, palette), bases.stock_legacy_rgba_foreground);
     }
     if (deferred == .system_color) {
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
@@ -5485,7 +5496,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             if (ColorCSSOM.isPaintFunction(value)) switch (ColorCSSOM.specified(value)) {
                 .valid => {
                     const palette = used_scheme orelse scheme_options.browser_default;
-                    return try resolvePaintColor(.{ .raw = value, .scheme = palette, .font_px = bases.em }, parent.style.color orelse systemRgb(.canvas_text, palette));
+                    return try resolvePaintColor(.{ .raw = value, .scheme = palette, .font_px = bases.em }, parent.style.color orelse systemRgb(.canvas_text, palette), bases.stock_legacy_rgba_foreground);
                 },
                 .invalid => {
                     if (color_inherits) |flag| flag.* = true;
@@ -10882,4 +10893,34 @@ test "winning literal transparent provenance is not rounded or inherited alpha" 
         try std.testing.expectEqual(entry.literal, used.background_color_literal_transparent);
         try std.testing.expectEqual(entry.alpha, if (used.style.background_color) |color| color.a else null);
     }
+}
+
+test "stock computed foreground functions retain bounded partial SDR RGBA" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const mem = arena.allocator();
+    const sheet = try mem.create(Program);
+    try parseCompactInto(
+        "button { --copy-white: #fff; color: color-mix(in oklab, var(--copy-white) 50%, transparent) }" ++
+            ".direct { color: color-mix(in srgb, red 25%, transparent) }" ++
+            ".wide { color: color-mix(in oklab, color(display-p3 1 0 0) 50%, transparent) }" ++
+            ".tiny { color: color-mix(in srgb, white .1%, transparent) }" ++
+            ".opaque { color: color-mix(in srgb, white, white) }" ++
+            ".clear { color: alpha(from blue / 0) }" ++
+            "span { color: inherit }",
+        .archive_initial_certified_linked, sheet, mem);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(.{ .tag = "button" }, &.{}, null, .{}, mem));
+    sheet.stock_legacy_rgba_foreground = true;
+    const white = try sheet.computeResolved(.{ .tag = "button" }, &.{}, null, .{}, mem);
+    try std.testing.expectEqual(@as(?Color, .{ .r = 255, .g = 255, .b = 255, .a = 128 }), white.style.color);
+    const red = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"direct"} }, &.{}, null, .{}, mem);
+    try std.testing.expectEqual(@as(?Color, .{ .r = 255, .g = 0, .b = 0, .a = 64 }), red.style.color);
+    const inherited = try sheet.computeResolved(.{ .tag = "span" }, &.{}, null, white, mem);
+    try std.testing.expectEqual(white.style.color, inherited.style.color);
+    for ([_][]const u8{ "wide", "tiny" }) |class|
+        try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(.{ .tag = "div", .classes = &.{class} }, &.{}, null, .{}, mem));
+    const opaque_color = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"opaque"} }, &.{}, null, .{}, mem);
+    try std.testing.expectEqual(@as(?Color, .{ .r = 255, .g = 255, .b = 255 }), opaque_color.style.color);
+    const clear = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"clear"} }, &.{}, null, .{}, mem);
+    try std.testing.expectEqual(@as(?Color, .{ .r = 0, .g = 0, .b = 255, .a = 0 }), clear.style.color);
 }

@@ -545,6 +545,7 @@ pub const State = struct {
         phase.* = .runtime;
         try execute.start();
         var result = try execute.program(true);
+        try execute.snapshotMappedArguments();
         execute.disconnectCells(0);
         try scratch.compact(&result);
         phase.* = null;
@@ -1230,6 +1231,7 @@ const Parser = struct {
     locals_bottom: usize = 0,
     arguments_local_floor: usize = 0,
     arguments_lexical_missing: bool = false,
+    argument_maps: [heap.max_objects]?ArgumentMap = @splat(null),
     return_value: Value = .undefined,
     thrown: Value = .undefined,
     cells: [max_cells]Cell = undefined,
@@ -1293,6 +1295,11 @@ const Parser = struct {
         callee: CallableRef,
         materialized: ?heap.Ref = null,
     };
+    const ArgumentMap = struct {
+        owner: heap.Ref,
+        cells: [max_args]?u16 = @splat(null),
+    };
+
     const Cell = struct { value: Value, initialized: bool, enumeration_lexical: bool = false };
     const Capture = struct { name: [max_name]u8, len: usize, immutable: bool, script_var: bool, cell: u16 };
     const Closure = struct { function: *const Declarations.Function, begin: u16, end: u16, lexical_this: ?Value, inferred_name: []const u8 = "", arguments_lexical_missing: bool = false };
@@ -3857,8 +3864,7 @@ const Parser = struct {
         while (tok.kind == .lparen) : (groups += 1) tok = try tokens.next();
         if (tok.kind != .name) return null;
         if (self.implicitArgumentsName(tok.bytes)) {
-            const view = self.arguments_view orelse return error.UnsupportedSyntax;
-            if (view.materialized == null and argumentsHasParameterMap(view)) return error.UnsupportedSyntax;
+            if (self.arguments_view == null) return error.UnsupportedSyntax;
             return null;
         }
         if (self.findBinding(tok.bytes) != null or numberConstant(tok.bytes) != null) return null;
@@ -4081,7 +4087,7 @@ const Parser = struct {
                     if (self.domBrand(p.object) != null) return error.HostRejected;
                     if (p.primitive_receiver != null) return .{ .boolean = true };
                     const string_fixed = try self.boxedStringOwn(p.object, p.key);
-                    const removed = if (string_fixed) false else try self.state.objects.delete(p.object, p.key);
+                    const removed = if (string_fixed) false else try self.deleteOwn(p.object, p.key);
                     if (!removed and self.tokens.strict) {
                         if (p.key.isLength() and (try self.state.objects.kind(p.object)) == .array)
                             return error.InvalidOperands; // preserve the older direct CLI contract
@@ -7696,7 +7702,7 @@ const Parser = struct {
             }
             if (p.key.isLength() and try self.state.objects.kind(current) == .array)
                 return .{ .owner = current, .value = .{ .number = @floatFromInt(try self.state.objects.length(current)) } };
-            if (try self.state.objects.descriptor(current, p.key)) |found|
+            if (try self.storedDescriptor(current, p.key)) |found|
                 return .{ .owner = current, .value = found.value, .accessor = found.accessor, .getter = found.getter orelse .undefined, .setter = found.setter orelse .undefined };
             if (own) return null;
             if (!self.errorRealmObserved() and p.key == .name and std.mem.eql(u8, p.key.name.slice(), "constructor")) {
@@ -7883,7 +7889,7 @@ const Parser = struct {
     fn jsonApplyRevive(self: *Parser, owner: heap.Ref, key: heap.Key, reviver: CallableRef, source: *const JsonSource, raw: []const u8, depth: usize) Error!void {
         const v = try self.jsonRevive(owner, key, reviver, source, raw, depth);
         if (v == .undefined) {
-            _ = self.state.objects.delete(owner, key) catch |err| switch (err) {
+            _ = self.deleteOwn(owner, key) catch |err| switch (err) {
                 error.IncompatibleDescriptor => false,
                 else => return err,
             };
@@ -8394,7 +8400,7 @@ const Parser = struct {
             .set => .{ .boolean = try self.reflectSet(p, third, if (args.len > 3) args[3] else target) },
             .deleteProperty => blk: {
                 if (try self.boxedStringOwn(target.object, key)) break :blk .{ .boolean = false };
-                break :blk .{ .boolean = try self.state.objects.delete(target.object, key) };
+                break :blk .{ .boolean = try self.deleteOwn(target.object, key) };
             },
             .defineProperty => blk: {
                 const owner = try self.ordinaryDescriptorTarget(target);
@@ -8541,7 +8547,7 @@ const Parser = struct {
                 .value = .{ .number = @floatFromInt(try objects.length(owner)) },
                 .attributes = .{ .writable = try objects.lengthWritable(owner) },
             };
-        return objects.descriptor(owner, key);
+        return self.storedDescriptor(owner, key);
     }
 
     fn ownPropertyPredicate(self: *Parser, target: Value, key: heap.Key, enumerable: bool) Error!Value {
@@ -8666,8 +8672,9 @@ const Parser = struct {
         return self.standardMember(property);
     }
 
-    fn tryOwnDescriptor(self: *Parser, owner: heap.Ref, key: heap.Key, patch: PropertyPatch) Error!bool {
+    fn tryOwnDescriptor(self: *Parser, owner: heap.Ref, key: heap.Key, incoming: PropertyPatch) Error!bool {
         const objects = &self.state.objects;
+        var patch = incoming;
         if (key.isLength() and (try objects.kind(owner)) == .array) {
             const new: ?u32 = if (patch.value) |v| blk: {
                 // ArraySetLength performs distinct ToUint32 and ToNumber
@@ -8692,7 +8699,13 @@ const Parser = struct {
             if (patch.enumerable) |flag| if (flag != existing.attributes.enumerable) return false;
             return if (patch.value) |v| (View{ .store = &self.state.bigints }).same(existing.value, v) else true;
         }
-        const old = try objects.descriptor(owner, key);
+        const mapped = self.mappedArgumentCell(owner, key);
+        // A writable:false definition without a value must freeze the
+        // current parameter value, not the underlying originally stored one.
+        if (mapped) |cell| if (patch.writable == false and patch.value == null and patch.getter == null and patch.setter == null) {
+            patch.value = self.cells[cell].value;
+        };
+        const old = try self.storedDescriptor(owner, key);
         const view = View{ .store = &self.state.bigints };
         const same: heap.Store(Value).SameOperands = if (old) |d| .{
             .value = if (patch.value) |v| try view.same(d.value, v) else false,
@@ -8703,6 +8716,14 @@ const Parser = struct {
             error.IncompatibleDescriptor, error.ObjectNotExtensible => return false,
             else => return err,
         };
+        if (mapped) |cell| {
+            if (incoming.getter != null or incoming.setter != null) {
+                self.unmapArgument(owner, key);
+            } else {
+                if (incoming.value) |value| self.cells[cell].value = value;
+                if (incoming.writable == false) self.unmapArgument(owner, key);
+            }
+        }
         return true;
     }
 
@@ -9021,7 +9042,19 @@ const Parser = struct {
         const objects = &self.state.objects;
         switch (operation) {
             .preventExtensions => try objects.preventExtensions(owner),
-            .seal, .freeze => try objects.setIntegrity(owner, operation == .freeze),
+            .seal, .freeze => {
+                if (operation == .freeze) {
+                    if (self.argument_maps[owner.slot]) |map| {
+                        if (map.owner.identity(owner)) for (map.cells, 0..) |cell, index| {
+                            if (cell != null) try self.applyOwnDescriptor(owner, .{ .index = @intCast(index) }, .{
+                                .writable = false,
+                                .configurable = false,
+                            });
+                        };
+                    }
+                }
+                try objects.setIntegrity(owner, operation == .freeze);
+            },
             .isExtensible => return .{ .boolean = try objects.extensible(owner) },
             .isSealed, .isFrozen => return .{ .boolean = try objects.hasIntegrity(owner, operation == .isFrozen) },
         }
@@ -9097,7 +9130,7 @@ const Parser = struct {
             if (flag != .boolean or flag.boolean != original.attributes.configurable) {
                 good = false;
             } else {
-                _ = if (try self.boxedStringOwn(owner, key)) false else try objects.delete(owner, key);
+                _ = if (try self.boxedStringOwn(owner, key)) false else try self.deleteOwn(owner, key);
                 if (((try self.ownDescriptor(owner, key)) == null) != flag.boolean) good = false;
             }
         };
@@ -9149,11 +9182,11 @@ const Parser = struct {
                     else => return err,
                 };
             } else if (old != null) {
-                objects.put(owner, key, prior) catch |err| switch (err) {
+                self.putOwn(owner, key, prior) catch |err| switch (err) {
                     error.PropertyNotWritable, error.ObjectNotExtensible => {},
                     else => return err,
                 };
-            } else _ = try objects.delete(owner, key);
+            } else _ = try self.deleteOwn(owner, key);
         }
         return wrote;
     }
@@ -9172,7 +9205,6 @@ const Parser = struct {
         }
         const descriptor = try self.ownDescriptor(owner, key);
         if (descriptor != null and descriptor.?.accessor) return error.UnsupportedSyntax;
-        const objects = &self.state.objects;
         switch (kind) {
             .verifyEqualTo => unreachable,
             .verifyWritable, .verifyNotWritable => {
@@ -9203,7 +9235,7 @@ const Parser = struct {
                 const desired = kind == .verifyConfigurable;
                 const current = descriptor orelse return self.raiseNativeException(.TypeError);
                 if (!verdict(host.ctx, current.attributes.configurable == desired)) return error.HostRejected;
-                _ = if (try self.boxedStringOwn(owner, key)) false else try objects.delete(owner, key);
+                _ = if (try self.boxedStringOwn(owner, key)) false else try self.deleteOwn(owner, key);
                 if (((try self.ownDescriptor(owner, key)) == null) != desired) return self.raiseNativeException(.Test262Error);
             },
         }
@@ -9212,6 +9244,43 @@ const Parser = struct {
 
     fn putOwn(self: *Parser, target: heap.Ref, key: heap.Key, value: Value) Error!void {
         try self.state.objects.put(target, key, value);
+        if (self.mappedArgumentCell(target, key)) |cell| self.cells[cell].value = value;
+    }
+
+    fn deleteOwn(self: *Parser, owner: heap.Ref, key: heap.Key) Error!bool {
+        const removed = try self.state.objects.delete(owner, key);
+        if (removed) self.unmapArgument(owner, key);
+        return removed;
+    }
+
+    fn mappedArgumentCell(self: *const Parser, owner: heap.Ref, key: heap.Key) ?u16 {
+        if (key != .index or key.index >= max_args or owner.slot >= self.argument_maps.len) return null;
+        const map = self.argument_maps[owner.slot] orelse return null;
+        if (!map.owner.identity(owner)) return null;
+        return map.cells[key.index];
+    }
+
+    fn unmapArgument(self: *Parser, owner: heap.Ref, key: heap.Key) void {
+        if (self.mappedArgumentCell(owner, key) != null)
+            self.argument_maps[owner.slot].?.cells[key.index] = null;
+    }
+
+    fn storedDescriptor(self: *const Parser, owner: heap.Ref, key: heap.Key) Error!?heap.Store(Value).Descriptor {
+        var descriptor = (try self.state.objects.descriptor(owner, key)) orelse return null;
+        if (self.mappedArgumentCell(owner, key)) |cell| descriptor.value = self.cells[cell].value;
+        return descriptor;
+    }
+
+    fn snapshotMappedArguments(self: *Parser) Error!void {
+        // Cells represent live closures only during this execution epoch.
+        // Keep durable ordinary descriptor values and never persist a cell
+        // index into a later Parser; do this before BigInt root compaction.
+        for (self.argument_maps) |maybe| {
+            const map = maybe orelse continue;
+            for (map.cells, 0..) |cell, index| {
+                if (cell) |id| try self.state.objects.put(map.owner, .{ .index = @intCast(index) }, self.cells[id].value);
+            }
+        }
     }
 
     fn callingMemberReference(self: *Parser, base: Value, parts: usize, calls: usize, active: bool) Error!?Property {
@@ -10045,7 +10114,7 @@ const Parser = struct {
     fn genericElement(self: *Parser, receiver: heap.Ref, index: u32, value: ?Value) Error!void {
         const key: heap.Key = .{ .index = index };
         if (value) |present| return self.genericSet(receiver, key, present);
-        if (try self.boxedStringOwn(receiver, key) or !try self.state.objects.delete(receiver, key))
+        if (try self.boxedStringOwn(receiver, key) or !try self.deleteOwn(receiver, key))
             return self.raiseNativeException(.TypeError);
     }
 
@@ -11224,24 +11293,20 @@ const Parser = struct {
         return self.state.findRange(name, self.arguments_local_floor, self.state.len) == null;
     }
 
-    fn argumentsHasParameterMap(view: ArgumentsView) bool {
+    fn mappedFormal(view: ArgumentsView, index: usize) ?usize {
         const func = view.function;
-        if (func.strict or func.non_simple_parameters) return false;
-        // Only the last occurrence of a simple formal is mapped, and only
-        // when that index actually has an argument.
-        for (func.params[0..@min(func.param_count, view.actual.len)], 0..) |param, index| {
-            const duplicate_later = for (func.params[index + 1 .. func.param_count]) |later| {
-                if (std.mem.eql(u8, param.name, later.name)) break true;
-            } else false;
-            if (!duplicate_later) return true;
+        if (func.strict or func.non_simple_parameters or index >= @min(func.param_count, view.actual.len))
+            return null;
+        const name = func.params[index].name;
+        for (func.params[index + 1 .. func.param_count]) |later| {
+            if (std.mem.eql(u8, name, later.name)) return null;
         }
-        return false;
+        return view.parameters[index];
     }
 
     fn materializeArguments(self: *Parser) Error!Value {
         const view = self.arguments_view orelse return error.UnsupportedSyntax;
         if (view.materialized) |object| return .{ .object = object };
-        if (argumentsHasParameterMap(view)) return error.UnsupportedSyntax;
         const object = try self.state.objects.createArguments();
         try self.applyOwnDescriptor(object, try heap.Key.fromAscii("length"), .{
             .value = .{ .number = @floatFromInt(view.actual.len) },
@@ -11267,6 +11332,14 @@ const Parser = struct {
                 .configurable = true,
             });
         }
+        var map: ArgumentMap = .{ .owner = object };
+        var mapped = false;
+        for (view.actual, 0..) |_, index| {
+            const formal = mappedFormal(view, index) orelse continue;
+            map.cells[index] = try self.lift(formal);
+            mapped = true;
+        }
+        if (mapped) self.argument_maps[object.slot] = map;
         self.arguments_view.?.materialized = object;
         return .{ .object = object };
     }
@@ -11287,7 +11360,7 @@ const Parser = struct {
 
     fn argumentsProperty(self: *Parser) Error!Value {
         const view = self.arguments_view orelse return error.UnsupportedSyntax;
-        if (view.materialized == null and (argumentsHasParameterMap(view) or try self.staticArgumentsOwnRead(view)))
+        if (view.materialized == null and try self.staticArgumentsOwnRead(view))
             return self.virtualArgumentsIndex(view);
         return self.valuePostfix(try self.materializeArguments(), true);
     }
@@ -11299,15 +11372,8 @@ const Parser = struct {
         if (key != .index) return error.UnsupportedSyntax;
         const index = key.index;
         if (index >= view.actual.len) return self.valuePostfix(.undefined, true);
-        const func = view.function;
-        if (!func.strict and !func.non_simple_parameters and index < func.param_count) {
-            const name = func.params[index].name;
-            const duplicate_later = for (func.params[index + 1 .. func.param_count]) |param| {
-                if (std.mem.eql(u8, name, param.name)) break true;
-            } else false;
-            if (!duplicate_later)
-                return self.valuePostfix(try self.bindingValue(view.parameters[index]), true);
-        }
+        if (mappedFormal(view, index)) |formal|
+            return self.valuePostfix(try self.bindingValue(formal), true);
         return self.valuePostfix(view.actual[index], true);
     }
 

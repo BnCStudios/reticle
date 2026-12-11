@@ -1,0 +1,322 @@
+[
+  {
+    "name": "live aliases survive through an escaped object and closures",
+    "source": "function f(a){const o=arguments;return {o,set(v){a=v;},get(){return a;}};}const x=f(7);assert.sameValue(x.o[0],7);x.set(8);assert.sameValue(x.o[0],8);x.o[0]=9;assert.sameValue(x.get(),9);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "own description and Indexed direct usage see live values",
+    "source": "function f(a){const o=arguments;a=4;assert.sameValue(arguments[0],4);assert.sameValue(Object.getOwnPropertyDescriptor(o,'0').value,4);o[0]=8;assert.sameValue(a,8);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Reflect set alternative receiver does not affect target alias",
+    "source": "function f(a){const o=arguments;const r={};assert.sameValue(Reflect.set(o,'0',9,r),true);assert.sameValue(a,1);assert.sameValue(o[0],1);assert.sameValue(r[0],9);assert.sameValue(Reflect.set(o,'0',5,o),true);assert.sameValue(a,5);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "prototype inheritance observes live alias but own writes on child do not",
+    "source": "function f(a){const o=arguments;const r=Object.create(o);a=11;assert.sameValue(r[0],11);r[0]=12;assert.sameValue(r[0],12);assert.sameValue(a,11);assert.sameValue(o[0],11);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "freeze snapshots live value and stops aliasing, seal keeps it",
+    "source": "function f(a){const o=arguments;a=2;Object.seal(o);a=3;assert.sameValue(o[0],3);o[0]=4;assert.sameValue(a,4);Object.freeze(o);a=5;assert.sameValue(o[0],4);assert.sameValue(Object.isFrozen(o),true);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "delete and reinsertion never remap",
+    "source": "function f(a){const o=arguments;a=4;assert.sameValue(delete o[0],true);a=5;assert.sameValue(o[0],undefined);o[0]=8;assert.sameValue(a,5);assert.sameValue(o[0],8);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "accessor replaces live alias and disconnects",
+    "source": "function f(a){const o=arguments;Object.defineProperty(o,'0',{get(){return 9;}});a=6;assert.sameValue(o[0],9);assert.sameValue(a,6);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "mapped descriptor value changes parameter, writable-false freezes new value",
+    "source": "function f(a){const o=arguments;Object.defineProperty(o,'0',{value:4});assert.sameValue(a,4);Object.defineProperty(o,'0',{value:6,writable:false});assert.sameValue(a,6);a=9;assert.sameValue(o[0],6);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "failed descriptor change leaves mapping and previous value intact",
+    "source": "function f(a){const o=arguments;Object.defineProperty(o,'0',{configurable:false});assert.sameValue(Reflect.defineProperty(o,'0',{value:9,configurable:true}),false);assert.sameValue(a,1);assert.sameValue(delete o[0],false);a=2;assert.sameValue(o[0],2);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "descriptor writable-false without value snapshots the live cell",
+    "source": "function f(a){const o=arguments;a=5;Object.defineProperty(o,'0',{writable:false});a=8;assert.sameValue(o[0],5);assert.sameValue(Object.getOwnPropertyDescriptor(o,'0').writable,false);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "duplicate formals only last occurrence and absent last does not alias",
+    "source": "function f(a,a){const o=arguments;a=7;return [o[0],o[1]];}const x=f(1,2), y=f(3);assert.sameValue(x[0],1);assert.sameValue(x[1],7);assert.sameValue(y[0],3);assert.sameValue(y[1],undefined);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "distinct activations remain independent",
+    "source": "function f(a){const o=arguments;return {o,v(){return a;}};}const x=f(1),y=f(6);x.o[0]=9;assert.sameValue(x.v(),9);assert.sameValue(y.v(),6);assert.sameValue(y.o[0],6);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "iterator and JSON see live mapped property values",
+    "source": "function f(a){const o=arguments;a=9;assert.sameValue(Array.from(o)[0],9);assert.sameValue(JSON.stringify(o),'{\"0\":9}');}f(2);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "JSON reviver delete on remapped traversal disconnects alias",
+    "source": "function f(a){const o=arguments; JSON.parse('{\"a\":1,\"b\":{}}',function(k,v){if(k==='a')this.b=o;if(k==='0')return undefined;if(k==='b'){a=8;assert.sameValue(o[0],undefined);}return v;});o[0]=4;assert.sameValue(a,8);}f(2);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "different mapped receiver updates receiver alias, not target alias",
+    "source": "function f(a){return {o:arguments,read(){return a;}};}const x=f(1),y=f(2);assert.sameValue(Reflect.set(x.o,'0',7,y.o),true);assert.sameValue(x.read(),1);assert.sameValue(x.o[0],1);assert.sameValue(y.read(),7);assert.sameValue(y.o[0],7);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary Object.assign destination walks through live map",
+    "source": "function f(a){const o=arguments;Object.assign(o,{0:9});assert.sameValue(a,9);assert.sameValue(o[0],9);}f(2);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "final-test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  }
+]

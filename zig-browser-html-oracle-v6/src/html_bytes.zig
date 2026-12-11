@@ -47,7 +47,7 @@ pub fn resolveLabel(raw: []const u8) ?Encoding {
 
 pub fn canDecode(encoding: Encoding) bool {
     return switch (encoding) {
-        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined", .shift_jis, .@"euc-jp", .@"euc-kr", .@"iso-2022-jp" => true,
+        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined", .shift_jis, .@"euc-jp", .@"euc-kr", .big5, .@"iso-2022-jp" => true,
         else => index.singleByteIndex(encoding) != null,
     };
 }
@@ -108,11 +108,12 @@ fn decodePayload(a: Allocator, bytes: []const u8, encoding: Encoding, mode: Inva
         .@"utf-8" => try out.utf8(bytes),
         .@"utf-16le" => try out.utf16(bytes, .little),
         .@"utf-16be" => try out.utf16(bytes, .big),
-        .shift_jis, .@"euc-jp", .@"euc-kr" => {
+        .shift_jis, .@"euc-jp", .@"euc-kr", .big5 => {
             var cursor: multibyte.Cursor = .{ .mode = switch (encoding) {
                 .shift_jis => .shift_jis,
                 .@"euc-jp" => .euc_jp,
                 .@"euc-kr" => .euc_kr,
+                .big5 => .big5,
                 else => unreachable,
             } };
             try out.multibyte(bytes, &cursor);
@@ -160,6 +161,7 @@ const Decoded = struct {
     fn multibyte(self: *Decoded, input: []const u8, cursor: anytype) !void {
         while (cursor.next(input)) |unit| switch (unit) {
             .scalar => |cp| try self.push(cp),
+            .pair => |pair| for (pair) |cp| try self.push(cp),
             .invalid => try self.fail(),
         };
     }
@@ -385,4 +387,21 @@ test "Korean indexed byte pairs and stateful Japanese escape recovery are bounde
     try std.testing.expectEqual(Encoding.@"euc-kr", sniff.encoding);
     try std.testing.expectEqual(Provenance.meta_prescan, sniff.provenance);
     try std.testing.expectEqualStrings("<meta charset=korean><title>한</title>", sniff.utf8);
+}
+
+test "Big5 paired scalars, supplementary mappings, ASCII reconsideration and limits" {
+    const a = std.testing.allocator;
+    const actual = try decode(a, "\x88\x62\x88\x64\x88\xa3\x88\xa5\x87\x45", .big5, true, .fatal, 20);
+    defer a.free(actual);
+    try std.testing.expectEqualStrings("Ê̄Ê̌ê̄ê̌𧉧", actual);
+    try std.testing.expectError(error.DecodedInputTooLarge, decode(a, "\x88\x62", .big5, true, .replace, 3));
+    try std.testing.expectError(error.InvalidEncoding, decode(a, "\x81<", .big5, true, .fatal, 4));
+    const recovered = try decode(a, "\x81<\x81", .big5, true, .replace, 9);
+    defer a.free(recovered);
+    try std.testing.expectEqualStrings("�<�", recovered);
+    const doc = try decodeDocument(a, "<meta charset=Big5-HKSCS>\xa4\xa4\xa4\xe5", .{});
+    defer a.free(doc.utf8);
+    try std.testing.expectEqual(Encoding.big5, doc.encoding);
+    try std.testing.expectEqual(Provenance.meta_prescan, doc.provenance);
+    try std.testing.expectEqualStrings("<meta charset=Big5-HKSCS>中文", doc.utf8);
 }

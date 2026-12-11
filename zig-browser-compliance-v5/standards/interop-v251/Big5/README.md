@@ -1,0 +1,7 @@
+# Big5 HTML byte intake
+
+The native decoder uses the [WHATWG Encoding Big5 decoder](https://encoding.spec.whatwg.org/#big5-decoder) and the pinned index from whatwg/encoding at 45c90d7e46727d282aaf7794fbae60973831749b. Generation verifies the index SHA-256. Zero marks an unassigned pointer. A single valid pair can emit two scalars; unmapped trailing ASCII is reconsumed, and the existing shared writer enforces the output budget and fatal/replacement policy.
+
+To regenerate the independent vector corpora, run capture-big5-reference.py with pinned Chromium (sandbox enabled) and the unchanged pinned WPT Big5 helper directory. Copy big5-oracle.zig next to html_bytes.zig in a disposable source copy; run it with Zig 0.17.1 ReleaseSafe from the generated vector directory. The files are intentionally not packaged as source blobs. The log distinguishes the WPT helper's standards result from raw Chromium differences, including the four normative two-scalar combinations. Fatal comparison includes exact returned bytes, not only success or error.
+
+HTTP controls separately exercise an authenticated local response, transport and meta aliases, and BOM override while checking browser DOM text. The existing raster glyph lane does not support the visible East Asian text, so the paired control tests actual byte intake and draws an ASCII sibling without claiming a full native page or standards suite gain. No JavaScript TextDecoder API or HTML tree score is claimed.

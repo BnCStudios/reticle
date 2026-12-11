@@ -3,8 +3,8 @@
 //! consumption and ASCII reconsideration. No locale or external dependency.
 const jis = @import("jis_index.zig");
 
-const Mode = enum { shift_jis, euc_jp, euc_kr };
-pub const Token = union(enum) { scalar: u21, invalid };
+const Mode = enum { shift_jis, euc_jp, euc_kr, big5 };
+pub const Token = union(enum) { scalar: u21, pair: [2]u21, invalid };
 const invalid: Token = .invalid;
 
 pub const Cursor = struct {
@@ -21,6 +21,7 @@ pub const Cursor = struct {
             .shift_jis => self.shift(first, bytes),
             .euc_jp => self.euc(first, bytes),
             .euc_kr => self.korean(first, bytes),
+            .big5 => self.big5(first, bytes),
         };
     }
 
@@ -53,6 +54,31 @@ pub const Cursor = struct {
         const ptr = row * 188 + col;
         if (ptr >= 8836 and ptr <= 10715) return scalar(0xe000 + @as(u21, @intCast(ptr - 8836)));
         if (mapped(&jis.jis0208, ptr)) |cp| return scalar(cp);
+        return self.reconsider(byte);
+    }
+
+    fn big5(self: *Cursor, lead: u8, bytes: []const u8) Token {
+        const index = @import("big5_index.zig");
+        if (lead < 0x81 or lead > 0xfe) return invalid;
+        const byte = self.trailing(bytes) orelse return invalid;
+        const col: u8 = switch (byte) {
+            0x40...0x7e => byte - 0x40,
+            0xa1...0xfe => byte - 0x62,
+            else => return self.reconsider(byte),
+        };
+        const ptr = @as(usize, lead - 0x81) * 157 + col;
+        // These four entries are two Unicode scalars, not compositions in the index.
+        switch (ptr) {
+            1133 => return .{ .pair = .{ 0x00ca, 0x0304 } },
+            1135 => return .{ .pair = .{ 0x00ca, 0x030c } },
+            1164 => return .{ .pair = .{ 0x00ea, 0x0304 } },
+            1166 => return .{ .pair = .{ 0x00ea, 0x030c } },
+            else => {},
+        }
+        if (ptr >= index.first_pointer) {
+            const offset = ptr - index.first_pointer;
+            if (offset < index.mapping.len and index.mapping[offset] != 0) return scalar(index.mapping[offset]);
+        }
         return self.reconsider(byte);
     }
 

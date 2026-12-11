@@ -1,0 +1,3 @@
+1/2 transaction-test.test.mapped arguments snapshot a live BigInt through the transaction seam...OK
+2/2 transaction-test.test.aborted transaction never publishes argument references or parameter snapshots...OK
+All 2 tests passed.
