@@ -1,0 +1,172 @@
+//! Explicit loopback route and body pins for the owned classic-script fixture.
+//! The page cannot add pins or select a non-loopback origin.
+const std = @import("std");
+const inline_doc = @import("owned_inline.zig");
+const journey = @import("journey_http.zig");
+const transport = @import("transport");
+const paint = @import("painter");
+const layout = @import("layout");
+
+const Digest = [32]u8;
+const Entry = struct {
+    inline_script: bool,
+    document: []const u8,
+    document_sha: Digest,
+    css: []const u8,
+    css_sha: Digest,
+};
+
+pub const Routes = struct {
+    entries: [3]Entry = undefined,
+    count: usize = 0,
+
+    pub fn add(self: *Routes, inline_script: bool, args: []const []const u8) !void {
+        if (args.len != 4 or self.count == self.entries.len or (self.count == 0) != inline_script) return error.InvalidOwnedJourneyRoster;
+        _ = try journey.Path.absolute(args[0]);
+        _ = try journey.Path.absolute(args[2]);
+        if (equal(args[0], args[2]) or self.lookup(args[0]) != null) return error.InvalidOwnedJourneyRoster;
+        self.entries[self.count] = .{
+            .inline_script = inline_script,
+            .document = args[0],
+            .document_sha = try parseDigest(args[1]),
+            .css = args[2],
+            .css_sha = try parseDigest(args[3]),
+        };
+        self.count += 1;
+    }
+
+    pub fn validateStart(self: Routes, path: []const u8) !void {
+        if (self.count < 2 or !equal(self.entries[0].document, path)) return error.InvalidOwnedJourneyRoster;
+        for (self.entries[0..self.count]) |entry| {
+            if (self.lookup(entry.css) != null) return error.InvalidOwnedJourneyRoster;
+        }
+    }
+
+    fn lookup(self: Routes, path: []const u8) ?Entry {
+        for (self.entries[0..self.count]) |entry| if (equal(entry.document, path)) return entry;
+        return null;
+    }
+};
+
+const Sheet = struct {
+    document: journey.Path,
+    route: []const u8,
+    bytes: []const u8,
+    read: bool = false,
+
+    fn load(ptr: *anyopaque, href: []const u8, remaining: usize) ![]const u8 {
+        const self: *Sheet = @ptrCast(@alignCast(ptr));
+        const route = try self.document.resolve(href);
+        if (self.read or self.bytes.len > remaining or !equal(route.slice(), self.route))
+            return error.UnlistedOwnedStylesheet;
+        self.read = true;
+        return self.bytes;
+    }
+};
+
+const Owner = struct {
+    document: *inline_doc.Document,
+    tried: bool = false,
+
+    fn cleanup(ptr: *anyopaque) void {
+        const self: *Owner = @ptrCast(@alignCast(ptr));
+        const allocator = self.document.allocator;
+        self.document.deinit();
+        allocator.destroy(self);
+    }
+
+    fn dispatch(ptr: *anyopaque) ![]const u8 {
+        const self: *Owner = @ptrCast(@alignCast(ptr));
+        // On failure a displayed revision remains intact, but a consumed
+        // realm cannot be dispatched again using stale published geometry.
+        if (self.tried) return error.InvalidInlineState;
+        self.tried = true;
+        const old = try self.document.revision();
+        const new = try self.document.click(old.generation, old.anchor_tag);
+        return new.href;
+    }
+};
+
+pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, routes: Routes, options: layout.Options, prefs: paint.Preferences, fonts: *const paint.TrustedFonts) !journey.Prepared {
+    const entry = routes.lookup(path) orelse return error.UnlistedOwnedJourneyRoute;
+    const storage = try a.alloc(u8, paint.document_byte_limit);
+    defer a.free(storage);
+    const response = try transport.fetchDocumentWithMetadataAt(io, port, path, storage);
+    if (response.refresh_present or (response.charset_present and !std.ascii.eqlIgnoreCase(response.charset().?, "utf-8")) or
+        !equal(&digest(response.body), &entry.document_sha)) return error.InvalidOwnedJourneyDocument;
+    const css_storage = try a.alloc(u8, paint.certified_stylesheet_byte_limit);
+    defer a.free(css_storage);
+    const css = try transport.fetchStylesheetAt(io, port, path, entry.css, css_storage);
+    if (css.len == 0 or !equal(&digest(css), &entry.css_sha)) return error.InvalidOwnedJourneyStylesheet;
+    var sheet: Sheet = .{ .document = try journey.Path.absolute(path), .route = entry.css, .bytes = css };
+    var effective = prefs;
+    var owner: ?*Owner = null;
+    errdefer if (owner) |value| Owner.cleanup(value);
+
+    if (entry.inline_script) {
+        const value = try a.create(Owner);
+        const page = inline_doc.Document.create(a, .{ .port = port, .path = path, .document = entry.document_sha, .stylesheet_path = entry.css, .stylesheet = entry.css_sha }, .{ .port = port, .path = path, .document = response.body, .stylesheet_path = entry.css, .stylesheet = css }) catch |err| {
+            a.destroy(value);
+            return err;
+        };
+        value.* = .{ .document = page };
+        owner = value;
+        const revision = try page.revision();
+        effective.owned_link_revision = .{
+            .document_sha256 = revision.document,
+            .tag_start = revision.anchor_tag.start,
+            .tag_end = revision.anchor_tag.end,
+            .id = revision.id,
+            .label = revision.text,
+            .href = revision.href,
+        };
+    }
+
+    var out: std.Io.Writer.Allocating = .init(a);
+    defer out.deinit();
+    var receipt: paint.Certification = .{};
+    try paint.snapshotWithTrustedFonts(a, response.body, options, effective, .{ .ctx = &sheet, .load = Sheet.load }, &receipt, fonts, &out.writer);
+    if (!sheet.read) return error.UnlistedOwnedStylesheet;
+    return prepareFrame(a, &out, if (owner) |value| .{ .ctx = value, .destroy = Owner.cleanup, .dispatch = Owner.dispatch } else null);
+}
+
+pub fn prepareFrame(a: std.mem.Allocator, snapshot: *std.Io.Writer.Allocating, owner: ?journey.Owner) !journey.Prepared {
+    if (snapshot.written().len > journey.max_frame_bytes) return error.NavigationFrameLimit;
+    // Same snapshot for display and the visible-frame action admission.
+    const Row = struct {
+        id: u32,
+        href: ?[]const u8 = null,
+        rect: journey.HitRect,
+        vertical_64: ?journey.VerticalGeometry = null,
+    };
+    const parsed = try std.json.parseFromSlice(struct { actions: []Row }, a, snapshot.written(), .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    var links: journey.LinkSet = .{};
+    for (parsed.value.actions) |action| {
+        if (action.href) |href| {
+            var hit = action.rect;
+            hit.vertical_64 = action.vertical_64;
+            try links.addHit(action.id, href, hit);
+        }
+    }
+    if (owner != null and (links.count != 1 or parsed.value.actions.len != 1))
+        return error.UnsupportedOwnedLinkProjection;
+    return .{ .frame_json = try snapshot.toOwnedSlice(), .links = links, .owner = owner };
+}
+
+fn equal(left: []const u8, right: []const u8) bool {
+    return std.mem.eql(u8, left, right);
+}
+
+fn digest(input: []const u8) Digest {
+    var out: Digest = undefined;
+    std.crypto.hash.sha2.Sha256.hash(input, &out, .{});
+    return out;
+}
+
+fn parseDigest(raw: []const u8) !Digest {
+    if (raw.len != 64) return error.InvalidOwnedJourneyDigest;
+    var out: Digest = undefined;
+    _ = std.fmt.hexToBytes(&out, raw) catch return error.InvalidOwnedJourneyDigest;
+    return out;
+}

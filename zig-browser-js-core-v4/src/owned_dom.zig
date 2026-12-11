@@ -1,0 +1,214 @@
+//! Explicitly installed document host for a single sealed classic script.
+//! No network, source lookup or event synthesis. The owner validates the
+//! document and effects; this module only retains same-realm listeners.
+const std = @import("std");
+const vm = @import("vm.zig");
+
+pub const Properties = struct {
+    // The ParserDom context owns node identities and staged writes.
+    text: *const fn (*anyopaque, u16) anyerror![]const u8,
+    set_text: *const fn (*anyopaque, u16, []const u8) anyerror!void,
+    // Must reject non-anchors and unsupported values. This changes the
+    // attribute, not the location, and does not authorize any navigation.
+    set_href: *const fn (*anyopaque, u16, []const u8) anyerror!void,
+};
+
+pub const Listeners = struct {
+    const Entry = struct { target: u16, callback: vm.CallableRef };
+    entries: [16]Entry = undefined,
+    count: usize = 0,
+
+    pub fn add(self: *Listeners, target: u16, callback: vm.CallableRef) vm.Error!void {
+        for (self.entries[0..self.count]) |entry| {
+            if (entry.target == target and std.meta.eql(entry.callback, callback)) return;
+        }
+        if (self.count == self.entries.len) return error.CallableLimit;
+        self.entries[self.count] = .{ .target = target, .callback = callback };
+        self.count += 1;
+    }
+};
+
+/// Heap ownership is required: cursors borrow script bytes and templates,
+/// and closure cells borrow their parser. Nothing escapes into State.run.
+pub fn Realm(comptime Engine: type) type {
+    return struct {
+        const Self = @This();
+        allocator: std.mem.Allocator,
+        engine: Engine,
+        source: [vm.max_source]u8 = undefined,
+        properties: Properties,
+        listeners: Listeners = .{},
+        status: enum { busy, ready, failed } = .busy,
+
+        /// Called only after the host has authenticated the document,
+        /// origin and stylesheet set. The script digest must come from that
+        /// admission, not an attribute controlled by the script.
+        pub fn create(a: std.mem.Allocator, source: []const u8, digest: [32]u8, dom: vm.ParserDom, properties: Properties) !*Self {
+            if (source.len > vm.max_source) return error.SourceLimit;
+            var actual: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(source, &actual, .{});
+            if (!std.mem.eql(u8, &actual, &digest)) return error.ScriptIntegrityMismatch;
+            const self = try a.create(Self);
+            errdefer a.destroy(self);
+            self.* = .{ .allocator = a, .engine = .{}, .properties = properties };
+            const owned = self.source[0..source.len];
+            @memcpy(owned, source);
+            try self.engine.start(owned, dom, &self.properties, &self.listeners);
+            self.status = .ready;
+            return self;
+        }
+
+        pub fn deinit(self: *Self) void {
+            self.allocator.destroy(self);
+        }
+
+        /// Only the owner of a validated activation may call this.
+        /// The event argument, cancellation and propagation are not modeled.
+        /// A failed turn invalidates the realm. Effects are staged by the host;
+        /// it must discard failed writes, never publish a partial document.
+        pub fn dispatchClick(self: *Self, target: u16) vm.Error!usize {
+            if (self.status != .ready) return error.HostRejected;
+            self.status = .busy;
+            errdefer self.status = .failed;
+            var invoked: usize = 0;
+            // DOM dispatch clones the listener list, so new registrations
+            // cannot participate in this at-target invocation.
+            for (self.listeners.entries[0..self.listeners.count]) |entry| {
+                if (entry.target != target) continue;
+                try self.engine.invoke(entry.callback, target);
+                invoked += 1;
+            }
+            self.status = .ready;
+            return invoked;
+        }
+    };
+}
+
+const Fixture = struct {
+    text: vm.String,
+    href: vm.String,
+    calls: usize = 0,
+
+    fn init() !Fixture {
+        return .{ .text = try vm.String.init("Next"), .href = try vm.String.init("next.html") };
+    }
+    fn dom(self: *Fixture) vm.ParserDom {
+        return .{ .ctx = self, .root = root, .by_id = byId, .by_tag = byTag, .count = count, .attribute = attribute, .set_attribute = setAttr, .remove = refuse, .append_to_document = refuse };
+    }
+    const properties: Properties = .{ .text = read, .set_text = write, .set_href = hrefSet };
+    fn get(ctx: *anyopaque) *Fixture {
+        return @ptrCast(@alignCast(ctx));
+    }
+    fn root(_: *anyopaque) ?u16 {
+        return 1;
+    }
+    fn byId(ctx: *anyopaque, key: []const u8) ?u16 {
+        get(ctx).calls += 1;
+        return if (std.mem.eql(u8, key, "target")) 3 else null;
+    }
+    fn byTag(_: *anyopaque, _: []const u8, _: u32) ?u16 {
+        return null;
+    }
+    fn count(_: *anyopaque, _: []const u8) usize {
+        return 0;
+    }
+    fn attribute(ctx: *anyopaque, target: u16, key: []const u8) !?[]const u8 {
+        if (target == 3 and std.mem.eql(u8, key, "href")) return get(ctx).href.slice();
+        return error.UnsupportedAttribute;
+    }
+    fn setAttr(_: *anyopaque, _: u16, _: []const u8, _: []const u8) !void {
+        return error.UnsupportedAttribute;
+    }
+    fn refuse(_: *anyopaque, _: u16) !void {
+        return error.UnsupportedEdit;
+    }
+    fn read(ctx: *anyopaque, target: u16) ![]const u8 {
+        if (target != 3) return error.UnknownElement;
+        return get(ctx).text.slice();
+    }
+    fn write(ctx: *anyopaque, target: u16, data: []const u8) !void {
+        if (target != 3) return error.UnknownElement;
+        get(ctx).text = try vm.String.init(data);
+    }
+    fn hrefSet(ctx: *anyopaque, target: u16, data: []const u8) !void {
+        if (target != 3 or data.len == 0) return error.InvalidHref;
+        get(ctx).href = try vm.String.init(data);
+    }
+    fn digest(source: []const u8) [32]u8 {
+        var hash: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(source, &hash, .{});
+        return hash;
+    }
+    fn start(self: *Fixture, source: []const u8) !*vm.OwnedDomRealm {
+        return vm.OwnedDomRealm.create(std.testing.allocator, source, digest(source), self.dom(), properties);
+    }
+};
+
+test "owned DOM startup executes exact inline source and holds the live target until click" {
+    const source =
+        \\const target = document.getElementById("target");
+        \\target.addEventListener("click", () => { target.href = "alternate.html"; });
+        \\target.textContent = "Ready";
+    ;
+    var input = source.*;
+    var owner = try Fixture.init();
+    const realm = try owner.start(&input);
+    defer realm.deinit();
+    @memset(&input, ' ');
+    try std.testing.expectEqualStrings("Ready", owner.text.slice());
+    try std.testing.expectEqualStrings("next.html", owner.href.slice());
+    try std.testing.expectEqual(0, try realm.dispatchClick(4));
+    try std.testing.expectEqualStrings("next.html", owner.href.slice());
+    try std.testing.expectEqual(1, try realm.dispatchClick(3));
+    try std.testing.expectEqualStrings("alternate.html", owner.href.slice());
+    try std.testing.expectEqual(1, owner.calls);
+}
+
+test "owned DOM listener identity, insertion order and mutations during dispatch" {
+    const source =
+        \\const node = document.getElementById("target");
+        \\const add = () => { node.textContent += "C"; };
+        \\const first = () => { node.textContent += "A"; node.addEventListener("click", add); };
+        \\node.addEventListener("click", first);
+        \\node.addEventListener("click", first);
+        \\node.addEventListener("click", () => { node.textContent += "B"; });
+        \\node.textContent = null;
+    ;
+    var owner = try Fixture.init();
+    const realm = try owner.start(source);
+    defer realm.deinit();
+    try std.testing.expectEqualStrings("", owner.text.slice());
+    try std.testing.expectEqual(2, try realm.dispatchClick(3));
+    try std.testing.expectEqualStrings("AB", owner.text.slice());
+    try std.testing.expectEqual(3, try realm.dispatchClick(3));
+    try std.testing.expectEqualStrings("ABABC", owner.text.slice());
+}
+
+test "owned DOM rejects bad digest and syntax before effects; ordinary parser has no implicit capabilities" {
+    var owner = try Fixture.init();
+    const source = "document.getElementById('target').textContent='Other';";
+    try std.testing.expectError(error.ScriptIntegrityMismatch, vm.OwnedDomRealm.create(std.testing.allocator, source, Fixture.digest("other"), owner.dom(), Fixture.properties));
+    try std.testing.expectError(error.InvalidSyntax, owner.start(source ++ "if ("));
+    try std.testing.expectEqual(0, owner.calls);
+    const state = try std.testing.allocator.create(vm.State);
+    defer std.testing.allocator.destroy(state);
+    state.* = .{};
+    try std.testing.expectError(error.HostRejected, state.run(source, .{ .ctx = &owner, .parser_dom = owner.dom() }));
+    try std.testing.expectEqualStrings("Next", owner.text.slice());
+}
+
+test "owned DOM rejects unmodeled events and poisons a failed listener turn" {
+    var owner = try Fixture.init();
+    const prefix = "const e = document.getElementById('target');";
+    for ([_][]const u8{
+        prefix ++ "e.addEventListener('click', event=>event.preventDefault());",
+        prefix ++ "e.addEventListener('focus', ()=>{});",
+        prefix ++ "e.addEventListener('click', ()=>{}, true);",
+        prefix ++ "e.addEventListener('click', e.getAttribute);",
+        prefix ++ "e.href;",
+    }) |source| try std.testing.expectError(error.HostRejected, owner.start(source));
+    const realm = try owner.start(prefix ++ "e.addEventListener('click', ()=>{e.href='';});");
+    defer realm.deinit();
+    try std.testing.expectError(error.HostRejected, realm.dispatchClick(3));
+    try std.testing.expectError(error.HostRejected, realm.dispatchClick(4));
+}

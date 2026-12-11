@@ -1,4 +1,7 @@
 const std = @import("std");
+const owned_dom = @import("owned_dom.zig");
+pub const OwnedDomRealm = owned_dom.Realm(OwnedEngine);
+pub const OwnedDomProperties = owned_dom.Properties;
 const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
 const byte_store = @import("byte_store.zig");
@@ -202,7 +205,7 @@ pub const ParserDom = struct {
     append_to_document: *const fn (*anyopaque, u16) anyerror!void,
 };
 
-const ParserDomMethod = enum { getElementById, getElementsByTagName, querySelector, appendChild, getAttribute, setAttribute, remove, item };
+const ParserDomMethod = enum { getElementById, getElementsByTagName, querySelector, appendChild, getAttribute, setAttribute, remove, item, addEventListener };
 const ParserDomObject = union(enum) { document, element: u16, named_collection: String };
 
 /// Host callbacks must stage their own effects. State only commits its own bindings.
@@ -517,6 +520,20 @@ pub const State = struct {
     }
 
     pub fn runBudgetWithPhase(self: *State, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase) Error!Value {
+        var scratch = self.*;
+        var declarations: Declarations = .{};
+        var execute: Parser = undefined;
+        var result = try executeScript(&scratch, &declarations, &execute, source, host, steps, phase, null);
+        try execute.snapshotMappedArguments();
+        execute.disconnectCells(0);
+        try scratch.compact(&result);
+        phase.* = null;
+        if (execute.parser_dom_syntax) return .undefined;
+        self.* = scratch;
+        return result;
+    }
+
+    fn executeScript(scratch: *State, declarations: *Declarations, execute: *Parser, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase, bindings: ?OwnedBindings) Error!Value {
         phase.* = null;
         if (steps > default_steps) return error.WorkLimit;
         if (source.len > max_source) return error.SourceLimit;
@@ -524,42 +541,55 @@ pub const State = struct {
         // Syntax preflight never touches host state, even for an error after an active call.
         phase.* = .parse;
         const strict = try strictDirective(source);
-        var scratch = self.*;
-        var declarations: Declarations = .{};
         const parser_dom_syntax = if (host) |h| h.parser_dom != null else false;
-        var validate = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = &scratch, .host = null, .declarations = &declarations, .validating = true, .parser_dom_syntax = parser_dom_syntax };
+        var validate = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = null, .declarations = declarations, .validating = true, .parser_dom_syntax = parser_dom_syntax };
         try validate.start();
         _ = try validate.program(false);
         try declarations.validateVarScopes();
-        try declarations.validateFunctionBindings(&scratch);
+        try declarations.validateFunctionBindings(scratch);
         phase.* = .setup;
-        var execute = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = &scratch, .host = host, .declarations = &declarations, .budget = steps, .parser_dom_syntax = parser_dom_syntax };
+        execute.* = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = host, .declarations = declarations, .budget = steps, .parser_dom_syntax = parser_dom_syntax };
+        execute.owned_dom_bindings = bindings;
         if (parser_dom_syntax) {
             const profile = host.?;
             if (profile.call != null or profile.call_with_view != null or profile.fixture_heap_verdict != null or
                 profile.test262_errors or profile.test262_property_helper or profile.inspect_js_code_units)
                 return error.HostRejected;
-            // The parser adapter gets a fresh JS realm for its one synchronous
-            // invocation. No DOM wrapper can be moved to a later transaction.
+            // Both DOM paths start with a fresh realm. Ordinary parser calls
+            // discard it; an admitted owner may retain it without compaction.
             if (scratch.len != 0 or scratch.objects.object_count != 0) return error.HostRejected;
             try scratch.predeclare("document", false);
             execute.setBinding(0, try execute.domObject(.document));
         }
-        try declarations.predeclareScriptVars(&scratch);
-        try declarations.predeclare(0, &scratch);
+        try declarations.predeclareScriptVars(scratch);
+        try declarations.predeclare(0, scratch);
         execute.global_limit = scratch.len;
         if (scratch.callable_epoch == std.math.maxInt(u64)) return error.CallableLimit;
         scratch.callable_epoch += 1;
         phase.* = .runtime;
         try execute.start();
-        var result = try execute.program(true);
-        try execute.snapshotMappedArguments();
-        execute.disconnectCells(0);
-        try scratch.compact(&result);
-        phase.* = null;
-        if (parser_dom_syntax) return .undefined;
-        self.* = scratch;
-        return result;
+        return execute.program(true);
+    }
+};
+
+const OwnedBindings = struct {
+    properties: *const OwnedDomProperties,
+    listeners: *owned_dom.Listeners,
+};
+
+const OwnedEngine = struct {
+    state: State = .{},
+    declarations: Declarations = .{},
+    parser: Parser = undefined,
+
+    pub fn start(self: *OwnedEngine, source: []const u8, dom: ParserDom, properties: *const OwnedDomProperties, listeners: *owned_dom.Listeners) Error!void {
+        var phase: ?FailurePhase = null;
+        _ = try State.executeScript(&self.state, &self.declarations, &self.parser, source, .{ .ctx = dom.ctx, .parser_dom = dom }, default_steps, &phase, .{ .properties = properties, .listeners = listeners });
+    }
+
+    pub fn invoke(self: *OwnedEngine, ref: CallableRef, target: u16) Error!void {
+        const receiver = try self.parser.domObject(.{ .element = target });
+        _ = try self.parser.callFunction(ref, &.{}, receiver);
     }
 };
 
@@ -1177,6 +1207,7 @@ const Parser = struct {
     declarations: *Declarations,
     validating: bool = false,
     parser_dom_syntax: bool = false,
+    owned_dom_bindings: ?OwnedBindings = null,
     dom_objects: [heap.max_objects]?ParserDomObject = @splat(null),
     scope: usize = 0,
     budget: usize = 0,
@@ -3199,10 +3230,16 @@ const Parser = struct {
             const value = dom.attribute(dom.ctx, owner.element, "id") catch return error.HostRejected;
             return .{ .string = try String.init(value orelse "") };
         }
+        if (owner == .element and std.mem.eql(u8, name, "textContent")) {
+            const bindings = self.owned_dom_bindings orelse return error.HostRejected;
+            const value = bindings.properties.text(dom.ctx, owner.element) catch return error.HostRejected;
+            return .{ .string = try String.init(value) };
+        }
         const method = std.meta.stringToEnum(ParserDomMethod, name) orelse return error.HostRejected;
         const allowed = switch (method) {
             .getElementById, .getElementsByTagName, .querySelector, .appendChild => owner == .document,
             .getAttribute, .setAttribute, .remove => owner == .element,
+            .addEventListener => owner == .element and self.owned_dom_bindings != null,
             .item => owner == .named_collection,
         };
         if (!allowed) return error.HostRejected;
@@ -3227,7 +3264,7 @@ const Parser = struct {
         const owner = self.domBrand(receiver.object) orelse return self.raiseNative(.TypeError);
         const required: usize = switch (method) {
             .remove => 0,
-            .setAttribute => 2,
+            .setAttribute, .addEventListener => 2,
             else => 1,
         };
         if (args.len < required) return self.raiseNative(.TypeError);
@@ -3255,6 +3292,18 @@ const Parser = struct {
                 if (child != .element) return self.raiseNative(.TypeError);
                 dom.append_to_document(dom.ctx, child.element) catch return error.HostRejected;
                 return args[0];
+            },
+            .addEventListener => {
+                const bindings = self.owned_dom_bindings orelse return error.HostRejected;
+                if (owner != .element or args.len != 2 or args[0] != .string or
+                    !std.mem.eql(u8, args[0].string.slice(), "click") or args[1] != .callable) return error.HostRejected;
+                const ref = args[1].callable;
+                if (ref.epoch == 0 or ref.index >= self.callable_count) return error.HostRejected;
+                const func = (try self.getClosure(ref)).function;
+                // Only arrows that cannot observe the omitted Event argument.
+                if (!func.arrow or func.param_count != 0 or func.references_arguments) return error.HostRejected;
+                try bindings.listeners.add(owner.element, ref);
+                return .undefined;
             },
             .getAttribute, .setAttribute, .remove => {
                 if (owner != .element) return self.raiseNative(.TypeError);
@@ -8559,10 +8608,22 @@ const Parser = struct {
 
     fn propertySet(self: *Parser, p: Property, value: Value) Error!void {
         if (self.domBrand(p.object)) |owner| {
-            if (owner != .element or p.key != .name or !std.mem.eql(u8, p.key.name.slice(), "id")) return error.HostRejected;
+            if (owner != .element or p.key != .name) return error.HostRejected;
             const dom = (self.host orelse return error.HostRejected).parser_dom orelse return error.HostRejected;
-            const string = try self.domString(value);
-            dom.set_attribute(dom.ctx, owner.element, "id", string.slice()) catch return error.HostRejected;
+            const name = p.key.name.slice();
+            if (std.mem.eql(u8, name, "id")) {
+                const string = try self.domString(value);
+                dom.set_attribute(dom.ctx, owner.element, "id", string.slice()) catch return error.HostRejected;
+                return;
+            }
+            const bindings = self.owned_dom_bindings orelse return error.HostRejected;
+            if (std.mem.eql(u8, name, "textContent")) {
+                const string = if (value == .null) String{} else try self.domString(value);
+                bindings.properties.set_text(dom.ctx, owner.element, string.slice()) catch return error.HostRejected;
+            } else if (std.mem.eql(u8, name, "href")) {
+                const string = try self.domString(value);
+                bindings.properties.set_href(dom.ctx, owner.element, string.slice()) catch return error.HostRejected;
+            } else return error.HostRejected;
             return;
         }
         if (self.uint8View(p.object)) |view| if (try typedIndex(view, p.key)) |index| {
@@ -16360,4 +16421,8 @@ test "DisposableStack branding rejects prototypes and preserves one abrupt compl
         \\a&&b===marker&&s.disposed&&s.dispose()===undefined;
     , null);
     try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test {
+    _ = @import("owned_dom.zig");
 }

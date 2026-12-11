@@ -429,6 +429,19 @@ pub fn build(b: *std.Build) void {
     journey.has_side_effects = true;
     trace_journey.dependOn(&b.addInstallFileWithDir(journey_report, .prefix, "upstream/product-journey.json").step);
 
+    const owned_trace = b.addSystemCommand(&.{ python, "-B" });
+    owned_trace.addFileArg(b.path(integrated_dir ++ "owned_inline_journey.py"));
+    owned_trace.addArg("--native");
+    owned_trace.addFileArg(.{ .cwd_relative = styled_candidate });
+    owned_trace.addArg("--chromium");
+    owned_trace.addFileArg(.{ .cwd_relative = browser });
+    owned_trace.addArg("--font-regular");
+    owned_trace.addFileArg(.{ .cwd_relative = regular_face });
+    owned_trace.addArg("--output");
+    const owned_report = owned_trace.addOutputFileArg("owned-inline-journey.json");
+    owned_trace.has_side_effects = true;
+    b.step("trace-owned-inline-journey", "Check the real digest-pinned inline path, fresh history, and the known nested-route refusal").dependOn(&b.addInstallFileWithDir(owned_report, .prefix, "upstream/owned-inline-journey.json").step);
+
     const trusted_font_gate = b.addSystemCommand(&.{ python, "-B" });
     trusted_font_gate.addFileArg(b.path("../zig-browser-compliance-v5/standards/upstream-v40/font_binding_checks.py"));
     trusted_font_gate.addArg("--native");

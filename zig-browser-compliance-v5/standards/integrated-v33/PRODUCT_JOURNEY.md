@@ -54,3 +54,17 @@ shipping binary at `9a93b5f40407d25b2ceb2d356004cdd31cec5481`.
 The static control restores both distinct styled action frames against
 Chrome. The three script cases still stop at their actual first
 difference. The older schema-1 receipt above is unchanged.
+
+## Explicit owned inline journey
+
+`trace-owned-inline-journey` exercises the normal `zig-styled-browser --local-journey` NDJSON path, with a separate trusted host opt-in. Supply one initial `--owned-inline-route PATH DOCUMENT_SHA CSS_PATH CSS_SHA` and one or two explicitly pinned `--owned-static-route PATH DOCUMENT_SHA CSS_PATH CSS_SHA` arguments. Pins must come from the trusted caller, not the page. The existing positional port is still the only literal loopback network destination. Fetches use normal MIME, response framing and byte limits; refresh and unexpected encodings are refused. Startup runs only after both original document and stylesheet are authenticated. The same display and action frame comes from unchanged source with a bounded typed leaf state.
+
+The archived schema-1 authored fixture matches the pinned Chromium sequence: initial label, raw link, geometry and glyph color, checked click, Back, Forward, and the eight exact page/stylesheet requests. History reacquires its pinned responses and starts its own realm again. This is deliberately a no-BFCache fixture, not a general history claim.
+
+The stronger schema-2 inline and listener-only fixtures both reach the actual linked nested destination through the ordinary activation path. That destination is refused because its authored anchor is `../next.html`, outside local dot-segment policy. No candidate frame publishes and later history stages are not reached. The non-opt-in CLI remains inert; digest, unlisted path, stale and out-of-hit controls are checked. External scripts, event objects, propagation, arbitrary documents and untrusted execution remain unsupported.
+
+A failed Back fetch leaves the previously published frame and revision intact;
+returning the original pinned response then permits Back to succeed. After a
+failed owned click, the prior frame remains readable, but the consumed realm
+refuses another click without fetching or publishing anything. Pins confirm
+contents, not trust: automation must not mint them from untrusted captures.

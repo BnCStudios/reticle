@@ -250,6 +250,9 @@ pub const Preferences = struct {
     /// Expose authored same-origin path candidates for the certified static
     /// journey host. No network operation is authorized by this field.
     navigation_links: bool = false,
+    /// Set only by a host holding a separately authenticated script realm.
+    /// This projects display/action values; it cannot create a script host.
+    owned_link_revision: ?OwnedLinkRevision = null,
     recovered_static_html: bool = false,
     recovered_static_xhtml: bool = false,
     pinned_ahem: ?*const AhemRegistration = null,
@@ -287,6 +290,8 @@ pub const max_inline = 1024;
 pub const max_lines = 4096;
 const max_navigation_href_bytes = 16 * 1024;
 const link_target = @import("link_target.zig");
+const owned_link = @import("owned_link_overlay.zig");
+pub const OwnedLinkRevision = owned_link.Revision;
 /// The non-certified path cannot reduce raw source through a certificate.
 pub const stylesheet_byte_limit = cascade.max_linked_source;
 /// Raw and normalization scratch for an opt-in linked-document certificate.
@@ -1120,6 +1125,8 @@ fn indexElements(
     archive_allocator: ?std.mem.Allocator,
     react_metadata: bool,
     broad_classes: bool,
+    owned_anchor: ?u16,
+    owned_revision: ?OwnedLinkRevision,
 ) !void {
     @memset(indexes, .{});
     @memset(previous_element, null);
@@ -1135,6 +1142,19 @@ fn indexElements(
         const info = &indexes[i];
         const start = attributes.used;
         info.attrs = if (tree_attrs) |rows| try parsedAttrs(rows[i], attributes) else (try opening(source, node.value, attributes)).attrs;
+        if (owned_anchor == @as(?u16, @intCast(i))) {
+            const revision = owned_revision orelse return error.UnsupportedOwnedLinkProjection;
+            if (info.attrs.duplicate_href or !std.mem.eql(u8, info.attrs.id orelse "", revision.id))
+                return error.UnsupportedOwnedLinkProjection;
+            const entries = attributes.storage[start..attributes.used];
+            _ = try link_target.admittedHref(entries);
+            for (entries) |*entry| {
+                if (!dom.eq(entry.name, "href")) continue;
+                entry.value = revision.href;
+                info.attrs.href = revision.href;
+                break;
+            } else return error.UnsupportedOwnedLinkProjection;
+        }
         var n: usize = 0;
         var class_slots: [][]const u8 = &info.classes;
         var tokens = std.mem.tokenizeAny(u8, info.attrs.classes orelse "", " \t\r\n\x0c");
@@ -4354,6 +4374,9 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
     const standards_body = prefs.body_geometry == .standards_block_fixture;
     if (prefs.navigation_links and (receipt == null or !standards_body or prefs.text_metrics == null))
         return error.UnsupportedNavigationLinkScope;
+    if (prefs.owned_link_revision != null and (!prefs.navigation_links or loader == null or options.scroll_y != 0 or
+        prefs.initial_pointer_outside or prefs.scroll_behavior != .reject or prefs.capture_sheet_budget or prefs.offline_images != null))
+        return error.UnsupportedOwnedLinkProjection;
     if (prefs.text_metrics != null and !standards_body) return error.UnsupportedTrustedTypographyScope;
     if (standards_body and (options.outer != 0 or options.padding != 0 or options.gap != 0))
         return error.UnsupportedBodyGeometryOptions;
@@ -7179,6 +7202,16 @@ const PreparedDocument = struct {
 };
 
 fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
+    const owned_anchor: ?u16 = if (prefs.owned_link_revision) |revision| projected: {
+        if (attrs != null) return error.UnsupportedOwnedLinkProjection;
+        const target = try owned_link.verify(source, doc, revision);
+        const authored = try opening(source, doc.nodes[target.anchor].value, null);
+        if (authored.after != revision.tag_end or authored.attrs.duplicate_href or
+            !std.mem.eql(u8, authored.attrs.id orelse "", revision.id))
+            return error.UnsupportedOwnedLinkProjection;
+        doc.nodes[target.text].value = revision.label;
+        break :projected target.anchor;
+    } else null;
     // Linked bytes can already have passed a larger, explicit source
     // admission bound. Keep that compiler scratch out of the call stack;
     // do not grow the compiled cascade's independent shape limits.
@@ -7258,7 +7291,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var archive_classes: std.heap.ArenaAllocator = .init(allocator);
     defer archive_classes.deinit();
     const broad_classes = authenticated_archive and prefs.capture_faces.?.broad_class_inventory;
-    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml, if (authenticated_archive) archive_classes.allocator() else null, react_metadata, broad_classes);
+    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml, if (authenticated_archive) archive_classes.allocator() else null, react_metadata, broad_classes, owned_anchor, prefs.owned_link_revision);
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
@@ -23633,7 +23666,7 @@ test "marker ancestry witness preserves real and encoded possible list origins" 
         var attrs: [64]cascade.Attribute = undefined;
         var decoded: [512]u8 = undefined;
         var buffer: AttributeBuffer = .{ .storage = &attrs, .decoded = &decoded };
-        try indexElements(control.html, null, doc, indexes, &buffer, previous, .none, false, null, false, false);
+        try indexElements(control.html, null, doc, indexes, &buffer, previous, .none, false, null, false, false, null, null);
         const index: Presence = .{ .nodes = indexes, .source = control.html, .archive_marker_topology = doc, .tags = .{} };
         try std.testing.expectEqual(control.possible, Presence.markerAncestryPossible(&index, shape.class, shape.list));
     }
@@ -24726,7 +24759,7 @@ test "desktop link subgroup binds computed authored width and title case without
             const indexes = try alloc.alloc(NodeInfo, doc.nodes.len);
             const prev = try alloc.alloc(?usize, doc.nodes.len);
             var attr: AttributeBuffer = .{ .storage = try alloc.alloc(cascade.Attribute, 32), .decoded = try alloc.alloc(u8, html.len) };
-            try indexElements(html, null, doc, indexes, &attr, prev, .none, false, null, false, false);
+            try indexElements(html, null, doc, indexes, &attr, prev, .none, false, null, false, false, null, null);
             const sheet = try alloc.create(cascade.Program);
             try cascade.parseCompactInto(stylesheet, .inline_only, sheet, alloc);
             var generated: GeneratedBoxes = .{};
@@ -25270,4 +25303,64 @@ test "pending captured background uses all final placements and no stale warm re
         try std.testing.expectError(error.UnprovedBackgroundImageRoute, buildWithPreferences(alloc, page, options, prefs, loader, &receipt, f));
         try std.testing.expectEqualDeep(initial, f.result);
     }
+}
+
+test "owned link overlay uses the normal display and action path on unchanged source" {
+    const Fixture = struct {
+        const source = "<!doctype html><html><head><link rel='stylesheet' href='theme.css'></head>" ++
+            "<body><a id='target' href='next.html'>Wi</a><script>void 0;</script></body></html>";
+        const css = "body{font-family:'Owned Fixture';font-weight:700;font-size:12px}" ++
+            "a{display:block;width:120px;height:28px;color:#112233;text-decoration:none}" ++
+            "a[href='nested/alternate.html']{color:#224466}";
+        var count: usize = 0;
+        fn load(_: *anyopaque, href: []const u8, remaining: usize) ![]const u8 {
+            if (!std.mem.eql(u8, href, "theme.css") or remaining < css.len) return error.InvalidTestStylesheet;
+            count += 1;
+            return css;
+        }
+    };
+    const allocator = std.testing.allocator;
+    var options = body_fixture_options;
+    options.width = 450;
+    const frame = try allocator.create(Frame);
+    defer allocator.destroy(frame);
+    frame.* = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = test_metrics_provider;
+    prefs.navigation_links = true;
+    const start = std.mem.indexOf(u8, Fixture.source, "<a ") orelse unreachable;
+    const end = (std.mem.indexOfScalarPos(u8, Fixture.source, start, '>') orelse unreachable) + 1;
+    var hash: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(Fixture.source, &hash, .{});
+    const loader: StylesheetLoader = .{ .ctx = frame, .load = Fixture.load };
+    var baseline: Certification = .{};
+    try buildWithPreferences(allocator, Fixture.source, options, prefs, loader, &baseline, frame);
+    const original = frame.boxes[0];
+    try std.testing.expectEqualStrings("Wi", frame.label(original.geometry.id).?);
+    try std.testing.expectEqualStrings("next.html", frame.navigationHref(0).?);
+    prefs.owned_link_revision = .{
+        .document_sha256 = hash,
+        .tag_start = start,
+        .tag_end = end,
+        .id = "target",
+        .href = "nested/alternate.html",
+        .label = "iW",
+    };
+    var receipt: Certification = .{};
+    try buildWithPreferences(allocator, Fixture.source, options, prefs, loader, &receipt, frame);
+    const after = frame.boxes[0];
+    try std.testing.expectEqualStrings(&baseline.document_sha256, &receipt.document_sha256);
+    try std.testing.expectEqual(original.source_node, after.source_node);
+    try std.testing.expectEqual(original.geometry.id, after.geometry.id);
+    try std.testing.expectEqualDeep(original.geometry.rect, after.geometry.rect);
+    try std.testing.expectEqualStrings("iW", frame.label(after.geometry.id).?);
+    try std.testing.expectEqualStrings("nested/alternate.html", frame.navigationHref(0).?);
+    try std.testing.expectEqual(cascade.Color{ .r = 0x22, .g = 0x44, .b = 0x66 }, after.color.?);
+    const count = Fixture.count;
+    prefs.owned_link_revision.?.document_sha256[0] ^= 1;
+    try std.testing.expectError(error.OwnedLinkDocumentMismatch, buildWithPreferences(allocator, Fixture.source, options, prefs, loader, &receipt, frame));
+    try std.testing.expectEqual(count, Fixture.count);
+    prefs.owned_link_revision.?.document_sha256 = hash;
+    prefs.owned_link_revision.?.id = "not-target";
+    try std.testing.expectError(error.UnsupportedOwnedLinkProjection, buildWithPreferences(allocator, Fixture.source, options, prefs, loader, &receipt, frame));
 }

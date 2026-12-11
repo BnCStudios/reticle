@@ -132,11 +132,23 @@ pub const LinkSet = struct {
     }
 };
 
+pub const Owner = struct {
+    ctx: *anyopaque,
+    destroy: *const fn (*anyopaque) void,
+    dispatch: *const fn (*anyopaque) anyerror![]const u8,
+};
+
 pub const Prepared = struct {
     /// Owned renderer output. Use the same allocator as Session; ownership
     /// transfers on callback success, including when the session rejects it.
     frame_json: []u8,
     links: LinkSet = .{},
+    owner: ?Owner = null,
+
+    fn deinit(self: Prepared, allocator: std.mem.Allocator) void {
+        allocator.free(self.frame_json);
+        if (self.owner) |owner| owner.destroy(owner.ctx);
+    }
 };
 
 pub const View = struct {
@@ -167,7 +179,7 @@ pub const Session = struct {
     }
 
     pub fn deinit(self: *Session) void {
-        for (self.history[0..self.count]) |entry| self.allocator.free(entry.page.frame_json);
+        for (self.history[0..self.count]) |entry| entry.page.deinit(self.allocator);
         self.* = undefined;
     }
 
@@ -203,7 +215,10 @@ pub const Session = struct {
         if (self.count == 0) return error.NotOpen;
         const entry = &self.history[self.index];
         const link = entry.page.links.href(id) orelse return error.UnknownNavigationAction;
-        const destination = try entry.path.resolve(link);
+        if (self.index + 1 >= max_history) return error.HistoryLimit;
+        if (self.revision == std.math.maxInt(u64)) return error.RevisionExhausted;
+        const live = if (entry.page.owner) |owner| try owner.dispatch(owner.ctx) else link;
+        const destination = try entry.path.resolve(live);
         return self.navigate(destination, host, prepare);
     }
 
@@ -228,19 +243,40 @@ pub const Session = struct {
         return self.view().?;
     }
 
+    /// Owned fixture history observes document reacquisition, not a BFCache.
+    /// Prepare first; a failed reload does not advance index or revision.
+    pub fn travelReload(self: *Session, direction: Direction, host: anytype, comptime prepare: anytype) !View {
+        if (self.count == 0) return error.NotOpen;
+        const next = switch (direction) {
+            .back => if (self.index > 0) self.index - 1 else return error.NoBackEntry,
+            .forward => if (self.index + 1 < self.count) self.index + 1 else return error.NoForwardEntry,
+        };
+        const revision = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
+        const entry = &self.history[next];
+        const candidate: Prepared = try prepare(host, entry.path.slice(), self.port);
+        errdefer candidate.deinit(self.allocator);
+        if (candidate.frame_json.len == 0 or candidate.frame_json.len > max_frame_bytes)
+            return error.NavigationFrameLimit;
+        entry.page.deinit(self.allocator);
+        entry.page = candidate;
+        self.index = next;
+        self.revision = revision;
+        return self.view().?;
+    }
+
     fn navigate(self: *Session, path: Path, host: anytype, comptime prepare: anytype) !View {
         if (self.port < 1024) return error.InvalidPort;
         const revision = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
         const next_index = if (self.count == 0) 0 else self.index + 1;
         if (next_index >= max_history) return error.HistoryLimit;
         const candidate: Prepared = try prepare(host, path.slice(), self.port);
-        errdefer self.allocator.free(candidate.frame_json);
+        errdefer candidate.deinit(self.allocator);
         if (candidate.frame_json.len == 0 or candidate.frame_json.len > max_frame_bytes)
             return error.NavigationFrameLimit;
 
         // Publication point. All capacity checks, fetches, and renderer work
         // precede this; discarding a forward branch has no failure path.
-        for (self.history[next_index..self.count]) |entry| self.allocator.free(entry.page.frame_json);
+        for (self.history[next_index..self.count]) |entry| entry.page.deinit(self.allocator);
         self.history[next_index] = .{ .path = path, .page = candidate };
         self.index = next_index;
         self.count = next_index + 1;

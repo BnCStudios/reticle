@@ -11,6 +11,7 @@ fn htmlReference(source: []const u8, attribute: bool, utf8: *[8]u8) ?paint.Chara
 const scripted = @import("scripted_page");
 const stable = @import("stable_page");
 const journey = @import("journey_http.zig");
+const owned_journey = @import("owned_journey.zig");
 
 pub fn main(init: std.process.Init) u8 {
     // One sequential stream owns all diagnostics, even if stderr is
@@ -81,6 +82,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var fixture_block_flow = false;
     var use_stable_view = false;
     var local_journey = false;
+    var owned_routes: owned_journey.Routes = .{};
     const Activation = struct { generation: u32, id: []const u8 };
     var activations: [8]Activation = undefined;
     var count: usize = 0;
@@ -281,6 +283,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--local-journey") and !local_journey) {
             local_journey = true;
             i += 1;
+        } else if (i + 4 < args.len and (std.mem.eql(u8, args[i], "--owned-inline-route") or std.mem.eql(u8, args[i], "--owned-static-route"))) {
+            try owned_routes.add(std.mem.eql(u8, args[i], "--owned-inline-route"), args[i + 1 .. i + 5]);
+            i += 5;
         } else if (std.mem.eql(u8, args[i], "--stable") and !use_stable_view) {
             use_stable_view = true;
             i += 1;
@@ -290,6 +295,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 3;
         } else return error.InvalidViewportArgument;
     }
+    if (owned_routes.count != 0 and !local_journey) return error.InvalidViewportArgument;
     if (local_journey) {
         if (std.mem.eql(u8, args[1], "snapshot") or saw_scroll or use_scripted_view or use_stable_view or count != 0 or
             fixed_first_frame or fixture_block_flow or font_regular == null)
@@ -461,6 +467,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 .navigation_links = true,
             },
             .fonts = if (fonts) |*faces| faces else unreachable,
+            .owned_routes = owned_routes,
         };
         return runJourney(&host, port.?, path);
     }
@@ -618,8 +625,11 @@ const JourneyHost = struct {
     options: @TypeOf(paint.default_options),
     prefs: paint.Preferences,
     fonts: *const paint.TrustedFonts,
+    owned_routes: owned_journey.Routes,
 
     fn prepare(self: *JourneyHost, path: []const u8, port: u16) !journey.Prepared {
+        if (self.owned_routes.count != 0)
+            return owned_journey.prepare(self.allocator, self.io, port, path, self.owned_routes, self.options, self.prefs, self.fonts);
         const bytes = try self.allocator.alloc(u8, paint.document_byte_limit);
         defer self.allocator.free(bytes);
         const html = try transport.fetchDocumentAt(self.io, port, path, bytes);
@@ -629,28 +639,7 @@ const JourneyHost = struct {
         defer snapshot.deinit();
         var receipt: paint.Certification = .{};
         try paint.snapshotWithTrustedFonts(self.allocator, html, self.options, self.prefs, .{ .ctx = &assets, .load = LocalStylesheets.load }, &receipt, self.fonts, &snapshot.writer);
-        if (snapshot.written().len > journey.max_frame_bytes) return error.NavigationFrameLimit;
-
-        // The action list comes from the same rendered frame, not from a
-        // second HTML scan. Hidden/clipped links never gain an action ID.
-        const Row = struct {
-            id: u32,
-            href: ?[]const u8 = null,
-            rect: journey.HitRect,
-            vertical_64: ?journey.VerticalGeometry = null,
-        };
-        const Raw = struct { actions: []Row };
-        const parsed = try std.json.parseFromSlice(Raw, self.allocator, snapshot.written(), .{ .ignore_unknown_fields = true });
-        defer parsed.deinit();
-        var links: journey.LinkSet = .{};
-        for (parsed.value.actions) |action| {
-            if (action.href) |href| {
-                var hit = action.rect;
-                hit.vertical_64 = action.vertical_64;
-                try links.addHit(action.id, href, hit);
-            }
-        }
-        return .{ .frame_json = try snapshot.toOwnedSlice(), .links = links };
+        return owned_journey.prepareFrame(self.allocator, &snapshot, null);
     }
 };
 
@@ -684,6 +673,8 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
             session.click(revision, cmd.x orelse return error.InvalidJourneyCommand, cmd.y orelse return error.InvalidJourneyCommand, host, JourneyHost.prepare),
         .back, .forward => if (cmd.id != null or cmd.x != null or cmd.y != null)
             error.InvalidJourneyCommand
+        else if (host.owned_routes.count != 0)
+            session.travelReload(if (cmd.command == .back) .back else .forward, host, JourneyHost.prepare)
         else
             session.travel(if (cmd.command == .back) .back else .forward),
         .current => unreachable,
@@ -700,6 +691,7 @@ fn writeJourneyView(w: *std.Io.Writer, view: journey.View) !void {
 }
 
 fn runJourney(host: *JourneyHost, port: u16, path: []const u8) !void {
+    if (host.owned_routes.count != 0) try host.owned_routes.validateStart(path);
     var session = journey.Session.init(host.allocator, port);
     defer session.deinit();
     var out_buffer: [8192]u8 = undefined;

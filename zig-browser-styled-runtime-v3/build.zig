@@ -81,6 +81,8 @@ pub fn build(b: *std.Build) void {
         .strip = if (self_hosted_cli) true else null,
     });
     root.addImport("transport", transport);
+    root.addImport("vm", page.import_table.get("vm").?);
+    root.addImport("layout", intake.import_table.get("layout").?);
     root.addImport("browser_tree", tree);
     root.addImport("painter", painter);
     root.addImport("scripted_page", page);
