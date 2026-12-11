@@ -114,6 +114,12 @@ pub fn build(b: *std.Build) void {
     const diagnostic_stream = b.addSystemCommand(&.{ "python3", "-B", "tests/diagnostic_stream.py" });
     diagnostic_stream.addArtifactArg(cli);
     tests.dependOn(&diagnostic_stream.step);
+    const paired_svg = b.addSystemCommand(&.{ "python3", "-B", "tests/positioned_svg_opacity.py" });
+    paired_svg.addArtifactArg(cli);
+    tests.dependOn(&paired_svg.step);
+    const positioned_strut = b.addSystemCommand(&.{ "python3", "-B", "tests/positioned_leading_strut.py" });
+    positioned_strut.addArtifactArg(cli);
+    tests.dependOn(&positioned_strut.step);
     const xml_unit = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/static_xhtml.zig"),

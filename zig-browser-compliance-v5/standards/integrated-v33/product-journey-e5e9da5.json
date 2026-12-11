@@ -1,0 +1,427 @@
+{
+  "cases": {
+    "external": {
+      "chrome_requests": [
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/app.js",
+        "/docs/alternate.html",
+        "/docs/theme.css",
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/app.js",
+        "/docs/alternate.html",
+        "/docs/theme.css"
+      ],
+      "first_difference": "script_requests",
+      "input": {
+        "x": 68,
+        "y": 22
+      },
+      "native_requests": [
+        "/docs/index.html",
+        "/docs/theme.css"
+      ],
+      "routes_sha256": {
+        "/docs/alternate.html": "76b04662392a0e375be00760a15984454162f53dc9279a08a647c435d17575cd",
+        "/docs/app.js": "39b3e68dd8ef762c66dde623c221737b9a0ddaee71c50cfa9c2c7b42ed29ff95",
+        "/docs/index.html": "be4519409be47955fa4667a65ca42b92177d3019e4c7e7f76d294fe676249435",
+        "/docs/next.html": "4c157e27575d5e47d5811bade6b48003b69c06d071dc06b96e71bd4b81aad00f",
+        "/docs/theme.css": "6e8b74c715afe6af1fa7bddcac3576bc7a8f554c1fe69e35958455c75d20b62a"
+      },
+      "stages": [
+        {
+          "chrome": "/docs/index.html",
+          "native": "/docs/index.html",
+          "stage": "document",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            "/docs/theme.css"
+          ],
+          "native": [
+            "/docs/theme.css"
+          ],
+          "stage": "linked_css",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            "/docs/app.js"
+          ],
+          "native": [],
+          "stage": "script_requests",
+          "status": "different"
+        },
+        {
+          "chrome": [
+            {
+              "height": 28,
+              "width": 120,
+              "x": 8,
+              "y": 8
+            },
+            [
+              "#112233"
+            ]
+          ],
+          "stage": "action_box_and_color",
+          "status": "not_reached"
+        },
+        {
+          "chrome": [
+            "Ready",
+            "next.html"
+          ],
+          "stage": "action_label_and_href",
+          "status": "not_reached"
+        },
+        {
+          "chrome": "/docs/alternate.html",
+          "stage": "click_destination",
+          "status": "not_reached"
+        },
+        {
+          "chrome": "/docs/index.html",
+          "stage": "back",
+          "status": "not_reached"
+        },
+        {
+          "chrome": "/docs/alternate.html",
+          "stage": "forward",
+          "status": "not_reached"
+        }
+      ]
+    },
+    "inline": {
+      "chrome_requests": [
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/alternate.html",
+        "/docs/theme.css",
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/alternate.html",
+        "/docs/theme.css"
+      ],
+      "first_difference": "action_label_and_href",
+      "input": {
+        "x": 68,
+        "y": 22
+      },
+      "native_requests": [
+        "/docs/index.html",
+        "/docs/theme.css"
+      ],
+      "routes_sha256": {
+        "/docs/alternate.html": "76b04662392a0e375be00760a15984454162f53dc9279a08a647c435d17575cd",
+        "/docs/app.js": "39b3e68dd8ef762c66dde623c221737b9a0ddaee71c50cfa9c2c7b42ed29ff95",
+        "/docs/index.html": "2f0ddfb8c4d18cd717d3a3a908386821d1481ab3036d9fcc7f98951dcc5b3177",
+        "/docs/next.html": "4c157e27575d5e47d5811bade6b48003b69c06d071dc06b96e71bd4b81aad00f",
+        "/docs/theme.css": "6e8b74c715afe6af1fa7bddcac3576bc7a8f554c1fe69e35958455c75d20b62a"
+      },
+      "stages": [
+        {
+          "chrome": "/docs/index.html",
+          "native": "/docs/index.html",
+          "stage": "document",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            "/docs/theme.css"
+          ],
+          "native": [
+            "/docs/theme.css"
+          ],
+          "stage": "linked_css",
+          "status": "match"
+        },
+        {
+          "chrome": [],
+          "native": [],
+          "stage": "script_requests",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            {
+              "height": 28,
+              "width": 120,
+              "x": 8,
+              "y": 8
+            },
+            [
+              "#112233"
+            ]
+          ],
+          "native": [
+            {
+              "height": 28,
+              "width": 120,
+              "x": 8,
+              "y": 8
+            },
+            [
+              "#112233"
+            ]
+          ],
+          "stage": "action_box_and_color",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            "Ready",
+            "next.html"
+          ],
+          "native": [
+            "Next",
+            "next.html"
+          ],
+          "stage": "action_label_and_href",
+          "status": "different"
+        },
+        {
+          "chrome": "/docs/alternate.html",
+          "stage": "click_destination",
+          "status": "not_reached"
+        },
+        {
+          "chrome": "/docs/index.html",
+          "stage": "back",
+          "status": "not_reached"
+        },
+        {
+          "chrome": "/docs/alternate.html",
+          "stage": "forward",
+          "status": "not_reached"
+        }
+      ]
+    },
+    "listener_only": {
+      "chrome_requests": [
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/alternate.html",
+        "/docs/theme.css",
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/alternate.html",
+        "/docs/theme.css"
+      ],
+      "first_difference": "click_destination",
+      "input": {
+        "x": 68,
+        "y": 22
+      },
+      "native_requests": [
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/next.html",
+        "/docs/theme.css"
+      ],
+      "routes_sha256": {
+        "/docs/alternate.html": "76b04662392a0e375be00760a15984454162f53dc9279a08a647c435d17575cd",
+        "/docs/app.js": "39b3e68dd8ef762c66dde623c221737b9a0ddaee71c50cfa9c2c7b42ed29ff95",
+        "/docs/index.html": "1733eb0dd5ddf988435e153ce1e81f4365ce168a3263ebde137c7a61fc6df589",
+        "/docs/next.html": "4c157e27575d5e47d5811bade6b48003b69c06d071dc06b96e71bd4b81aad00f",
+        "/docs/theme.css": "6e8b74c715afe6af1fa7bddcac3576bc7a8f554c1fe69e35958455c75d20b62a"
+      },
+      "stages": [
+        {
+          "chrome": "/docs/index.html",
+          "native": "/docs/index.html",
+          "stage": "document",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            "/docs/theme.css"
+          ],
+          "native": [
+            "/docs/theme.css"
+          ],
+          "stage": "linked_css",
+          "status": "match"
+        },
+        {
+          "chrome": [],
+          "native": [],
+          "stage": "script_requests",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            {
+              "height": 28,
+              "width": 120,
+              "x": 8,
+              "y": 8
+            },
+            [
+              "#112233"
+            ]
+          ],
+          "native": [
+            {
+              "height": 28,
+              "width": 120,
+              "x": 8,
+              "y": 8
+            },
+            [
+              "#112233"
+            ]
+          ],
+          "stage": "action_box_and_color",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            "Next",
+            "next.html"
+          ],
+          "native": [
+            "Next",
+            "next.html"
+          ],
+          "stage": "action_label_and_href",
+          "status": "match"
+        },
+        {
+          "chrome": "/docs/alternate.html",
+          "native": "/docs/next.html",
+          "stage": "click_destination",
+          "status": "different"
+        },
+        {
+          "chrome": "/docs/index.html",
+          "stage": "back",
+          "status": "not_reached"
+        },
+        {
+          "chrome": "/docs/alternate.html",
+          "stage": "forward",
+          "status": "not_reached"
+        }
+      ]
+    },
+    "static": {
+      "chrome_requests": [
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/next.html",
+        "/docs/theme.css",
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/next.html",
+        "/docs/theme.css"
+      ],
+      "first_difference": null,
+      "input": {
+        "x": 68,
+        "y": 22
+      },
+      "native_requests": [
+        "/docs/index.html",
+        "/docs/theme.css",
+        "/docs/next.html",
+        "/docs/theme.css"
+      ],
+      "routes_sha256": {
+        "/docs/alternate.html": "76b04662392a0e375be00760a15984454162f53dc9279a08a647c435d17575cd",
+        "/docs/app.js": "39b3e68dd8ef762c66dde623c221737b9a0ddaee71c50cfa9c2c7b42ed29ff95",
+        "/docs/index.html": "aa799847d16337df24bbddff93d975144a61375a106ecb4ef3bb990a4d303c30",
+        "/docs/next.html": "4c157e27575d5e47d5811bade6b48003b69c06d071dc06b96e71bd4b81aad00f",
+        "/docs/theme.css": "6e8b74c715afe6af1fa7bddcac3576bc7a8f554c1fe69e35958455c75d20b62a"
+      },
+      "stages": [
+        {
+          "chrome": "/docs/index.html",
+          "native": "/docs/index.html",
+          "stage": "document",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            "/docs/theme.css"
+          ],
+          "native": [
+            "/docs/theme.css"
+          ],
+          "stage": "linked_css",
+          "status": "match"
+        },
+        {
+          "chrome": [],
+          "native": [],
+          "stage": "script_requests",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            {
+              "height": 28,
+              "width": 120,
+              "x": 8,
+              "y": 8
+            },
+            [
+              "#112233"
+            ]
+          ],
+          "native": [
+            {
+              "height": 28,
+              "width": 120,
+              "x": 8,
+              "y": 8
+            },
+            [
+              "#112233"
+            ]
+          ],
+          "stage": "action_box_and_color",
+          "status": "match"
+        },
+        {
+          "chrome": [
+            "Next",
+            "next.html"
+          ],
+          "native": [
+            "Next",
+            "next.html"
+          ],
+          "stage": "action_label_and_href",
+          "status": "match"
+        },
+        {
+          "chrome": "/docs/next.html",
+          "native": "/docs/next.html",
+          "stage": "click_destination",
+          "status": "match"
+        },
+        {
+          "chrome": "/docs/index.html",
+          "native": "/docs/index.html",
+          "stage": "back",
+          "status": "match"
+        },
+        {
+          "chrome": "/docs/next.html",
+          "native": "/docs/next.html",
+          "stage": "forward",
+          "status": "match"
+        }
+      ]
+    }
+  },
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "font_sha256": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
+  "native_sha256": "2067955509011ab77f6ffece1bded6252a7ed0d2050399faa87bb811888cc1a9",
+  "profile": "--local-journey",
+  "revision": "@03768130ff041b65ae5b9ec12e4f1902756ffb44",
+  "scope": "authored-local-observations-only"
+}

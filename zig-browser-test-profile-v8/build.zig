@@ -412,6 +412,23 @@ pub fn build(b: *std.Build) void {
 
     const regular_face = b.option([]const u8, "font-regular", "Exact pinned local Noto Sans Regular for the trusted profile") orelse "";
     const bold_face = b.option([]const u8, "font-bold", "Exact pinned local Noto Sans Bold for the trusted profile") orelse "";
+    // Keep the mixed-script differential separate from the offline story.
+    // In diagnostic mode only the script-free control is a hard gate.
+    const trace_journey = b.step("trace-product-journey", "Compare linked CSS, script and click in one local journey against Chromium (-Dstrict to require every stage)");
+    const journey = b.addSystemCommand(&.{ python, "-B" });
+    journey.addFileArg(b.path(integrated_dir ++ "product_journey.py"));
+    journey.addArg("--native");
+    journey.addFileArg(.{ .cwd_relative = styled_candidate });
+    journey.addArg("--chromium");
+    journey.addFileArg(.{ .cwd_relative = browser });
+    journey.addArg("--font-regular");
+    journey.addFileArg(.{ .cwd_relative = regular_face });
+    if (strict) journey.addArg("--strict");
+    journey.addArg("--output");
+    const journey_report = journey.addOutputFileArg("product-journey.json");
+    journey.has_side_effects = true;
+    trace_journey.dependOn(&b.addInstallFileWithDir(journey_report, .prefix, "upstream/product-journey.json").step);
+
     const trusted_font_gate = b.addSystemCommand(&.{ python, "-B" });
     trusted_font_gate.addFileArg(b.path("../zig-browser-compliance-v5/standards/upstream-v40/font_binding_checks.py"));
     trusted_font_gate.addArg("--native");

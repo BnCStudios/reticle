@@ -51,3 +51,30 @@ tests. They test the checker, not the browser.
 An offline DOM fixture, Node/WASM test, or generated click can advance
 development and may substantiate its own named checks. None substitutes for
 physical interaction, live transport, or run-to-run Chromium parity.
+
+## First evidenced blocker for the frozen archive
+
+`archive_trace.py` separates missing capture inputs, runtime refusals, flat
+snapshots, and paired first-frame pixel differences. It verifies the input
+receipts against the already published release receipt. It is a reporting
+step, not a browser run, and a zero exit code means the evidence was
+consistent, **not** that the browser passed. All of these cases leave the
+interactive journey untested. Do not incorporate a secondary font profile
+into the primary comparison as if it ran with the same inputs.
+
+From the repository root, regenerate the wave 359 baseline classification:
+
+```sh
+evidence=zig-browser-compliance-v5/standards/archive-trace-wave362
+python3 -B zig-browser-release-gates/archive_trace.py \
+  --revision e5e9da5ae6b249d9ace25f31ee0c3ad562ca69d0 \
+  --release zig-browser-compliance-v5/standards/native-transfer-positioned-svg-wave359/receipt.json \
+  --replay "$evidence/ten.json" --visual "$evidence/visual.json"
+```
+
+The revision is caller-supplied provenance: use the revision from which the
+release receipt was obtained, not the revision of this reporting tool.
+For a new run retain the same-input Chromium and product binary receipts,
+then supply the new release receipt and corresponding replay. This
+adapter currently reads the linked scripts-off archive schema only; it is
+not a substitute for the normal product integration and Chrome story gates.

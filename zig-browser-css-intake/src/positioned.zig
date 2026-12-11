@@ -65,6 +65,64 @@ pub const Placement = struct {
     }
 };
 
+/// Admit only the occupied first-child edge of a passive, auto-height
+/// ordinary block. These are the already filtered normal-flow members;
+/// an absolute box can neither occupy the edge nor donate a margin.
+pub fn allowPositionedLeadingStrut(blocks: []layout.Block, placements: []const Placement, source_slots: []const usize) void {
+    for (placements) |place| {
+        if (!place.position.outOfFlow()) continue;
+        // Do not newly admit a page when an out-of-flow box still
+        // needs a hypothetical normal-flow coordinate.
+        if (place.position != .absolute or place.top == null or place.top.? != .px or
+            place.left == null or place.left.? != .px or
+            !isAutoPositionInset(place.bottom) or !isAutoPositionInset(place.right) or
+            place.inline_static_block_start or place.owned_auto_port != null)
+            return;
+    }
+    for (blocks, 0..) |owner, p| {
+        if (!ordinaryStrutMember(owner, placements[source_slots[p]]) or
+            owner.text.len != 0 or owner.content_height != null or owner.flow_parent != null or owner.margin.top != 0)
+            continue;
+        var child: ?usize = null;
+        for (blocks[p + 1 ..], p + 1..) |member, i| {
+            if (member.flow_parent != p) continue;
+            if (child != null) {
+                child = null;
+                break;
+            }
+            child = i;
+        }
+        const i = child orelse continue;
+        const member = blocks[i];
+        if (!ordinaryStrutMember(member, placements[source_slots[i]]) or
+            placements[source_slots[i]].position != .static or
+            member.text.len != 0 or (member.content_height orelse 0) == 0 or member.margin.top <= 0 or member.margin.bottom != 0)
+            continue;
+        for (blocks[i + 1 ..]) |later| {
+            if (later.flow_parent == i) break;
+        } else {
+            blocks[p].allow_nested_leading_margin = true;
+        }
+    }
+}
+
+fn ordinaryStrutMember(block: layout.Block, place: Placement) bool {
+    return block.id != 0 and block.kind == .text and !block.flow_root and
+        block.floating == null and block.clear_float == .none and block.columns == null and
+        block.flex_row == null and !block.flex_item and block.flex_overflow == .visible and
+        block.grid_template == null and block.grid_item == null and block.grid_owner == null and
+        block.aspect_ratio == null and block.relative_height == null and
+        block.min_height == null and block.max_height == null and
+        block.owned_auto_column_gap == null and block.tab_role == .none and
+        place.level == null and (place.position == .static or
+        (place.position == .relative and isAutoPositionInset(place.top) and
+            isAutoPositionInset(place.right) and isAutoPositionInset(place.bottom) and isAutoPositionInset(place.left)));
+}
+
+fn isAutoPositionInset(offset: ?cascade.Offset) bool {
+    return offset == null or offset.? == .auto;
+}
+
 fn isAutoMargin(margin: ?cascade.MarginLength) bool {
     return if (margin) |m| m == .auto else false;
 }

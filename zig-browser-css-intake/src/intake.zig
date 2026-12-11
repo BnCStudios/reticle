@@ -5007,6 +5007,7 @@ const BodyFlow = struct {
         for (blocks, placements) |block, placement|
             if (block.kind != .text and (!block.clipped_control_label or placement.position != .absolute))
                 return error.UnsupportedPositionActions;
+        positioned.allowPositionedLeadingStrut(normal_blocks[0..count], placements, normal_indices[0..count]);
         var result = try self.apply(normal_blocks[0..count], opt, normal_boxes[0..count], lines, body, body_precise);
         for (normal_boxes[0..count], normal_indices[0..count]) |box, original| boxes[original] = box;
         const unit = layout.subpixels_per_px;
@@ -19195,12 +19196,19 @@ test "nested block flow uses content origins, sibling collapse and descendants' 
     for (want, frame.boxes[0..want.len]) |rect, box| try std.testing.expectEqualDeep(rect, box.geometry.rect);
 }
 
-test "nested flow refuses escaping margins and overflow without replacing the committed frame" {
+test "occupied leading margin matches Chrome and other nested refusals are atomic" {
     var frame: Frame = .{};
-    try buildWithPreferences(a, "<!doctype html><div style='height:8px'></div>", body_fixture_options, body_fixture_preferences, null, null, &frame);
-    const previous = frame.boxes[0].geometry.rect;
+    // Former refusal: compare the unchanged authored input against the
+    // pinned Chrome body, section and child rectangles.
+    const supported = "<!doctype html><style>section{position:relative;width:64px}div{height:8px;margin-top:2px}</style><section><div></div></section>";
+    try buildWithPreferences(a, supported, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 8, .width = 112, .height = 8 }, frame.body_geometry.?);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.boxes_written);
+    const previous = layout.Rect{ .x = 8, .y = 8, .width = 64, .height = 8 };
+    try std.testing.expectEqualDeep(previous, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqualDeep(previous, frame.boxes[1].geometry.rect);
     for ([_][]const u8{
-        "<!doctype html><style>section{position:relative;width:64px}div{height:8px;margin-top:2px}</style><section><div></div></section>",
+        "<!doctype html><style>section{position:relative;top:2px;width:64px}div{height:8px;margin-top:2px}</style><section><div></div></section>",
         "<!doctype html><style>section{width:64px;height:4px}div{height:16px}</style><section><div>abc</div></section>",
     }) |source| {
         try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame));
