@@ -5644,23 +5644,51 @@ const Parser = struct {
         const message_key = try heap.Key.fromAscii("message");
         if (class == .Test262Error) {
             try objects.put(ref, message_key, if (msg.truthy()) msg else .{ .string = .{} });
-        } else {
-            if (msg != .undefined) try objects.put(ref, message_key, .{ .string = try self.jsString(msg) });
-            if (args.len > 1 and args[1] == .object) {
-                const key = try heap.Key.fromAscii("cause");
-                if (try objects.get(args[1].object, key)) |cause| try objects.put(ref, key, cause);
-            }
+            return .{ .object = ref };
         }
+        const options = if (args.len > 1) args[1] else .undefined;
+        if (self.parser_dom_syntax) {
+            // Preserve the existing separate DOM profile; admitting ordinary
+            // Error cause accessors must not broaden host-side evaluation.
+            if (msg != .undefined) try objects.put(ref, message_key, .{ .string = try self.jsString(msg) });
+            if (options == .object) {
+                const key = try heap.Key.fromAscii("cause");
+                if (try objects.get(options.object, key)) |cause| try objects.put(ref, key, cause);
+            }
+            return .{ .object = ref };
+        }
+        if (msg == .object or options == .object) {
+            if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+            defer self.native_dispatch_depth.leave();
+            try self.initializeErrorFields(ref, msg, options);
+        } else try self.initializeErrorFields(ref, msg, options);
         return .{ .object = ref };
     }
 
-    fn defineAggregateField(self: *Parser, owner: heap.Ref, key: []const u8, value: Value) Error!void {
+    fn defineErrorField(self: *Parser, owner: heap.Ref, key: []const u8, value: Value) Error!void {
         try self.applyOwnDescriptor(owner, try heap.Key.fromAscii(key), .{
             .value = value,
             .writable = true,
             .enumerable = false,
             .configurable = true,
         });
+    }
+
+    fn initializeErrorFields(self: *Parser, owner: heap.Ref, message: Value, options: Value) Error!void {
+        if (message != .undefined) {
+            if (message == .callable) return error.UnsupportedSyntax;
+            const primitive = if (message == .object) try self.hostedOrdinaryPrimitive(message, .string) else message;
+            try self.defineErrorField(owner, "message", .{ .string = try self.jsString(primitive) });
+        }
+        if (options == .callable) return error.UnsupportedSyntax;
+        if (options == .object) {
+            const key = try heap.Key.fromAscii("cause");
+            const property: Property = .{ .object = options.object, .key = key };
+            // One real HasProperty search followed by Get on the initial
+            // receiver. A present undefined value is still installed.
+            if (try self.locateProperty(property, false)) |found|
+                try self.defineErrorField(owner, "cause", try self.getLocated(found, options.object));
+        }
     }
 
     noinline fn makeAggregateError(self: *Parser, args: []const Value) Error!Value {
@@ -5671,20 +5699,7 @@ const Parser = struct {
         const message = if (args.len > 1) args[1] else .undefined;
         const options = if (args.len > 2) args[2] else .undefined;
         const owner = try self.state.objects.createError(.AggregateError);
-        if (message != .undefined) {
-            if (message == .callable) return error.UnsupportedSyntax;
-            const primitive = if (message == .object) try self.hostedOrdinaryPrimitive(message, .string) else message;
-            try self.defineAggregateField(owner, "message", .{ .string = try self.jsString(primitive) });
-        }
-        if (options == .callable) return error.UnsupportedSyntax;
-        if (options == .object) {
-            const key = try heap.Key.fromAscii("cause");
-            const property: Property = .{ .object = options.object, .key = key };
-            // HasProperty comes before Get; distinguishing a missing
-            // property from an existing undefined value is observable.
-            if (try self.locateProperty(property, false)) |found|
-                try self.defineAggregateField(owner, "cause", try self.getLocated(found, options.object));
-        }
+        try self.initializeErrorFields(owner, message, options);
 
         const iterator = switch (errors) {
             .object => try self.requiredSyncObjectIterator(errors),
@@ -5702,7 +5717,7 @@ const Parser = struct {
             if (index == std.math.maxInt(u32)) return error.InvalidArrayLength;
             try self.state.objects.put(copy, .{ .index = index }, item);
         }
-        try self.defineAggregateField(owner, "errors", .{ .object = copy });
+        try self.defineErrorField(owner, "errors", .{ .object = copy });
         return .{ .object = owner };
     }
 
@@ -14033,6 +14048,29 @@ test "Error.isError callable remains real nonconstructor and live static getter 
         "let f=Error.isError;let rejected=false;try{new f()}catch(e){rejected=e instanceof TypeError};" ++
             "Object.defineProperty(Error,'isError',{get(){return function(){return this===Error?42:0}}});" ++
             "rejected&&f.name==='isError'&&f.length===1&&f(new TypeError)&&Error.isError()===42",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "ordinary Error observes message before live inherited cause and installs own nonenumerable fields" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let l='',m={toString(){l+='m';return 'bad'}},p={get cause(){l+=this===o?'c':'X';return undefined}},o={__proto__:p};" ++
+            "let e=new TypeError(m,o),c=Object.getOwnPropertyDescriptor(e,'cause');" ++
+            "l==='mc'&&e.message==='bad'&&e.cause===undefined&&Object.hasOwn(e,'cause')&&" ++
+            "c.writable&&c.configurable&&!c.enumerable&&Object.keys(e).length===0&&Error.isError(e)",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "ordinary Error abrupt message conversion never observes cause and cause is not coerced" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let n=0,o={get cause(){n++;return 8}},m={toString(){throw 9}};let err;try{Error(m,o)}catch(e){err=e};" ++
+            "let c={toString(){n++;throw 10}},e=new RangeError(undefined,{cause:c});" ++
+            "err===9&&n===0&&!Object.hasOwn(e,'message')&&e.cause===c",
         null,
     );
     try std.testing.expect(result.boolean);

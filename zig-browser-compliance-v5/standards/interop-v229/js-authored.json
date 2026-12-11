@@ -1,0 +1,282 @@
+[
+  {
+    "name": "message-then-inherited-cause",
+    "strict": false,
+    "source": "let l='',m={toString(){l+='m';return 'bad'}},p={get cause(){l+=this===o?'c':'X';return 7}},o={__proto__:p};let e=new TypeError(m,o);assert.sameValue(l+':'+e.message+':'+e.cause,'mc:bad:7');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "message-then-inherited-cause",
+    "strict": true,
+    "source": "\"use strict\";\nlet l='',m={toString(){l+='m';return 'bad'}},p={get cause(){l+=this===o?'c':'X';return 7}},o={__proto__:p};let e=new TypeError(m,o);assert.sameValue(l+':'+e.message+':'+e.cause,'mc:bad:7');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "message-abrupt-before-cause",
+    "strict": false,
+    "source": "let n=0,o={get cause(){n++}},m={toString(){throw 9}};let err;try{new Error(m,o)}catch(e){err=e};assert.sameValue(err+':'+n,'9:0');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "message-abrupt-before-cause",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0,o={get cause(){n++}},m={toString(){throw 9}};let err;try{new Error(m,o)}catch(e){err=e};assert.sameValue(err+':'+n,'9:0');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "live-cause-getter-abrupt",
+    "strict": false,
+    "source": "let n=0,o={get cause(){n++;throw 11}};let err;try{Error('m',o)}catch(e){err=e};assert.sameValue(err+':'+n,'11:1');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "live-cause-getter-abrupt",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0,o={get cause(){n++;throw 11}};let err;try{Error('m',o)}catch(e){err=e};assert.sameValue(err+':'+n,'11:1');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "absent-explicit-undefined",
+    "strict": false,
+    "source": "let x=Error('m'),y=new Error(undefined,{cause:undefined});assert.sameValue(!Object.hasOwn(x,'cause')&&!Object.hasOwn(y,'message')&&Object.hasOwn(y,'cause'),true);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "absent-explicit-undefined",
+    "strict": true,
+    "source": "\"use strict\";\nlet x=Error('m'),y=new Error(undefined,{cause:undefined});assert.sameValue(!Object.hasOwn(x,'cause')&&!Object.hasOwn(y,'message')&&Object.hasOwn(y,'cause'),true);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "own-descriptor-enumeration",
+    "strict": false,
+    "source": "let e=Error('m',{cause:3}),m=Object.getOwnPropertyDescriptor(e,'message'),c=Object.getOwnPropertyDescriptor(e,'cause');assert.sameValue(m.value+':'+c.value+':'+m.writable+':'+m.configurable+':'+c.writable+':'+c.configurable+':'+Object.keys(e).length,'m:3:true:true:true:true:0');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "own-descriptor-enumeration",
+    "strict": true,
+    "source": "\"use strict\";\nlet e=Error('m',{cause:3}),m=Object.getOwnPropertyDescriptor(e,'message'),c=Object.getOwnPropertyDescriptor(e,'cause');assert.sameValue(m.value+':'+c.value+':'+m.writable+':'+m.configurable+':'+c.writable+':'+c.configurable+':'+Object.keys(e).length,'m:3:true:true:true:true:0');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "cause-not-coerced",
+    "strict": false,
+    "source": "let n=0,c={toString(){n++;throw 9}};assert.sameValue(Error('m',{cause:c}).cause===c&&n===0,true);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "cause-not-coerced",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0,c={toString(){n++;throw 9}};assert.sameValue(Error('m',{cause:c}).cause===c&&n===0,true);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "symbol-to-primitive-hint",
+    "strict": false,
+    "source": "let n='',m={[Symbol.toPrimitive](hint){n=hint;return 4}};let e=new RangeError(m);assert.sameValue(n+':'+e.message,'string:4');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "symbol-to-primitive-hint",
+    "strict": true,
+    "source": "\"use strict\";\nlet n='',m={[Symbol.toPrimitive](hint){n=hint;return 4}};let e=new RangeError(m);assert.sameValue(n+':'+e.message,'string:4');",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "noncallable-conversion-typeerror",
+    "strict": false,
+    "source": "let ok=false;try{new URIError({toString:undefined,valueOf:undefined})}catch(e){ok=e.constructor===TypeError};assert.sameValue(ok,true);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "noncallable-conversion-typeerror",
+    "strict": true,
+    "source": "\"use strict\";\nlet ok=false;try{new URIError({toString:undefined,valueOf:undefined})}catch(e){ok=e.constructor===TypeError};assert.sameValue(ok,true);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "prior-brand-and-aggregate",
+    "strict": false,
+    "source": "let e=new Error('m',{cause:3}),a=new AggregateError([7],'x',{cause:9});assert.sameValue(Error.isError(e)&&Error.isError(a)&&a.errors[0]===7&&a.cause===9,true);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "prior-brand-and-aggregate",
+    "strict": true,
+    "source": "\"use strict\";\nlet e=new Error('m',{cause:3}),a=new AggregateError([7],'x',{cause:9});assert.sameValue(Error.isError(e)&&Error.isError(a)&&a.errors[0]===7&&a.cause===9,true);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "boundary": false
+  },
+  {
+    "name": "hold-callable-options",
+    "strict": false,
+    "source": "let f=function(){};Object.defineProperty(f,'cause',{value:20});assert.sameValue(Error('m',f).cause,20);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "passing": true,
+    "boundary": true
+  },
+  {
+    "name": "hold-callable-options",
+    "strict": true,
+    "source": "\"use strict\";\nlet f=function(){};Object.defineProperty(f,'cause',{value:20});assert.sameValue(Error('m',f).cause,20);",
+    "chromium": "asserted",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "passing": true,
+    "boundary": true
+  }
+]
