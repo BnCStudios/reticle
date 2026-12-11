@@ -1724,6 +1724,7 @@ const Plan = struct {
     owned_grid_flow_leaf: bool = false,
     owned_grid_column: bool = false,
     owned_grid_column_order: ?i32 = null,
+    owned_column_heading: ?ColumnHeading = null,
     measured_hidden_grid_control: ?struct { width: u32, height: u32 } = null,
     owned_relative_title: bool = false,
     /// Positive z-index on an intake-proved static item of a source-owned
@@ -5592,6 +5593,66 @@ fn equalZeroMinimumColumns(style: cascade.Style) bool {
     return true;
 }
 
+const ColumnHeading = struct {
+    anchor: u16,
+    span: u16,
+
+    fn shape(doc: dom.Document, heading: usize) ?ColumnHeading {
+        var anchor: ?u16 = null;
+        var span: ?u16 = null;
+        var text = false;
+        for (doc.nodes[heading + 1 ..], heading + 1..) |node, j| {
+            if (!isDescendant(doc, j, heading)) break;
+            if (node.kind == .element and node.parent == @as(u16, @intCast(heading)) and anchor == null and dom.eq(node.value, "a")) {
+                anchor = @intCast(j);
+            } else if (node.kind == .element and anchor != null and node.parent == anchor and span == null and dom.eq(node.value, "span")) {
+                span = @intCast(j);
+            } else if (node.kind == .text) {
+                if (dom.trim(node.value).len == 0) continue;
+                if (span == null or node.parent != span or text) return null;
+                text = true;
+            } else return null;
+        }
+        if (!text) return null;
+        return .{ .anchor = anchor.?, .span = span.? };
+    }
+};
+
+fn columnHeadingInteractionProfile(fixed: bool, links_enabled: bool, scroll_y: u32) bool {
+    return fixed and !links_enabled and scroll_y == 0;
+}
+
+fn inklessColumnHeadingDecoration(style: cascade.Style) bool {
+    return switch (style.text_decoration_line orelse .none) {
+        .none => true,
+        .underline => if (style.text_decoration_color) |color| color == .rgba and color.rgba.a == 0 else false,
+    };
+}
+
+fn columnHeadingNeutralBox(style: cascade.Style) bool {
+    if (!ordinaryGridHolderPaint(style) or !fixedSubtreeStyle(style) or !zeroFixedAnchorMargins(style) or
+        !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
+        (style.background_color != null and style.background_color.?.a != 0) or
+        style.width != null or style.min_width != null or style.max_width != null or
+        style.height != null or style.min_height != null or style.max_height != null or
+        style.appearance != null or style.animation_effect == .possible or (style.mix_blend_mode orelse .normal) != .normal or
+        (style.text_decoration_line orelse .none) != .none or style.text_box_trim != null or
+        (style.clear orelse .none) != .none or style.text_indent != null)
+        return false;
+    return true;
+}
+
+fn zeroColumnOverlayInset(value: ?cascade.Offset) bool {
+    return if (value) |inset| inset == .px and inset.px == 0 else false;
+}
+
+fn inklessColumnHeadingOverlay(style: cascade.Style) bool {
+    return style.content != null and style.content.? == .empty and style.display == .block and
+        style.position == .absolute and columnHeadingNeutralBox(style) and
+        zeroColumnOverlayInset(style.left) and zeroColumnOverlayInset(style.right) and
+        zeroColumnOverlayInset(style.top) and zeroColumnOverlayInset(style.bottom);
+}
+
 fn ordinaryGridHolderPaint(style: cascade.Style) bool {
     const containment = style.contain orelse cascade.Containment{};
     return staticFlexStackStyle(style) and stickyViewportVisible(style) and !hiddenVisibility(style) and
@@ -7421,6 +7482,68 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     };
                     const sole_inline_picture = fixed_graphic_anchor orelse only_inline_svg orelse sole_replaced_image;
                     if (sole_replaced_image != null) style.display = .block;
+                    const column_heading: ?ColumnHeading = heading: {
+                        if (!columnHeadingInteractionProfile(fixed_stock_interaction, prefs.navigation_links, options.scroll_y) or
+                            receipt == null or !standards_body or !trusted or container_stage != null or
+                            !isAny(tag, &.{ "h1", "h2", "h3", "h4", "h5", "h6" }))
+                            break :heading null;
+                        const parent = state.owner orelse break :heading null;
+                        if (!plans[parent].owned_grid_column or node.parent == null or plans[parent].id != node.parent.? + 1)
+                            break :heading null;
+                        if (!inklessColumnHeadingDecoration(style) or
+                            !computed.font_weight_authored or style.font_size == null or style.line_height == null or
+                            style.animation_effect == .possible or style.content != null or
+                            style.height != null or style.margin_top == null or style.margin_bottom == null or
+                            !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or style.text_box_trim != null or
+                            (style.white_space orelse .normal) != .normal or
+                            (style.text_align orelse .start) != .start or style.text_indent != null or
+                            !state.english_default_latin)
+                            return error.UnsupportedOrderedGridHeading;
+                        break :heading ColumnHeading.shape(doc, i) orelse return error.UnsupportedOrderedGridHeading;
+                    };
+                    if (state.owner) |owner| if (plans[owner].owned_column_heading) |heading| {
+                        const h = plans[owner];
+                        const anchor = i == heading.anchor;
+                        if ((!anchor and i != heading.span) or node_attrs.hidden or !columnHeadingNeutralBox(style) or
+                            (style.position orelse .static) != .static or style.content != null or
+                            (style.white_space orelse .normal) != .normal or
+                            (style.text_align orelse .start) != .start or
+                            (style.text_transform orelse .none) != .none or style.text_wrap_mode == .nowrap or
+                            generated.before != null or generated.first_letter != null or
+                            style.direction == .rtl or style.visibility == .hidden or
+                            (style.vertical_align orelse .baseline) != .baseline)
+                            return error.UnsupportedOrderedGridHeading;
+                        for (element.attributes) |attribute| switch (anchor) {
+                            true => if (!dom.eq(attribute.name, "href") and !dom.eq(attribute.name, "id") and
+                                !dom.eq(attribute.name, "class") and !std.ascii.startsWithIgnoreCase(attribute.name, "data-"))
+                                return error.UnsupportedOrderedGridHeading,
+                            false => if (!dom.eq(attribute.name, "id") and !dom.eq(attribute.name, "class"))
+                                return error.UnsupportedOrderedGridHeading,
+                        };
+                        if (anchor) {
+                            const href = node_attrs.href orelse return error.UnsupportedOrderedGridHeading;
+                            if (href.len == 0 or node_attrs.duplicate_href or
+                                (style.display != null and style.display != .inline_box) or
+                                generated.after == null or !inklessColumnHeadingOverlay(generated.after.?) or
+                                state.positioned_parent != h.flow_parent or style.color == null)
+                                return error.UnsupportedOrderedGridHeading;
+                        } else if (style.display != .block or generated.active()) {
+                            return error.UnsupportedOrderedGridHeading;
+                        }
+                        const strut = states[h.id - 1].computed;
+                        try compatibleTextRun(strut, computed);
+                        if (weightFor(strut) != weightFor(computed) or
+                            !std.meta.eql(h.color, style.color orelse state.color orelse state.ua_text_color))
+                            return error.UnsupportedOrderedGridHeading;
+                        // The sole block span owns exactly the same physical
+                        // fragment and strut as its unpainted HTML wrappers.
+                        // Keep real computed source ancestry for text ingestion.
+                        state.computed = computed;
+                        state.color = style.color orelse state.color;
+                        state.ws = .normal;
+                        states[i] = state;
+                        continue;
+                    };
                     const inline_underline_anchor = inline_underline: {
                         if (style.text_decoration_line != .underline or !trusted or !standards_body or receipt == null or
                             prefs.navigation_links or !dom.eq(tag, "a") or hasBoxStyle(style) or generated.active() or
@@ -7445,7 +7568,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTextDecorationScope;
                     if (state.owner) |owner| {
                         if ((plans[owner].style.text_decoration_line == .underline and plans[owner].inline_svg_child != i) or
-                            (style.text_decoration_line == .underline and !inline_underline_anchor))
+                            (style.text_decoration_line == .underline and !inline_underline_anchor and column_heading == null))
                             return error.UnsupportedTextDecorationScope;
                     }
                     const opacity = style.opacity orelse 1;
@@ -9039,12 +9162,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     if (state.owner) |parent| if (plans[parent].owned_grid_column) {
                         if (node.parent == null or plans[parent].id != node.parent.? + 1 or
-                            !normalBlockTag(tag) or (style.display orelse .block) != .block or
+                            (!normalBlockTag(tag) and column_heading == null) or (style.display orelse .block) != .block or
                             position != .static or !ordinaryGridHolderPaint(style) or !fixedSubtreeStyle(style) or
                             is_flex or flex_item or grid_item or is_float or clear or is_flow_root or button or unproved_direction or
                             generated.active() or generated.first_letter != null or generated_scope_count != 0 or
                             style.width != null or style.min_width != null or style.max_width != null or
-                            (style.text_decoration_line orelse .none) != .none or
+                            ((style.text_decoration_line orelse .none) != .none and column_heading == null) or
                             style.min_height != null or style.max_height != null or style.aspect_ratio != null or
                             (style.height != null and fixedHeight(style.height) == null) or
                             complexMargin(style) or nonPercentMargin(style.margin_left) != 0 or nonPercentMargin(style.margin_right) != 0 or
@@ -9056,7 +9179,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             if (!isDescendant(doc, j, i)) break;
                             // A nested picture or authored pseudo cannot be
                             // substituted with an empty measurement.
-                            if (child.kind == .element or
+                            if ((child.kind == .element and column_heading == null) or
                                 (child.kind == .text and dom.trim(child.value).len != 0 and !trusted))
                                 return error.UnsupportedOrderedGridColumnMember;
                         }
@@ -9068,6 +9191,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         plans[member].flow_parent = parent;
                         plans[member].owned_grid_flow_leaf = true;
                         plans[member].owned_grid_column_order = style.order orelse 0;
+                        plans[member].owned_column_heading = column_heading;
                         state.owner = member;
                         states[i] = state;
                         continue;
@@ -10007,7 +10131,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     doc.nodes[source_index + 1].parent == @as(u16, @intCast(source_index)) and
                     doc.nodes[source_index + 1].kind == .text and
                     (source_index + 2 >= doc.nodes.len or doc.nodes[source_index + 2].parent != @as(u16, @intCast(source_index)));
-                if (bounded_scope and (plan.closed_select or direct_leaf or plan.inline_bands_anchor != null)) {
+                if (bounded_scope and (plan.closed_select or direct_leaf or plan.inline_bands_anchor != null or plan.owned_column_heading != null)) {
                     const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
                     const font_metrics = position(provider.ctx, .{
                         .family = strut.style.font_family,
@@ -10979,6 +11103,38 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
     for (plans[0..count], geometry[0..count], blocks[0..count], 0..) |plan, box, block, i| {
+        if (plan.owned_column_heading != null) {
+            const parent = plan.flow_parent orelse return error.UnsupportedOrderedGridHeading;
+            const tile = geometry[parent];
+            if (!columnHeadingInteractionProfile(fixed_stock_interaction, prefs.navigation_links, options.scroll_y) or
+                !plans[parent].owned_grid_column or
+                tile.actionable or box.actionable or box.line_count != 1 or box.visible_text_overflow or
+                box.continuations != null or positioned_runs[i] == null or block.font == null)
+                return error.UnsupportedOrderedGridHeading;
+            const line = next.lines[box.first_line];
+            const font = line.font orelse return error.UnsupportedOrderedGridHeading;
+            const vx = box.horizontal orelse return error.UnsupportedOrderedGridHeading;
+            const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const tv = tile.precise orelse layout.VerticalGeometry.fromRect(tile.rect);
+            const tx = tile.horizontal orelse layout.HorizontalGeometry{
+                .x_px64 = tile.rect.x * layout.subpixels_per_px,
+                .width_px64 = tile.rect.width * layout.subpixels_per_px,
+                .content_px64 = tile.rect.width * layout.subpixels_per_px,
+            };
+            if (line.byte_start != 0 or line.byte_end != block.text.len or font.x_64 != vx.x_px64 or
+                font.advance_64 > vx.content_px64 or vx.x_px64 != tx.x_px64 or
+                vx.width_px64 != tx.width_px64 or v.y_64 < tv.y_64 or
+                @as(u64, v.y_64) + v.height_64 > @as(u64, tv.y_64) + tv.height_64)
+                return error.UnsupportedOrderedGridHeading;
+            // The unchanged zero-inset pseudo can cover only the admitted
+            // tile padding box. If it reaches a published action, the static
+            // projection cannot certify that action's coverage.
+            for (geometry[0..count]) |other| {
+                if (other.actionable and other.visible != null and
+                    intersects(tile.visible orelse continue, other.visible.?))
+                    return error.UnsupportedOrderedGridHeading;
+            }
+        }
         if (plan.style.text_wrap_style == .balance and plan.white_space != .nowrap and plan.white_space != .pre and block.text.len != 0) {
             // Balance cannot repartition a complete one-line text run.
             // Require actual measured shaping and no continuation or
@@ -17282,4 +17438,31 @@ test "nested static row keeps actual sticky wrapper displacement and leaf paint 
         try std.testing.expectEqualDeep(layout.Rect{ .x = 98, .y = y + 7, .width = 20, .height = 10 }, frame.boxes[4].geometry.rect);
         for (frame.boxes[2..5]) |item| try std.testing.expectEqual(frame.boxes[1].paint_order, item.paint_order);
     }
+}
+
+
+test "ordered heading only projects empty no-ink overlay in fixed links-disabled initial interaction" {
+    try std.testing.expect(columnHeadingInteractionProfile(true, false, 0));
+    try std.testing.expect(!columnHeadingInteractionProfile(false, false, 0));
+    try std.testing.expect(!columnHeadingInteractionProfile(true, true, 0));
+    try std.testing.expect(!columnHeadingInteractionProfile(true, false, 1));
+    var title = cascade.Style{ .text_decoration_line = .underline, .text_decoration_color = .{ .rgba = .{ .r = 1, .g = 2, .b = 3, .a = 0 } } };
+    try std.testing.expect(inklessColumnHeadingDecoration(title));
+    title.text_decoration_color = .{ .rgba = .{ .r = 1, .g = 2, .b = 3, .a = 1 } };
+    try std.testing.expect(!inklessColumnHeadingDecoration(title));
+    title.text_decoration_color = .current_color;
+    try std.testing.expect(!inklessColumnHeadingDecoration(title));
+    var overlay = cascade.Style{
+        .display = .block, .position = .absolute, .content = .empty,
+        .left = .{ .px = 0 }, .right = .{ .px = 0 }, .top = .{ .px = 0 }, .bottom = .{ .px = 0 },
+    };
+    try std.testing.expect(inklessColumnHeadingOverlay(overlay));
+    overlay.left = .{ .px = -1 };
+    try std.testing.expect(!inklessColumnHeadingOverlay(overlay));
+    overlay.left = .{ .px = 0 };
+    overlay.background_color = .{ .r = 1, .g = 2, .b = 3, .a = 1 };
+    try std.testing.expect(!inklessColumnHeadingOverlay(overlay));
+    overlay.background_color = null;
+    overlay.animation_effect = .possible;
+    try std.testing.expect(!inklessColumnHeadingOverlay(overlay));
 }

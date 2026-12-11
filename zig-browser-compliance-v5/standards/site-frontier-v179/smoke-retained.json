@@ -1,0 +1,39 @@
+{
+  "renderer_sha256": "fdacc79932d7d4d81913cbe7523e176c5faab16bb39c6a988e28e7615b12f85c",
+  "inherited_stack_limits": [
+    8388608,
+    -1
+  ],
+  "results": [
+    {
+      "path": "css/CSS2/backgrounds/background-326-ref.xht",
+      "matched": true,
+      "actual": [
+        0,
+        9889,
+        "b4a862126b4909cde5a161613c53f6f8d32926e87152b027cfd0bb574df9d775",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "path": "css/CSS2/backgrounds/background-326.xht",
+      "matched": true,
+      "actual": [
+        0,
+        9976,
+        "0cd8e4d2454828501518b29336ebf85ae8182f780222395bbe139bdb307fc869",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "path": "css/CSS2/backgrounds/background-root-001-ref.xht",
+      "matched": true,
+      "actual": [
+        0,
+        14357,
+        "2bbb76aa2a6820bcdb2867e1a9ecfa23ef7dacb49c54296b35cdbaf051aa7cff",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    }
+  ]
+}
