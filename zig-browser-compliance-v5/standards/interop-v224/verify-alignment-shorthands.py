@@ -4,6 +4,7 @@ from playwright.sync_api import sync_playwright
 
 p=argparse.ArgumentParser()
 p.add_argument('root',type=pathlib.Path);p.add_argument('chromium',type=pathlib.Path)
+p.add_argument("--probe",type=pathlib.Path)
 a=p.parse_args()
 root=a.root.resolve()
 sha=lambda x:hashlib.sha256(x).hexdigest()
