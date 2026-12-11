@@ -1,0 +1,50 @@
+{
+  "base_commit": "2edf28ed82c88b549aea7f9e986743fb038e61dd",
+  "candidate_code_tree": "2232c5ca071eafd267323deec751728b24924e5d",
+  "scope": "Fixed-length attached Uint8Array views only; not all TypedArray element kinds or resizable/detached backing.",
+  "specs": [
+    "https://tc39.es/ecma262/multipage/indexed-collections.html#sec-%typedarray%.prototype.at",
+    "https://tc39.es/ecma262/multipage/indexed-collections.html#sec-%typedarray%.prototype.fill",
+    "https://tc39.es/ecma262/multipage/indexed-collections.html#sec-%typedarray%.prototype.subarray"
+  ],
+  "source_sha256": {
+    "zig-browser-js-core-v4/build.zig": "bc9eaa4e82ab8d5b44605f9aba90b6fc24d396294f7199753d00579a90d9f060",
+    "zig-browser-js-core-v4/src/byte_store.zig": "f5325aad292795f127d4a8ac1103412e1947f9f01949695afde5d92010742a59",
+    "zig-browser-js-core-v4/src/vm.zig": "858839e7d97ec0c0a863cd2ea02b170afa13dc45ecd93430c4478077491077b9",
+    "zig-browser-js-core-v4/test/byte_view_transaction.zig": "830eb3b5c23803d43241a1025a0e15fe8056488d54c1ebcadadcf6c4206c4b03"
+  },
+  "authored": {
+    "chromium_revision": "03768130ff041b65ae5b9ec12e4f1902756ffb44",
+    "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "behavior_modes": 20,
+    "expected_host_object_limit_modes": 2,
+    "checked_range_combinations": 384
+  },
+  "pinned_Test262": {
+    "source_commit": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+    "pinned_inventory": 53832,
+    "previous": 10372,
+    "verified": 10373,
+    "newly_credited_paths": [
+      "test/built-ins/Uint8Array/prototype/setFromBase64/subarray.js"
+    ],
+    "target_modes": 272,
+    "prior_diagnostic_modes": 20519,
+    "changed_prior_diagnostic_modes": 0
+  },
+  "product": {
+    "renderer_sha256": "9e71c5def1de92c225ca1a26874291181ab9f9b7928509dc966a091f21fae3f1",
+    "site_total": 10,
+    "native_first_frames": 1,
+    "retained_outputs": 2067
+  },
+  "evidence_sha256": {
+    "range-diff.json": "482ef9f9a773d7e2e8efa5e377788b0e2ba864add2afa5f877208fde3ed8a8b9",
+    "authored.json": "64334d9ae5a13493993971d8c347a0d1c988888855989fc2d3bd42c7320991e1",
+    "matrix.json": "f32db06ba42eb00b88a8a31c7a7e87ca448bf2aed5c61655af40919819de42a3",
+    "retention.json": "500be2b2d70b4b85adb3bbc48c9ce68326fc6db6d1b4f88601ba7ff245e3f745",
+    "audit.log": "c4800d543986e07cbc649953fd4dda30540f8812db49f42fdaf8a2a77a4089df",
+    "ten.json": "e6576d3c1778639e90706b6e50144ffbca38c4129af5627968864581ff36526c",
+    "visual.json": "cf867ccb125aea19b9690158c77259f9aae64f9c113041e68357394d23f47b18"
+  }
+}

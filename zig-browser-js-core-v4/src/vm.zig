@@ -9778,6 +9778,9 @@ const Parser = struct {
         fromBase64,
         toBase64,
         setFromBase64,
+        typedAt,
+        typedFill,
+        typedSubarray,
 
         fn callable(op: ByteOp) Value {
             return .{ .callable = CallableRef.method(ByteOp, op, CallableRef.byte_native_base) };
@@ -9799,6 +9802,9 @@ const Parser = struct {
                 .typedKeys => "keys",
                 .typedValues => "values",
                 .typedEntries => "entries",
+                .typedAt => "at",
+                .typedFill => "fill",
+                .typedSubarray => "subarray",
                 .bufferByteLength, .viewByteLength => "get byteLength",
                 .bufferMaxByteLength => "get maxByteLength",
                 .bufferResizable => "get resizable",
@@ -9813,8 +9819,8 @@ const Parser = struct {
         fn arity(op: ByteOp) f64 {
             return switch (op) {
                 .Uint8Array => 3,
-                .ArrayBuffer, .DataView, .isView, .fromHex, .setFromHex, .fromBase64, .setFromBase64, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
-                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64, .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice => 2,
+                .ArrayBuffer, .DataView, .isView, .fromHex, .setFromHex, .fromBase64, .setFromBase64, .typedAt, .typedFill, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
+                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64, .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice, .typedSubarray => 2,
                 else => 0,
             };
         }
@@ -9875,6 +9881,8 @@ const Parser = struct {
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("keys"), ByteOp.typedKeys.callable());
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("values"), ByteOp.typedValues.callable());
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("entries"), ByteOp.typedEntries.callable());
+            for ([_]ByteOp{ .typedAt, .typedFill, .typedSubarray }) |method|
+                try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii(method.functionName()), method.callable());
             try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.iterator) }, .{
                 .value = ByteOp.typedValues.callable(),
                 .writable = true,
@@ -10133,8 +10141,8 @@ const Parser = struct {
         };
     }
 
-    fn byteSliceSpecies(self: *Parser, source: heap.Ref) Error!CallableRef {
-        const intrinsic = ByteOp.ArrayBuffer.callable().callable;
+    fn byteSpecies(self: *Parser, source: heap.Ref, fallback: ByteOp) Error!CallableRef {
+        const intrinsic = fallback.callable().callable;
         const original = try self.propertyGet(.{ .object = source, .key = try heap.Key.fromAscii("constructor") });
         if (original == .undefined) return intrinsic;
         const key: heap.Key = .{ .symbol = @backingInt(SymbolName.species) };
@@ -10159,7 +10167,7 @@ const Parser = struct {
         const begin_index = try self.arrayClamp(if (args.len > 0) args[0] else .undefined, source.len);
         const end_index = if (args.len < 2 or args[1] == .undefined) @as(u32, source.len) else try self.arrayClamp(args[1], source.len);
         const count = end_index -| begin_index;
-        const species = try self.byteSliceSpecies(source.owner);
+        const species = try self.byteSpecies(source.owner, .ArrayBuffer);
         const result = try self.instantiateCallable(species, &.{.{ .number = @floatFromInt(count) }}, species);
         if (result != .object or result.object.identity(source.owner)) return self.raiseNativeException(.TypeError);
         const destination = self.state.byte_storage.buffer(result.object) orelse return self.raiseNativeException(.TypeError);
@@ -10316,6 +10324,43 @@ const Parser = struct {
         return .{ .string = output };
     }
 
+    fn fixedUint8Method(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        if (receiver != .object) return self.raiseNativeException(.TypeError);
+        const source = self.uint8View(receiver.object) orelse return self.raiseNativeException(.TypeError);
+        const first: Value = if (args.len > 0) args[0] else .undefined;
+        if (op == .typedAt) {
+            const length: f64 = @floatFromInt(source.len);
+            const relative = try self.arrayInteger(first);
+            const index = if (relative < 0) length + relative else relative;
+            if (index < 0 or index >= length) return .undefined;
+            return self.uint8Value(source.owner, @intFromFloat(index));
+        }
+        const second: Value = if (args.len > 1) args[1] else .undefined;
+        if (op == .typedFill) {
+            const value: u8 = @truncate(try self.byteStoreValue(.setUint8, first));
+            const from = try self.arrayClamp(second, source.len);
+            const until: u32 = if (args.len <= 2 or args[2] == .undefined) source.len else try self.arrayClamp(args[2], source.len);
+            const count = until -| from;
+            for (0..(@as(usize, count) + 63) / 64) |_| try self.charge(true);
+            self.state.byte_storage.fillView(source.owner, from, count, value) catch return error.InvalidObjectRef;
+            return receiver;
+        }
+        std.debug.assert(op == .typedSubarray);
+        const from = try self.arrayClamp(first, source.len);
+        const until: u32 = if (second == .undefined) source.len else try self.arrayClamp(second, source.len);
+        const ctor = try self.byteSpecies(source.owner, .Uint8Array);
+        const result = try self.instantiateCallable(ctor, &.{
+            .{ .object = source.buffer },
+            .{ .number = @floatFromInt(@as(u32, source.offset) + from) },
+            .{ .number = @floatFromInt(until -| from) },
+        }, ctor);
+        if (result != .object or self.uint8View(result.object) == null)
+            return self.raiseNativeException(.TypeError);
+        return result;
+    }
+
     fn byteCall(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         switch (op) {
@@ -10335,6 +10380,7 @@ const Parser = struct {
                 const view = self.uint8View(receiver.object) orelse return self.raiseNativeException(.TypeError);
                 return if (op == .toHex) self.toHex(receiver.object, view) else self.setFromHex(receiver.object, view, first);
             },
+            .typedAt, .typedFill, .typedSubarray => return self.fixedUint8Method(op, receiver, args),
             .typedTag => {
                 if (receiver != .object or self.uint8View(receiver.object) == null) return .undefined;
                 return .{ .string = try String.init("Uint8Array") };

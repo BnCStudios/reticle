@@ -71,17 +71,23 @@ pub const Store = struct {
         @memcpy(self.bytes[destination_start..][0..count], self.bytes[source_start..][0..count]);
     }
 
-    fn byteStart(self: *const Store, ref: heap.Ref, offset: usize, width: usize) Error!usize {
+    pub fn fillView(self: *Store, ref: heap.Ref, offset: usize, count: usize, value: u8) Error!void {
+        const start = try self.viewRange(ref, offset, count);
+        @memset(self.bytes[start..][0..count], value);
+    }
+
+    fn viewRange(self: *const Store, ref: heap.Ref, offset: usize, width: usize) Error!usize {
         const owner = self.view(ref) orelse return error.InvalidRef;
         const target = self.buffer(owner.buffer) orelse return error.InvalidRef;
-        if (offset > owner.len or width > owner.len - offset or width == 0 or width > @sizeOf(u64)) return error.Bounds;
+        if (offset > owner.len or width > owner.len - offset) return error.Bounds;
         const start = @as(usize, target.start) + @as(usize, owner.offset) + offset;
         if (start > self.used or width > self.used - start) return error.Bounds;
         return start;
     }
 
     pub fn read(self: *const Store, ref: heap.Ref, offset: usize, width: usize, little: bool) Error!u64 {
-        const start = try self.byteStart(ref, offset, width);
+        if (width == 0 or width > @sizeOf(u64)) return error.Bounds;
+        const start = try self.viewRange(ref, offset, width);
         const source = self.bytes[start..][0..width];
         var bits: u64 = 0;
         for (0..width) |i| {
@@ -93,7 +99,8 @@ pub const Store = struct {
     pub fn write(self: *Store, ref: heap.Ref, offset: usize, width: usize, little: bool, bits: u64) Error!void {
         // Validate the entire range before the first byte is made visible,
         // including when overlapping views share this allocation.
-        const start = try self.byteStart(ref, offset, width);
+        if (width == 0 or width > @sizeOf(u64)) return error.Bounds;
+        const start = try self.viewRange(ref, offset, width);
         const dest = self.bytes[start..][0..width];
         for (dest, 0..) |*byte, i| {
             const position = if (little) i else width - i - 1;
