@@ -1,0 +1,3 @@
+1/2 positioned_svg_origin.test.retained signed local and detached origins are independent of host geometry...OK
+2/2 positioned_svg_origin.test.fractional padding phase never falls through to integer aperture...OK
+All 2 tests passed.

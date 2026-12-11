@@ -109,6 +109,7 @@ pub const Context = struct {
     /// scoped setup also rejects generated content and other layout effects.
     target_empty_grid: bool = false,
     single_grid_child: ?GridChildBox = null,
+    positioned_grid_children: []const GridResolved.PositionedChild = &.{},
     target_parent: []const u8 = "body",
     target_ancestry: []const []const u8 = &.{},
     /// A real direct HTML parent in the ordinary horizontal flow profile.
@@ -664,12 +665,14 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     }
     var grid_axis: ?u32 = null;
     var grid_child_extent: ?u32 = null;
+    var grid_other_axis: ?u32 = null;
     if (template_tracks) {
         const target = path.count - 1;
         if (winning(ctx, path, target, "display", null)) |decl| {
             const terminal = input(decl);
             if (word(terminal, "grid inline-grid") != null) {
-                if (ctx.target_empty_grid == (ctx.single_grid_child != null) or !same(ctx.target_tag, "div"))
+                if (@as(u8, @intFromBool(ctx.target_empty_grid)) + @intFromBool(ctx.single_grid_child != null) +
+                    @intFromBool(ctx.positioned_grid_children.len != 0) != 1 or !same(ctx.target_tag, "div"))
                     return error.Unsupported;
                 const columns = same(prop.name, "grid-template-columns");
                 const axis = if (columns) "width" else "height";
@@ -680,6 +683,16 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                     .minimum = winning(ctx, path, target, min_axis, null) orelse "0px",
                     .maximum = winning(ctx, path, target, max_axis, null) orelse "none",
                 });
+                if (ctx.positioned_grid_children.len != 0) {
+                    const other = if (columns) "height" else "width";
+                    const other_min = if (columns) "min-height" else "min-width";
+                    const other_max = if (columns) "max-height" else "max-width";
+                    if (winning(ctx, path, target, other, null)) |preferred| grid_other_axis = try measuredGridAxis(.{
+                        .preferred = preferred,
+                        .minimum = winning(ctx, path, target, other_min, null) orelse "0px",
+                        .maximum = winning(ctx, path, target, other_max, null) orelse "none",
+                    });
+                }
                 if (ctx.single_grid_child) |child|
                     grid_child_extent = try measuredGridAxis(if (columns) child.width else child.height);
             } else if (word(terminal, "block inline inline-block flow-root none contents") == null) return error.Unsupported;
@@ -757,8 +770,20 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 return resolved;
             }
         }
-        if (node + 1 == path.count) if (grid_axis) |available|
+        if (node + 1 == path.count) if (grid_axis) |available| {
+            if (ctx.positioned_grid_children.len != 0) {
+                const columns = same(prop.name, "grid-template-columns");
+                const other = property(if (columns) "grid-template-rows" else "grid-template-columns").?;
+                var incoming = winning(ctx, path, node, other.name, null);
+                for (ctx.inline_history) |decl| {
+                    if (same(decl.property, other.name)) incoming = decl.value;
+                }
+                if (incoming) |decl| if (lookupWide(input(decl)) != null) return error.Unsupported;
+                const computed_other = try cascadeValue(other, incoming, try one(other.initial), lengths);
+                return GridResolved.positioned(parent_style.slice(), available, computed_other.slice(), grid_other_axis, columns, ctx.positioned_grid_children, lengths);
+            }
             return GridResolved.value(parent_style.slice(), available, grid_child_extent, lengths);
+        };
         if (active_border_color and node + 1 == path.count)
             return Extra.borderColorValue(prop.name, parent_style.slice(), lengths, true);
         if (active_emphasis and node + 1 == path.count)
@@ -1406,4 +1431,25 @@ test "single witnessed grid child contributes authored clamped measurements" {
     try check("grid-template-rows", "fit-content(20%)", ctx, "64px");
     try check("grid-template-rows", "32px 1fr", ctx, "32px 96px");
     try check("grid-template-rows", "none", ctx, "128px");
+}
+
+test "positioned grid tracks retain signed leading slots and original line boundaries" {
+    const setup: []const Declaration = &.{
+        .{ .selector = "#target", .property = "display", .value = "grid" },
+        .{ .selector = "#target", .property = "width", .value = "24px" },
+        .{ .selector = "#target", .property = "height", .value = "20px" },
+    };
+    const before: Context = .{ .setup = setup, .positioned_grid_children = &.{.{
+        .column_end = "1",
+        .width = "36px",
+    }} };
+    try std.testing.expectEqualStrings("36px [l] 0px 0px [r]", computed("grid-template-columns", "[l] repeat(auto-fit, 10px) [r]", before).computed.slice());
+    const after: Context = .{ .setup = setup, .positioned_grid_children = &.{.{
+        .column_start = "3",
+        .width = "11px",
+    }} };
+    try check("grid-template-columns", "10px", after, "10px 1.5px 12.5px");
+    var bad = before;
+    bad.positioned_grid_children = &.{.{ .column_end = "named-line" }};
+    try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "10px", bad).status);
 }

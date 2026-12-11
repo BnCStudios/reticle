@@ -1,9 +1,9 @@
-//! Complete-input legacy Japanese decoder state. The caller owns UTF-8
+//! Complete-input legacy East Asian decoder state. The caller owns UTF-8
 //! writing, budget, and replacement/fatal policy; the cursor controls
 //! consumption and ASCII reconsideration. No locale or external dependency.
 const jis = @import("jis_index.zig");
 
-const Mode = enum { shift_jis, euc_jp };
+const Mode = enum { shift_jis, euc_jp, euc_kr };
 pub const Token = union(enum) { scalar: u21, invalid };
 const invalid: Token = .invalid;
 
@@ -20,6 +20,7 @@ pub const Cursor = struct {
         return switch (self.mode) {
             .shift_jis => self.shift(first, bytes),
             .euc_jp => self.euc(first, bytes),
+            .euc_kr => self.korean(first, bytes),
         };
     }
 
@@ -52,6 +53,16 @@ pub const Cursor = struct {
         const ptr = row * 188 + col;
         if (ptr >= 8836 and ptr <= 10715) return scalar(0xe000 + @as(u21, @intCast(ptr - 8836)));
         if (mapped(&jis.jis0208, ptr)) |cp| return scalar(cp);
+        return self.reconsider(byte);
+    }
+
+    fn korean(self: *Cursor, lead: u8, bytes: []const u8) Token {
+        if (lead < 0x81 or lead > 0xfe) return invalid;
+        const byte = self.trailing(bytes) orelse return invalid;
+        if (byte >= 0x41 and byte <= 0xfe) {
+            const ptr = @as(usize, lead - 0x81) * 190 + byte - 0x41;
+            if (mapped(&@import("korean_index.zig").mapping, ptr)) |cp| return scalar(cp);
+        }
         return self.reconsider(byte);
     }
 

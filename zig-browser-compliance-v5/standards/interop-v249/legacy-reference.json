@@ -1,0 +1,54 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "vector_sha256": "371f232dec784655c92b6dc0f78592ee1cb95f24af6f1134ad5b636bcfe61b14",
+  "cohorts": {
+    "complete-two": {
+      "encoding": "euc-kr",
+      "case_count": 65793,
+      "fatal_errors": 32232,
+      "segment_sha256": "b009e5e0f9015457d9be6d78a765e9250a6a7a35e607831b66548cf9734096f8"
+    },
+    "ascii": {
+      "encoding": "iso-2022-jp",
+      "case_count": 65818,
+      "fatal_errors": 50067,
+      "segment_sha256": "2a78ad90062c936ef8a281192fddb5298a0f90daa42c716de77cd9e5751ee0c6"
+    },
+    "roman": {
+      "encoding": "iso-2022-jp",
+      "case_count": 65793,
+      "fatal_errors": 50042,
+      "segment_sha256": "c5855b2ffb0be0489dff07122b59520fe1760084b1824ae48b068e0fcd5e7665"
+    },
+    "katakana": {
+      "encoding": "iso-2022-jp",
+      "case_count": 65793,
+      "fatal_errors": 61760,
+      "segment_sha256": "0635ff78fc30f56d8858ed0099354eb0c678aff7aeeec7f91f5817fc447cf106"
+    },
+    "jis0208": {
+      "encoding": "iso-2022-jp",
+      "case_count": 65793,
+      "fatal_errors": 58456,
+      "segment_sha256": "ac8024d1cdb7f322249ac9ca71419b5d705c79f84a6aa322be05a9547b8687d1"
+    },
+    "escape-start": {
+      "encoding": "iso-2022-jp",
+      "case_count": 65793,
+      "fatal_errors": 65788,
+      "segment_sha256": "11301a7795f3a4436e3ee3c0aa24bdf6d9596a634c7be76cead0ea96eeab09bf"
+    },
+    "trailing": {
+      "encoding": "iso-2022-jp",
+      "case_count": 65793,
+      "fatal_errors": 65710,
+      "segment_sha256": "ad858dec9ed1bc1808afbf42d2b1784830f6e243e928d96637808058a3e2ac47"
+    },
+    "roman-after-character": {
+      "encoding": "iso-2022-jp",
+      "case_count": 65793,
+      "fatal_errors": 65788,
+      "segment_sha256": "22b2adacdd03693f2a29a95328aa6042abc3bea585bf11363b56108bb3e4d303"
+    }
+  }
+}

@@ -3,11 +3,14 @@
 //! not reconstructed from a later Box. No clipping/compositing authority.
 const std = @import("std");
 pub const Rect = struct { x: i32, y: i32, width: u32, height: u32 };
+pub const Rect64 = struct { x: i64, y: i64, width: u32, height: u32 };
 
 pub const Fact = struct {
     child_id: u32,
     parent_id: u32,
     parent_layout: [4]u32,
+    parent_vertical_64: ?[2]u32 = null,
+    padding_y_64: ?u32 = null,
     padding_origin: [2]i32,
     used_inset: [2]i32,
     detached_origin: [2]i32,
@@ -17,6 +20,7 @@ pub const Fact = struct {
     /// The consumer must still prove its ordinary rendered source, clip,
     /// ancestor transforms and effect scope before using it as paint.
     pub fn aperture(f: Fact, scroll_y: u32) ?Rect {
+        if (f.padding_y_64 != null) return null;
         const x = @as(i64, f.padding_origin[0]) + f.used_inset[0] + f.detached_origin[0];
         const y = @as(i64, f.padding_origin[1]) + f.used_inset[1] + f.detached_origin[1] - scroll_y;
         return .{
@@ -25,6 +29,22 @@ pub const Fact = struct {
             .width = f.used_size[0],
             .height = f.used_size[1],
         };
+    }
+
+    pub fn aperture64(f: Fact, scroll_y: u32) ?Rect64 {
+        const x = @as(i64, f.padding_origin[0]) + f.used_inset[0] + f.detached_origin[0];
+        const dy = @as(i64, f.used_inset[1]) + f.detached_origin[1] - scroll_y;
+        return .{
+            .x = x * 64,
+            .y = (if (f.padding_y_64) |v| @as(i64,v) else @as(i64,f.padding_origin[1])*64) + dy*64,
+            .width = std.math.mul(u32,f.used_size[0],64) catch return null,
+            .height = std.math.mul(u32,f.used_size[1],64) catch return null,
+        };
+    }
+
+    pub fn agrees64(f: Fact, x: u32, y: u32, width: u32, height: u32) bool {
+        const r = f.aperture64(0) orelse return false;
+        return r.x == x and r.y == y and r.width == width and r.height == height;
     }
 
     pub fn agrees(f: Fact, x: u32, y: u32, width: u32, height: u32) bool {
@@ -72,4 +92,16 @@ test "retained signed local and detached origins are independent of host geometr
     try std.testing.expectEqual(f, store.find(7).?);
     store.put(f);
     try std.testing.expect(store.find(7) == null);
+}
+
+test "fractional padding phase never falls through to integer aperture" {
+    const f: Fact = .{
+        .child_id=7,.parent_id=6,.parent_layout=.{10,49,40,25},
+        .parent_vertical_64=.{3194,1536},.padding_y_64=3194,
+        .padding_origin=.{10,49},.used_inset=.{37,21},.detached_origin=.{0,0},.used_size=.{5,5},
+    };
+    try std.testing.expect(f.aperture(0) == null);
+    try std.testing.expect(f.agrees64(3008,4538,320,320));
+    try std.testing.expect(!f.agrees64(3008,4537,320,320));
+    try std.testing.expectEqual(Rect64{.x=3008,.y=-6,.width=320,.height=320},f.aperture64(71).?);
 }

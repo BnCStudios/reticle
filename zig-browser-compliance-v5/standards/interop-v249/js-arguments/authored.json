@@ -1,0 +1,542 @@
+[
+  {
+    "name": "sloppy empty-map arguments actual escaped callee and identity",
+    "source": "function f(){return arguments;}const a=f(7,8),b=f(7,8);assert.sameValue(a[0],7);assert.sameValue(a.length,2);assert.sameValue(a.callee,f);assert.notSameValue(a,b);assert.sameValue(Array.isArray(a),false);assert.sameValue(Object.getPrototypeOf(a),Object.prototype);assert.sameValue(Object.prototype.toString.call(a),'[object Arguments]');",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "strict escaping snapshot does not map either direction",
+    "source": "function f(a){'use strict';const x=arguments;a=9;assert.sameValue(x[0],1);x[0]=4;assert.sameValue(a,9);assert.sameValue(arguments,x);return x;}const a=f(1);assert.sameValue(a[0],4);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "strict escaping snapshot does not map either direction",
+    "source": "\"use strict\";\nfunction f(a){'use strict';const x=arguments;a=9;assert.sameValue(x[0],1);x[0]=4;assert.sameValue(a,9);assert.sameValue(arguments,x);return x;}const a=f(1);assert.sameValue(a[0],4);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "strict callee thrower exact receiver descriptors",
+    "source": "function f(){'use strict';return arguments;}const a=f();const p=Object.getOwnPropertyDescriptor(a,'callee');assert.sameValue(p.get,p.set);assert.sameValue(p.enumerable,false);assert.sameValue(p.configurable,false);assert.throws(TypeError,()=>a.callee);assert.throws(TypeError,()=>p.set.call(a,2));assert.throws(TypeError,()=>{'use strict';a.callee=2;});",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "strict callee thrower exact receiver descriptors",
+    "source": "\"use strict\";\nfunction f(){'use strict';return arguments;}const a=f();const p=Object.getOwnPropertyDescriptor(a,'callee');assert.sameValue(p.get,p.set);assert.sameValue(p.enumerable,false);assert.sameValue(p.configurable,false);assert.throws(TypeError,()=>a.callee);assert.throws(TypeError,()=>p.set.call(a,2));assert.throws(TypeError,()=>{'use strict';a.callee=2;});",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "non-simple parameter with snapshot, actual length and callee poison",
+    "source": "function f(a=9){const o=arguments;a=4;return o;}const a=f(undefined,3);assert.sameValue(a.length,2);assert.sameValue(a[0],undefined);assert.sameValue(a[1],3);assert.throws(TypeError,()=>a.callee);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "non-simple parameter with snapshot, actual length and callee poison",
+    "source": "\"use strict\";\nfunction f(a=9){const o=arguments;a=4;return o;}const a=f(undefined,3);assert.sameValue(a.length,2);assert.sameValue(a[0],undefined);assert.sameValue(a[1],3);assert.throws(TypeError,()=>a.callee);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "identity in default initializer and later body",
+    "source": "function f(a=arguments){return a===arguments;}assert.sameValue(f(),true);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "identity in default initializer and later body",
+    "source": "\"use strict\";\nfunction f(a=arguments){return a===arguments;}assert.sameValue(f(),true);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "own indexes and iterator include holes as undefined",
+    "source": "function f(){return arguments;}const a=f(3,4);delete a[0];const xs=Array.from(a);assert.sameValue(Object.hasOwn(a,'0'),false);assert.sameValue(xs[0],undefined);assert.sameValue(xs[1],4);assert.sameValue(a[Symbol.iterator],Array.prototype.values);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "own indexes and iterator include holes as undefined",
+    "source": "\"use strict\";\nfunction f(){return arguments;}const a=f(3,4);delete a[0];const xs=Array.from(a);assert.sameValue(Object.hasOwn(a,'0'),false);assert.sameValue(xs[0],undefined);assert.sameValue(xs[1],4);assert.sameValue(a[Symbol.iterator],Array.prototype.values);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "after backing exists direct members see writes and deletes",
+    "source": "function f(){const a=arguments;arguments[0]=5;assert.sameValue(arguments[0],5);assert.sameValue(a[0],5);delete arguments[0];assert.sameValue(arguments[0],undefined);a.length=8;assert.sameValue(arguments.length,8);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "after backing exists direct members see writes and deletes",
+    "source": "\"use strict\";\nfunction f(){const a=arguments;arguments[0]=5;assert.sameValue(arguments[0],5);assert.sameValue(a[0],5);delete arguments[0];assert.sameValue(arguments[0],undefined);a.length=8;assert.sameValue(arguments.length,8);}f(1);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "parameter named arguments shadows implicit binding",
+    "source": "function f(a){const x=a;{const arguments={0:8};assert.sameValue(arguments[0],8);}return x;}assert.sameValue(f(3),3);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "sloppy outer ordinary implicit shadows outer arguments name",
+    "source": "function f(){const arguments={0:5};return function(){return arguments[0];};}assert.sameValue(f()(8),8);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "HostRejected",
+      "assertions": 1,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "method call receives real actual arguments object",
+    "source": "function f(){return arguments[0]();}const x=f(function(){return this.length;},9);assert.sameValue(x,2);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "method call receives real actual arguments object",
+    "source": "\"use strict\";\nfunction f(){return arguments[0]();}const x=f(function(){return this.length;},9);assert.sameValue(x,2);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "active simple mapping held rather than detached snapshot",
+    "source": "function f(a){const o=arguments;a=4;return o;}const a=f(3);assert.sameValue(a[0],4);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "arrow lexical implicit arguments remains held",
+    "source": "function f(){return (()=>arguments)();}const a=f(2);assert.sameValue(a[0],2);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "arrow lexical implicit arguments remains held",
+    "source": "\"use strict\";\nfunction f(){return (()=>arguments)();}const a=f(2);assert.sameValue(a[0],2);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "descriptor shape includes genuine own indices length iterator and callee",
+    "source": "function f(){'use strict';return arguments;}const a=f(8);const d=Object.getOwnPropertyDescriptor(a,'0'), l=Object.getOwnPropertyDescriptor(a,'length'), i=Object.getOwnPropertyDescriptor(a,Symbol.iterator);assert.sameValue(d.value,8);assert.sameValue(d.writable,true);assert.sameValue(d.enumerable,true);assert.sameValue(d.configurable,true);assert.sameValue(l.value,1);assert.sameValue(l.writable,true);assert.sameValue(l.enumerable,false);assert.sameValue(l.configurable,true);assert.sameValue(i.value,Array.prototype.values);assert.sameValue(i.writable,true);assert.sameValue(i.enumerable,false);assert.sameValue(i.configurable,true);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 12,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "descriptor shape includes genuine own indices length iterator and callee",
+    "source": "\"use strict\";\nfunction f(){'use strict';return arguments;}const a=f(8);const d=Object.getOwnPropertyDescriptor(a,'0'), l=Object.getOwnPropertyDescriptor(a,'length'), i=Object.getOwnPropertyDescriptor(a,Symbol.iterator);assert.sameValue(d.value,8);assert.sameValue(d.writable,true);assert.sameValue(d.enumerable,true);assert.sameValue(d.configurable,true);assert.sameValue(l.value,1);assert.sameValue(l.writable,true);assert.sameValue(l.enumerable,false);assert.sameValue(l.configurable,true);assert.sameValue(i.value,Array.prototype.values);assert.sameValue(i.writable,true);assert.sameValue(i.enumerable,false);assert.sameValue(i.configurable,true);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 12,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "dynamic key side effects see true ordinary prototype index lookup",
+    "source": "function f(){const proto=Object.getPrototypeOf({});proto[8]=11;const a=arguments;const b=arguments[8];delete proto[8];assert.sameValue(a.length,0);assert.sameValue(b,11);}f();",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "dynamic key side effects see true ordinary prototype index lookup",
+    "source": "\"use strict\";\nfunction f(){const proto=Object.getPrototypeOf({});proto[8]=11;const a=arguments;const b=arguments[8];delete proto[8];assert.sameValue(a.length,0);assert.sameValue(b,11);}f();",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "sloppy mapped ordinary scalar reads remain live",
+    "source": "function f(a){a=9;return arguments[0];}assert.sameValue(f(4),9);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "actual typeof materializes the correct value without arbitrary scalar bypass",
+    "source": "function f(){'use strict';assert.sameValue(typeof arguments,'object');}f();",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "actual typeof materializes the correct value without arbitrary scalar bypass",
+    "source": "\"use strict\";\nfunction f(){'use strict';assert.sameValue(typeof arguments,'object');}f();",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  }
+]

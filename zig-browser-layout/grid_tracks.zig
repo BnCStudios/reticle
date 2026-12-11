@@ -68,6 +68,59 @@ pub const Item = struct {
     column_span: usize = 1,
 };
 
+pub const SignedGridAxis = struct { start: ?i32 = null, span: usize = 1 };
+
+fn numericGridLine(line: Line, explicit_count: usize) ?i32 {
+    return switch (line) {
+        .positive => |n| @as(i32, n) - 1,
+        .from_end => |n| @as(i32, @intCast(explicit_count)) + 1 - @as(i32, n),
+        else => null,
+    };
+}
+
+pub fn resolveGridAxis(start: Line, end: Line, explicit_count: usize) SignedGridAxis {
+    const a = numericGridLine(start, explicit_count);
+    const b = numericGridLine(end, explicit_count);
+    if (a) |pos| {
+        if (b) |other| return .{ .start = @min(pos, other), .span = @max(1, @abs(pos - other)) };
+        return .{ .start = pos, .span = if (end == .span) end.span else 1 };
+    }
+    const span = if (start == .span) start.span else if (end == .span) end.span else 1;
+    return .{ .start = if (b) |position| position - @as(i32, span) else null, .span = span };
+}
+
+pub const Leads = struct { rows: usize = 0, columns: usize = 0 };
+
+/// Project numeric authored lines against the expanded explicit grid.
+/// Retain origin shifts for used-track serialization before auto-fit compaction.
+pub fn canonicalAuthored(rows: usize, columns: usize, source: []const AuthoredLines, output: []Item) Error!Leads {
+    if (rows > max_tracks or columns > max_tracks or source.len > max_items or source.len != output.len)
+        return error.Capacity;
+    var lead: Leads = .{};
+    for (source) |item| {
+        const row = resolveGridAxis(item.row_start, item.row_end, rows);
+        const column = resolveGridAxis(item.column_start, item.column_end, columns);
+        if (row.start) |n| if (n < 0) {
+            lead.rows = @max(lead.rows, @abs(n));
+        };
+        if (column.start) |n| if (n < 0) {
+            lead.columns = @max(lead.columns, @abs(n));
+        };
+    }
+    if (lead.rows + rows > max_tracks or lead.columns + columns > max_tracks) return error.Capacity;
+    for (source, output) |item, *slot| {
+        const row = resolveGridAxis(item.row_start, item.row_end, rows);
+        const column = resolveGridAxis(item.column_start, item.column_end, columns);
+        slot.* = .{
+            .row_start = if (row.start) |n| @intCast(n + @as(i32, @intCast(lead.rows))) else null,
+            .column_start = if (column.start) |n| @intCast(n + @as(i32, @intCast(lead.columns))) else null,
+            .row_span = row.span,
+            .column_span = column.span,
+        };
+    }
+    return lead;
+}
+
 pub const Cell = struct { row: usize, column: usize };
 pub const Rect = struct { x: u32, y: u32, width: u32, height: u32 };
 pub const Placed = struct { cell: Cell, area: Rect };

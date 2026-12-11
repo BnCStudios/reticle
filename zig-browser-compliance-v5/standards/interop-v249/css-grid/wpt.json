@@ -1,0 +1,3431 @@
+{
+  "/css/css-grid/parsing/grid-template-columns-computed-implicit-track.html": {
+    "source_sha256": "43445f526e78e206505f0249858452bfac1f10792ed495d78a27c8c0c40f60ef",
+    "requests": [
+      [
+        "/css/css-grid/parsing/grid-template-columns-computed-implicit-track.html",
+        "43445f526e78e206505f0249858452bfac1f10792ed495d78a27c8c0c40f60ef"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ]
+    ],
+    "cases": 24,
+    "passes": 24,
+    "results": [
+      {
+        "authored": "none",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px 10px"
+        },
+        "reference": "10px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px",
+          "computed_roundtrip": "10px 10px 1px"
+        },
+        "reference": "10px 1px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a]",
+          "computed_roundtrip": "10px 10px 1px [a]"
+        },
+        "reference": "10px 1px [a]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] 2px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a] 2px",
+          "computed_roundtrip": "10px 10px 1px [a] 2px"
+        },
+        "reference": "10px 1px [a] 2px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px",
+          "computed_roundtrip": "10px 10px [a] 1px"
+        },
+        "reference": "10px [a] 1px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px [b]",
+          "computed_roundtrip": "10px 10px [a] 1px [b]"
+        },
+        "reference": "10px [a] 1px [b]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px repeat(1, 2px) 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px 2px 3px",
+          "computed_roundtrip": "10px 10px 1px 2px 3px"
+        },
+        "reference": "10px 1px 2px 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px repeat(auto-fill, 2px) 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px 2px 3px",
+          "computed_roundtrip": "10px 10px 1px 2px 3px"
+        },
+        "reference": "10px 1px 2px 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px repeat(auto-fit, 2px) 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px 0px 3px",
+          "computed_roundtrip": "10px 10px 1px 0px 3px"
+        },
+        "reference": "10px 1px 0px 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(1, 2px 3px) [b] 4px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a] 2px 3px [b] 4px",
+          "computed_roundtrip": "10px 10px 1px [a] 2px 3px [b] 4px"
+        },
+        "reference": "10px 1px [a] 2px 3px [b] 4px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(auto-fill, 2px 3px) [b] 4px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a] 2px 3px [b] 4px",
+          "computed_roundtrip": "10px 10px 1px [a] 2px 3px [b] 4px"
+        },
+        "reference": "10px 1px [a] 2px 3px [b] 4px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(auto-fit, 2px 3px) [b] 4px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a] 0px 0px [b] 4px",
+          "computed_roundtrip": "10px 10px 1px [a] 0px 0px [b] 4px"
+        },
+        "reference": "10px 1px [a] 0px 0px [b] 4px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(1, [b] 2px [c]) [d] 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 2px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 2px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 2px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(auto-fill, [b] 2px [c]) [d] 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 2px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 2px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 2px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(auto-fit, [b] 2px [c]) [d] 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 0px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 0px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 0px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px repeat(1, 2px [b] 3px) 4px [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 2px [b] 3px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 2px [b] 3px 4px [d]"
+        },
+        "reference": "10px [a] 1px 2px [b] 3px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px repeat(auto-fill, 2px [b] 3px) 4px [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 2px [b] 3px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 2px [b] 3px 4px [d]"
+        },
+        "reference": "10px [a] 1px 2px [b] 3px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px repeat(auto-fit, 2px [b] 3px) 4px [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 0px [b] 0px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 0px [b] 0px 4px [d]"
+        },
+        "reference": "10px [a] 1px 0px [b] 0px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "100% [a] repeat(1, [b] 200% [c]) [d] 300%",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 2px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 2px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 2px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "100% [a] repeat(auto-fill, [b] 200% [c]) [d] 300%",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 2px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 2px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 2px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "100% [a] repeat(auto-fit, [b] 200% [c]) [d] 300%",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 0px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 0px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 0px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1em repeat(1, 2em [b] 3em) 4em [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 2px [b] 3px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 2px [b] 3px 4px [d]"
+        },
+        "reference": "10px [a] 1px 2px [b] 3px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1em repeat(auto-fill, 2em [b] 3em) 4em [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 2px [b] 3px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 2px [b] 3px 4px [d]"
+        },
+        "reference": "10px [a] 1px 2px [b] 3px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1em repeat(auto-fit, 2em [b] 3em) 4em [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 0px [b] 0px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 0px [b] 0px 4px [d]"
+        },
+        "reference": "10px [a] 1px 0px [b] 0px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "column_start": "auto",
+              "column_end": "1",
+              "width": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      }
+    ]
+  },
+  "/css/css-grid/parsing/grid-template-rows-computed-implicit-track.html": {
+    "source_sha256": "588f7b85b8364302e32f2fd272fb742567f829f4d2a5e6bc1cdadd75ec2870f8",
+    "requests": [
+      [
+        "/css/css-grid/parsing/grid-template-rows-computed-implicit-track.html",
+        "588f7b85b8364302e32f2fd272fb742567f829f4d2a5e6bc1cdadd75ec2870f8"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ]
+    ],
+    "cases": 24,
+    "passes": 24,
+    "results": [
+      {
+        "authored": "none",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px 10px"
+        },
+        "reference": "10px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px",
+          "computed_roundtrip": "10px 10px 1px"
+        },
+        "reference": "10px 1px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a]",
+          "computed_roundtrip": "10px 10px 1px [a]"
+        },
+        "reference": "10px 1px [a]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] 2px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a] 2px",
+          "computed_roundtrip": "10px 10px 1px [a] 2px"
+        },
+        "reference": "10px 1px [a] 2px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px",
+          "computed_roundtrip": "10px 10px [a] 1px"
+        },
+        "reference": "10px [a] 1px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px [b]",
+          "computed_roundtrip": "10px 10px [a] 1px [b]"
+        },
+        "reference": "10px [a] 1px [b]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px repeat(1, 2px) 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px 2px 3px",
+          "computed_roundtrip": "10px 10px 1px 2px 3px"
+        },
+        "reference": "10px 1px 2px 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px repeat(auto-fill, 2px) 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px 2px 3px",
+          "computed_roundtrip": "10px 10px 1px 2px 3px"
+        },
+        "reference": "10px 1px 2px 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px repeat(auto-fit, 2px) 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px 0px 3px",
+          "computed_roundtrip": "10px 10px 1px 0px 3px"
+        },
+        "reference": "10px 1px 0px 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(1, 2px 3px) [b] 4px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a] 2px 3px [b] 4px",
+          "computed_roundtrip": "10px 10px 1px [a] 2px 3px [b] 4px"
+        },
+        "reference": "10px 1px [a] 2px 3px [b] 4px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(auto-fill, 2px 3px) [b] 4px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a] 2px 3px [b] 4px",
+          "computed_roundtrip": "10px 10px 1px [a] 2px 3px [b] 4px"
+        },
+        "reference": "10px 1px [a] 2px 3px [b] 4px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(auto-fit, 2px 3px) [b] 4px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a] 0px 0px [b] 4px",
+          "computed_roundtrip": "10px 10px 1px [a] 0px 0px [b] 4px"
+        },
+        "reference": "10px 1px [a] 0px 0px [b] 4px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(1, [b] 2px [c]) [d] 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 2px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 2px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 2px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(auto-fill, [b] 2px [c]) [d] 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 2px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 2px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 2px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "1px [a] repeat(auto-fit, [b] 2px [c]) [d] 3px",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 0px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 0px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 0px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px repeat(1, 2px [b] 3px) 4px [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 2px [b] 3px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 2px [b] 3px 4px [d]"
+        },
+        "reference": "10px [a] 1px 2px [b] 3px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px repeat(auto-fill, 2px [b] 3px) 4px [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 2px [b] 3px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 2px [b] 3px 4px [d]"
+        },
+        "reference": "10px [a] 1px 2px [b] 3px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px repeat(auto-fit, 2px [b] 3px) 4px [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 0px [b] 0px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 0px [b] 0px 4px [d]"
+        },
+        "reference": "10px [a] 1px 0px [b] 0px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "100% [a] repeat(1, [b] 200% [c]) [d] 300%",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 2px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 2px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 2px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "100% [a] repeat(auto-fill, [b] 200% [c]) [d] 300%",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 2px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 2px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 2px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "100% [a] repeat(auto-fit, [b] 200% [c]) [d] 300%",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px 1px [a b] 0px [c d] 3px",
+          "computed_roundtrip": "10px 10px 1px [a b] 0px [c d] 3px"
+        },
+        "reference": "10px 1px [a b] 0px [c d] 3px",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1em repeat(1, 2em [b] 3em) 4em [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 2px [b] 3px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 2px [b] 3px 4px [d]"
+        },
+        "reference": "10px [a] 1px 2px [b] 3px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1em repeat(auto-fill, 2em [b] 3em) 4em [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 2px [b] 3px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 2px [b] 3px 4px [d]"
+        },
+        "reference": "10px [a] 1px 2px [b] 3px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1em repeat(auto-fit, 2em [b] 3em) 4em [d]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px [a] 1px 0px [b] 0px 4px [d]",
+          "computed_roundtrip": "10px 10px [a] 1px 0px [b] 0px 4px [d]"
+        },
+        "reference": "10px [a] 1px 0px [b] 0px 4px [d]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "1px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "1px"
+            }
+          ],
+          "positioned_grid_children": [
+            {
+              "row_start": "auto",
+              "row_end": "1",
+              "height": "10px"
+            }
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      }
+    ]
+  },
+  "/css/css-grid/parsing/grid-template-repeat-auto-computed-withcontent-001.html": {
+    "source_sha256": "e8125ef06c6f5507eccf4de834e43dfeb62c3923e798542801436ebe9611a3a4",
+    "requests": [
+      [
+        "/css/css-grid/parsing/grid-template-repeat-auto-computed-withcontent-001.html",
+        "e8125ef06c6f5507eccf4de834e43dfeb62c3923e798542801436ebe9611a3a4"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ],
+      [
+        "/css/css-grid/support/grid-child-utils.js",
+        "58e72ce096d8aef9a963c945a915bc3ecb346674ad0bef3225e21f940010f0ee"
+      ]
+    ],
+    "cases": 12,
+    "passes": 12,
+    "results": [
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 0px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 0px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 0px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "3",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "5",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h e f] 0px [g] 4px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h e f] 0px [g] 4px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h e f] 0px [g] 4px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "6",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 0px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "5"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "6"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 0px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "3",
+              "column_end": "6"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fill, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "3",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fill, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fill, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "5",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fill, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "7"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fill, [e f] 3px [g] 4px [h]) [i] 5px [k] 6px [l m] ",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h i] 5px [k] 6px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "32px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "10px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "3",
+              "column_end": "6"
+            },
+            {
+              "column_start": "7",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      }
+    ]
+  },
+  "/css/css-grid/parsing/grid-template-repeat-auto-computed-withcontent-002.html": {
+    "source_sha256": "dfd160c986ce2617b0c40bce804e71103ee202b372e91f952fdffca63e881a66",
+    "requests": [
+      [
+        "/css/css-grid/parsing/grid-template-repeat-auto-computed-withcontent-002.html",
+        "dfd160c986ce2617b0c40bce804e71103ee202b372e91f952fdffca63e881a66"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ],
+      [
+        "/css/css-grid/support/grid-child-utils.js",
+        "58e72ce096d8aef9a963c945a915bc3ecb346674ad0bef3225e21f940010f0ee"
+      ]
+    ],
+    "cases": 17,
+    "passes": 17,
+    "results": [
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 0px [h] 0px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 0px [h] 0px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 0px [h] 0px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "3",
+              "row_end": "auto"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 0px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "5",
+              "row_end": "auto"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "3",
+              "row_end": "8"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "row_end": "span 2"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "row_end": "5"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": []
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "3",
+              "row_end": "5",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 3px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 3px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 3px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "6",
+              "row_end": "5",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 5px [i j e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 5px [i j e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h] 5px [i j e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "3",
+              "row_end": "5",
+              "column_end": "8"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j e f] 3px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j e f] 3px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j e f] 3px [g] 0px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "5",
+              "row_end": "5",
+              "column_end": "span 2"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "7",
+              "row_end": "5",
+              "column_end": "span 2"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 5px [i j e f] 3px [g] 4px [h] 0px [i j e f] 0px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "5",
+              "row_end": "5",
+              "column_end": "8"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h] 5px [i j]) [k] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 0px [g] 0px [h] 5px [i j e f] 3px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 0px [g] 0px [h] 5px [i j e f] 3px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j e f] 0px [g] 0px [h] 5px [i j e f] 3px [g] 4px [h] 5px [i j k] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "8",
+              "row_end": "5",
+              "column_end": "10"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i j] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 0px [g] 0px [h e f] 0px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 0px [g] 0px [h e f] 0px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 0px [g] 0px [h e f] 0px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "3",
+              "row_end": "5",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i j] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 4px [h e f] 0px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 4px [h e f] 0px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 4px [h e f] 0px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "6",
+              "row_end": "5",
+              "column_end": "auto"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i j] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "3",
+              "row_end": "5",
+              "column_end": "8"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i j] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h e f] 0px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "6",
+              "row_end": "5",
+              "column_end": "span 2"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      },
+      {
+        "authored": "[a] 1px [b] 2px [c d] repeat(auto-fit, [e f] 3px [g] 4px [h]) [i j] 7px [k] 8px [l m]",
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+          "computed_roundtrip": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]"
+        },
+        "reference": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 4px [h e f] 3px [g] 0px [h i j] 7px [k] 8px [l m]",
+        "ctx": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "display",
+              "value": "grid"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "54px"
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "32px"
+            }
+          ],
+          "positioned_grid_children": [
+            {},
+            {},
+            {
+              "column_start": "4",
+              "column_end": "auto"
+            },
+            {
+              "row_start": "4",
+              "column_start": "5",
+              "row_end": "5",
+              "column_end": "10"
+            },
+            {
+              "column_start": "10",
+              "column_end": "auto"
+            },
+            {}
+          ],
+          "inline_history": [
+            {
+              "property": "grid-template-rows",
+              "value": "[a] 1px [b] 2px [c d e f] 0px [g] 4px [h] 0px [i j k] 7px [k] 8px [l m]"
+            }
+          ]
+        },
+        "passes": true
+      }
+    ]
+  }
+}

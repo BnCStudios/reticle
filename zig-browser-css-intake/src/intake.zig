@@ -552,14 +552,16 @@ pub const Frame = struct {
     pub fn usedPositionedSvg(self: *const Frame, slot: usize) ?positioned_svg_origin.Fact {
         if (slot >= self.result.boxes_written or self.svg_graphics[slot] == null) return null;
         const box = self.boxes[slot].geometry;
-        if (self.boxes[slot].source_node != box.id or box.horizontal != null or box.precise != null or box.continuations != null) return null;
+        if (self.boxes[slot].source_node != box.id or box.horizontal != null or box.continuations != null) return null;
         const f = self.positioned_svg_origins.find(box.id) orelse return null;
-        if (!f.agrees(box.rect.x, box.rect.y, box.rect.width, box.rect.height)) return null;
+        const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+        if (!f.agrees64(box.rect.x * layout.subpixels_per_px, v.y_64, box.rect.width * layout.subpixels_per_px, v.height_64)) return null;
         var owner = false;
         for (self.boxes[0..self.result.boxes_written]) |parent| {
             if (parent.geometry.id != f.parent_id) continue;
-            if (owner or parent.source_node != f.parent_id or parent.geometry.horizontal != null or parent.geometry.precise != null or
-                parent.geometry.continuations != null or !std.meta.eql(f.parent_layout, [4]u32{
+            const phases: ?[2]u32 = if (parent.geometry.precise) |p| .{p.y_64,p.height_64} else null;
+            if (owner or parent.source_node != f.parent_id or parent.geometry.horizontal != null or
+                !std.meta.eql(f.parent_vertical_64,phases) or parent.geometry.continuations != null or !std.meta.eql(f.parent_layout, [4]u32{
                     parent.geometry.rect.x, parent.geometry.rect.y, parent.geometry.rect.width, parent.geometry.rect.height,
                 }))
                 return null;
@@ -4958,6 +4960,7 @@ const BodyFlow = struct {
                         return error.UnsupportedFixedScope;
                 }
                 var containing: layout.Rect = .{ .x = 0, .y = 0, .width = opt.width, .height = opt.height };
+                var precise_padding_y: ?u32 = null;
                 if (fixed) containing.y = opt.scroll_y;
                 if (placement.parent) |parent| {
                     if (parent >= index) return error.UnsupportedPositionContainingBlock;
@@ -4975,10 +4978,20 @@ const BodyFlow = struct {
                     const relative_subgrid_box = placements[parent].position == .relative and
                         blocks[parent].grid_owner != null and
                         (if (blocks[parent].grid_template) |template| template.subgrid_columns else false);
-                    if (boxes[parent].precise != null or (relative_subgrid_box and boxes[parent].horizontal != null) or
-                        rect.width < border.left + border.right or rect.height < border.top + border.bottom)
+                    var exact_height = rect.height;
+                    if (boxes[parent].precise) |v| {
+                        if (fixed or !placement.integral_svg_origin or placements[parent].position != .relative or
+                            relative_subgrid_box or boxes[parent].horizontal != null or boxes[parent].continuations != null or
+                            v.height_64 % unit != 0 or
+                            (placement.left == null and placement.right == null) or (placement.top == null and placement.bottom == null))
+                            return error.UnsupportedPositionContainingBlock;
+                        exact_height = v.height_64 / unit;
+                        precise_padding_y = v.y_64 + border.top * unit;
+                    }
+                    if ((relative_subgrid_box and boxes[parent].horizontal != null) or
+                        rect.width < border.left + border.right or exact_height < border.top + border.bottom)
                         return error.UnsupportedPositionContainingBlock;
-                    containing = .{ .x = rect.x + border.left, .y = rect.y + border.top, .width = rect.width - border.left - border.right, .height = rect.height - border.top - border.bottom };
+                    containing = .{ .x = rect.x + border.left, .y = rect.y + border.top, .width = rect.width - border.left - border.right, .height = exact_height - border.top - border.bottom };
                 }
                 var l = try positioned.used(placement.left, containing.width);
                 const r = try positioned.used(placement.right, containing.width);
@@ -5065,22 +5078,29 @@ const BodyFlow = struct {
                 // these from the rounded/shifted box in a paint stage.
                 const detached_svg_rect = box.rect;
                 const have_integral_svg = box.horizontal == null and box.precise == null and box.continuations == null;
-                try positioned.shift(&box, lines, @as(i64, containing.x) + x, @as(i64, containing.y) + y, opt);
+                if (precise_padding_y) |py| {
+                    if (!have_integral_svg or (l == null and r == null) or (t == null and b == null))
+                        return error.UnsupportedPositionContainingBlock;
+                    try positioned.shiftOwnedSvgY64(&box,@as(i64,containing.x)+x,@as(i64,py)+y*layout.subpixels_per_px,opt);
+                } else try positioned.shift(&box, lines, @as(i64, containing.x) + x, @as(i64, containing.y) + y, opt);
                 if (self.svg_origins) |store| if (placement.integral_svg_origin and have_integral_svg and !fixed) {
                     if (placement.parent) |parent| {
                         if (placements[parent].position == .relative and boxes[parent].id == blocks[parent].id and box.id == block.id and
-                            boxes[parent].horizontal == null and boxes[parent].precise == null)
+                            boxes[parent].horizontal == null and (boxes[parent].precise == null or precise_padding_y != null))
                         {
                             if (std.math.cast(i32, x)) |left| if (std.math.cast(i32, y)) |top| {
                                 const fact: positioned_svg_origin.Fact = .{
                                     .child_id = block.id, .parent_id = blocks[parent].id,
                                     .parent_layout = .{ boxes[parent].rect.x, boxes[parent].rect.y, boxes[parent].rect.width, boxes[parent].rect.height },
+                                    .parent_vertical_64 = if (boxes[parent].precise) |v| .{v.y_64,v.height_64} else null,
+                                    .padding_y_64 = precise_padding_y,
                                     .padding_origin = .{ @intCast(containing.x), @intCast(containing.y) },
                                     .used_inset = .{ left, top },
                                     .detached_origin = .{ @intCast(detached_svg_rect.x), @intCast(detached_svg_rect.y) },
                                     .used_size = .{ detached_svg_rect.width, detached_svg_rect.height },
                                 };
-                                if (fact.agrees(box.rect.x, box.rect.y, box.rect.width, box.rect.height)) store.put(fact);
+                                const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+                                if (fact.agrees64(box.rect.x*layout.subpixels_per_px,v.y_64,box.rect.width*layout.subpixels_per_px,v.height_64)) store.put(fact);
                             };
                         }
                     }
@@ -22730,6 +22750,49 @@ test "stock absolute SVG ornament retains the actual padding-edge owner before p
     try std.testing.expectEqual([2]i32{ 12, 14 }, placed.padding_origin);
     try std.testing.expectEqual([2]i32{ 43, 27 }, placed.used_inset);
     try std.testing.expectEqualDeep(layout.Rect{ .x = 55, .y = 41, .width = 5, .height = 5 }, frame.boxes[1].geometry.rect);
+}
+
+test "stock absolute SVG fractional vertical owner retains actual phase before projection" {
+    const source = "<!doctype html><style>html,body{margin:0}h1{margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:#7dd3fc}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z'/></svg></div>\n";
+    var prefs = body_fixture_preferences;
+    prefs.scroll_behavior = .static_fixed_offset;
+    prefs.initial_pointer_outside = true;
+    prefs.initial_focus = .fresh_scripts_off;
+    prefs.reference_runtime = .chromium_158_linux_headless_stock;
+    prefs.text_metrics = .{ .ctx = &test_face_context, .resolve = responsiveHeadingFace };
+    const frame = try a.create(Frame);
+    defer a.destroy(frame);
+    frame.* = .{};
+    for ([_]u32{639,640,641,642},[_]u32{3193,3194,3195,3196}) |width,parent_y| {
+        var opt = body_fixture_options;
+        opt.width = width;
+        opt.height = 100;
+        var receipt: Certification = .{};
+        try buildWithPreferences(a, source, opt, prefs, null, &receipt, frame);
+        try std.testing.expectEqual(@as(usize,3), frame.result.boxes_written);
+        const used = frame.usedPositionedSvg(2) orelse return error.MissingRealSvgOrigin;
+        try std.testing.expectEqual([2]u32{parent_y,1536},used.parent_vertical_64.?);
+        try std.testing.expectEqual(parent_y,used.padding_y_64.?);
+        try std.testing.expectEqual([2]i32{37,21},used.used_inset);
+        try std.testing.expectEqual(positioned_svg_origin.Rect64{
+            .x=3008,.y=@as(i64,parent_y)+1344,.width=320,.height=320,
+        },used.aperture64(0).?);
+        const live = frame.boxes[2].geometry.precise orelse return error.MissingLiveSvgPhase;
+        try std.testing.expectEqual(parent_y+1344,live.y_64);
+        try std.testing.expectEqual(@as(u32,320),live.height_64);
+        try std.testing.expect(used.aperture(0) == null);
+        try std.testing.expect(frame.svg_graphics[2] != null);
+        frame.boxes[1].geometry.precise.?.y_64 += 1;
+        try std.testing.expect(frame.usedPositionedSvg(2) == null);
+        frame.boxes[1].geometry.precise.?.y_64 -= 1;
+    }
+    var opt = body_fixture_options;
+    opt.width = 640;
+    opt.height = 100;
+    var receipt: Certification = .{};
+    const ordinary_html = "<!doctype html><style>html,body{margin:0}h1{margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;width:5px;height:5px;background:#7dd3fc}</style><h1>Wi</h1><div id=owner><div id=ornament></div></div>";
+    try std.testing.expectError(error.UnsupportedPositionContainingBlock,
+        buildWithPreferences(a,ordinary_html,opt,prefs,null,&receipt,frame));
 }
 
 test "wrapped capture full percentage uses measured body width rather than viewport width" {

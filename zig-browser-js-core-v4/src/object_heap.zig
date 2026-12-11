@@ -89,6 +89,7 @@ pub fn Store(comptime Value: type) type {
             kind: Kind,
             length: u32 = 0,
             error_class: ?ErrorClass = null,
+            arguments_brand: bool = false,
             boxed: ?Value = null,
             extensible: bool = true,
             length_writable: bool = true,
@@ -146,6 +147,17 @@ pub fn Store(comptime Value: type) type {
             self.objects[self.object_count] = .{ .kind = type_ };
             self.object_count += 1;
             return ref;
+        }
+
+        pub fn createArguments(self: *Self) Error!Ref {
+            const ref = try self.create(.ordinary);
+            self.objects[ref.slot].arguments_brand = true;
+            return ref;
+        }
+
+        pub fn isArguments(self: *const Self, ref: Ref) Error!bool {
+            try self.validateRef(ref);
+            return self.objects[ref.slot].arguments_brand;
         }
 
         pub fn createError(self: *Self, brand: ErrorClass) Error!Ref {

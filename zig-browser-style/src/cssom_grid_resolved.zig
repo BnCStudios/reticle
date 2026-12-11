@@ -1,4 +1,4 @@
-//! Used track CSSOM for a witnessed definite zero/one-item grid axis.
+//! Used track CSSOM for a witnessed definite grid axis.
 //! Keep original named boundaries while sharing actual layout size/repeat
 //! kernels; paint compacts empty auto-fit tracks but CSSOM emits their zeros.
 const std = @import("std");
@@ -36,10 +36,10 @@ const Tape = struct {
         self.len += 1;
     }
 
-    fn append(self: *Tape, source: *const Tape, collapse_from: ?usize) Fault!void {
-        for (source.tracks[0..source.len], source.names[0..source.len], 0..) |track, *names, i| {
+    fn append(self: *Tape, source: *const Tape) Fault!void {
+        for (source.tracks[0..source.len], source.names[0..source.len]) |track, *names| {
             try self.addNames(names.slice());
-            try self.addTrack(if (collapse_from != null and i >= collapse_from.?) Track.fixed(0) else track);
+            try self.addTrack(track);
         }
         try self.addNames(source.names[source.len].slice());
     }
@@ -213,20 +213,16 @@ fn pattern(input: []const u8, basis: u32, lengths: values.LengthContext, have_ch
     if (out.len == 0) return error.Invalid;
 }
 
-/// Input is the existing track parser's canonical computed value. DOM and
-/// cascade authority proves the actual grid occupancy and supplies its
-/// definite content axis; the use of 1 CSS px here is only the auto-repeat
-/// calculation floor, never a replacement dimension for the grid.
-pub fn value(computed: []const u8, axis: u32, child: ?u32, lengths: values.LengthContext) Fault!S {
-    const implicit = eq(computed, "none");
-    if (implicit and child == null) return values.one("none");
-    const have_child = child != null;
+const Expanded = struct { tape: Tape = .{}, fit_start: usize = 0, fit_end: usize = 0 };
+
+fn expand(computed: []const u8, axis: u32, lengths: values.LengthContext, have_child: bool) Fault!Expanded {
+    if (eq(computed, "none")) return .{};
     var prefix: Tape = .{};
     var auto: Tape = .{};
     var suffix: Tape = .{};
     var have_auto = false;
     var collapse = false;
-    var cursor: Cursor = .{ .raw = if (implicit) "auto" else computed };
+    var cursor: Cursor = .{ .raw = computed };
     while (try cursor.next()) |item| {
         const out = if (have_auto) &suffix else &prefix;
         if (std.mem.startsWith(u8, item, "repeat(")) {
@@ -245,17 +241,18 @@ pub fn value(computed: []const u8, axis: u32, child: ?u32, lengths: values.Lengt
                 if (n > grid.max_tracks) return error.Unsupported;
                 var fixed: Tape = .{};
                 try pattern(inner, axis, lengths, have_child, &fixed);
-                for (0..n) |_| try out.append(&fixed, null);
+                for (0..n) |_| try out.append(&fixed);
             }
         } else try appendAtom(out, item, axis, lengths, have_child);
     }
-    var merged: Tape = .{};
-    try merged.append(&prefix, null);
+    var result: Expanded = .{};
+    const merged = &result.tape;
+    try merged.append(&prefix);
     if (have_auto) {
         var unit_pattern: Tape = .{};
-        try unit_pattern.append(&prefix, null);
-        try unit_pattern.append(&auto, null);
-        try unit_pattern.append(&suffix, null);
+        try unit_pattern.append(&prefix);
+        try unit_pattern.append(&auto);
+        try unit_pattern.append(&suffix);
         var inputs: [grid.max_tracks]grid.Track = undefined;
         for (unit_pattern.tracks[0..unit_pattern.len], inputs[0..unit_pattern.len]) |track, *measured|
             measured.* = try definiteForRepeat(track);
@@ -264,20 +261,109 @@ pub fn value(computed: []const u8, axis: u32, child: ?u32, lengths: values.Lengt
         const repeated_len = measured - prefix.len - suffix.len;
         if (repeated_len % auto.len != 0) return error.Unsupported;
         const count = repeated_len / auto.len;
-        for (0..count) |_| {
-            // The witnessed sole unpositioned child occupies the first cell
-            // before any empty auto-fit slot is collapsed, for either axis.
-            const keep: usize = @intFromBool(have_child and merged.len == 0);
-            try merged.append(&auto, if (collapse) keep else null);
+        if (collapse) {
+            result.fit_start = prefix.len;
+            result.fit_end = prefix.len + repeated_len;
+        }
+        for (0..count) |_| try merged.append(&auto);
+    }
+    try merged.append(&suffix);
+    if (merged.len == 0) return error.Invalid;
+    return result;
+}
+
+pub fn value(computed: []const u8, axis: u32, child: ?u32, lengths: values.LengthContext) Fault!S {
+    var expanded = try expand(computed, axis, lengths, child != null);
+    const tape = &expanded.tape;
+    if (tape.len == 0) {
+        if (child == null) return values.one("none");
+        try tape.addTrack(.{ .breadth = .auto });
+    }
+    for (expanded.fit_start..expanded.fit_end) |i| {
+        if (child == null or i != 0) tape.tracks[i] = Track.fixed(0);
+    }
+    var contribution: [grid.max_tracks]u32 = @splat(0);
+    contribution[0] = child orelse 0;
+    return serialize(tape, axis, &contribution);
+}
+
+pub const PositionedChild = struct {
+    row_start: []const u8 = "auto",
+    row_end: []const u8 = "auto",
+    column_start: []const u8 = "auto",
+    column_end: []const u8 = "auto",
+    width: ?[]const u8 = null,
+    height: ?[]const u8 = null,
+};
+
+fn line(raw: []const u8) Fault!grid.Line {
+    const serial = try values.gridPlacement("grid-row-start", raw, null);
+    const token = serial.slice();
+    if (eq(token, "auto")) return .auto;
+    if (std.mem.startsWith(u8, token, "span ")) {
+        const n = std.fmt.parseInt(u8, token[5..], 10) catch return error.Unsupported;
+        if (n == 0 or n > grid.max_tracks) return error.Unsupported;
+        return .{ .span = n };
+    }
+    const n = std.fmt.parseInt(i16, token, 10) catch return error.Unsupported;
+    if (n == 0 or @abs(n) > 2 * grid.max_tracks) return error.Unsupported;
+    return if (n < 0) .{ .from_end = @intCast(-n) } else .{ .positive = @intCast(n) };
+}
+
+pub fn positioned(computed: []const u8, axis: u32, other: []const u8, other_axis: ?u32, columns: bool, children: []const PositionedChild, lengths: values.LengthContext) Fault!S {
+    if (children.len == 0 or children.len > grid.max_items or (other_axis == null and !eq(other, "none"))) return error.Unsupported;
+    const query = try expand(computed, axis, lengths, false);
+    const opposite = try expand(other, other_axis orelse 0, lengths, false);
+    var lines: [grid.max_items]grid.AuthoredLines = undefined;
+    var items: [grid.max_items]grid.Item = undefined;
+    for (children, lines[0..children.len]) |child, *item| {
+        item.* = .{
+            .row_start = try line(child.row_start),
+            .row_end = try line(child.row_end),
+            .column_start = try line(child.column_start),
+            .column_end = try line(child.column_end),
+        };
+    }
+    const rows = if (columns) opposite.tape.len else query.tape.len;
+    const cols = if (columns) query.tape.len else opposite.tape.len;
+    const canonical = items[0..children.len];
+    const leading = grid.canonicalAuthored(rows, cols, lines[0..children.len], canonical) catch return error.Unsupported;
+    const layout = grid.locateGrowing(rows + leading.rows, cols + leading.columns, canonical, .row_sparse, .{ .rows = true, .columns = true }) catch return error.Unsupported;
+    const before = if (columns) leading.columns else leading.rows;
+    const total = if (columns) layout.columns else layout.rows;
+    var occupied: [grid.max_tracks]bool = @splat(false);
+    var contribution: [grid.max_tracks]u32 = @splat(0);
+    for (children, canonical, layout.cells[0..children.len]) |child, item, cell| {
+        const start = if (columns) cell.column else cell.row;
+        const span = if (columns) item.column_span else item.row_span;
+        @memset(occupied[start..][0..span], true);
+        if (if (columns) child.width else child.height) |size| {
+            if (!std.mem.endsWith(u8, size, "px")) return error.Unsupported;
+            const content_extent = try definiteBreadth(size, axis, lengths);
+            // Explicit queried tracks are fixed. A spanning item over an
+            // implicit auto track needs the wider intrinsic contribution pass.
+            if (span != 1 and (start < before or start + span > before + query.tape.len)) return error.Unsupported;
+            if (span == 1) contribution[start] = @max(contribution[start], content_extent);
         }
     }
-    try merged.append(&suffix, null);
-    if (merged.len == 0) return error.Invalid;
+    var tape: Tape = .{};
+    for (0..before) |_| try tape.addTrack(.{ .breadth = .auto });
+    for (query.tape.tracks[0..query.tape.len], 0..) |track, i| {
+        try tape.addNames(query.tape.names[i].slice());
+        try tape.addTrack(if (i >= query.fit_start and i < query.fit_end and !occupied[before + i]) Track.fixed(0) else track);
+    }
+    try tape.addNames(query.tape.names[query.tape.len].slice());
+    while (tape.len < total) try tape.addTrack(.{ .breadth = .auto });
+    if (tape.len == 0) return values.one("none");
+    return serialize(&tape, axis, &contribution);
+}
+
+fn serialize(merged: *const Tape, axis: u32, contribution: *const [grid.max_tracks]u32) Fault!S {
     var sizing: [grid.max_tracks]grid.Track = undefined;
     var stretch: [grid.max_tracks]bool = @splat(false);
     var stretchy_count: u32 = 0;
     for (merged.tracks[0..merged.len], 0..) |source, i| {
-        const resolved = contributes(source, if (i == 0) child orelse 0 else 0);
+        const resolved = contributes(source, contribution[i]);
         sizing[i] = resolved.track;
         if (resolved.stretch) {
             stretch[i] = true;

@@ -1,7 +1,8 @@
 const std = @import("std");
 const index = @import("byte_index.zig");
 const token = @import("tokenizer.zig");
-const japanese = @import("japanese_bytes.zig");
+const multibyte = @import("japanese_bytes.zig");
+const iso2022jp = @import("iso2022jp.zig");
 const Allocator = std.mem.Allocator;
 pub const Encoding = index.Encoding;
 pub const InvalidMode = enum { replace, fatal };
@@ -46,7 +47,7 @@ pub fn resolveLabel(raw: []const u8) ?Encoding {
 
 pub fn canDecode(encoding: Encoding) bool {
     return switch (encoding) {
-        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined", .shift_jis, .@"euc-jp" => true,
+        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined", .shift_jis, .@"euc-jp", .@"euc-kr", .@"iso-2022-jp" => true,
         else => index.singleByteIndex(encoding) != null,
     };
 }
@@ -107,12 +108,18 @@ fn decodePayload(a: Allocator, bytes: []const u8, encoding: Encoding, mode: Inva
         .@"utf-8" => try out.utf8(bytes),
         .@"utf-16le" => try out.utf16(bytes, .little),
         .@"utf-16be" => try out.utf16(bytes, .big),
-        .shift_jis, .@"euc-jp" => {
-            var cursor: japanese.Cursor = .{ .mode = if (encoding == .shift_jis) .shift_jis else .euc_jp };
-            while (cursor.next(bytes)) |unit| switch (unit) {
-                .scalar => |cp| try out.push(cp),
-                .invalid => try out.fail(),
-            };
+        .shift_jis, .@"euc-jp", .@"euc-kr" => {
+            var cursor: multibyte.Cursor = .{ .mode = switch (encoding) {
+                .shift_jis => .shift_jis,
+                .@"euc-jp" => .euc_jp,
+                .@"euc-kr" => .euc_kr,
+                else => unreachable,
+            } };
+            try out.multibyte(bytes, &cursor);
+        },
+        .@"iso-2022-jp" => {
+            var cursor: iso2022jp.Cursor = .{};
+            try out.multibyte(bytes, &cursor);
         },
         .@"x-user-defined" => for (bytes) |b| {
             try out.push(if (b < 0x80) b else @as(u21, b) + 0xf700);
@@ -148,6 +155,13 @@ const Decoded = struct {
     fn fail(self: *Decoded) !void {
         if (self.mode == .fatal) return error.InvalidEncoding;
         try self.push(replacement);
+    }
+
+    fn multibyte(self: *Decoded, input: []const u8, cursor: anytype) !void {
+        while (cursor.next(input)) |unit| switch (unit) {
+            .scalar => |cp| try self.push(cp),
+            .invalid => try self.fail(),
+        };
     }
 
     fn utf8(self: *Decoded, input: []const u8) !void {
@@ -351,4 +365,24 @@ test "legacy Japanese complete input retains tokenizer-visible ASCII and decode 
     try std.testing.expectEqual(Encoding.@"utf-8", bom.encoding);
     try std.testing.expectEqual(Provenance.bom, bom.provenance);
     try std.testing.expectEqualStrings("<p>あ</p>", bom.utf8);
+}
+
+test "Korean indexed byte pairs and stateful Japanese escape recovery are bounded" {
+    const a = std.testing.allocator;
+    const kr = try decode(a, "\xc7\xd1\xb1\xdb\x81!\x81", .@"euc-kr", false, .replace, 64);
+    defer a.free(kr);
+    try std.testing.expectEqualStrings("한글�!�", kr);
+    const iso = try decode(a, "\x1b(J\\~\x1b$B$\"\x1b(I1\x1b(B#", .@"iso-2022-jp", false, .replace, 64);
+    defer a.free(iso);
+    try std.testing.expectEqualStrings("¥‾あｱ#", iso);
+    const redundant = try decode(a, "\x1b(B\x1b(J\\\x1b(", .@"iso-2022-jp", false, .replace, 64);
+    defer a.free(redundant);
+    try std.testing.expectEqualStrings("�¥�(", redundant);
+    try std.testing.expectError(error.InvalidEncoding, decode(a, "\x1b$B$", .@"iso-2022-jp", false, .fatal, 64));
+    try std.testing.expectError(error.DecodedInputTooLarge, decode(a, "\x1b$B$\"", .@"iso-2022-jp", false, .replace, 2));
+    const sniff = try decodeDocument(a, "<meta charset=korean><title>\xc7\xd1</title>", .{});
+    defer a.free(sniff.utf8);
+    try std.testing.expectEqual(Encoding.@"euc-kr", sniff.encoding);
+    try std.testing.expectEqual(Provenance.meta_prescan, sniff.provenance);
+    try std.testing.expectEqualStrings("<meta charset=korean><title>한</title>", sniff.utf8);
 }
