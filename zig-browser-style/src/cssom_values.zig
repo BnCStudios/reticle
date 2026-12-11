@@ -2,6 +2,8 @@
 //! question. A valid but unrepresented grammar/resource case must stay
 //! unsupported, never be turned into a CSSOM empty-style rejection.
 const std = @import("std");
+const BorderGrammar = @import("cssom_border_shorthand.zig");
+const BorderSyntax = BorderGrammar.Owner(Serial, Fault);
 const Flex = @import("flex_values.zig");
 const Tokens = @import("visual_values.zig").Tokens;
 const number = @import("font_length.zig").number;
@@ -2598,7 +2600,7 @@ fn aestheticTranslate(tokens: []const []const u8, context: ?LengthContext) Fault
     return out;
 }
 
-const border_styles = "none hidden dotted dashed solid double groove ridge inset outset";
+const border_styles = BorderGrammar.styles;
 const border_widths = "thin medium thick";
 
 const BorderProperty = struct { kind: Kind, count: usize };
@@ -2865,23 +2867,23 @@ fn borderComponent(kind: Kind, raw: []const u8) Fault!Serial {
     };
 }
 
+const border_codec: BorderSyntax.Codec = .{
+    .tokenise = valueTokens,
+    .make = one,
+    .width = mixedBorderWidth,
+    .color = colorToken,
+};
+fn mixedBorderWidth(raw: []const u8) Fault!Serial {
+    return borderComponent(.border_axis_width, raw);
+}
+pub fn borderShorthandParts(raw: []const u8) Fault![3]Serial {
+    return (try BorderSyntax.parseRaw(raw, common_keywords, border_codec)).withInitials(border_codec);
+}
 fn borderShort(tokens: []const []const u8, name: []const u8) Fault!Serial {
-    if (tokens.len > 3) return error.Invalid;
-    var width: ?Serial = null;
-    var style: ?Serial = null;
-    var color: ?Serial = null;
-    for (tokens) |token| {
-        if (word(token, if (same(name, "outline")) border_styles ++ " auto" else border_styles)) |value| {
-            if (style != null) return error.Invalid;
-            style = try one(value);
-        } else if (borderComponent(.border_axis_width, token)) |value| {
-            if (width != null) return error.Invalid;
-            width = value;
-        } else |err| {
-            if (color != null) return error.Invalid;
-            color = colorToken(token) catch |color_err| return if (err == error.Unsupported and color_err == error.Invalid) err else color_err;
-        }
-    }
+    const parts = try BorderSyntax.parseTokens(tokens, if (same(name, "outline")) .outline else .border, border_codec);
+    var width = parts.width;
+    var style = parts.style;
+    var color = parts.color;
     var out: Serial = .{};
     if (same(name, "column-rule") and width != null and style != null and color != null and
         same(width.?.slice(), "medium") and same(color.?.slice(), "currentcolor"))

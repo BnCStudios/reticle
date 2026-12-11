@@ -7,7 +7,7 @@ const S = values.Serial;
 const Fault = values.Fault;
 const Color = @import("color_cssom.zig");
 
-pub const Field = enum { style, width, color };
+pub const Field = enum { style, width, color, shorthand };
 pub const Writing = enum { horizontal, vertical_lr, vertical_rl, sideways_lr };
 pub const Edges = struct {
     writing: Writing = .horizontal,
@@ -61,8 +61,8 @@ pub const Property = struct { field: Field, scope: Scope };
 pub fn property(name: []const u8) ?Property {
     const prefix = "border";
     if (!std.ascii.startsWithIgnoreCase(name, prefix)) return null;
-    const field: Field = if (std.ascii.endsWithIgnoreCase(name, "-width")) .width else if (std.ascii.endsWithIgnoreCase(name, "-style")) .style else if (std.ascii.endsWithIgnoreCase(name, "-color")) .color else return null;
-    const suffix_len: usize = 6;
+    const field: Field = if (std.ascii.endsWithIgnoreCase(name, "-width")) .width else if (std.ascii.endsWithIgnoreCase(name, "-style")) .style else if (std.ascii.endsWithIgnoreCase(name, "-color")) .color else .shorthand;
+    const suffix_len: usize = if (field == .shorthand) 0 else 6;
     if (name.len < prefix.len + suffix_len) return null;
     const edge = name[prefix.len .. name.len - suffix_len];
     if (edge.len == 0) return .{ .field = field, .scope = .all };
@@ -81,7 +81,27 @@ pub const Winners = struct {
     style: [4]?Candidate = @splat(null),
     color: [4]?Candidate = @splat(null),
 
+    fn offer(self: *Winners, field: Field, edge: u2, incoming: S, rank: u16) void {
+        const target = switch (field) {
+            .width => &self.width,
+            .style => &self.style,
+            .color => &self.color,
+            .shorthand => unreachable,
+        };
+        const slot = &target[edge];
+        if (slot.* == null or rank >= slot.*.?.rank) slot.* = .{ .rank = rank, .value = incoming };
+    }
     pub fn apply(self: *Winners, layout: Edges, name: []const u8, desc: Property, raw: []const u8, rank: u16) Fault!void {
+        if (desc.field == .shorthand) {
+            const components = try values.borderShorthandParts(raw);
+            for (0..desc.scope.len()) |i| {
+                const edge = desc.scope.physical(layout, i);
+                for (components, [_]Field{ .width, .style, .color }) |part, field| {
+                    self.offer(field, edge, part, rank);
+                }
+            }
+            return;
+        }
         const parsed = switch (values.specified(name, raw)) {
             .valid => |v| v,
             .invalid => return error.Invalid,
@@ -96,11 +116,6 @@ pub const Winners = struct {
             count += 1;
         }
         if (count == 0 or count > desc.scope.len()) return error.Invalid;
-        const target = switch (desc.field) {
-            .width => &self.width,
-            .style => &self.style,
-            .color => &self.color,
-        };
         for (0..desc.scope.len()) |i| {
             const idx: usize = if (i < count) i else switch (i) {
                 1 => 0,
@@ -109,8 +124,7 @@ pub const Winners = struct {
                 else => unreachable,
             };
             const incoming = try values.one(terms[idx]);
-            const slot = &target[desc.scope.physical(layout, i)];
-            if (slot.* == null or rank >= slot.*.?.rank) slot.* = .{ .rank = rank, .value = incoming };
+            self.offer(desc.field, desc.scope.physical(layout, i), incoming, rank);
         }
     }
 };
@@ -153,15 +167,25 @@ pub const State = struct {
             switch (query.field) {
                 .style => part.* = edge.style,
                 .color => part.* = edge.color,
-                .width => {
+                .width, .shorthand => {
                     part.* = .{};
                     const drawn = values.lookupBorderStyle(edge.style.slice()) orelse return error.Unsupported;
                     try part.num(@floatFromInt(if (drawn) edge.width else 0));
                     try part.add("px");
+                    if (query.field == .shorthand) {
+                        try part.add(" ");
+                        try part.add(edge.style.slice());
+                        try part.add(" ");
+                        try part.add(edge.color.slice());
+                    }
                 },
             }
         }
         var count = scope.len();
+        if (query.field == .shorthand) {
+            for (parts[1..count]) |part| if (!std.mem.eql(u8, parts[0].slice(), part.slice())) return .{};
+            return parts[0];
+        }
         if (count == 4 and std.mem.eql(u8, parts[1].slice(), parts[3].slice()))
             count = if (std.mem.eql(u8, parts[0].slice(), parts[2].slice())) 2 else 3;
         if (count == 2 and std.mem.eql(u8, parts[0].slice(), parts[1].slice())) count = 1;

@@ -1,6 +1,8 @@
 //! Native, bounded CSSStyleDeclaration storage. The value grammar belongs to
 //! the specified adapter; this layer handles state, priorities and shorthands.
 const std = @import("std");
+const BorderGrammar = @import("cssom_border_shorthand.zig");
+const BorderSyntax = BorderGrammar.Owner(V.Serial, V.Fault);
 const css = @import("cascade.zig");
 const V = @import("cssom_values.zig");
 
@@ -114,7 +116,7 @@ fn familyMember(f: Family, name: []const u8) bool {
 
 // These shorthands have heterogeneous components. CSS-wide values can
 // expand without guessing the ordinary value grammar of a constituent.
-const Mixed = struct { name: []const u8, members: []const []const u8 };
+const Mixed = BorderGrammar.Group;
 const mixed_shorthands = [_]Mixed{
     .{ .name = "border", .members = &.{
         "border-top-width",    "border-right-width", "border-bottom-width", "border-left-width",
@@ -164,13 +166,22 @@ const mixed_shorthands = [_]Mixed{
     .{ .name = "position-try", .members = &.{ "position-try-order", "position-try-fallbacks" } },
     .{ .name = "text-decoration", .members = &V.text_decoration_longhands },
     .{ .name = "offset", .members = &V.offset_longhands },
-};
+} ++ BorderGrammar.groups;
 fn mixed(name: []const u8) ?Mixed {
     for (mixed_shorthands) |group| if (same(name, group.name)) return group;
     return null;
 }
 fn hasMember(names: []const []const u8, name: []const u8) bool {
     for (names) |member| if (same(member, name)) return true;
+    return false;
+}
+
+fn hasPhysicalBorder(entries: []const Entry) bool {
+    for (entries) |*entry| {
+        for (families) |f| {
+            if (f.group >= 4 and f.group <= 6 and f.members.len == 4 and familyMember(f, entry.name())) return true;
+        }
+    }
     return false;
 }
 
@@ -612,6 +623,12 @@ pub const Block = struct {
                 try self.putComponent(member, val orelse serial("initial"), important, source, val == null);
             return true;
         }
+        if (BorderGrammar.members(name) != null) {
+            const parts = try V.borderShorthandParts(raw);
+            for (group.members, 0..) |member, i|
+                try self.put(member, parts[i % 3], important, source);
+            return true;
+        }
         if (same(name, "border") or same(name, "outline") or isBorderSide(name)) {
             const is_outline = same(name, "outline");
             const w = if (is_outline) "outline-width" else "border-top-width";
@@ -874,6 +891,13 @@ pub const Block = struct {
             result = serial("none");
         } else if (same(name, "list-style")) {
             for (vals[0..3]) |v| if (!v.implicit_initial) try addPart(&result, v.value.slice(), " ");
+        } else if (BorderGrammar.members(name) != null) {
+            const first = [3][]const u8{ vals[0].value.slice(), vals[1].value.slice(), vals[2].value.slice() };
+            const second = if (group.members.len == 6)
+                [3][]const u8{ vals[3].value.slice(), vals[4].value.slice(), vals[5].value.slice() }
+            else
+                null;
+            result = try BorderSyntax.specifiedLogical(first, second);
         } else if (same(name, "border") or isBorderSide(name)) {
             const full = same(name, "border");
             if (full) {
@@ -995,6 +1019,9 @@ pub const Block = struct {
     }
 
     pub fn serialize(self: *const Block, out: []u8) Fault![]const u8 {
+        // Keep the established spill order when a new logical shorthand
+        // could coalesce across a competing physical border declaration.
+        const skip_logical_border_compaction = hasPhysicalBorder(self.entries[0..self.len]);
         // Serializing an overriding declaration after 'all' requires the
         // full exposed property registry, not the subset this adapter owns.
         if (self.lookup("all") != null and (try self.view("all", true)).value.len == 0) return error.Unsupported;
@@ -1003,6 +1030,7 @@ pub const Block = struct {
         outer: for (self.entries[0..self.len], 0..) |*e, i| {
             if (seen[i] or !e.important and self.lookup("all") != null and !same(e.name(), "all") and !excludedByAll(e.name())) continue;
             for (mixed_shorthands) |m| {
+                if (skip_logical_border_compaction and BorderGrammar.members(m.name) != null) continue;
                 if (!hasMember(m.members, e.name())) continue;
                 const value = try self.view(m.name, false);
                 if (value.value.len == 0) continue;

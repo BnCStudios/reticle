@@ -28,6 +28,18 @@ pub fn build(b: *std.Build) void {
         cssom_state.dependOn(&b.addRunArtifact(b.addTest(.{ .use_llvm = test_backend, .use_lld = test_backend, .root_module = unit_module })).step);
     }
     tests.dependOn(cssom_state);
+    const border_integration = b.addRunArtifact(b.addTest(.{
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/border_integration_proof.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+        .filters = &.{ "logical shorthand removal", "cssText ", "computed shorthand exposes" },
+    }));
+    b.step("test-cssom-border-integration", "Verify native CSSOM border shorthand state and cascade").dependOn(&border_integration.step);
+    tests.dependOn(&border_integration.step);
     const cssom_state_probe = b.addExecutable(.{
         .name = "zig-cssom-state-probe",
         .root_module = b.createModule(.{ .root_source_file = b.path("src/cssom_tokens_probe.zig"), .target = target, .optimize = optimize }),
