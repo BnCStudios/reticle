@@ -662,6 +662,8 @@ pub const Block = struct {
     sticky_intrinsic_member: bool = false,
     sticky_transparent_member: bool = false,
     sticky_svg_anchor: bool = false,
+    sticky_single_text_row: bool = false,
+    sticky_row_action_text: bool = false,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
     precise_inline_replaced: bool = false,
@@ -1827,7 +1829,10 @@ fn measuredNestedMaxContentRow(blocks: []const Block, parent: usize, opt: Option
             else
                 null;
             if (specified == null) {
-                if (item.replaced_line) |line| {
+                if (item.measured_nested_row_inline_64) |width| {
+                    if (!item.sticky_single_text_row) return error.UnsupportedFlexDescendantFlow;
+                    raw = .{ .min = width, .max = width };
+                } else if (item.replaced_line) |line| {
                     raw = .{ .min = line.width_64, .max = line.width_64 };
                 } else if (item.measured_compound_row) |compound| {
                     raw = .{ .min = compound.width_64, .max = compound.width_64 };
@@ -1881,11 +1886,13 @@ fn measuredNestedMaxContentRow(blocks: []const Block, parent: usize, opt: Option
 /// A neutral row with one actual active child accepts exactly that
 /// child's used extents. Preserve source slots and geometry for every
 /// wrapper; no painted or independently sized wrapper is removed.
-fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
+noinline fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
     if (source.len > 17) return error.UnsupportedFlexDescendantFlow;
     var aliases: [17]?usize = @splat(null);
     var real_anchor: [17]?usize = @splat(null);
     var actual_svg: [17]?usize = @splat(null);
+    var action_leaf: [17]?usize = @splat(null);
+    var action_width: [17]u32 = @splat(0);
     var slots: [17]?usize = @splat(null);
     var normalized: [17]Block = undefined;
     var count: usize = 0;
@@ -1898,7 +1905,43 @@ fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_b
             }
         }
         const pad = item.padding orelse Insets.uniform(opt.padding);
-        if (item.sticky_transparent_member) {
+        if (item.sticky_single_text_row) {
+            const owner = item.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
+            const row = item.flex_row orelse return error.UnsupportedFlexDescendantFlow;
+            if (!source[owner].sticky_intrinsic_member or row.direction != .row or row.wrap or row.wrap_reverse or
+                row.justify != .center or row.alignment != .center or row.column_gap != 0 or item.text.len != 0 or
+                item.content_width != null or item.content_height != null or !std.meta.eql(pad, Insets{}) or
+                !std.meta.eql(item.margin, Margins{}) or item.border_width != 0 or
+                !std.meta.eql(item.border_edges orelse Insets{}, Insets{})) return error.UnsupportedFlexDescendantFlow;
+            var only: ?usize = null;
+            for (source[i + 1 ..], i + 1..) |leaf, j| {
+                if (leaf.admitted_flex_owner != i) continue;
+                if (only != null) return error.UnsupportedFlexDescendantFlow;
+                only = j;
+            }
+            const leaf_index = only orelse return error.UnsupportedFlexDescendantFlow;
+            const leaf = source[leaf_index];
+            const lp = leaf.padding orelse Insets{};
+            if (!leaf.sticky_row_action_text or !leaf.flex_item or leaf.flex_row != null or (leaf.kind != .text and leaf.kind != .link) or
+                leaf.font == null or leaf.text.len == 0 or leaf.white_space != .nowrap or
+                leaf.margin.left < 0 or leaf.margin.top != 0 or leaf.margin.bottom != 0 or leaf.margin.right != 0 or
+                leaf.content_width != null or leaf.content_height != null or leaf.relative_width != null or leaf.relative_height != null or
+                leaf.min_width != null or leaf.max_width != null or leaf.min_height != null or leaf.max_height != null or
+                leaf.border_width != 0 or !std.meta.eql(leaf.border_edges orelse Insets{}, Insets{}) or lp.horizontal() != 0)
+                return error.UnsupportedFlexDescendantFlow;
+            const hint = try intrinsicInlineSize(leaf);
+            const lh = leaf.font.?.advanceY();
+            if (hint.max_64 == 0 or hint.max_64 != hint.min_64 or lh % subpixels_per_px != 0)
+                return error.UnsupportedFlexDescendantFlow;
+            action_leaf[i] = leaf_index;
+            action_width[i] = hint.max_64;
+            normalized[count] = item;
+            normalized[count].flex_row = null;
+            normalized[count].measured_nested_row_inline_64 = hint.max_64 + @as(u32, @intCast(leaf.margin.left)) * subpixels_per_px;
+            normalized[count].measured_owned_min_64 = normalized[count].measured_nested_row_inline_64;
+            normalized[count].flex_flow_height_64 = lh + lp.vertical() * subpixels_per_px;
+            aliases[i] = i;
+        } else if (item.sticky_transparent_member) {
             const owner = item.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
             if (!source[owner].sticky_intrinsic_member) return error.UnsupportedFlexDescendantFlow;
             var at = i;
@@ -2010,6 +2053,38 @@ fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_b
         staged[svg_index].x += used_anchor.x;
         staged[svg_index].y_64 += used_anchor.y_64;
     }
+    for (action_leaf[0..source.len], action_width[0..source.len], 0..) |maybe_leaf, width, i| {
+        const leaf = maybe_leaf orelse continue;
+        const anchor = source[leaf];
+        const owner = staged[i];
+        const height = anchor.font.?.advanceY() + (anchor.padding orelse Insets{}).vertical() * subpixels_per_px;
+        const margin: u32 = @intCast(anchor.margin.left);
+        if (owner.model.exactWidth() != width + margin * subpixels_per_px or owner.height_64 < height)
+            return error.UnsupportedFlexDescendantFlow;
+        var local_anchor = anchor;
+        local_anchor.flex_item = false;
+        local_anchor.admitted_flex_owner = null;
+        local_anchor.flex_sizing = null;
+        local_anchor.flex_main_scrollable = null;
+        local_anchor.margin = .{};
+        local_anchor.resolved_inline_basis_64 = width;
+        local_anchor.precise_ordinary_text = true;
+        var local = opt;
+        local.width = ceilPx(width);
+        local.outer = 0;
+        local.padding = 0;
+        local.gap = 0;
+        local.scroll_y = 0;
+        local.containing_height = null;
+        const used = try measureInto((&local_anchor)[0..1], local, scratch, false);
+        if (used.lines_written != 1 or scratch[0].height_64 != height or scratch[0].model.exactWidth() != width)
+            return error.UnsupportedFlexDescendantFlow;
+        staged[leaf] = scratch[0];
+        staged[leaf].x = owner.x + margin;
+        staged[leaf].inline_offset_px64 = owner.inline_offset_px64;
+        staged[leaf].y_64 = owner.y_64 + (owner.height_64 - height) / 2;
+        result.lines_written += 1;
+    }
     @memcpy(scratch[0..source.len], staged[0..source.len]);
     result.boxes_written = source.len;
     return result;
@@ -2050,6 +2125,10 @@ fn measureStickyIntrinsicMembers(source: []const Block, opt: Options, scratch: *
                 return error.UnsupportedFlexDescendantFlow;
             compact[count].flex_row = null;
             compact[count].measured_nested_row_inline_64 = try measuredNestedMaxContentRow(source, i, opt);
+            for (source[i + 1 ..]) |member| if (member.admitted_flex_owner == i and member.sticky_single_text_row) {
+                compact[count].measured_owned_min_64 = compact[count].measured_nested_row_inline_64;
+                break;
+            };
             holders += 1;
         } else if (item.flex_row != null) return error.UnsupportedFlexDescendantFlow;
         count += 1;
@@ -2142,7 +2221,8 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         // The full fill group is detached first. Its intrinsic child must
         // then be solved against the independently resolved local fill axis.
         if (item.sticky_intrinsic_member and holders[parent] and blocks[parent].sticky_fill_row) continue;
-        if ((item.sticky_transparent_member and (blocks[parent].sticky_intrinsic_member or blocks[parent].sticky_transparent_member)) or
+        if ((item.sticky_single_text_row and blocks[parent].sticky_intrinsic_member) or
+            (item.sticky_transparent_member and (blocks[parent].sticky_intrinsic_member or blocks[parent].sticky_transparent_member)) or
             (item.sticky_svg_anchor and blocks[parent].sticky_transparent_member)) continue;
         if (holders[parent] or
             (if (item.sticky_intrinsic_member)
@@ -2253,7 +2333,7 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         own_slots[i] = 0;
         for (blocks[i + 1 ..], i + 1..) |item, j| {
             if (detached[j] != i) continue;
-            if (n == sub.len or item.kind != .text or item.flex_overflow != .visible or item.fit_auto_scroll or item.grid_item != null)
+            if (n == sub.len or (item.kind != .text and !(item.kind == .link and item.sticky_row_action_text)) or item.flex_overflow != .visible or item.fit_auto_scroll or item.grid_item != null)
                 return error.UnsupportedFlexDescendantFlow;
             sub[n] = item;
             if (item.admitted_flex_owner) |owner| sub[n].admitted_flex_owner = own_slots[owner] orelse return error.UnsupportedFlexDescendantFlow;
@@ -2280,13 +2360,15 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
                         owned_rows += 1;
                     }
                 } else if (!host.sticky_fill_row or
-                    (if (sub[owner].sticky_transparent_member)
+                    (if (sub[owner].sticky_single_text_row)
+                        !item.sticky_row_action_text or item.flex_row != null
+                    else if (sub[owner].sticky_transparent_member)
                         item.flex_row != null and !item.sticky_transparent_member and !item.sticky_svg_anchor
                     else if (sub[owner].sticky_svg_anchor)
                         item.flex_row != null or item.sticky_transparent_member
                     else
                         !sub[owner].sticky_intrinsic_member or sub[owner].admitted_flex_owner != 0 or
-                        (item.flex_row != null and !item.sticky_transparent_member)))
+                        (item.flex_row != null and !item.sticky_transparent_member and !item.sticky_single_text_row)))
                     return error.UnsupportedFlexDescendantFlow;
             }
             if (host.sticky_fill_row and (direct_items > 4 or owned_rows > 2))
@@ -8205,6 +8287,43 @@ test "sticky fill row rebinds a second owned intrinsic row from real leaf sizes"
     try std.testing.expectEqual(@as(u32, 57), boxes[2].rect.width);
     const last = boxes;
     blocks[2].sticky_intrinsic_member = false;
+    try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(last, boxes);
+}
+
+test "sticky fill preserves centered versions action and shaped fractional line" {
+    const unit = subpixels_per_px;
+    const font: TextMetrics = .{
+        .face = .{ .face_id = 71, .ascent_64 = 10 * unit, .descent_64 = 3 * unit, .normal_line_height = 18, .advances_64 = @splat(7*unit + 1) },
+        .font_px = 13, .line_height = 30,
+    };
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .sticky_backdrop_row = true, .content_height = 64,
+            .padding = .{ .left = 5, .right = 7 }, .flex_row = .{ .alignment = .center, .justify = .space_between } },
+        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .sticky_fill_row = true,
+            .relative_width = 100, .box_sizing = .border_box, .content_height = 64,
+            .flex_row = .{ .alignment = .center, .justify = .space_between, .column_gap = 12 } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .sticky_intrinsic_member = true,
+            .nested_max_row = true, .flex_row = .{ .alignment = .stretch, .column_gap = 3 } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 2, .content_width = 20, .content_height = 48 },
+        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 2, .sticky_single_text_row = true,
+            .flex_row = .{ .alignment = .center, .justify = .center } },
+        .{ .id = 7, .text = "v19.3", .font = &font, .white_space = .nowrap, .kind = .link, .precise_ordinary_text = true, .flex_item = true, .admitted_flex_owner = 4,
+            .sticky_row_action_text = true, .margin = .{ .left = 4 }, .padding = .{ .top = 8, .bottom = 8 } },
+        .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 1, .content_width = 28, .content_height = 10 },
+    };
+    const opt: Options = .{ .width = 180, .height = 80, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expect(boxes[5].actionable);
+    try std.testing.expectEqual(@as(u32, 35*unit+5), boxes[5].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 39*unit+5), boxes[4].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 46), boxes[5].rect.height);
+    try std.testing.expectEqual(@as(u32, 48), boxes[4].rect.height);
+    try std.testing.expectEqual(@as(usize, 1), boxes[5].line_count);
+    const last = boxes;
+    blocks[4].flex_row.?.justify = .start;
     try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(last, boxes);
 }
