@@ -1,0 +1,215 @@
+1/18 main.test.capture real native XML-shaped document byte decisions...CASE:0:windows-1252:fallback
+CASE:1:windows-1252:fallback
+CASE:2:windows-1252:fallback
+CASE:3:windows-1252:fallback
+CASE:4:windows-1252:fallback
+CASE:5:windows-1252:fallback
+CASE:6:windows-1252:fallback
+CASE:7:windows-1252:fallback
+CASE:8:windows-1252:fallback
+CASE:9:windows-1252:fallback
+CASE:10:windows-1252:fallback
+CASE:11:windows-1252:fallback
+CASE:12:windows-1252:fallback
+CASE:13:windows-1252:fallback
+CASE:14:windows-1252:fallback
+CASE:15:windows-1252:fallback
+CASE:16:windows-1252:fallback
+CASE:17:windows-1252:fallback
+CASE:18:windows-1252:fallback
+CASE:19:windows-1252:fallback
+CASE:20:windows-1252:fallback
+CASE:21:windows-1252:fallback
+CASE:22:windows-1252:fallback
+CASE:23:windows-1252:fallback
+CASE:24:windows-1252:fallback
+CASE:25:windows-1252:fallback
+CASE:26:windows-1252:fallback
+CASE:27:windows-1252:fallback
+CASE:28:windows-1252:fallback
+CASE:29:windows-1252:fallback
+CASE:30:windows-1252:fallback
+CASE:31:windows-1252:fallback
+CASE:32:windows-1252:fallback
+CASE:33:windows-1252:fallback
+CASE:34:windows-1252:fallback
+CASE:35:windows-1252:fallback
+CASE:36:windows-1252:fallback
+CASE:37:windows-1252:fallback
+CASE:38:windows-1252:fallback
+CASE:39:windows-1252:fallback
+CASE:40:windows-1252:fallback
+CASE:41:windows-1252:fallback
+CASE:42:windows-1252:fallback
+CASE:43:windows-1252:fallback
+CASE:44:windows-1252:fallback
+CASE:45:windows-1252:fallback
+CASE:46:windows-1252:fallback
+CASE:47:windows-1252:fallback
+CASE:48:windows-1252:fallback
+CASE:49:windows-1252:fallback
+CASE:50:windows-1252:fallback
+CASE:51:windows-1252:fallback
+CASE:52:windows-1252:fallback
+CASE:53:windows-1252:fallback
+CASE:54:windows-1252:fallback
+CASE:55:windows-1252:fallback
+CASE:56:windows-1252:fallback
+CASE:57:windows-1252:fallback
+CASE:58:windows-1252:fallback
+CASE:59:windows-1252:fallback
+CASE:60:windows-1252:fallback
+CASE:61:windows-1252:fallback
+CASE:62:windows-1252:fallback
+CASE:63:windows-1252:fallback
+CASE:64:windows-1252:fallback
+CASE:65:windows-1252:fallback
+CASE:66:windows-1252:fallback
+CASE:67:windows-1252:fallback
+CASE:68:windows-1253:meta_prescan
+CASE:69:windows-1253:meta_prescan
+CASE:70:windows-1253:meta_prescan
+CASE:71:windows-1253:meta_prescan
+CASE:72:windows-1253:meta_prescan
+CASE:73:windows-1253:meta_prescan
+CASE:74:windows-1253:meta_prescan
+CASE:75:windows-1253:meta_prescan
+CASE:76:windows-1253:meta_prescan
+CASE:77:windows-1253:meta_prescan
+CASE:78:utf-8:transport
+CASE:79:utf-8:transport
+CASE:80:utf-8:transport
+CASE:81:utf-8:transport
+CASE:82:utf-8:transport
+CASE:83:utf-8:transport
+CASE:84:windows-1252:fallback
+CASE:85:windows-1252:fallback
+CASE:86:windows-1252:fallback
+OK
+2/18 html_bytes.test.UTF-8 reconsumes malformed continuation and UTF-16 preserves following unit...OK
+3/18 html_bytes.test.HTML byte sniffing precedence and bounded declarations...OK
+4/18 html_bytes.test.legacy Japanese complete input retains tokenizer-visible ASCII and decode boundaries...OK
+5/18 html_bytes.test.Korean indexed byte pairs and stateful Japanese escape recovery are bounded...OK
+6/18 html_bytes.test.Big5 paired scalars, supplementary mappings, ASCII reconsideration and limits...OK
+7/18 tokenizer.test.element boundary follows HTML quoted and unquoted attribute states...OK
+8/18 tokenizer.test.data retains literal less-than and comment boundaries...OK
+9/18 tokenizer.test.RCDATA retains literal tags, and accepts correctly delimited case-insensitive end...OK
+10/18 tokenizer.test.script closes only once out of the double-escaped script state...OK
+11/18 tokenizer.test.incomplete normal tags are dropped; incomplete openers remain literal...OK
+12/18 tokenizer.test.a missing-name end tag is ignored, unlike a real or bogus comment...OK
+13/18 tokenizer.test.fixed sample corpus always consumes input in every text state...OK
+14/18 tokenizer.test.CDATA is literal only with an explicitly selected foreign namespace...OK
+15/18 tokenizer.test.comment EOF discards just the pending delimiter state...OK
+16/18 tokenizer.test.processing instruction states distinguish target, data, fallback, and EOF...OK
+17/18 tokenizer.test.DOCTYPE records preserve partial identifiers and separate EOF and bogus states...OK
+18/18 tokenizer.test.script escape-start dash-dash can return to data on the immediate closing bracket...OK
+All 18 tests passed.
+1/20 main.test.capture real native XML-shaped document byte decisions...CASE:0:windows-1251:xml_prescan
+CASE:1:windows-1251:xml_prescan
+CASE:2:windows-1251:xml_prescan
+CASE:3:windows-1251:xml_prescan
+CASE:4:windows-1251:xml_prescan
+CASE:5:windows-1251:xml_prescan
+CASE:6:windows-1251:xml_prescan
+CASE:7:windows-1251:xml_prescan
+CASE:8:windows-1251:xml_prescan
+CASE:9:windows-1251:xml_prescan
+CASE:10:windows-1251:xml_prescan
+CASE:11:windows-1251:xml_prescan
+CASE:12:windows-1251:xml_prescan
+CASE:13:windows-1251:xml_prescan
+CASE:14:windows-1251:xml_prescan
+CASE:15:windows-1251:xml_prescan
+CASE:16:windows-1251:xml_prescan
+CASE:17:windows-1251:xml_prescan
+CASE:18:windows-1251:xml_prescan
+CASE:19:windows-1251:xml_prescan
+CASE:20:windows-1251:xml_prescan
+CASE:21:windows-1251:xml_prescan
+CASE:22:windows-1251:xml_prescan
+CASE:23:windows-1251:xml_prescan
+CASE:24:windows-1251:xml_prescan
+CASE:25:windows-1251:xml_prescan
+CASE:26:windows-1251:xml_prescan
+CASE:27:windows-1251:xml_prescan
+CASE:28:windows-1251:xml_prescan
+CASE:29:windows-1251:xml_prescan
+CASE:30:windows-1251:xml_prescan
+CASE:31:windows-1251:xml_prescan
+CASE:32:windows-1251:xml_prescan
+CASE:33:windows-1251:xml_prescan
+CASE:34:windows-1251:xml_prescan
+CASE:35:windows-1251:xml_prescan
+CASE:36:windows-1251:xml_prescan
+CASE:37:windows-1251:xml_prescan
+CASE:38:windows-1251:xml_prescan
+CASE:39:windows-1251:xml_prescan
+CASE:40:windows-1252:fallback
+CASE:41:windows-1252:fallback
+CASE:42:windows-1252:fallback
+CASE:43:windows-1252:fallback
+CASE:44:windows-1252:fallback
+CASE:45:windows-1252:fallback
+CASE:46:windows-1252:fallback
+CASE:47:windows-1252:fallback
+CASE:48:windows-1252:fallback
+CASE:49:windows-1252:fallback
+CASE:50:windows-1252:fallback
+CASE:51:windows-1252:fallback
+CASE:52:windows-1252:fallback
+CASE:53:windows-1252:fallback
+CASE:54:windows-1252:fallback
+CASE:55:windows-1252:fallback
+CASE:56:windows-1252:fallback
+CASE:57:windows-1252:fallback
+CASE:58:windows-1252:fallback
+CASE:59:windows-1252:fallback
+CASE:60:windows-1252:fallback
+CASE:61:windows-1252:fallback
+CASE:62:windows-1252:fallback
+CASE:63:windows-1252:fallback
+CASE:64:windows-1252:fallback
+CASE:65:windows-1252:fallback
+CASE:66:windows-1252:fallback
+CASE:67:windows-1252:fallback
+CASE:68:windows-1253:meta_prescan
+CASE:69:windows-1253:meta_prescan
+CASE:70:windows-1253:meta_prescan
+CASE:71:windows-1253:meta_prescan
+CASE:72:windows-1253:meta_prescan
+CASE:73:windows-1253:meta_prescan
+CASE:74:utf-16le:xml_prescan
+CASE:75:utf-16le:xml_prescan
+CASE:76:utf-16be:xml_prescan
+CASE:77:utf-16be:xml_prescan
+CASE:78:utf-8:transport
+CASE:79:utf-8:transport
+CASE:80:utf-8:transport
+CASE:81:utf-8:transport
+CASE:82:utf-8:transport
+CASE:83:utf-8:transport
+CASE:84:utf-8:xml_prescan
+CASE:85:windows-1252:fallback
+CASE:86:windows-1252:fallback
+OK
+2/20 html_bytes.test.UTF-8 reconsumes malformed continuation and UTF-16 preserves following unit...OK
+3/20 html_bytes.test.HTML byte sniffing precedence and bounded declarations...OK
+4/20 html_bytes.test.legacy Japanese complete input retains tokenizer-visible ASCII and decode boundaries...OK
+5/20 html_bytes.test.Korean indexed byte pairs and stateful Japanese escape recovery are bounded...OK
+6/20 html_bytes.test.Big5 paired scalars, supplementary mappings, ASCII reconsideration and limits...OK
+7/20 html_bytes.test.legacy XML-shaped encoding hint is bounded and does not outrank HTTP, BOM or valid HTML meta...OK
+8/20 html_bytes.test.BOMless UTF-16 signature at byte zero selects only complete recognized prefixes...OK
+9/20 tokenizer.test.element boundary follows HTML quoted and unquoted attribute states...OK
+10/20 tokenizer.test.data retains literal less-than and comment boundaries...OK
+11/20 tokenizer.test.RCDATA retains literal tags, and accepts correctly delimited case-insensitive end...OK
+12/20 tokenizer.test.script closes only once out of the double-escaped script state...OK
+13/20 tokenizer.test.incomplete normal tags are dropped; incomplete openers remain literal...OK
+14/20 tokenizer.test.a missing-name end tag is ignored, unlike a real or bogus comment...OK
+15/20 tokenizer.test.fixed sample corpus always consumes input in every text state...OK
+16/20 tokenizer.test.CDATA is literal only with an explicitly selected foreign namespace...OK
+17/20 tokenizer.test.comment EOF discards just the pending delimiter state...OK
+18/20 tokenizer.test.processing instruction states distinguish target, data, fallback, and EOF...OK
+19/20 tokenizer.test.DOCTYPE records preserve partial identifiers and separate EOF and bogus states...OK
+20/20 tokenizer.test.script escape-start dash-dash can return to data on the immediate closing bracket...OK
+All 20 tests passed.
+{'baseline': 36, 'candidate': 81, 'regressions': 0}

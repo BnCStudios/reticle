@@ -1,0 +1,717 @@
+[
+  {
+    "name": "vertical inline auto uses actual authored parent height",
+    "property": "inline-size",
+    "raw": "auto",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        },
+        {
+          "selector": "#parent",
+          "property": "writing-mode",
+          "value": "vertical-rl"
+        }
+      ],
+      "logical_flow": {
+        "child": {
+          "width": "23px",
+          "height": "37px"
+        }
+      }
+    },
+    "reference": "132px",
+    "second": "132px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "132px",
+      "computed_roundtrip": "132px"
+    },
+    "pass": true
+  },
+  {
+    "name": "vertical block auto uses direct child width",
+    "property": "block-size",
+    "raw": "auto",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        },
+        {
+          "selector": "#parent",
+          "property": "writing-mode",
+          "value": "vertical-rl"
+        }
+      ],
+      "logical_flow": {
+        "child": {
+          "width": "23px",
+          "height": "37px"
+        }
+      }
+    },
+    "reference": "23px",
+    "second": "23px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "23px",
+      "computed_roundtrip": "23px"
+    },
+    "pass": true
+  },
+  {
+    "name": "vertical inline percentage takes parent height",
+    "property": "inline-size",
+    "raw": "25%",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        },
+        {
+          "selector": "#parent",
+          "property": "writing-mode",
+          "value": "vertical-rl"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "reference": "33px",
+    "second": "33px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "33px",
+      "computed_roundtrip": "33px"
+    },
+    "pass": true
+  },
+  {
+    "name": "vertical block mixed calc takes parent width and local font",
+    "property": "block-size",
+    "raw": "calc(25% + 1em)",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        },
+        {
+          "selector": "#parent",
+          "property": "writing-mode",
+          "value": "vertical-rl"
+        },
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "11px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "reference": "35px",
+    "second": "35px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "35px",
+      "computed_roundtrip": "35px"
+    },
+    "pass": true
+  },
+  {
+    "name": "fixed direct child contributes equal min/max content",
+    "property": "block-size",
+    "raw": "max-content",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ],
+      "logical_flow": {
+        "child": {
+          "height": "41px"
+        }
+      }
+    },
+    "reference": "41px",
+    "second": "41px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "41px",
+      "computed_roundtrip": "41px"
+    },
+    "pass": true
+  },
+  {
+    "name": "horizontal parent content width used for inline percentages",
+    "property": "inline-size",
+    "raw": "40%",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "reference": "38.3906px",
+    "second": "38.375px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "38.3906px",
+      "computed_roundtrip": "38.375px"
+    },
+    "pass": true
+  },
+  {
+    "name": "halfway readback serialization ties to even",
+    "property": "inline-size",
+    "raw": "6.333333333px",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "reference": "6.32812px",
+    "second": "6.3125px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "6.32812px",
+      "computed_roundtrip": "6.3125px"
+    },
+    "pass": true
+  },
+  {
+    "name": "CSS float precision precedes the layout lattice",
+    "property": "inline-size",
+    "raw": "12.9999999px",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "reference": "13px",
+    "second": "13px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "13px",
+      "computed_roundtrip": "13px"
+    },
+    "pass": true
+  },
+  {
+    "name": "fractional parent is quantized before being used as basis",
+    "property": "inline-size",
+    "raw": "50%",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96.11px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "reference": "48.0469px",
+    "second": "48.0469px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "48.0469px",
+      "computed_roundtrip": "48.0469px"
+    },
+    "pass": true
+  },
+  {
+    "name": "clamp negative computed axis to zero",
+    "property": "inline-size",
+    "raw": "calc(20% - 40px)",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "reference": "0px",
+    "second": "0px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "pass": true
+  },
+  {
+    "name": "empty ordinary target has zero auto block extent",
+    "property": "block-size",
+    "raw": "auto",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "reference": "0px",
+    "second": "0px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "pass": true
+  },
+  {
+    "name": "grid child automatic min remains CSS auto",
+    "property": "min-inline-size",
+    "raw": "auto",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "display",
+          "value": "grid"
+        }
+      ]
+    },
+    "reference": "auto",
+    "second": "auto",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "auto",
+      "computed_roundtrip": "auto"
+    },
+    "pass": true
+  },
+  {
+    "name": "plain block automatic min resolves zero",
+    "property": "min-block-size",
+    "raw": "auto",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": []
+    },
+    "reference": "0px",
+    "second": "0px",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "pass": true
+  },
+  {
+    "name": "symbolic min clamp does not resolve parent percentage",
+    "property": "min-inline-size",
+    "raw": "calc(40% + 1em)",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        },
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "8px"
+        }
+      ]
+    },
+    "reference": "calc(40% + 8px)",
+    "second": "calc(40% + 8px)",
+    "actual": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "calc(40% + 8px)",
+      "computed_roundtrip": "calc(40% + 8px)"
+    },
+    "pass": true
+  },
+  {
+    "name": "indefinite parent for percentage is not guessed",
+    "property": "block-size",
+    "raw": "50%",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "expectedStatus": "unsupported",
+    "actual": {
+      "status": "unsupported",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  },
+  {
+    "name": "unsupported cross-writing-mode flow is not assumed",
+    "property": "inline-size",
+    "raw": "auto",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        },
+        {
+          "selector": "#target",
+          "property": "writing-mode",
+          "value": "vertical-lr"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "expectedStatus": "unsupported",
+    "actual": {
+      "status": "unsupported",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  },
+  {
+    "name": "target padding requires framing math",
+    "property": "inline-size",
+    "raw": "auto",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        },
+        {
+          "selector": "#target",
+          "property": "padding-left",
+          "value": "12px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "expectedStatus": "unsupported",
+    "actual": {
+      "status": "unsupported",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  },
+  {
+    "name": "unwitnessed regular child flow held",
+    "property": "block-size",
+    "raw": "auto",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ]
+    },
+    "expectedStatus": "unsupported",
+    "actual": {
+      "status": "unsupported",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  },
+  {
+    "name": "scientific format out of bounded used metric scope",
+    "property": "inline-size",
+    "raw": "999999.999px",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ],
+      "logical_flow": {
+        "child": null
+      }
+    },
+    "expectedStatus": "unsupported",
+    "actual": {
+      "status": "unsupported",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  },
+  {
+    "name": "malformed percentage rejected",
+    "property": "min-inline-size",
+    "raw": "20%%",
+    "context": {
+      "target_parent": "parent",
+      "target_ancestry": [
+        "parent"
+      ],
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "height",
+          "value": "132px"
+        },
+        {
+          "selector": "#parent",
+          "property": "width",
+          "value": "96px"
+        }
+      ]
+    },
+    "expectedStatus": "invalid",
+    "actual": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  }
+]

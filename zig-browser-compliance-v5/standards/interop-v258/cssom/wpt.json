@@ -1,0 +1,1296 @@
+{
+  "/css/css-logical/parsing/inline-size-computed.html": {
+    "rows": [
+      {
+        "test": "Property inline-size value 'auto'",
+        "property": "inline-size",
+        "raw": "auto",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "width": "60px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "200px",
+          "computed_roundtrip": "200px"
+        },
+        "expected": "200px",
+        "pass": true
+      },
+      {
+        "test": "Property inline-size value '10px'",
+        "property": "inline-size",
+        "raw": "10px",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "width": "60px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px"
+        },
+        "expected": "10px",
+        "pass": true
+      },
+      {
+        "test": "Property inline-size value '20%'",
+        "property": "inline-size",
+        "raw": "20%",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "width": "60px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "40px",
+          "computed_roundtrip": "40px"
+        },
+        "expected": "40px",
+        "pass": true
+      },
+      {
+        "test": "Property inline-size value 'calc(0.5em + 10px)'",
+        "property": "inline-size",
+        "raw": "calc(0.5em + 10px)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "width": "60px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "30px",
+          "computed_roundtrip": "30px"
+        },
+        "expected": "30px",
+        "pass": true
+      },
+      {
+        "test": "Property inline-size value 'calc(-0.5em + 10px)'",
+        "property": "inline-size",
+        "raw": "calc(-0.5em + 10px)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "width": "60px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "0px",
+          "computed_roundtrip": "0px"
+        },
+        "expected": "0px",
+        "pass": true
+      },
+      {
+        "test": "Property inline-size value 'min-content'",
+        "property": "inline-size",
+        "raw": "min-content",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "width": "60px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "60px",
+          "computed_roundtrip": "60px"
+        },
+        "expected": "60px",
+        "pass": true
+      },
+      {
+        "test": "Property inline-size value 'max-content'",
+        "property": "inline-size",
+        "raw": "max-content",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "width": "60px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "60px",
+          "computed_roundtrip": "60px"
+        },
+        "expected": "60px",
+        "pass": true
+      }
+    ],
+    "cases": 7,
+    "passes": 7,
+    "requests": [
+      [
+        "/css/css-logical/parsing/inline-size-computed.html",
+        "4e5a2bf0983a92572662ae8a962913b1a5932d4adda090835ee0eb262bf9a963"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ]
+  },
+  "/css/css-logical/parsing/block-size-computed.html": {
+    "rows": [
+      {
+        "test": "Property block-size value 'auto'",
+        "property": "block-size",
+        "raw": "auto",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "height",
+              "value": "300px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "height": "80px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "80px",
+          "computed_roundtrip": "80px"
+        },
+        "expected": "80px",
+        "pass": true
+      },
+      {
+        "test": "Property block-size value '10px'",
+        "property": "block-size",
+        "raw": "10px",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "height",
+              "value": "300px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "height": "80px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px"
+        },
+        "expected": "10px",
+        "pass": true
+      },
+      {
+        "test": "Property block-size value '20%'",
+        "property": "block-size",
+        "raw": "20%",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "height",
+              "value": "300px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "height": "80px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "60px",
+          "computed_roundtrip": "60px"
+        },
+        "expected": "60px",
+        "pass": true
+      },
+      {
+        "test": "Property block-size value 'calc(0.5em + 10px)'",
+        "property": "block-size",
+        "raw": "calc(0.5em + 10px)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "height",
+              "value": "300px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "height": "80px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "30px",
+          "computed_roundtrip": "30px"
+        },
+        "expected": "30px",
+        "pass": true
+      },
+      {
+        "test": "Property block-size value 'calc(-0.5em + 10px)'",
+        "property": "block-size",
+        "raw": "calc(-0.5em + 10px)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "height",
+              "value": "300px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "height": "80px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "0px",
+          "computed_roundtrip": "0px"
+        },
+        "expected": "0px",
+        "pass": true
+      },
+      {
+        "test": "Property block-size value 'min-content'",
+        "property": "block-size",
+        "raw": "min-content",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "height",
+              "value": "300px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "height": "80px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "80px",
+          "computed_roundtrip": "80px"
+        },
+        "expected": "80px",
+        "pass": true
+      },
+      {
+        "test": "Property block-size value 'max-content'",
+        "property": "block-size",
+        "raw": "max-content",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "height",
+              "value": "0px",
+              "important": false
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            },
+            {
+              "selector": "#parent",
+              "property": "height",
+              "value": "300px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "parent"
+          ],
+          "target_parent": "parent",
+          "logical_flow": {
+            "child": {
+              "height": "80px"
+            }
+          }
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "80px",
+          "computed_roundtrip": "80px"
+        },
+        "expected": "80px",
+        "pass": true
+      }
+    ],
+    "cases": 7,
+    "passes": 7,
+    "requests": [
+      [
+        "/css/css-logical/parsing/block-size-computed.html",
+        "16dffc49b155f8385ba2d5526e7a088ac574ca058565a30088e9604a21b5129b"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ]
+  },
+  "/css/css-logical/parsing/min-inline-size-computed.html": {
+    "rows": [
+      {
+        "test": "Property min-inline-size value 'auto'",
+        "property": "min-inline-size",
+        "raw": "auto",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "0px",
+          "computed_roundtrip": "0px"
+        },
+        "expected": "0px",
+        "pass": true
+      },
+      {
+        "test": "Property min-inline-size value '10px'",
+        "property": "min-inline-size",
+        "raw": "10px",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px"
+        },
+        "expected": "10px",
+        "pass": true
+      },
+      {
+        "test": "Property min-inline-size value '20%'",
+        "property": "min-inline-size",
+        "raw": "20%",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "20%",
+          "computed_roundtrip": "20%"
+        },
+        "expected": "20%",
+        "pass": true
+      },
+      {
+        "test": "Property min-inline-size value 'calc(10px + 0.5em)'",
+        "property": "min-inline-size",
+        "raw": "calc(10px + 0.5em)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "30px",
+          "computed_roundtrip": "30px"
+        },
+        "expected": "30px",
+        "pass": true
+      },
+      {
+        "test": "Property min-inline-size value 'calc(10px - 0.5em)'",
+        "property": "min-inline-size",
+        "raw": "calc(10px - 0.5em)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "0px",
+          "computed_roundtrip": "0px"
+        },
+        "expected": "0px",
+        "pass": true
+      },
+      {
+        "test": "Property min-inline-size value 'calc(20% + 10px)'",
+        "property": "min-inline-size",
+        "raw": "calc(20% + 10px)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "calc(20% + 10px)",
+          "computed_roundtrip": "calc(20% + 10px)"
+        },
+        "expected": "calc(20% + 10px)",
+        "pass": true
+      },
+      {
+        "test": "Property min-inline-size value 'min-content'",
+        "property": "min-inline-size",
+        "raw": "min-content",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "min-content",
+          "computed_roundtrip": "min-content"
+        },
+        "expected": "min-content",
+        "pass": true
+      },
+      {
+        "test": "Property min-inline-size value 'max-content'",
+        "property": "min-inline-size",
+        "raw": "max-content",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "max-content",
+          "computed_roundtrip": "max-content"
+        },
+        "expected": "max-content",
+        "pass": true
+      },
+      {
+        "test": "min-inline-size auto computes to auto with flex layout.",
+        "property": "min-inline-size",
+        "raw": "auto",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "min-inline-size",
+              "value": "auto",
+              "important": false
+            },
+            {
+              "selector": "#container",
+              "property": "display",
+              "value": "flex",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "container"
+          ],
+          "target_parent": "container"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "auto",
+          "computed_roundtrip": "auto"
+        },
+        "expected": "auto",
+        "pass": true
+      }
+    ],
+    "cases": 9,
+    "passes": 9,
+    "requests": [
+      [
+        "/css/css-logical/parsing/min-inline-size-computed.html",
+        "813afd796606e691f94dea1c50ebf5042850d2eef137a0e3d7593465f466d0b5"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ]
+  },
+  "/css/css-logical/parsing/min-block-size-computed.html": {
+    "rows": [
+      {
+        "test": "Property min-block-size value 'auto'",
+        "property": "min-block-size",
+        "raw": "auto",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "0px",
+          "computed_roundtrip": "0px"
+        },
+        "expected": "0px",
+        "pass": true
+      },
+      {
+        "test": "Property min-block-size value '10px'",
+        "property": "min-block-size",
+        "raw": "10px",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px"
+        },
+        "expected": "10px",
+        "pass": true
+      },
+      {
+        "test": "Property min-block-size value '20%'",
+        "property": "min-block-size",
+        "raw": "20%",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "20%",
+          "computed_roundtrip": "20%"
+        },
+        "expected": "20%",
+        "pass": true
+      },
+      {
+        "test": "Property min-block-size value 'calc(10px + 0.5em)'",
+        "property": "min-block-size",
+        "raw": "calc(10px + 0.5em)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "30px",
+          "computed_roundtrip": "30px"
+        },
+        "expected": "30px",
+        "pass": true
+      },
+      {
+        "test": "Property min-block-size value 'calc(10px - 0.5em)'",
+        "property": "min-block-size",
+        "raw": "calc(10px - 0.5em)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "0px",
+          "computed_roundtrip": "0px"
+        },
+        "expected": "0px",
+        "pass": true
+      },
+      {
+        "test": "Property min-block-size value 'calc(20% + 10px)'",
+        "property": "min-block-size",
+        "raw": "calc(20% + 10px)",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "calc(20% + 10px)",
+          "computed_roundtrip": "calc(20% + 10px)"
+        },
+        "expected": "calc(20% + 10px)",
+        "pass": true
+      },
+      {
+        "test": "Property min-block-size value 'min-content'",
+        "property": "min-block-size",
+        "raw": "min-content",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "min-content",
+          "computed_roundtrip": "min-content"
+        },
+        "expected": "min-content",
+        "pass": true
+      },
+      {
+        "test": "Property min-block-size value 'max-content'",
+        "property": "min-block-size",
+        "raw": "max-content",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px",
+              "important": false
+            }
+          ],
+          "target_ancestry": [],
+          "target_parent": "body"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "max-content",
+          "computed_roundtrip": "max-content"
+        },
+        "expected": "max-content",
+        "pass": true
+      },
+      {
+        "test": "min-block-size auto computes to auto with flex layout.",
+        "property": "min-block-size",
+        "raw": "auto",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "min-block-size",
+              "value": "auto",
+              "important": false
+            },
+            {
+              "selector": "#container",
+              "property": "display",
+              "value": "flex",
+              "important": false
+            }
+          ],
+          "target_ancestry": [
+            "container"
+          ],
+          "target_parent": "container"
+        },
+        "actual": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "auto",
+          "computed_roundtrip": "auto"
+        },
+        "expected": "auto",
+        "pass": true
+      }
+    ],
+    "cases": 9,
+    "passes": 9,
+    "requests": [
+      [
+        "/css/css-logical/parsing/min-block-size-computed.html",
+        "4259fac834bf0bf6f75fcfcb1636ce209703b9ec47ca7c8ab6c4a6e24619323b"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ]
+  }
+}

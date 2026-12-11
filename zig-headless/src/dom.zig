@@ -45,6 +45,41 @@ pub const Error = std.mem.Allocator.Error || error{
     UnclosedElement,
 };
 
+const standards_space = " \t\r\n\x0c";
+const explicit_html_doctype = "<!doctype html>";
+
+/// Exact standards doctype, either at the previous ordinary prefix or
+/// behind one bounded, closed, inert leading HTML bogus comment in
+/// XML-declaration form. No document mode, foreign markup, or XML parsing
+/// authority comes from the declaration.
+pub fn hasExplicitStandardsDoctype(source: []const u8) bool {
+    const start = std.mem.trimStart(u8, source, standards_space);
+    return std.ascii.startsWithIgnoreCase(start, explicit_html_doctype) or xmlBomlessPreambleEnd(source) != null;
+}
+
+fn xmlBomlessPreambleEnd(source: []const u8) ?usize {
+    const limit = @min(source.len, 1024);
+    const prefix = source[0..limit];
+    if (prefix.len < 7 or !std.mem.startsWith(u8, prefix, "<?xml") or
+        std.mem.indexOfScalar(u8, standards_space, prefix[5]) == null) return null;
+    const terminator = std.mem.indexOfScalarPos(u8, prefix, 6, '>') orelse return null;
+    // HTML tokenizer closes a bogus comment at the first >, even inside
+    // quotes. Never leap past a different terminator or past input.
+    if (prefix[terminator - 1] != '?' or std.mem.indexOfScalar(u8, prefix[6..terminator - 1], '<') != null)
+        return null;
+    const end = terminator + 1;
+    var rest = std.mem.trimStart(u8, prefix[end..], standards_space);
+    while (std.mem.startsWith(u8, rest, "<!--")) {
+        const close = std.mem.indexOf(u8, rest[4..], "-->") orelse return null;
+        const comment = rest[4..][0..close];
+        if (std.mem.indexOf(u8, comment, "<!--") != null or std.mem.indexOf(u8, comment, "--!>") != null or
+            std.mem.startsWith(u8, comment, ">") or std.mem.startsWith(u8, comment, "->"))
+            return null;
+        rest = std.mem.trimStart(u8, rest[4 + close + 3 ..], standards_space);
+    }
+    return if (std.ascii.startsWithIgnoreCase(rest, explicit_html_doctype)) end else null;
+}
+
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, limits: Limits) Error!Document {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
@@ -54,7 +89,7 @@ pub fn parse(allocator: std.mem.Allocator, source: []const u8, limits: Limits) E
     const Open = struct { index: u16, svg_children: bool };
     var stack: std.ArrayList(Open) = .empty;
     defer stack.deinit(allocator);
-    var i: usize = 0;
+    var i: usize = xmlBomlessPreambleEnd(source) orelse 0;
     while (i < source.len) {
         const open = if (stack.items.len == 0) null else stack.items[stack.items.len - 1];
         const parent = if (open) |item| item.index else null;
@@ -259,4 +294,25 @@ test "SVG self-closing syntax is namespace and attribute aware" {
     const slash_value = try parse(a, source, .{});
     defer slash_value.deinit(a);
     try std.testing.expectEqual(@as(usize, 2), slash_value.nodes.len);
+}
+
+
+test "bounded XML-shaped inert HTML preamble preserves explicit standards doctype and source nodes" {
+    const prefix = "<?xml version='1.0' encoding='utf-8'?>";
+    const body = "<!doctype html><button>Go</button>";
+    try std.testing.expect(hasExplicitStandardsDoctype(body));
+    try std.testing.expect(hasExplicitStandardsDoctype(prefix ++ body));
+    try std.testing.expect(hasExplicitStandardsDoctype(prefix ++ "<!-- local -->" ++ body));
+    try std.testing.expect(!hasExplicitStandardsDoctype(" " ++ prefix ++ body));
+    try std.testing.expect(!hasExplicitStandardsDoctype(prefix ++ "TEXT" ++ body));
+    try std.testing.expect(!hasExplicitStandardsDoctype("<?xml version='1 > 2'?>" ++ body));
+    try std.testing.expect(!hasExplicitStandardsDoctype("<?xml version='1.0'>" ++ body));
+    try std.testing.expect(!hasExplicitStandardsDoctype(prefix ++ "<!--><!-- real -->" ++ body));
+    try std.testing.expect(!hasExplicitStandardsDoctype(prefix ++ "<!doctype html PUBLIC 'old'>"));
+    const a = std.testing.allocator;
+    const doc = try parse(a, prefix ++ "<!-- local -->" ++ body, .{});
+    defer doc.deinit(a);
+    try std.testing.expectEqual(@as(usize, 2), doc.nodes.len);
+    try std.testing.expectEqualStrings("button", doc.nodes[0].value);
+    try std.testing.expectEqualStrings("Go", doc.nodes[1].value);
 }

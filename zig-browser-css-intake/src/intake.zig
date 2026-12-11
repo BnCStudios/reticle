@@ -4304,13 +4304,12 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
                 "static-css-admission-v1/standards-body"
         else if (prefs.scroll_behavior == .static_fixed_offset)
             trace.scope = "static-css-admission-v1/fixed-scroll-offset";
-        const beginning = std.mem.trimStart(u8, source, " \t\r\n\x0c");
-        if (!std.ascii.startsWithIgnoreCase(beginning, "<!doctype html>")) {
+        if (!dom.hasExplicitStandardsDoctype(source)) {
             trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "StandardsDoctypeRequired" };
             return error.UncertifiedStylesheet;
         }
     }
-    if (standards_body and !std.ascii.startsWithIgnoreCase(std.mem.trimStart(u8, source, css_spaces), "<!doctype html>"))
+    if (standards_body and !dom.hasExplicitStandardsDoctype(source))
         return error.UnsupportedBodyGeometryDocument;
     const doc = try dom.parse(allocator, source, .{ .bytes = max_input, .nodes = max_snapshot_nodes, .depth = 64 });
     defer doc.deinit(allocator);

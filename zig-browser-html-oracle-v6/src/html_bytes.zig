@@ -7,7 +7,7 @@ const simplified_chinese = @import("gb18030.zig");
 const Allocator = std.mem.Allocator;
 pub const Encoding = index.Encoding;
 pub const InvalidMode = enum { replace, fatal };
-pub const Provenance = enum { bom, transport, meta_prescan, fallback };
+pub const Provenance = enum { bom, transport, meta_prescan, xml_prescan, fallback };
 pub const max_prescan = 1024;
 const replacement: u21 = 0xfffd;
 
@@ -82,10 +82,42 @@ fn choose(bytes: []const u8, options: Options) Choice {
             if (encoding != .replacement) return .{ .encoding = encoding, .provenance = .transport };
         }
     }
-    if (metaPrescan(bytes[0..@min(bytes.len, max_prescan)])) |encoding| {
-        return .{ .encoding = encoding, .provenance = .meta_prescan };
-    }
+    const prefix = bytes[0..@min(bytes.len, max_prescan)];
+    if (utf16XmlSignature(prefix)) |encoding| return .{ .encoding = encoding, .provenance = .xml_prescan };
+    if (metaPrescan(prefix)) |encoding| return .{ .encoding = encoding, .provenance = .meta_prescan };
+    if (xmlLabel(prefix)) |encoding| return .{ .encoding = encoding, .provenance = .xml_prescan };
     return .{ .encoding = options.fallback, .provenance = .fallback };
+}
+
+/// WHATWG HTML §13.2.3.2, observation of legacy byte declarations in HTML.
+fn utf16XmlSignature(prefix: []const u8) ?Encoding {
+    if (std.mem.startsWith(u8, prefix, "<\x00?\x00x\x00")) return .@"utf-16le";
+    if (std.mem.startsWith(u8, prefix, "\x00<\x00?\x00x")) return .@"utf-16be";
+    return null;
+}
+
+/// The legacy XML-shaped declaration is a label hint only, not XML parsing.
+fn xmlLabel(prefix: []const u8) ?Encoding {
+    if (!std.mem.startsWith(u8, prefix, "<?xml")) return null;
+    const end = std.mem.indexOfScalar(u8, prefix, '>') orelse return null;
+    const declaration = prefix[0..end];
+    const name = "encoding";
+    const at = std.mem.indexOf(u8, declaration, name) orelse return null;
+    var after = declaration[at + name.len ..];
+    while (after.len != 0 and after[0] <= 0x20) after = after[1..];
+    if (after.len == 0 or after[0] != '=') return null;
+    after = after[1..];
+    while (after.len != 0 and after[0] <= 0x20) after = after[1..];
+    if (after.len == 0 or (after[0] != '\'' and after[0] != '"')) return null;
+    const label_end = std.mem.indexOfScalarPos(u8, after, 1, after[0]) orelse return null;
+    const label = after[1..label_end];
+    for (label) |c| if (c <= 0x20) return null;
+    const encoding = resolveLabel(label) orelse return null;
+    return switch (encoding) {
+        .@"utf-16be", .@"utf-16le" => .@"utf-8",
+        .replacement => null,
+        else => encoding,
+    };
 }
 
 fn matchingBom(bytes: []const u8, enc: Encoding) usize {
@@ -409,4 +441,33 @@ test "Big5 paired scalars, supplementary mappings, ASCII reconsideration and lim
     try std.testing.expectEqual(Encoding.big5, doc.encoding);
     try std.testing.expectEqual(Provenance.meta_prescan, doc.provenance);
     try std.testing.expectEqualStrings("<meta charset=Big5-HKSCS>中文", doc.utf8);
+}
+
+
+test "legacy XML-shaped encoding hint is bounded and does not outrank HTTP, BOM or valid HTML meta" {
+    const hint = "<?xml version='1.0' encoding='windows-1251'?>";
+    try std.testing.expectEqual(Encoding.@"windows-1251", choose(hint, .{}).encoding);
+    try std.testing.expectEqual(Provenance.xml_prescan, choose(hint, .{}).provenance);
+    try std.testing.expectEqual(Encoding.@"utf-8", choose("\xef\xbb\xbf" ++ hint, .{ .transport_label = "GBK" }).encoding);
+    try std.testing.expectEqual(Encoding.gbk, choose(hint, .{ .transport_label = "GBK" }).encoding);
+    try std.testing.expectEqual(Encoding.@"windows-1253", choose(hint ++ "<meta charset=windows-1253>", .{}).encoding);
+    try std.testing.expectEqual(Encoding.@"utf-8", choose("<?xml encoding='UTF-16LE'?>", .{}).encoding);
+    try std.testing.expectEqual(Provenance.fallback, choose(" <?xml encoding='windows-1251'?>", .{}).provenance);
+    try std.testing.expectEqual(Provenance.fallback, choose("<?xml encoding=' windows-1251'?>", .{}).provenance);
+    try std.testing.expectEqual(Provenance.fallback, choose("<?xml ENCODING='windows-1251'?>", .{}).provenance);
+    var late: [max_prescan + 1]u8 = @splat(' ');
+    @memcpy(late[0..15], "<?xml version=1");
+    @memcpy(late[1002..][0..22], "encoding='windows-1251");
+    late[max_prescan] = '>';
+    try std.testing.expectEqual(Provenance.fallback, choose(&late, .{}).provenance);
+}
+
+test "BOMless UTF-16 signature at byte zero selects only complete recognized prefixes" {
+    const little = "<\x00?\x00x\x00";
+    const big = "\x00<\x00?\x00x";
+    try std.testing.expectEqual(Encoding.@"utf-16le", choose(little, .{}).encoding);
+    try std.testing.expectEqual(Encoding.@"utf-16be", choose(big, .{}).encoding);
+    try std.testing.expectEqual(Provenance.xml_prescan, choose(little, .{}).provenance);
+    try std.testing.expectEqual(Provenance.fallback, choose(little[0..5], .{}).provenance);
+    try std.testing.expectEqual(Encoding.@"utf-8", choose(big, .{.transport_label = "UTF-8"}).encoding);
 }

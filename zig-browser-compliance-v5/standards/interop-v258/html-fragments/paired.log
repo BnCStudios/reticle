@@ -1,0 +1,5 @@
+improved None table '<template><td>A</template><col><tbody>B<tr><td>C'
+improved None table '<tbody>A<tr>B<td>C</td></tr>X</tbody>Y'
+improved None table '<tbody><b>A</b><tr><td>B</td></tr></tbody>'
+improved None tbody '<tr>A<td>B</td></tr>'
+base 58 patched 62 total 63

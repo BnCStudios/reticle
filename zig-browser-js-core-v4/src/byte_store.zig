@@ -48,17 +48,34 @@ pub const Store = struct {
         self.views[owner.slot] = .{ .owner = owner, .buffer = target.owner, .offset = offset, .len = len };
     }
 
-    pub fn read(self: *const Store, ref: heap.Ref, offset: usize, width: usize, little: bool) Error!u64 {
+    fn byteStart(self: *const Store, ref: heap.Ref, offset: usize, width: usize) Error!usize {
         const owner = self.view(ref) orelse return error.InvalidRef;
         const target = self.buffer(owner.buffer) orelse return error.InvalidRef;
         if (offset > owner.len or width > owner.len - offset or width == 0 or width > @sizeOf(u64)) return error.Bounds;
         const start = @as(usize, target.start) + @as(usize, owner.offset) + offset;
+        if (start > self.used or width > self.used - start) return error.Bounds;
+        return start;
+    }
+
+    pub fn read(self: *const Store, ref: heap.Ref, offset: usize, width: usize, little: bool) Error!u64 {
+        const start = try self.byteStart(ref, offset, width);
         const source = self.bytes[start..][0..width];
         var bits: u64 = 0;
         for (0..width) |i| {
             bits = (bits << 8) | source[if (little) width - i - 1 else i];
         }
         return bits;
+    }
+
+    pub fn write(self: *Store, ref: heap.Ref, offset: usize, width: usize, little: bool, bits: u64) Error!void {
+        // Validate the entire range before the first byte is made visible,
+        // including when overlapping views share this allocation.
+        const start = try self.byteStart(ref, offset, width);
+        const dest = self.bytes[start..][0..width];
+        for (dest, 0..) |*byte, i| {
+            const position = if (little) i else width - i - 1;
+            byte.* = @truncate(bits >> @as(u6, @intCast(8 * position)));
+        }
     }
 };
 
@@ -92,4 +109,33 @@ test "views read actual shared offset bytes in either byte order; distinct alloc
     try std.testing.expectError(error.InvalidRef, store.read(.{ .epoch = 2, .slot = a.slot }, 0, 1, false));
     try std.testing.expectError(error.Bounds, store.read(a, std.math.maxInt(usize), 1, false));
     try std.testing.expectEqual(@as(u16, 18), store.used);
+}
+
+
+test "numeric writes alias exactly and failed full ranges preserve every neighbor" {
+    var store: Store = .{};
+    const root: heap.Ref = .{ .epoch = 1, .slot = 0 };
+    const narrow: heap.Ref = .{ .epoch = 1, .slot = 1 };
+    const wide: heap.Ref = .{ .epoch = 1, .slot = 2 };
+    const separate: heap.Ref = .{ .epoch = 1, .slot = 3 };
+    const other: heap.Ref = .{ .epoch = 1, .slot = 4 };
+    try store.allocate(root, 12);
+    try store.allocate(separate, 12);
+    try store.createView(narrow, root, 2, 4);
+    try store.createView(wide, root, 0, 12);
+    try store.createView(other, separate, 0, 12);
+    try store.write(narrow, 0, 4, true, 0x89abcdef);
+    try std.testing.expectEqual(@as(u64, 0xefcdab89), try store.read(wide, 2, 4, false));
+    try std.testing.expectEqual(@as(u64, 0), try store.read(other, 2, 4, false));
+    const before = store.bytes[0..24].*;
+    try std.testing.expectError(error.Bounds, store.write(narrow, 3, 2, false, 0xffff));
+    try std.testing.expectError(error.Bounds, store.write(wide, std.math.maxInt(usize), 1, false, 0xff));
+    try std.testing.expectError(error.InvalidRef, store.write(.{ .epoch = 2, .slot = wide.slot }, 0, 1, false, 0xff));
+    try std.testing.expectEqualSlices(u8, &before, store.bytes[0..24]);
+    var scratch = store;
+    try scratch.write(narrow, 0, 4, false, 0x12345678);
+    try std.testing.expectEqual(@as(u64, 0x12345678), try scratch.read(wide, 2, 4, false));
+    try std.testing.expectEqual(@as(u64, 0xefcdab89), try store.read(wide, 2, 4, false));
+    try store.write(wide, 4, 8, false, 0x0123456789abcdef);
+    try std.testing.expectEqual(@as(u64, 0x0123456789abcdef), try store.read(wide, 4, 8, false));
 }

@@ -1,0 +1,1577 @@
+{
+  "scope": "Native document byte charset decisions for unchanged WPT child files only; not whole iframe or WPT parity.",
+  "chromium_receipt_sha256": "0d62d931e0e7cee5ad4a4e45f14648bac5e64bda2109a52d0f78cce284a1b577",
+  "totals": {
+    "baseline": 36,
+    "candidate": 81,
+    "regressions": 0
+  },
+  "cases": [
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/baseline.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "4ee0200ec45922e5327cc0d38c0a7b30ebddd8683d0f11c0520a375ccc27b602",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/cp1251.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "8b1e323323619b24f09c875f57a28f4f6703ec67b909f8b5d19a7e49ba72d1c4",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/kilobyte-after.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "1eaedbad726df0b9572821aff7c7c8af8a6646a655696b5f40693e1dcac5a966",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/kilobyte-before.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "b27a2d8625ff6d3b2b4cd535d863615aa8e99c401e676c1ba5670d33480d819c",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/letter-between-xml-and-encoding.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "d07719d3d4b936a25b286bf360d7982e58deae4e5cf42830176382384cc75a2d",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/lt-between-xml-and-encoding.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "5b189f27005c3664b03649d681d8c164c8bfb4f9ba3b71b6143be1d1b1f64457",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/meta-inside-xml-charset-before-encoding.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "6cf813249b9d2d4af2645b501f18e47976ebe3a41485ec72412d20572b3c554b",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/meta-inside-xml-encoding-before-charset.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "b4415cbcd7b8874c5885f3f7a4b31be74462c2f4f1fe4ff2fc4fd403c7f5dac5",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "e01d346dd62538135664eddda04689fbbf75a64ef2a4b6a18583a90a88c4ca82",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "1015b325e797b75ceab4eebc3ad28a5a6bf3355a3163852315d715c41d6ad722",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "3148b263797ae20a1098cd75860b18c4c263708399094820a78b5c15788e470c",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-body.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "8201dc52024ab2a69a11a5ddb3c62562e4469e807363fc3c3849527df6189f72",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-body-single-quotes.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "8511ae6af8bf2f5a7de6bd3ffdaa7c347739760cf8f29ff261cf705df6f1260b",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-body-single-quotes-spaces-and-line-breaks-around-equals.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "a02ab48b34d8508a2d87aa7df9ecbb3cba08e66cae63b3e3337230a6d91a59f7",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-body-single-quotes-spaces-around-equals.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "557679698fcfa569fe010f7194bd6873cfd965febe69e24e0adff8296a628d1d",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-lt.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "08299904ed74586e56cfae46a27d91eb6ce8f30231768cf3fdffdd221c41f708",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/one-around-equals.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "f173c1768e066ce293bf584b955deeebb16ecdc65bbe768b40e1fafd17fdb9d7",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/VERSION.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "27a5c0d0d4fc6df10a0d435011284f9d18c63e75f00628ac60f170e8e1adca10",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/WINDOWS.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "b1bbcc4dbd1e508ad952480043dc73a6976d3ce9b7a2bfab0c9ca2ecc7e2d190",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/zero-around-equals.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "0562e7c84dce07d4130db367a6958cea265cdffa26e9cb8e218727230835911c",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/baseline-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "af0b35f9fd979f56b13c0058be46d6e1b5f0bf938aa651bd5d2859cdc66b0463",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/cp1251-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "82e165a3ccf260354f701a53402577a54cbf987649ec93873f8168609ba452a4",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/kilobyte-after-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "288c01c690eb78456813edb2618e7e4b1ec9a472d87b59a2ddb5d231505a1a7c",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/kilobyte-before-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "ce5cdbde573a97e8e23e7c1f36700b17c6e173c547061ab1d332c8eb67cd80ac",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/letter-between-xml-and-encoding-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "45f4b79534ba138e8c11c108f029634a494a9525fd43df16c40abebf4f658790",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/lt-between-xml-and-encoding-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "c7683b723a2f2a1a2f6da339f2ba2eeb6a916e924bf033bc22cc2ba59e1b7d7b",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/meta-inside-xml-charset-before-encoding-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "8461d1ad273732f532ce361c063128c5621b8f8dc456484354c02c9eea387f45",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/meta-inside-xml-encoding-before-charset-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "e6d447ba6bf6b7c6986cb57436ff6291b6699361cce26fc01b141188f187cef3",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "7160e8a5b4a543fc8fd979763b5aaacf7ddb0e5a6abfbe823969a97152f29e6f",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "4e292f983157efc9b50dc7baed41e44fae91a8f71d27070d6179f6911f2fb942",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "3b2f334720918a80d8b0fa477be2f4add59c889fed25100643d38b2955aaeea0",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-body-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "06e29fd8d92214f8772bad7a1d9348cc491ea595fc0695d3d9b306bf11e5925a",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-body-single-quotes-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "8cf502d48d7bf4cab1a66caf3a25936b3a4113d5d9d866e2f9e2e22706e1e8d1",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-body-single-quotes-spaces-and-line-breaks-around-equals-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "34f9a35c9d909000f43ec572a1b922488425a76af138a835426dda0ab36407a8",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-body-single-quotes-spaces-around-equals-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "ce8976c2c2587661133667bf3087b099a97dc52466e62bd262829f79598caddf",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/no-version-or-space-or-trailing-question-trailing-lt-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "e738f997f0e235a0931cf07d09220f2b380f5805016f0ba2011aca787f83ff26",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/one-around-equals-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "95850aa6c11c38e8a2f89b155e486a1e797d02a883c301b53d42859c1691838d",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/VERSION-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "0069e6cfff747df2b2eb68411e562adb03cda6b38132115706cd38ad5e4ecaf8",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/WINDOWS-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "eec6c1bdc8fc4135a141bf14e054cb1aa4b02ab832a101ea0706ea3f6434c737",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-1.html",
+      "route": "html/syntax/xmldecl/support/zero-around-equals-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "6e0232137f76d347e4ced54ccf1a3c8d9e75eddccc55a493e404bd5ecdc0fe77",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1251",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/kilobyte-plus-one-after.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "08f59e2791345cd16dc9e9f429a32bf12e7e063a11aea96add3cd71d8d66f169",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/kilobyte-plus-one-before.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "29c60602828c5ad276b7254073f083a65176b0d196bf46096cfbd86740ded2e4",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/kilobyte-plus-one-after-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "4f0c135cd57e1a3458c4596257b0bf770469079cd0d4970fb557f9c9dd818403",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/kilobyte-plus-one-before-trail.htm",
+      "expected": "windows-1251",
+      "charset": "windows-1251",
+      "body_sha256": "2e05447841241d88885d68dd4ea34e6413a7378ae88d5d8adefeb4dbe6f5ab2a",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/encodingencoding.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "adc0e459a5d02cb666342272e76f468fed7d3c2dd96102db7306ada41f7d1043",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/encoding-equals-encoding.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "00ef219d24f87647fa3badf9755463111d86e9cd3bdcf0d01ca2c9af0f898408",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/ENCODING.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "e62605bb022aa3fede00f29b7335ea7c603a81f8a90e5374a33f759e99619fa4",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/gt-between-xml-and-encoding.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "e026bf9f0a00451f081cea60de3192022ba92c14e6d5079ae200f1f13e73786e",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/no-quotes.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "3485657d8f8a50a5778b334abf2c91472beaa4b0d85d8003d4da557119ca3dd8",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/no-quotes-space.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "f67214caf1106c524db9f1050f3ae024d9e0c7073a8dbdb985de8365cfb9c291",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/one-around-label.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "1db1bbeec38e09403971b0e81da2ecda67a45c5746e5325b4d0f7f8933b83953",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/space-around-label.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "2c31d4a7589dd5a9a56b54fef8a955c6f467cca6ef7896381f5fd326c2122bf1",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/space-before.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "dd0609cf43d7d8f76f5b3ec94b26545f89d040cbf131dcdc150a2a86bada14c6",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/unmatched-quotes.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "61e9d3c166b70159ee78c3421ca8698c4612cd37555d715ed5b342dada9a859c",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/XML.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "e5c6dd756a0ef2735d2dd61ed3871a1802dc394ccc903a7f8924d53130e564af",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/zero-around-label.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "63107bc66c363e27937fe3eb7ecc21c954a431535f30cebbc7a7e5d460ed8380",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/encodingencoding-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "c4c7817e97e9adc12972d3429f4edb3e64c52f95df4f0d5f6df4993e6f207264",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/encoding-equals-encoding-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "d0e09c7fc6710efeed0f1433671268e9b4cbddf4cbbf961d9a8b63c3361bcc6f",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/ENCODING-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "6cd2c258b7c3c52c7dc980b6acefe1026179a97e913f54dace15a698c9c8fe53",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/gt-between-xml-and-encoding-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "0b5a8904251778d9eac07767748455e97db6d95fd675464e527722d731e75f03",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/no-quotes-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "df3415ff4e700ddeac39b274fb1200155dcd58ed02b9b7e1943f08cc2ee1d236",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/no-quotes-space-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "01bf86a926db4ec37749316931a9f0c60faa8b4a29c64adda7f1a85cb40cdd04",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/one-around-label-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "8c49ae56a694d56e6359c85a3272b123a370180f5736a9e226a93c02acec49ed",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/space-around-label-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "644f928747ca48c4b795e06bde433a51e11770f714e986688851dc7293f419d5",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/space-before-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "f42da3d05823e99d6a93b20a71e484ffb92c5b695ebd0224029c2b8332edba84",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/unmatched-quotes-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "5a3cfa8b5743a484087cd1e8b3c65883ce6c47fe1edeb23b4cc318a10f461be8",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/XML-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "9517fc2103235a2ec77acb6a081a4b267732d323d326c2af0e3cc2ae8936ebd4",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/zero-around-label-trail.htm",
+      "expected": "windows-1252",
+      "charset": "windows-1252",
+      "body_sha256": "f01d6330a3d68ebc5b0ac9e2962d93e6f87889022aa1ae98780be2c854ecf615",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/xml-and-meta.htm",
+      "expected": "windows-1253",
+      "charset": "windows-1253",
+      "body_sha256": "8aaa0ac18d16801d87fa90845cde0c55f81f382de13b1cad06f00b5ef4ccbf41",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/incomplete-utf-16le-and-meta.htm",
+      "expected": "windows-1253",
+      "charset": "windows-1253",
+      "body_sha256": "98b0b1b4d1d9a911ce72f5a3244e5fbf659bf8c454d5fc39cc857e7433a2eb98",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/incomplete-utf-16be-and-meta.htm",
+      "expected": "windows-1253",
+      "charset": "windows-1253",
+      "body_sha256": "8a38655e4efcca67797e39f2f1cc2547e823d16dd178d4aa2bbe2f66882ae784",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/xml-and-meta-trail.htm",
+      "expected": "windows-1253",
+      "charset": "windows-1253",
+      "body_sha256": "970cb852e45c514580969e511ff4605d939aeab99a8ebfd88758cfa5c3f8e9e9",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/incomplete-utf-16le-and-meta-trail.htm",
+      "expected": "windows-1253",
+      "charset": "windows-1253",
+      "body_sha256": "d0c4dec8be639b7055670e7e94e49172e22b7b615248f0ba1d2805b86deb2cde",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/incomplete-utf-16be-and-meta-trail.htm",
+      "expected": "windows-1253",
+      "charset": "windows-1253",
+      "body_sha256": "f3c59032406408fa6513bbff5e208d75abf2badfbd719ed16e2c9ee60e54b78b",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/utf-16le-and-meta.htm",
+      "expected": "UTF-16LE",
+      "charset": "UTF-16LE",
+      "body_sha256": "27c97cc384348938e0406dc4d05d14bf167ab1ab0c0e676a56d7c2333e43d7e6",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "utf-16le",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/utf-16le-and-meta-trail.htm",
+      "expected": "UTF-16LE",
+      "charset": "UTF-16LE",
+      "body_sha256": "c4319a1c30f0a8c258cdcaf8cd915507244bff02c0c64dbdf7e2f55e751bcea5",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "utf-16le",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/utf-16be-and-meta.htm",
+      "expected": "UTF-16BE",
+      "charset": "UTF-16BE",
+      "body_sha256": "49dabd5934a34476d82f2aebdab4a712f9cee1c1f31810480ef48f14f566ef55",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "utf-16be",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/utf-16be-and-meta-trail.htm",
+      "expected": "UTF-16BE",
+      "charset": "UTF-16BE",
+      "body_sha256": "5e3af48e2af4495be85ed5fe505c3e8e3b2b032fc998151cf1fa405194dbda63",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1253",
+        "provenance": "meta_prescan",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "utf-16be",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/utf-16le-vs-http.html",
+      "expected": "UTF-8",
+      "charset": "UTF-8",
+      "body_sha256": "50ae2e4acb07965af5ae5e4b4f5adbe71d4658579affaaba6f00c352bcf9a07d",
+      "content_type": "text/html; charset=UTF-8",
+      "native_before": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/utf-16be-vs-http.html",
+      "expected": "UTF-8",
+      "charset": "UTF-8",
+      "body_sha256": "a663064614a6fcfc7c5e32a2633ad908a6722bc58d487b09b2cdcf3d3ab06c69",
+      "content_type": "text/html; charset=UTF-8",
+      "native_before": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/xml-vs-http.html",
+      "expected": "UTF-8",
+      "charset": "UTF-8",
+      "body_sha256": "4ee0200ec45922e5327cc0d38c0a7b30ebddd8683d0f11c0520a375ccc27b602",
+      "content_type": "text/html; charset=UTF-8",
+      "native_before": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/utf-16le-vs-http-trail.html",
+      "expected": "UTF-8",
+      "charset": "UTF-8",
+      "body_sha256": "78329fdb5c14bf146c9bb15c687900424cf116a67eacc666d94dc19df3fa7260",
+      "content_type": "text/html; charset=UTF-8",
+      "native_before": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/utf-16be-vs-http-trail.html",
+      "expected": "UTF-8",
+      "charset": "UTF-8",
+      "body_sha256": "aab8397a798f38e06f221126efc39a039d155c673b76a751094989a8043185b3",
+      "content_type": "text/html; charset=UTF-8",
+      "native_before": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/xml-vs-http-trail.html",
+      "expected": "UTF-8",
+      "charset": "UTF-8",
+      "body_sha256": "af0b35f9fd979f56b13c0058be46d6e1b5f0bf938aa651bd5d2859cdc66b0463",
+      "content_type": "text/html; charset=UTF-8",
+      "native_before": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      },
+      "native_after": {
+        "encoding": "utf-8",
+        "provenance": "transport",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/ascii-decl-for-utf-16.htm",
+      "expected": "UTF-8",
+      "charset": "UTF-8",
+      "body_sha256": "7cc189ad35f17aec51c04d18f94e5defeb2f659289ae464afcec7bc803bb9f56",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "utf-8",
+        "provenance": "xml_prescan",
+        "agrees_with_chromium": true
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/replacement.htm",
+      "expected": "replacement",
+      "charset": "replacement",
+      "body_sha256": "7a41d00cbff8eb438b3470c832e4ab650efa9dc52a01b99598c6c781c7639f55",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      }
+    },
+    {
+      "parent": "xmldecl-2.html",
+      "route": "html/syntax/xmldecl/support/replacement-trail.htm",
+      "expected": "replacement",
+      "charset": "replacement",
+      "body_sha256": "c3e7fdfdc3da546be4f4d76d37ae1a5c141a864bf08a29d8c6123223d84fc8ac",
+      "content_type": "text/html",
+      "native_before": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      },
+      "native_after": {
+        "encoding": "windows-1252",
+        "provenance": "fallback",
+        "agrees_with_chromium": false
+      }
+    }
+  ]
+}

@@ -413,10 +413,11 @@ const CapsuleReplay = struct {
 };
 
 const SvgInkReplay = struct { owner: capsule_paint_owner.Identity, result: ?SvgInkWitness = null };
+const SvgInkLayer = struct { ordinal: usize, rgba: [4]u8 };
 const SvgInkWitness = struct {
     owner: capsule_paint_owner.Identity,
     clip: svg_viewport_geometry.Rect64,
-    rgba: [4]u8,
+    layers: SvgInkLayers,
     event_ordinal: usize,
     before_rect: usize,
 };
@@ -2133,16 +2134,25 @@ fn positionedSvgOwner(svg: SvgPaint, options: layout.Options) !OwnedPositionedSv
 
 // A witness is pre-blend ink and its actual serialized hard clip/time only.
 // It must not be used as resulting framebuffer color or effect authority.
-fn positionedSvgInk(svg: SvgPaint, owner: OwnedPositionedSvgClip, event: usize, anchor: usize) ?SvgInkWitness {
-    if (svg.graphic.count != 1) return null;
-    const path = svg.page.svg_paths[svg.graphic.start];
-    if (path.vector_lab != null or path.stroke != null or path.oval_index != null or path.translation.active() or path.fill.a == 0)
-        return null;
-    return .{ .owner=owner.source,.clip=owner.device,.rgba=.{path.fill.r,path.fill.g,path.fill.b,path.fill.a},
-        .event_ordinal=event,.before_rect=anchor };
-}
+const SvgInkLayers = struct {
+    items: [8]SvgInkLayer = undefined,
+    count: usize = 0,
+    complete: bool = true,
 
-fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wide_gamut_first: bool) !void {
+    fn append(self: *SvgInkLayers, path: intake.SvgPath, ordinal: usize) void {
+        if (!self.complete) return;
+        if (self.count == self.items.len or path.stroke != null or path.vector_lab != null or
+            path.oval_index != null or path.translation.active())
+        {
+            self.complete = false;
+            return;
+        }
+        self.items[self.count] = .{ .ordinal = ordinal, .rgba = .{ path.fill.r, path.fill.g, path.fill.b, path.fill.a } };
+        self.count += 1;
+    }
+};
+
+fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wide_gamut_first: bool, ink_layers: ?*SvgInkLayers) !void {
     const v = svg.graphic.view_box;
     const exact_viewport = if (svg.graphic.exact_block_viewport or svg.graphic.owned_inline_root_clip)
         try svg_viewport_geometry.exactBlockViewport(
@@ -2210,6 +2220,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
     for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count], 0..) |path, path_index| {
         if (path.vector_lab != null) {
             if (!native_wide_gamut_first or path_index != 0) return error.UnsupportedSvgFill;
+            if (ink_layers) |layers| layers.complete = false;
             continue;
         }
         if (path.fill.a == 0 and path.stroke == null) continue;
@@ -2249,6 +2260,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
             try w.writeAll("\"");
         }
         try w.writeAll("/>\n");
+        if (ink_layers) |layers| layers.append(path, path_index);
     }
     try w.writeAll("</svg>\n");
     if (svg.graphic.cover or single_round_clip != null or host_clip != null) try w.writeAll("</g>\n");
@@ -2660,14 +2672,16 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     const owner = if (svg.positioned_clip != null) try positionedSvgOwner(svg,options) else null;
                     if (try writeIntegralGamutSvg(w, svg, in_group)) continue;
                     const painted_first = try writeWideGamutSvgFirst(w, allocator, options, canvas, svg, rects[0..i], placed[0..p], in_group);
-                    try writeSvgGraphic(w, svg, p, painted_first);
-                    if (replay) |query| if (owner) |used| {
-                        if (std.meta.eql(query.owner,used.source)) {
-                            if (observed_owner) ink_duplicate = true
-                            else observed_ink = positionedSvgInk(svg,used,p,i);
-                            observed_owner = true;
+                    const matches_owner = if (replay) |query| if (owner) |used| std.meta.eql(query.owner, used.source) else false else false;
+                    var layers: SvgInkLayers = .{};
+                    try writeSvgGraphic(w, svg, p, painted_first, if (matches_owner) &layers else null);
+                    if (matches_owner) {
+                        if (observed_owner) ink_duplicate = true else if (layers.complete and layers.count != 0) {
+                            const used = owner.?;
+                            observed_ink = .{ .owner = used.source, .clip = used.device, .layers = layers, .event_ordinal = p, .before_rect = i };
                         }
-                    };
+                        observed_owner = true;
+                    }
                 },
                 .root_uniform_backdrop => |filter| {
                     if (p != 0 or i != 0 or in_group or filter.owner == 0 or filter.width != options.width or filter.height > options.height)
@@ -3174,9 +3188,11 @@ test "actual ordinary SVG writer binds source clip and resolved ink before blend
         .text_metrics=.{.ctx=&text_ctx,.resolve=fixturePlacedSvgFace},
     };
     const options: layout.Options = .{.width=640,.height=100,.outer=0,.padding=0,.gap=0};
-    const samples = [_]struct{ name: []const u8, html: []const u8, rgba: [4]u8 }{
+    const samples = [_]struct{ name: []const u8, html: []const u8, rgba: [4]u8, second_rgba: ?[4]u8 = null }{
         .{.name="ink20.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n",.rgba=.{0,0,0,20}},
         .{.name="accent80.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}#ornament.accent{--ds-gray-alpha-400:#00800050}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 class='accent' viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n",.rgba=.{0,128,0,80}},
+        .{.name="red-blue.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path fill=\"red\" d='M-2 -2h9v9h-9z'/><path fill=\"none\" d='M0 0h5v5h-5z'/><path fill=\"blue\" d='M2 -1h5v7h-5z'/></svg></div>\n",.rgba=.{255,0,0,255},.second_rgba=.{0,0,255,255}},
+        .{.name="blue-red.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path fill=\"blue\" d='M2 -1h5v7h-5z'/><path fill=\"none\" d='M0 0h5v5h-5z'/><path fill=\"red\" d='M-2 -2h9v9h-9z'/></svg></div>\n",.rgba=.{0,0,255,255},.second_rgba=.{255,0,0,255}},
     };
     const page = try a.create(intake.Frame);
     defer a.destroy(page);
@@ -3201,7 +3217,13 @@ test "actual ordinary SVG writer binds source clip and resolved ink before blend
         try std.testing.expectEqualSlices(u8,normal.written(),observed.written());
         const w = replay.result orelse return error.MissingPositionedSourceInk;
         try std.testing.expectEqual(owner,w.owner);
-        try std.testing.expectEqual(sample.rgba,w.rgba);
+        try std.testing.expectEqual(@as(usize, if (sample.second_rgba != null) 2 else 1), w.layers.count);
+        try std.testing.expectEqual(@as(usize, 0), w.layers.items[0].ordinal);
+        if (sample.second_rgba) |second| {
+            try std.testing.expectEqual(second, w.layers.items[1].rgba);
+            try std.testing.expectEqual(@as(usize, 2), w.layers.items[1].ordinal);
+        }
+        try std.testing.expectEqual(sample.rgba,w.layers.items[0].rgba);
         try std.testing.expectEqual(svg_viewport_geometry.Rect64{.x=47*64,.y=71*64,.width=5*64,.height=5*64},w.clip);
         var stale: SvgPaint = .{
             .graphic=page.svg_graphics[slot].?,.page=page,.rect=item.geometry.rect,

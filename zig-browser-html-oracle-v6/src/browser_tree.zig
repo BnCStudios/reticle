@@ -1378,6 +1378,14 @@ const Builder = struct {
             if (i > 0 and self.has_script_writer) return .{ self.open.items[i - 1], null };
         }
         if (self.virtualTemplateTable()) |at| return .{ self.open.items[at], null };
+        // Fragment parsing has an internal root standing in for the real
+        // parser's HTML root; the context TABLE/section/TR is not a child
+        // that fostered content can be placed before. Append to that root,
+        // never to the unclosed row/section that triggered foster handling.
+        // A real later template owns its own contents and must not escape.
+        const root = self.nodes.items[self.html];
+        if (self.fragment and root.ns == .html and tableRelated(root.value) and self.findOpen("template") == null)
+            return .{ self.html, null };
         return .{ self.current(), null };
     }
 
@@ -2968,4 +2976,47 @@ test "known offline script preparation admits only bounded ignored branches" {
         if (row.kind == .text and eq(row.value, "raw")) return;
     }
     return error.TestUnexpectedResult;
+}
+
+test "synthetic table fragment foster target is the root, not its open row or section" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const table: FragmentContext = .{ .local_name = "table" };
+    const rows = try parseFragmentDom(a, "<template><td>A</template><col><tbody>B<tr><td>C", .{}, table);
+    try std.testing.expectEqual(@as(usize, 8), rows.len);
+    try std.testing.expectEqualStrings("template", rows[0].value);
+    try std.testing.expectEqualStrings("colgroup", rows[1].value);
+    try std.testing.expectEqual(@as(?Id, 1), rows[2].parent);
+    try std.testing.expectEqualStrings("tbody", rows[3].value);
+    try std.testing.expectEqual(@as(?Id, 3), rows[4].parent);
+    try std.testing.expectEqualStrings("C", rows[6].value);
+    try std.testing.expectEqualStrings("B", rows[7].value);
+    try std.testing.expectEqual(@as(?Id, null), rows[7].parent);
+
+    const joined = try parseFragmentDom(a, "<tbody>A<tr>B<td>C</td></tr>X</tbody>Y", .{}, table);
+    try std.testing.expectEqual(@as(usize, 5), joined.len);
+    try std.testing.expectEqualStrings("ABXY", joined[4].value);
+    try std.testing.expectEqual(@as(?Id, null), joined[4].parent);
+    const fostered = try parseFragmentDom(a, "<tbody><b>A</b><tr><td>B</td></tr></tbody>", .{}, table);
+    try std.testing.expectEqual(@as(usize, 6), fostered.len);
+    try std.testing.expectEqualStrings("b", fostered[4].value);
+    try std.testing.expectEqual(@as(?Id, null), fostered[4].parent);
+    try std.testing.expectEqual(@as(?Id, 4), fostered[5].parent);
+
+    const section = try parseFragmentDom(a, "<tr>A<td>B</td></tr>", .{}, .{ .local_name = "tbody" });
+    try std.testing.expectEqual(@as(usize, 4), section.len);
+    try std.testing.expectEqualStrings("A", section[3].value);
+    try std.testing.expectEqual(@as(?Id, null), section[3].parent);
+    const white = try parseFragmentDom(a, "<tbody> \n<tr><td>C</td></tr></tbody>", .{}, table);
+    try std.testing.expectEqual(@as(usize, 5), white.len);
+    try std.testing.expectEqualStrings(" \n", white[1].value);
+    try std.testing.expectEqual(@as(?Id, 0), white[1].parent);
+    const nested = try parseFragmentDom(a, "<tbody><tr><td><table><tbody>N<tr><td>I</td></tr></tbody></table></td></tr></tbody>", .{}, table);
+    try std.testing.expectEqual(@as(usize, 9), nested.len);
+    try std.testing.expectEqualStrings("N", nested[3].value);
+    try std.testing.expectEqual(@as(?Id, 2), nested[3].parent);
+    const actual = try parseFragmentDom(a, "<table><tbody>A<tr><td>B</td></tr></tbody></table>", .{}, .{ .local_name = "div" });
+    try std.testing.expectEqualStrings("A", actual[0].value);
+    try std.testing.expectEqualStrings("table", actual[1].value);
 }

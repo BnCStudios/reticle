@@ -1,0 +1,181 @@
+{
+  "renderer_sha256": "98de36abaa2b47ecf760f4a1ae798eeba6977dcba136708028e7a9b265ae0bec",
+  "rows": [
+    {
+      "file": "ink20.html",
+      "html_sha": "a50d50cfb336f4a18eb178942b2a6bb8a3ace350c83919d22a672f984463cf67",
+      "width": 640,
+      "requests": [
+        "/"
+      ],
+      "exit": 0,
+      "bytes": 1526,
+      "stderr": "",
+      "snapshot": {
+        "schema": "zig-styled-browser/1",
+        "generation": 1,
+        "viewport": {
+          "width": 640,
+          "height": 100
+        },
+        "body_geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 640,
+          "height": 62
+        },
+        "typography": "trusted-noto-ascii-unhinted/1",
+        "compositing": "ordered-border-and-leaf-opacity/1",
+        "actions": [],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/trusted-typography/fixed-scroll-offset",
+          "source_sha256": "ba9f087df8b670be2761dae2c785a8f444eb4a0157a1a081997f7882163fe62e",
+          "document_sha256": "a50d50cfb336f4a18eb178942b2a6bb8a3ace350c83919d22a672f984463cf67",
+          "rules_examined": 5,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 5,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 100\" width=\"640\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"640\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"640\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<clipPath id=\"inline-root-host-0\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"47\" y=\"71\" width=\"5\" height=\"5\"/></clipPath><g clip-path=\"url(#inline-root-host-0)\">\n<svg data-kind=\"svg-path-viewport\" x=\"47\" y=\"71\" width=\"5\" height=\"5\" viewBox=\"0.00000000 0.00000000 5.00000000 5.00000000\" overflow=\"visible\">\n<path fill=\"#000000\" fill-rule=\"nonzero\" fill-opacity=\"0.07843138\" d=\"M-2 -2h9v9h-9z\"/>\n</svg>\n</g>\n</g></svg>\n"
+      }
+    },
+    {
+      "file": "accent80.html",
+      "html_sha": "060bb115126d5443cdecedaea5a283938c60007450e2e044334aabb7f334940c",
+      "width": 640,
+      "requests": [
+        "/"
+      ],
+      "exit": 0,
+      "bytes": 1526,
+      "stderr": "",
+      "snapshot": {
+        "schema": "zig-styled-browser/1",
+        "generation": 1,
+        "viewport": {
+          "width": 640,
+          "height": 100
+        },
+        "body_geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 640,
+          "height": 62
+        },
+        "typography": "trusted-noto-ascii-unhinted/1",
+        "compositing": "ordered-border-and-leaf-opacity/1",
+        "actions": [],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/trusted-typography/fixed-scroll-offset",
+          "source_sha256": "0dae67c24dd291734f9c673d8838486d6addf78ade6172b18c1f4aa1288bb172",
+          "document_sha256": "060bb115126d5443cdecedaea5a283938c60007450e2e044334aabb7f334940c",
+          "rules_examined": 6,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 6,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 100\" width=\"640\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"640\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"640\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<clipPath id=\"inline-root-host-0\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"47\" y=\"71\" width=\"5\" height=\"5\"/></clipPath><g clip-path=\"url(#inline-root-host-0)\">\n<svg data-kind=\"svg-path-viewport\" x=\"47\" y=\"71\" width=\"5\" height=\"5\" viewBox=\"0.00000000 0.00000000 5.00000000 5.00000000\" overflow=\"visible\">\n<path fill=\"#008000\" fill-rule=\"nonzero\" fill-opacity=\"0.31372550\" d=\"M-2 -2h9v9h-9z\"/>\n</svg>\n</g>\n</g></svg>\n"
+      }
+    },
+    {
+      "file": "red-blue.html",
+      "html_sha": "7704a67caba3ba23f108f5ee72c94024d0b290600ba7b96ade21787741ea921b",
+      "width": 640,
+      "requests": [
+        "/"
+      ],
+      "exit": 0,
+      "bytes": 1566,
+      "stderr": "",
+      "snapshot": {
+        "schema": "zig-styled-browser/1",
+        "generation": 1,
+        "viewport": {
+          "width": 640,
+          "height": 100
+        },
+        "body_geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 640,
+          "height": 62
+        },
+        "typography": "trusted-noto-ascii-unhinted/1",
+        "compositing": "ordered-border-and-leaf-opacity/1",
+        "actions": [],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/trusted-typography/fixed-scroll-offset",
+          "source_sha256": "ba9f087df8b670be2761dae2c785a8f444eb4a0157a1a081997f7882163fe62e",
+          "document_sha256": "7704a67caba3ba23f108f5ee72c94024d0b290600ba7b96ade21787741ea921b",
+          "rules_examined": 5,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 5,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 100\" width=\"640\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"640\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"640\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<clipPath id=\"inline-root-host-0\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"47\" y=\"71\" width=\"5\" height=\"5\"/></clipPath><g clip-path=\"url(#inline-root-host-0)\">\n<svg data-kind=\"svg-path-viewport\" x=\"47\" y=\"71\" width=\"5\" height=\"5\" viewBox=\"0.00000000 0.00000000 5.00000000 5.00000000\" overflow=\"visible\">\n<path fill=\"#ff0000\" fill-rule=\"nonzero\" d=\"M-2 -2h9v9h-9z\"/>\n<path fill=\"#0000ff\" fill-rule=\"nonzero\" d=\"M2 -1h5v7h-5z\"/>\n</svg>\n</g>\n</g></svg>\n"
+      }
+    },
+    {
+      "file": "blue-red.html",
+      "html_sha": "b408d1cc52e045633f38a596ddfe2f23bb0ab46a02706709f51c8bd575689c19",
+      "width": 640,
+      "requests": [
+        "/"
+      ],
+      "exit": 0,
+      "bytes": 1566,
+      "stderr": "",
+      "snapshot": {
+        "schema": "zig-styled-browser/1",
+        "generation": 1,
+        "viewport": {
+          "width": 640,
+          "height": 100
+        },
+        "body_geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 640,
+          "height": 62
+        },
+        "typography": "trusted-noto-ascii-unhinted/1",
+        "compositing": "ordered-border-and-leaf-opacity/1",
+        "actions": [],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/trusted-typography/fixed-scroll-offset",
+          "source_sha256": "ba9f087df8b670be2761dae2c785a8f444eb4a0157a1a081997f7882163fe62e",
+          "document_sha256": "b408d1cc52e045633f38a596ddfe2f23bb0ab46a02706709f51c8bd575689c19",
+          "rules_examined": 5,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 5,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 100\" width=\"640\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"640\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"640\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<clipPath id=\"inline-root-host-0\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"47\" y=\"71\" width=\"5\" height=\"5\"/></clipPath><g clip-path=\"url(#inline-root-host-0)\">\n<svg data-kind=\"svg-path-viewport\" x=\"47\" y=\"71\" width=\"5\" height=\"5\" viewBox=\"0.00000000 0.00000000 5.00000000 5.00000000\" overflow=\"visible\">\n<path fill=\"#0000ff\" fill-rule=\"nonzero\" d=\"M2 -1h5v7h-5z\"/>\n<path fill=\"#ff0000\" fill-rule=\"nonzero\" d=\"M-2 -2h9v9h-9z\"/>\n</svg>\n</g>\n</g></svg>\n"
+      }
+    }
+  ]
+}

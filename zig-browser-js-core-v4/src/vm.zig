@@ -9703,6 +9703,14 @@ const Parser = struct {
         getUint32,
         getFloat32,
         getFloat64,
+        setInt8,
+        setUint8,
+        setInt16,
+        setUint16,
+        setInt32,
+        setUint32,
+        setFloat32,
+        setFloat64,
 
         fn callable(op: ByteOp) Value {
             return .{ .callable = CallableRef.method(ByteOp, op, CallableRef.byte_native_base) };
@@ -9729,6 +9737,7 @@ const Parser = struct {
             return switch (op) {
                 .ArrayBuffer, .DataView, .isView,
                 .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64 => 1,
+                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64 => 2,
                 else => 0,
             };
         }
@@ -9766,8 +9775,11 @@ const Parser = struct {
             try self.byteGetter(object, "buffer", .viewBuffer);
             try self.byteGetter(object, "byteOffset", .viewByteOffset);
             try self.byteGetter(object, "byteLength", .viewByteLength);
-            const readers = [_]ByteOp{ .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64 };
-            for (readers) |op|
+            const operations = [_]ByteOp{
+                .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64,
+                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64,
+            };
+            for (operations) |op|
                 try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii(op.functionName()), op.callable());
         }
         slot.* = object;
@@ -9870,14 +9882,40 @@ const Parser = struct {
             else => {},
         }
         const offset = try self.byteToIndex(first);
-        const little = args.len > 1 and args[1].truthy();
+        const writing = switch (op) {
+            .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64 => true,
+            else => false,
+        };
         const width: usize = switch (op) {
-            .getInt8, .getUint8 => 1,
-            .getInt16, .getUint16 => 2,
-            .getInt32, .getUint32, .getFloat32 => 4,
-            .getFloat64 => 8,
+            .getInt8, .getUint8, .setInt8, .setUint8 => 1,
+            .getInt16, .getUint16, .setInt16, .setUint16 => 2,
+            .getInt32, .getUint32, .getFloat32, .setInt32, .setUint32, .setFloat32 => 4,
+            .getFloat64, .setFloat64 => 8,
             else => unreachable,
         };
+        if (writing) {
+            // SetViewValue converts the value after ToIndex but before the
+            // range check: user coercion can throw even for a too-wide write.
+            const value = try self.ordinaryNumber(if (args.len > 1) args[1] else .undefined);
+            const little = args.len > 2 and args[2].truthy();
+            if (offset > view.len) return self.raiseNativeException(.RangeError);
+            const bits: u64 = switch (op) {
+                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32 =>
+                    @as(u32, @bitCast(toInt32(value))),
+                // One permitted quiet NaN per width. Non-NaNs retain their
+                // IEEE sign/bit pattern; storage width discards integer high bits.
+                .setFloat32 => if (std.math.isNan(value)) 0x7fc00000 else
+                    @as(u32, @bitCast(@as(f32, @floatCast(value)))),
+                .setFloat64 => if (std.math.isNan(value)) 0x7ff8000000000000 else @bitCast(value),
+                else => unreachable,
+            };
+            self.state.byte_storage.write(receiver.object, @intCast(offset), width, little, bits) catch |err| switch (err) {
+                error.Bounds => return self.raiseNativeException(.RangeError),
+                error.Capacity, error.InvalidRef => return error.InvalidObjectRef,
+            };
+            return .undefined;
+        }
+        const little = args.len > 1 and args[1].truthy();
         if (offset > view.len) return self.raiseNativeException(.RangeError);
         const bits = self.state.byte_storage.read(receiver.object, @intCast(offset), width, little) catch |err| switch (err) {
             error.Bounds => return self.raiseNativeException(.RangeError),

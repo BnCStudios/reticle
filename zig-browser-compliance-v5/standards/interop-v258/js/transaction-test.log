@@ -1,0 +1,3 @@
+1/2 transaction-test.test.committed view writes cross the VM transaction and preserve aliases...OK
+2/2 transaction-test.test.failed later script transaction rolls back nonzero bytes written to existing buffers...OK
+All 2 tests passed.

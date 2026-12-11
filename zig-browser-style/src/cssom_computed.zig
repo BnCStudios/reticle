@@ -98,6 +98,12 @@ pub const GridChildBox = struct {
     width: Axis,
     height: Axis,
 };
+pub const LogicalFlowWitness = struct {
+    pub const Child = struct { width: ?[]const u8 = null, height: ?[]const u8 = null };
+    // Ordinary same-writing-mode flow. If present, the direct child is
+    // empty and has no framing, insets, margins or generated content.
+    child: ?Child = null,
+};
 pub const Context = struct {
     viewport_width: u32 = 1280,
     viewport_height: u32 = 720,
@@ -114,6 +120,7 @@ pub const Context = struct {
     target_ancestry: []const []const u8 = &.{},
     /// A real direct HTML parent in the ordinary horizontal flow profile.
     /// No used dimensions are supplied; the parent CSS winner resolves below.
+    logical_flow: ?LogicalFlowWitness = null,
     ordinary_flow_parent_tag: ?enum { div, section, article, main } = null,
     setup: []const Declaration = &.{},
     inline_history: []const Extra.Inline = &.{},
@@ -1185,7 +1192,139 @@ pub fn computedPseudo(selector: []const u8, name: []const u8, raw: []const u8, o
     return computed(name, raw, originating);
 }
 
+fn logicalSizeName(name: []const u8) bool {
+    return word(name, "inline-size block-size min-inline-size min-block-size") != null;
+}
+fn cssLayoutPixels(n: f64) Fault!f64 {
+    if (!std.math.isFinite(n) or n < 0 or n >= 1e6) return error.Unsupported;
+    // Source CSS coordinates enter layout as float precision, while the
+    // used size is a nonnegative 1/64 CSS px fixed extent.
+    const single: f32 = @floatCast(n);
+    return @floor(@as(f64, single) * 64) / 64;
+}
+fn pixelCSS(n: f64) Fault!S {
+    const size = try cssLayoutPixels(n);
+    const digits = 6;
+    var scale: f64 = 1;
+    if (size != 0) {
+        var decade: f64 = 100_000;
+        for (0..digits + 3) |_| {
+            if (size >= decade) break;
+            decade /= 10;
+            scale *= 10;
+        }
+    }
+    const scaled = size * scale;
+    const base = @floor(scaled);
+    const frac = scaled - base;
+    const rounded = base + @as(f64, if (frac > 0.5 or (frac == 0.5 and @mod(base, 2) != 0)) 1 else 0);
+    if (rounded / scale >= 1e6) return error.Unsupported;
+    var out: S = .{};
+    try out.num(rounded / scale);
+    try out.add("px");
+    return out;
+}
+fn logicalSizeCore(name: []const u8, raw: []const u8, ctx: Context) Fault!S {
+    const path = try makePath(ctx);
+    if (ctx.inline_history.len != 0 or raw.len > values.max_input) return error.Unsupported;
+    const minimum = std.ascii.startsWithIgnoreCase(name, "min-");
+    if (!minimum and !same(ctx.target_tag, "div")) return error.Unsupported;
+    const inline_axis = word(name, "inline-size min-inline-size") != null;
+    var font = try one("16px");
+    var root_font: f64 = 16;
+    var vertical = false;
+    var parent_vertical = false;
+    var parent_display: []const u8 = "block";
+    var parent_width: ?f64 = null;
+    var parent_height: ?f64 = null;
+    var resolved_lengths: values.LengthContext = undefined;
+    const end = path.count - 1;
+    for (0..path.count) |node| {
+        for (ctx.setup) |d| {
+            const subject = path.nodeFor(d.selector) orelse return error.Unsupported;
+            if (subject != node) continue;
+            if (d.important or d.value.len > values.max_input) return error.Unsupported;
+            if (word(d.property, "font-size display width height writing-mode") == null and
+                !(minimum and node == end and same(d.property, name)))
+                return error.Unsupported;
+        }
+        const author_mode = winning(ctx, path, node, "writing-mode", null);
+        if (author_mode) |mode| {
+            const keyword = input(mode);
+            if (same(keyword, "horizontal-tb")) vertical = false else if (word(keyword, "vertical-lr vertical-rl") != null) vertical = true else if (!same(keyword, "inherit")) return error.Unsupported;
+        }
+        const prior = font.slice();
+        var lengths: values.LengthContext = .{
+            .em = number(prior[0 .. prior.len - 2]) orelse return error.Unsupported,
+            .rem = root_font,
+            .viewport_width = @floatFromInt(ctx.viewport_width),
+            .viewport_height = @floatFromInt(ctx.viewport_height),
+        };
+        font = try cascadeValue(property("font-size").?, winning(ctx, path, node, "font-size", null), font, lengths);
+        const fp = font.slice();
+        lengths.em = number(fp[0 .. fp.len - 2]) orelse return error.Unsupported;
+        if (node == 0) root_font = lengths.em;
+        lengths.rem = root_font;
+        const display = input(winning(ctx, path, node, "display", null) orelse "block");
+        if (word(display, "block flow-root") == null and
+            !(minimum and node == end - 1 and word(display, "flex inline-flex grid inline-grid") != null))
+            return error.Unsupported;
+        if (node + 1 == end) {
+            parent_vertical = vertical;
+            parent_display = display;
+            // Width/height must be independently definite source declarations,
+            // not measured scroll/client/used dimensions from the reference.
+            parent_width = if (winning(ctx, path, node, "width", null)) |v| explicitPx(v) else null;
+            parent_height = if (winning(ctx, path, node, "height", null)) |v| explicitPx(v) else null;
+        }
+        if (node == end) resolved_lengths = lengths;
+    }
+
+    var source = (switch (values.specified(name, raw)) {
+        .valid => |v| v,
+        .invalid => return error.Invalid,
+        .unsupported => return error.Unsupported,
+    });
+    if (lookupWide(source.slice())) |kw| {
+        if (word(kw, "initial unset") == null) return error.Unsupported;
+        source = try one("auto");
+    }
+    const requested = source.slice();
+    if (minimum) {
+        if (same(requested, "auto")) {
+            return one(if (word(parent_display, "flex inline-flex grid inline-grid") != null) "auto" else "0px");
+        }
+        return values.computedMaxSize(name, requested, resolved_lengths);
+    }
+    const witness = ctx.logical_flow orelse return error.Unsupported;
+    if (vertical != parent_vertical) return error.Unsupported;
+    const width_axis = inline_axis != vertical;
+    const parent_axis = if (if (width_axis) parent_width else parent_height) |extent|
+        try cssLayoutPixels(extent)
+    else
+        null;
+    const child_axis: ?f64 = if (witness.child) |child| extent: {
+        const dim = if (width_axis) child.width else child.height;
+        break :extent if (dim) |decl| explicitPx(decl) else null;
+    } else 0;
+    if (same(requested, "auto")) {
+        return pixelCSS(if (inline_axis) parent_axis orelse return error.Unsupported else child_axis orelse return error.Unsupported);
+    }
+    if (word(requested, "min-content max-content") != null) return pixelCSS(child_axis orelse return error.Unsupported);
+    if (std.mem.indexOfScalar(u8, requested, '%') != null and parent_axis == null) return error.Unsupported;
+    // Keywords without a certified intrinsic sizing pass remain unsupported.
+    if (word(requested, "stretch fit-content -webkit-fill-available -moz-available") != null or
+        std.mem.startsWith(u8, requested, "fit-content(")) return error.Unsupported;
+    const measured = try values.resolveLength(requested, resolved_lengths, true, parent_axis);
+    return pixelCSS(explicitPx(measured.slice()) orelse return error.Unsupported);
+}
+
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
+    if (logicalSizeName(name)) {
+        const primary = logicalSizeCore(name, raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
+        const roundtrip = logicalSizeCore(name, primary.slice(), ctx) catch return .{ .status = .unsupported, .computed = primary, .supported = true, .computed_property_exposed = true };
+        return .{ .status = .valid, .computed = primary, .computed_roundtrip = roundtrip, .supported = true, .computed_property_exposed = true };
+    }
     if (same(name, "display")) {
         const used = cssomDisplay(raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
         const roundtrip = cssomDisplay(used.slice(), ctx) catch return .{ .status = .unsupported, .computed = used, .supported = true, .computed_property_exposed = true };
@@ -1789,4 +1928,24 @@ test "legacy display resolves independently of generated resize layout" {
     const pseudo = computedPseudo("::after", "resize", "both", .{});
     try std.testing.expectEqual(Status.valid, pseudo.status);
     try std.testing.expectEqualStrings("both", pseudo.computed.slice());
+}
+
+test "logical readback chooses physical basis and intrinsic source according to writing mode" {
+    const ctx: Context = .{
+        .target_parent = "parent",
+        .target_ancestry = &.{"parent"},
+        .logical_flow = .{ .child = .{ .width = "20px", .height = "30px" } },
+        .setup = &.{
+            .{ .selector = "#parent", .property = "writing-mode", .value = "vertical-rl" },
+            .{ .selector = "#parent", .property = "width", .value = "80px" },
+            .{ .selector = "#parent", .property = "height", .value = "120px" },
+        },
+    };
+    try check("inline-size", "auto", ctx, "120px");
+    try check("block-size", "auto", ctx, "20px");
+    try check("inline-size", "min-content", ctx, "30px");
+    try check("block-size", "25%", ctx, "20px");
+    try check("min-block-size", "auto", .{}, "0px");
+    try check("min-inline-size", "auto", .{ .setup = &.{.{ .selector = "body", .property = "display", .value = "grid" }} }, "auto");
+    try std.testing.expectEqual(Status.unsupported, computed("block-size", "auto", .{}).status);
 }

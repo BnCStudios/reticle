@@ -1,0 +1,442 @@
+[
+  {
+    "name": "overlapping nonzero bytes and distinct buffers",
+    "source": "const b=new ArrayBuffer(12), other=new ArrayBuffer(12);const whole=new DataView(b), win=new DataView(b,2,4), separate=new DataView(other);assert.sameValue(win.setUint32(0,0x89abcdef,true),undefined);assert.sameValue(whole.getUint32(2),0xefcdab89);assert.sameValue(whole.getUint8(2),0xef);assert.sameValue(whole.getUint8(5),0x89);assert.sameValue(separate.getUint32(2),0);assert.sameValue(whole.getUint8(6),0);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "overlapping nonzero bytes and distinct buffers",
+    "source": "\"use strict\";\nconst b=new ArrayBuffer(12), other=new ArrayBuffer(12);const whole=new DataView(b), win=new DataView(b,2,4), separate=new DataView(other);assert.sameValue(win.setUint32(0,0x89abcdef,true),undefined);assert.sameValue(whole.getUint32(2),0xefcdab89);assert.sameValue(whole.getUint8(2),0xef);assert.sameValue(whole.getUint8(5),0x89);assert.sameValue(separate.getUint32(2),0);assert.sameValue(whole.getUint8(6),0);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "read and setters honor the same byte endian order",
+    "source": "const v=new DataView(new ArrayBuffer(8));v.setUint32(0,0x89abcdef);assert.sameValue(v.getUint32(0),0x89abcdef);assert.sameValue(v.getUint32(0,true),0xefcdab89);v.setUint16(1,0x1030,true);assert.sameValue(v.getUint8(1),0x30);assert.sameValue(v.getUint8(2),0x10);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "read and setters honor the same byte endian order",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(8));v.setUint32(0,0x89abcdef);assert.sameValue(v.getUint32(0),0x89abcdef);assert.sameValue(v.getUint32(0,true),0xefcdab89);v.setUint16(1,0x1030,true);assert.sameValue(v.getUint8(1),0x30);assert.sameValue(v.getUint8(2),0x10);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "brand before offset, index before value and value before range check",
+    "source": "let log='';const index={valueOf(){log+='I';return 7;}},value={valueOf(){log+='V';return 2;}};const v=new DataView(new ArrayBuffer(8));assert.throws(TypeError,()=>DataView.prototype.setUint16.call({},index,value));assert.sameValue(log,'');assert.throws(RangeError,()=>v.setUint16(index,value));assert.sameValue(log,'IV');const bad={valueOf(){log+='E';throw new TypeError();}};assert.throws(TypeError,()=>v.setUint16(index,bad));assert.sameValue(log,'IVIE');",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "brand before offset, index before value and value before range check",
+    "source": "\"use strict\";\nlet log='';const index={valueOf(){log+='I';return 7;}},value={valueOf(){log+='V';return 2;}};const v=new DataView(new ArrayBuffer(8));assert.throws(TypeError,()=>DataView.prototype.setUint16.call({},index,value));assert.sameValue(log,'');assert.throws(RangeError,()=>v.setUint16(index,value));assert.sameValue(log,'IV');const bad={valueOf(){log+='E';throw new TypeError();}};assert.throws(TypeError,()=>v.setUint16(index,bad));assert.sameValue(log,'IVIE');",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "negative index prevents value conversion and Symbol value rejects",
+    "source": "let n=0;const value={valueOf(){n++;return 4;}};const v=new DataView(new ArrayBuffer(4));assert.throws(RangeError,()=>v.setInt8(-1,value));assert.sameValue(n,0);assert.throws(TypeError,()=>v.setUint8(0,Symbol('x')));assert.sameValue(v.getUint8(0),0);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "negative index prevents value conversion and Symbol value rejects",
+    "source": "\"use strict\";\nlet n=0;const value={valueOf(){n++;return 4;}};const v=new DataView(new ArrayBuffer(4));assert.throws(RangeError,()=>v.setInt8(-1,value));assert.sameValue(n,0);assert.throws(TypeError,()=>v.setUint8(0,Symbol('x')));assert.sameValue(v.getUint8(0),0);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "failed boundary write changes no overlapping neighbor",
+    "source": "const b=new ArrayBuffer(12), all=new DataView(b), win=new DataView(b,3,2);all.setUint32(1,0x12345678);all.setUint8(5,0x9a);assert.throws(RangeError,()=>win.setUint16(1,0xffff,true));assert.sameValue(all.getUint32(1),0x12345678);assert.sameValue(all.getUint8(5),0x9a);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "failed boundary write changes no overlapping neighbor",
+    "source": "\"use strict\";\nconst b=new ArrayBuffer(12), all=new DataView(b), win=new DataView(b,3,2);all.setUint32(1,0x12345678);all.setUint8(5,0x9a);assert.throws(RangeError,()=>win.setUint16(1,0xffff,true));assert.sameValue(all.getUint32(1),0x12345678);assert.sameValue(all.getUint8(5),0x9a);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "signed and unsigned modulo share real bits",
+    "source": "const v=new DataView(new ArrayBuffer(8));v.setInt8(0,511.3);assert.sameValue(v.getInt8(0),-1);assert.sameValue(v.getUint8(0),255);v.setUint16(1,-2.8);assert.sameValue(v.getInt16(1),-2);assert.sameValue(v.getUint16(1),65534);v.setUint32(3,4294967297);assert.sameValue(v.getUint32(3),1);v.setInt8(7,Infinity);assert.sameValue(v.getInt8(7),0);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "signed and unsigned modulo share real bits",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(8));v.setInt8(0,511.3);assert.sameValue(v.getInt8(0),-1);assert.sameValue(v.getUint8(0),255);v.setUint16(1,-2.8);assert.sameValue(v.getInt16(1),-2);assert.sameValue(v.getUint16(1),65534);v.setUint32(3,4294967297);assert.sameValue(v.getUint32(3),1);v.setInt8(7,Infinity);assert.sameValue(v.getInt8(7),0);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "floating point widths preserve negative zero, float32 rounding and float64 endian",
+    "source": "const v=new DataView(new ArrayBuffer(12));v.setFloat32(0,-0);assert.sameValue(Object.is(v.getFloat32(0),-0),true);assert.sameValue(v.getUint32(0),0x80000000);v.setFloat32(0,16777217);assert.sameValue(v.getFloat32(0),16777216);v.setFloat64(4,Math.PI,true);assert.sameValue(v.getFloat64(4,true),Math.PI);assert.sameValue(v.getUint8(11),0x40);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "floating point widths preserve negative zero, float32 rounding and float64 endian",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(12));v.setFloat32(0,-0);assert.sameValue(Object.is(v.getFloat32(0),-0),true);assert.sameValue(v.getUint32(0),0x80000000);v.setFloat32(0,16777217);assert.sameValue(v.getFloat32(0),16777216);v.setFloat64(4,Math.PI,true);assert.sameValue(v.getFloat64(4,true),Math.PI);assert.sameValue(v.getUint8(11),0x40);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "float infinities and NaN values are real IEEE results",
+    "source": "const v=new DataView(new ArrayBuffer(12));v.setFloat32(0,3.5e38);assert.sameValue(v.getFloat32(0),Infinity);v.setFloat64(4,undefined);assert.sameValue(Number.isNaN(v.getFloat64(4)),true);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "float infinities and NaN values are real IEEE results",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(12));v.setFloat32(0,3.5e38);assert.sameValue(v.getFloat32(0),Infinity);v.setFloat64(4,undefined);assert.sameValue(Number.isNaN(v.getFloat64(4)),true);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "value coercion reentrant writes affect actual neighboring bytes",
+    "source": "const v=new DataView(new ArrayBuffer(8));const index={valueOf(){v.setUint8(0,0x38);return 2;}},value={valueOf(){v.setUint8(1,0x7f);return 0x1234;}};v.setUint16(index,value);assert.sameValue(v.getUint32(0),0x387f1234);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "value coercion reentrant writes affect actual neighboring bytes",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(8));const index={valueOf(){v.setUint8(0,0x38);return 2;}},value={valueOf(){v.setUint8(1,0x7f);return 0x1234;}};v.setUint16(index,value);assert.sameValue(v.getUint32(0),0x387f1234);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "endian flag only tests truthiness, never a user valueOf",
+    "source": "let n=0;const little={valueOf(){n++;return false;}};const v=new DataView(new ArrayBuffer(2));v.setUint16(0,0x1234,little);assert.sameValue(n,0);assert.sameValue(v.getUint16(0),0x3412);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "endian flag only tests truthiness, never a user valueOf",
+    "source": "\"use strict\";\nlet n=0;const little={valueOf(){n++;return false;}};const v=new DataView(new ArrayBuffer(2));v.setUint16(0,0x1234,little);assert.sameValue(n,0);assert.sameValue(v.getUint16(0),0x3412);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "authentic setters have names, arity and real configurable callable descriptors",
+    "source": "const d=Object.getOwnPropertyDescriptor(DataView.prototype,'setUint16');assert.sameValue(d.value,DataView.prototype.setUint16);assert.sameValue(d.value.name,'setUint16');assert.sameValue(d.value.length,2);assert.sameValue(d.writable,true);assert.sameValue(d.enumerable,false);assert.sameValue(d.configurable,true);assert.throws(TypeError,()=>new (d.value)(0,1));",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "authentic setters have names, arity and real configurable callable descriptors",
+    "source": "\"use strict\";\nconst d=Object.getOwnPropertyDescriptor(DataView.prototype,'setUint16');assert.sameValue(d.value,DataView.prototype.setUint16);assert.sameValue(d.value.name,'setUint16');assert.sameValue(d.value.length,2);assert.sameValue(d.writable,true);assert.sameValue(d.enumerable,false);assert.sameValue(d.configurable,true);assert.throws(TypeError,()=>new (d.value)(0,1));",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  }
+]
