@@ -1,0 +1,148 @@
+{
+  "base_commit": "93edaf38f85f7ef805f319c411c9ea5f177d50aa",
+  "chromium_reference": "158.0.8127.107",
+  "scope": "Separate ordinary CSS proof preparation from the native render call. No feature gates changed.",
+  "retention": {
+    "cases": 2067,
+    "changed": 0,
+    "expanded_smoke": [
+      {
+        "path": "css/CSS2/backgrounds/background-326-ref.xht",
+        "matched": true,
+        "actual": [
+          0,
+          9889,
+          "b4a862126b4909cde5a161613c53f6f8d32926e87152b027cfd0bb574df9d775",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      },
+      {
+        "path": "css/CSS2/backgrounds/background-326.xht",
+        "matched": true,
+        "actual": [
+          0,
+          9976,
+          "0cd8e4d2454828501518b29336ebf85ae8182f780222395bbe139bdb307fc869",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      },
+      {
+        "path": "css/CSS2/backgrounds/background-root-001-ref.xht",
+        "matched": true,
+        "actual": [
+          0,
+          14357,
+          "2bbb76aa2a6820bcdb2867e1a9ecfa23ef7dacb49c54296b35cdbaf051aa7cff",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      },
+      {
+        "path": "css/CSS2/css1/c31-important-000.xht",
+        "matched": true,
+        "actual": [
+          0,
+          17188,
+          "eb612fcb245088c21c475ae8e9379e81e4a2c85af5176f69b499fe93a4bc8b72",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      },
+      {
+        "path": "css/CSS2/css1/c531-color-000.xht",
+        "matched": true,
+        "actual": [
+          0,
+          12037,
+          "cb91e0120525c4f8e1231c07ebfd699f17401e62f6fc6451e0e5dccc778ec67c",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      },
+      {
+        "path": "css/CSS2/floats-clear/clear-on-parent-with-margins.html",
+        "matched": true,
+        "actual": [
+          0,
+          15047,
+          "8d60d961194830035d06d0cbb0795164c3838d610a3feb4d4721ad69835a99c8",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      },
+      {
+        "path": "css/css-sizing/aspect-ratio/block-aspect-ratio-001.html",
+        "matched": true,
+        "actual": [
+          0,
+          14870,
+          "3ce3b4ec0a6c2a08dd35621ae4261277bb8c83e1a6c9adb977fec54ccf290f46",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      }
+    ]
+  },
+  "unit_tests": {
+    "cascade": 340,
+    "intake": 354,
+    "layout": 120
+  },
+  "whole_native_originals": {
+    "passed": 1,
+    "total": 10,
+    "profile": "frozen archive, scripts disabled"
+  },
+  "paired_png_hashes": {
+    "chromium-getbootstrap.com.png": {
+      "before": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+      "after": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6"
+    },
+    "native-getbootstrap.com.png": {
+      "before": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+      "after": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791"
+    }
+  },
+  "stack_observation": {
+    "scope": "Sampled process mapping via /proc during the same read-only exact archived Tailwind route; not a formal maximum or strict-hard-8-MiB claim. Existing ELF stack size unchanged. This is compatibility profiling; no synthetic stress input or changed process limit.",
+    "before": {
+      "parent_limits": [
+        8388608,
+        -1
+      ],
+      "samples": 723,
+      "observed_stack_bytes": 16498688,
+      "observed_process_limits": [
+        [
+          16777216,
+          "unlimited"
+        ]
+      ]
+    },
+    "after": {
+      "parent_limits": [
+        8388608,
+        -1
+      ],
+      "samples": 1063,
+      "observed_stack_bytes": 14479360,
+      "observed_process_limits": [
+        [
+          16777216,
+          "unlimited"
+        ]
+      ]
+    },
+    "route_exit": 1,
+    "route_stdout_bytes": 0
+  },
+  "official_suite_counts_unchanged": {
+    "css": [
+      2930,
+      40514
+    ],
+    "js": [
+      9250,
+      53832
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ]
+  }
+}

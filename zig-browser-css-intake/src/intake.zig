@@ -6020,6 +6020,31 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
     };
 }
 
+// Borrowed synchronously from buildDocument; the index, compiled sheet,
+// stylesheet buffers and proof allocator stay owned by its live transaction.
+const PreparedDocument = struct {
+    indexes: []NodeInfo,
+    sheet: *cascade.Program,
+    proof_storage: *std.heap.ArenaAllocator,
+    candidate: ?*const collector.Candidate,
+    linked_plan: ?*const linked_containers.Plan,
+    container_source: ?[]const u8,
+    linked_offsets: ?[]const certified.RetainedOffset,
+    compiler_source: []const u8,
+    css_len: usize,
+    inline_blend_pending: usize,
+    implied_shell: ImpliedShell,
+    fixed_capture_attributes: bool,
+    authenticated_archive: bool,
+    fixed_stock_interaction: bool,
+    quiet_stock_geometry: bool,
+    loaded_ahem: bool,
+    trusted: bool,
+    rtl_profile: bool,
+    unproved_direction: bool,
+    explicit_rtl_attribute: bool,
+};
+
 fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
     // Linked bytes can already have passed a larger, explicit source
     // admission bound. Keep that compiler scratch out of the call stack;
@@ -6619,6 +6644,54 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         };
     }
     if (trusted and unproved_direction) return error.UnsupportedTextDirection;
+    // CSS proof/parsing and layout planning have separate stack lifetimes.
+    // All allocations and cleanup still belong to this live transaction.
+    return renderPreparedDocument(allocator, source, doc, attrs, options, prefs, loader, receipt, out, .{
+        .indexes = indexes,
+        .sheet = sheet,
+        .proof_storage = &proof_storage,
+        .candidate = if (candidate) |*value| value else null,
+        .linked_plan = if (linked_plan) |*value| value else null,
+        .container_source = container_source,
+        .linked_offsets = linked_offsets,
+        .compiler_source = compiler_source,
+        .css_len = css_len,
+        .inline_blend_pending = inline_blend_pending,
+        .implied_shell = implied_shell,
+        .fixed_capture_attributes = fixed_capture_attributes,
+        .authenticated_archive = authenticated_archive,
+        .fixed_stock_interaction = fixed_stock_interaction,
+        .quiet_stock_geometry = quiet_stock_geometry,
+        .loaded_ahem = loaded_ahem,
+        .trusted = trusted,
+        .rtl_profile = rtl_profile,
+        .unproved_direction = unproved_direction,
+        .explicit_rtl_attribute = explicit_rtl_attribute,
+    });
+}
+
+noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame, prepared: PreparedDocument) !void {
+    const indexes = prepared.indexes;
+    const sheet = prepared.sheet;
+    const proof_storage = prepared.proof_storage;
+    const candidate = prepared.candidate;
+    const linked_plan = prepared.linked_plan;
+    const container_source = prepared.container_source;
+    const linked_offsets = prepared.linked_offsets;
+    const compiler_source = prepared.compiler_source;
+    const css_len = prepared.css_len;
+    var inline_blend_pending = prepared.inline_blend_pending;
+    const implied_shell = prepared.implied_shell;
+    const fixed_capture_attributes = prepared.fixed_capture_attributes;
+    const authenticated_archive = prepared.authenticated_archive;
+    const fixed_stock_interaction = prepared.fixed_stock_interaction;
+    const quiet_stock_geometry = prepared.quiet_stock_geometry;
+    const loaded_ahem = prepared.loaded_ahem;
+    const trusted = prepared.trusted;
+    const rtl_profile = prepared.rtl_profile;
+    const unproved_direction = prepared.unproved_direction;
+    const explicit_rtl_attribute = prepared.explicit_rtl_attribute;
+
     var variable_storage: std.heap.ArenaAllocator = .init(allocator);
     defer variable_storage.deinit();
 
@@ -6628,13 +6701,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (receipt) |trace| next.certification = trace.*;
     // The two opt-in paths share a bounded render-transaction allocation.
     // Do not reserve the inactive stage or branch temporaries on every stack.
-    const container_stage: ?*stages.Stage = if (candidate) |*compiled| initialized: {
+    const container_stage: ?*stages.Stage = if (candidate) |compiled| initialized: {
         if (implied_shell != .none and compiled.original_guard_candidates != 0) return error.UnprovenContainerFrame;
         const stage = try allocator.create(stages.Stage);
         errdefer allocator.destroy(stage);
         try stages.Stage.initInto(stage, compiled, container_source.?, sheet, prefs.authored_container_generation.?);
         break :initialized stage;
-    } else if (linked_plan) |*plan| linked: {
+    } else if (linked_plan) |plan| linked: {
         if (implied_shell != .none) return error.UnprovedLinkedContainer;
         const stage = try allocator.create(stages.Stage);
         errdefer allocator.destroy(stage);
