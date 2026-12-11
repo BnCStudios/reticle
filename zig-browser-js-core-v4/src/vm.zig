@@ -5706,6 +5706,15 @@ const Parser = struct {
         return .{ .object = owner };
     }
 
+    fn errorBrandPredicate(self: *Parser, value: Value) Error!Value {
+        if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+        if (value != .object) return .{ .boolean = false };
+        const brand = try self.state.objects.errorClass(value.object);
+        // The harness-only Test262Error representation is not an
+        // ECMAScript ErrorData slot. No user property or prototype is read.
+        return .{ .boolean = if (brand) |native| native != .Test262Error else false };
+    }
+
     fn errorRealmObserved(self: *const Parser) bool {
         return self.state.error_prototypes[@backingInt(heap.ErrorClass.Error)] != null;
     }
@@ -6489,6 +6498,7 @@ const Parser = struct {
         __lookupSetter__,
         toLocaleString,
         errorToString,
+        isError,
 
         fn arity(op: ObjectIntrinsic) f64 {
             return switch (op) {
@@ -6585,6 +6595,7 @@ const Parser = struct {
             .Array => self.makeArray(args, true),
             .toString => self.objectBaseString(receiver),
             .errorToString => self.errorPrototypeString(receiver),
+            .isError => self.errorBrandPredicate(first),
             .toLocaleString => self.objectLocaleString(receiver),
             .valueOf => switch (receiver) {
                 .undefined, .null => self.raiseNative(.TypeError),
@@ -7371,6 +7382,8 @@ const Parser = struct {
             if (slot.*) |known| return known;
             const owner = try self.nativeFunctionProperties(slot, @tagName(class), if (class == .AggregateError) 2 else 1);
             try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.errorPrototype(class) } });
+            if (class == .Error)
+                try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("isError"), intrinsicObject(.isError));
             return owner;
         }
         if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op| {
@@ -9536,6 +9549,19 @@ const Parser = struct {
                         receiver = try self.callFunction(method.callable, args, receiver);
                         continue;
                     }
+                }
+                if (active and receiver == .callable and receiver.callable.errorClass() == .Error and
+                    key == .name and std.mem.eql(u8, key.name.slice(), "isError"))
+                {
+                    const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
+                    const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return error.UnsupportedSyntax;
+                    const member = if (!own.accessor) own.value else if (own.getter == .undefined) .undefined else try self.callFunction(own.getter.callable, &.{}, receiver);
+                    _ = try self.advance();
+                    var storage: [max_args]Value = undefined;
+                    const args = try self.callArgs(&storage, true);
+                    if (member != .callable) return self.raiseNative(.TypeError);
+                    receiver = try self.callFunction(member.callable, args, receiver);
+                    continue;
                 }
                 if (active and receiver == .callable and
                     receiver.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor and
@@ -13985,6 +14011,28 @@ test "AggregateError snapshots a fresh errors array and leaves abrupt iterator r
         "let n=0,r={};r[Symbol.iterator]=function(){return {next(){throw 7},return(){n++;return {}}}};" ++
             "try{AggregateError(r)}catch(e){if(e===7)n++};let a=[1],x=AggregateError(a);a[0]=2;" ++
             "n===1&&x.errors!==a&&x.errors[0]===1&&x.constructor===AggregateError&&x instanceof Error",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "Error.isError uses internal native brand and does not access mutable shape" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let n=0,e=new Error(),fake={__proto__:Error.prototype};Object.defineProperty(e,'constructor',{get(){n++;throw 4}});" ++
+            "fake[Symbol.toStringTag]='Error';Error.isError(e)&&Error.isError(new AggregateError([]))&&" ++
+            "!Error.isError(fake)&&!Error.isError(Error.prototype)&&!Error.isError(Error)&&n===0",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "Error.isError callable remains real nonconstructor and live static getter stays separate" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let f=Error.isError;let rejected=false;try{new f()}catch(e){rejected=e instanceof TypeError};" ++
+            "Object.defineProperty(Error,'isError',{get(){return function(){return this===Error?42:0}}});" ++
+            "rejected&&f.name==='isError'&&f.length===1&&f(new TypeError)&&Error.isError()===42",
         null,
     );
     try std.testing.expect(result.boolean);

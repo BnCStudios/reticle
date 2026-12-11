@@ -80,11 +80,11 @@ pub const Clear = enum { none, left, right, both };
 pub const TableDisplayRole = enum { table, row, data_cell };
 pub const Display = enum {
     block, inline_box, inline_block, none, flex, inline_flex, grid, inline_grid, flow_root, contents,
-    table, table_row, table_cell,
+    table, inline_table, table_row, table_cell,
 
     pub fn tableRole(self: Display) ?TableDisplayRole {
         return switch (self) {
-            .table => .table,
+            .table, .inline_table => .table,
             .table_row => .row,
             .table_cell => .data_cell,
             else => null,
@@ -3864,7 +3864,7 @@ fn renderDisplay(value: []const u8) ParseError!Display {
         .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none },
         .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid },
         .{ "flow-root", .flow_root }, .{ "flow", .block },
-        .{ "table", .table }, .{ "table-row", .table_row }, .{ "table-cell", .table_cell },
+        .{ "table", .table }, .{ "inline-table", .inline_table }, .{ "table-row", .table_row }, .{ "table-cell", .table_cell },
     });
     if (tokens.next() != null) return error.UnsupportedValue;
     const left = std.ascii.eqlIgnoreCase(first, "block") or std.ascii.eqlIgnoreCase(first, "inline");

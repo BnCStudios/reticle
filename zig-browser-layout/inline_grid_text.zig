@@ -56,3 +56,35 @@ pub fn solve(input: Input) ?Used {
     };
 }
 
+
+
+/// Atomic box with no in-flow child baseline. Outside alignment and its
+/// subsequent line advance are independent from the painted border box.
+pub fn solveKnownAtomic(available: i32, width: i32, height: i32, outer: [2]i32) ?Used {
+    if (width <= 0 or width > available or height <= 0 or height > 32768 * 64 or
+        available > 32768 * 64 or outer[0] < 0 or outer[1] < 0 or
+        outer[0] > 32768 * 64 or outer[1] > 32768 * 64) return null;
+    const baseline = @max(height, outer[0]);
+    const top = baseline - height;
+    return .{
+        .inline_size = width,
+        .block_size = height,
+        .track_inline = width,
+        .track_block = height,
+        .box_top = top,
+        .item_top = top,
+        .item_left = 0,
+        .line_baseline = baseline,
+        .next_block_top = baseline + outer[1],
+        .following_inline_left = width,
+    };
+}
+
+test "empty atom outward line includes the surrounding descender, not paint height" {
+    const used = solveKnownAtomic(320 * 64, 100 * 64, 60 * 64, .{ 15 * 64, 4 * 64 }).?;
+    try std.testing.expectEqual(@as(i32, 60 * 64), used.block_size);
+    try std.testing.expectEqual(@as(i32, 64 * 64), used.next_block_top);
+    try std.testing.expectEqual(@as(i32, 0), used.box_top);
+    try std.testing.expectEqual(@as(i32, 5 * 64), solveKnownAtomic(320 * 64, 10 * 64, 10 * 64, .{ 15 * 64, 4 * 64 }).?.box_top);
+    try std.testing.expectEqual(null, solveKnownAtomic(8 * 64, 10 * 64, 10 * 64, .{ 15 * 64, 4 * 64 }));
+}

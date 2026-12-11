@@ -1,0 +1,779 @@
+{
+  "native": "273c4c517718739bae0d46d4e59b5ebc21d8c7f18a3deb21f2b9e89324de94c5",
+  "pairs": {
+    "css/CSS2/tables/height-width-inline-table-001.xht": {
+      "ref": "css/CSS2/reference/ref-filled-green-100px-square.xht",
+      "source_sha": {
+        "css/CSS2/tables/height-width-inline-table-001.xht": "26fb78b7470a13174cc966425fdac66f5aa0fd687d54ed14b198b33cac2d1f72",
+        "css/CSS2/reference/ref-filled-green-100px-square.xht": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0"
+      },
+      "dimensions": {
+        "800": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed",
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed"
+          ],
+          "chromium_sha": [
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "90d1210da4969559443256eb102f54bbf8ea130c4b0a23fe7cafc682b46de8c3",
+              "document_sha256": "26fb78b7470a13174cc966425fdac66f5aa0fd687d54ed14b198b33cac2d1f72",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        },
+        "641": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e",
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e"
+          ],
+          "chromium_sha": [
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f",
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "90d1210da4969559443256eb102f54bbf8ea130c4b0a23fe7cafc682b46de8c3",
+              "document_sha256": "26fb78b7470a13174cc966425fdac66f5aa0fd687d54ed14b198b33cac2d1f72",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        }
+      }
+    },
+    "css/CSS2/tables/height-width-inline-table-001a.xht": {
+      "ref": "css/CSS2/reference/ref-filled-green-100px-square.xht",
+      "source_sha": {
+        "css/CSS2/tables/height-width-inline-table-001a.xht": "3b11105d7f20cf25712ed1a645cce950b3e5a31a8ec3d0f4575d77a6a93c5ed4",
+        "css/CSS2/reference/ref-filled-green-100px-square.xht": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0"
+      },
+      "dimensions": {
+        "800": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed",
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed"
+          ],
+          "chromium_sha": [
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "1c47c7e1d5a27aed4bdf862f936734c3f14ed86e9cdcbdddb6e04e077f69938e",
+              "document_sha256": "3b11105d7f20cf25712ed1a645cce950b3e5a31a8ec3d0f4575d77a6a93c5ed4",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        },
+        "641": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e",
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e"
+          ],
+          "chromium_sha": [
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f",
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "1c47c7e1d5a27aed4bdf862f936734c3f14ed86e9cdcbdddb6e04e077f69938e",
+              "document_sha256": "3b11105d7f20cf25712ed1a645cce950b3e5a31a8ec3d0f4575d77a6a93c5ed4",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        }
+      }
+    },
+    "css/CSS2/tables/height-width-inline-table-001b.xht": {
+      "ref": "css/CSS2/reference/ref-filled-green-100px-square.xht",
+      "source_sha": {
+        "css/CSS2/tables/height-width-inline-table-001b.xht": "779a579625972b00008f8ff08a30ba316edb3e7db451ab5392dace20b48c12ac",
+        "css/CSS2/reference/ref-filled-green-100px-square.xht": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0"
+      },
+      "dimensions": {
+        "800": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 14956,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed",
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed"
+          ],
+          "chromium_sha": [
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "1caaf2e61c7fa970bb934b24ade69b7ef265e9fad4f7899def751c5c6a29dcf1",
+              "document_sha256": "779a579625972b00008f8ff08a30ba316edb3e7db451ab5392dace20b48c12ac",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        },
+        "641": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 14956,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e",
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e"
+          ],
+          "chromium_sha": [
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f",
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "1caaf2e61c7fa970bb934b24ade69b7ef265e9fad4f7899def751c5c6a29dcf1",
+              "document_sha256": "779a579625972b00008f8ff08a30ba316edb3e7db451ab5392dace20b48c12ac",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        }
+      }
+    },
+    "css/CSS2/tables/height-width-inline-table-001c.xht": {
+      "ref": "css/CSS2/reference/ref-filled-green-100px-square.xht",
+      "source_sha": {
+        "css/CSS2/tables/height-width-inline-table-001c.xht": "2cf336eb2a4b19d67122db0680476fef4fc665aa6603789b3dc81a7a9ef75554",
+        "css/CSS2/reference/ref-filled-green-100px-square.xht": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0"
+      },
+      "dimensions": {
+        "800": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed",
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed"
+          ],
+          "chromium_sha": [
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "8800ac95f78cafe94a4dcfad86947e6a25650a6cebe6871a548304938aa89035",
+              "document_sha256": "2cf336eb2a4b19d67122db0680476fef4fc665aa6603789b3dc81a7a9ef75554",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 1,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        },
+        "641": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e",
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e"
+          ],
+          "chromium_sha": [
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f",
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "8800ac95f78cafe94a4dcfad86947e6a25650a6cebe6871a548304938aa89035",
+              "document_sha256": "2cf336eb2a4b19d67122db0680476fef4fc665aa6603789b3dc81a7a9ef75554",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 1,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        }
+      }
+    },
+    "css/CSS2/tables/height-width-inline-table-001d.xht": {
+      "ref": "css/CSS2/reference/ref-filled-green-100px-square.xht",
+      "source_sha": {
+        "css/CSS2/tables/height-width-inline-table-001d.xht": "443e3a3dd2b6f8e896d83b98fdec171c1209020475b00a4cdfb777de183f39d6",
+        "css/CSS2/reference/ref-filled-green-100px-square.xht": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0"
+      },
+      "dimensions": {
+        "800": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed",
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed"
+          ],
+          "chromium_sha": [
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "6d995fa66bb92673093bcae44e984e3c57f93aa3adcd35fe030e72d948596568",
+              "document_sha256": "443e3a3dd2b6f8e896d83b98fdec171c1209020475b00a4cdfb777de183f39d6",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 1,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        },
+        "641": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e",
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e"
+          ],
+          "chromium_sha": [
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f",
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "6d995fa66bb92673093bcae44e984e3c57f93aa3adcd35fe030e72d948596568",
+              "document_sha256": "443e3a3dd2b6f8e896d83b98fdec171c1209020475b00a4cdfb777de183f39d6",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 1,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        }
+      }
+    },
+    "css/CSS2/tables/height-width-inline-table-001e.xht": {
+      "ref": "css/CSS2/reference/ref-filled-green-100px-square.xht",
+      "source_sha": {
+        "css/CSS2/tables/height-width-inline-table-001e.xht": "a8bbbe415c3efdb61593433fa668381b32e99df5fbe90e9f356a9a0b8820edd0",
+        "css/CSS2/reference/ref-filled-green-100px-square.xht": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0"
+      },
+      "dimensions": {
+        "800": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed",
+            "a908ec1abe648cb06b599e55c13da391a466b559a25d97eb1bf1fe9dff018fed"
+          ],
+          "chromium_sha": [
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+            "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "47a6de0700d668101d99f3b73694c9e001e23e2bc4d4458c059014999f30bc8f",
+              "document_sha256": "a8bbbe415c3efdb61593433fa668381b32e99df5fbe90e9f356a9a0b8820edd0",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 1,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        },
+        "641": {
+          "native_diff_bbox": null,
+          "native_outcomes": [
+            {
+              "exit": 0,
+              "bytes": 15378,
+              "last_diag": null
+            },
+            {
+              "exit": 0,
+              "bytes": 14868,
+              "last_diag": null
+            }
+          ],
+          "chromium_diff_bbox": null,
+          "cross_diff_bbox": [
+            8,
+            18,
+            419,
+            154
+          ],
+          "native_sha": [
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e",
+            "2cab2596b66deb16a5e48438aa892741ba9f4f7dc38ff3d99961af200be9f61e"
+          ],
+          "chromium_sha": [
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f",
+            "30da9fccd90820192a64554b717e4f62034ea0a83c3225bdd385b8c4890d657f"
+          ],
+          "certificates": [
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "47a6de0700d668101d99f3b73694c9e001e23e2bc4d4458c059014999f30bc8f",
+              "document_sha256": "a8bbbe415c3efdb61593433fa668381b32e99df5fbe90e9f356a9a0b8820edd0",
+              "rules_examined": 2,
+              "rules_proven_absent": 0,
+              "rules_admitted": 2,
+              "exact_compact_rules": 1,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            },
+            {
+              "scope": "static-css-admission-v1/standards-body/static-xhtml/trusted-typography",
+              "source_sha256": "4942d3fe5c4581623935e6d2bc019e35ba95a91200c537fb4eeab17eb2bfd264",
+              "document_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+              "rules_examined": 1,
+              "rules_proven_absent": 0,
+              "rules_admitted": 1,
+              "exact_compact_rules": 0,
+              "custom_declarations_examined": 0,
+              "custom_declarations_retained": 0,
+              "absent_rule_numbers": [],
+              "absent_rule_offsets": [],
+              "absent_trace_truncated": false
+            }
+          ]
+        }
+      }
+    }
+  }
+}

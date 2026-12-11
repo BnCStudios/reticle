@@ -597,6 +597,8 @@ pub const Block = struct {
     /// Independent containing line strut, only with one inline-grid atom and
     /// no other inline participants (a sibling block terminates the line).
     inline_grid_line: ?[2]i32 = null,
+    /// Solitary empty inline table with a synthesized bottom-edge baseline.
+    empty_inline_table_strut: ?[2]i32 = null,
     blockified_grid_text: bool = false,
     clipped_initial_indent: ?i32 = null,
     clipped_control_label: bool = false,
@@ -4786,6 +4788,18 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             box_height_64 = try prepareGrid(template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local);
         }
         if (atomic_line) |line| if (count != 1 or box_height_64 != line.block_size) return error.UnsupportedGridScope;
+        const empty_table_line: ?inline_grid_text.Used = if (block.empty_inline_table_strut) |outer| blk: {
+            if (atomic_line != null or count != 0 or block.text.len != 0 or block.kind != .text or
+                block.content_width == null or block.content_height == null or block.flow_parent != null or
+                block.flex_item or block.grid_template != null or block.columns != null or
+                block.floating != null or block.clear_float != .none or block.percent_padding.any() or
+                !std.meta.eql(block.margin, Margins{}) or block.auto_margin.left or block.auto_margin.right or
+                opt.margin_collapse == null) return error.InvalidMetrics;
+            const width_64 = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px;
+            break :blk inline_grid_text.solveKnownAtomic(
+                @intCast(basis * subpixels_per_px), @intCast(width_64), @intCast(box_height_64), outer,
+            ) orelse return error.InvalidMetrics;
+        } else null;
         if (replaced_flex) |used| box_height_64 = used.block_64;
         const card_text_offset: u32 = if (card_text) |alignment| shift: {
             const area = grid_area.?;
@@ -4808,7 +4822,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             .model = model,
             .inline_offset_px64 = if (block.capped_nested_row and
                 (local.width - model.content_width - model.content_inset.horizontal()) % 2 != 0) 32 else 0,
-            .inline_line = atomic_line,
+            .inline_line = atomic_line orelse empty_table_line,
             .fit_content_children = nested_intrinsic != null,
             .grid_content_offset_64 = card_text_offset,
             .height_64 = if (block.grid_flow_contents.len != 0) grid_area.?.height else box_height_64,

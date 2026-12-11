@@ -1957,6 +1957,7 @@ const Plan = struct {
     inline_svg_line: ?InlineSvgLine = null,
     anonymous_flex_text: bool = false,
     solitary_inline_grid: bool = false,
+    solitary_empty_inline_table: bool = false,
     blockified_grid_text: bool = false,
     owned_marker_free_list: bool = false,
     owned_grid_card_role: layout.OwnedGridCard.Role = .none,
@@ -6844,7 +6845,7 @@ fn fixedChildDisplay(sheet: *const cascade.Program, doc: dom.Document, indexes: 
 /// A sibling block terminates the anonymous inline line. Reject any other
 /// participating inline or unproved sibling box rather than use block flow
 /// to approximate shared line breaking. Whitespace is checked on the tree.
-fn solitaryInlineGrid(doc: dom.Document, indexes: []const NodeInfo, at: usize, sheet: *const cascade.Program, shell: ImpliedShell, parent: cascade.Computed, scratch: std.mem.Allocator) !bool {
+fn solitaryRootAtomicInline(doc: dom.Document, indexes: []const NodeInfo, at: usize, sheet: *const cascade.Program, shell: ImpliedShell, parent: cascade.Computed, scratch: std.mem.Allocator) !bool {
     const within = doc.nodes[at].parent;
     for (doc.nodes, 0..) |node, i| {
         if (i == at or node.parent != within) continue;
@@ -8144,15 +8145,21 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 // gaps or anonymous layout boxes. The existing integral
                 // ordinary box can carry its exact outer edges. Keep the
                 // actual computed role and source identity untouched.
-                const empty_css_table = computed.style.display == .table and standards_body and receipt != null and trusted and
+                const inline_empty_table = computed.style.display == .inline_table;
+                const empty_css_table = (computed.style.display == .table or inline_empty_table) and standards_body and receipt != null and trusted and
                     prefs.recovered_static_xhtml and attrs != null and options.scroll_y == 0 and
                     prefs.reference_runtime == .chromium_158_linux_headless_stock and isDirectBodyChild(doc, i, frontier.body_index) and
                     container_stage == null and !flex_item and !grid_item and !generated.active() and
                     generated.first_letter == null and !node_attrs.hidden and !unproved_direction and dom.eq(tag,"div") and
                     (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16,@intCast(i))) and
-                    exactEmptySeparatedTable(computed.style);
+                    exactEmptySeparatedTable(computed.style) and (!inline_empty_table or
+                        (state.owner == null and anonymous_body == null and
+                         (state.computed.style.direction orelse .ltr) == .ltr and
+                         (state.computed.style.text_align orelse .start) == .start and
+                         (state.computed.style.white_space orelse .normal) == .normal and
+                         try solitaryRootAtomicInline(doc, indexes, i, sheet, implied_shell, state.computed, allocator)));
                 if (!empty_css_table) if (computed.style.display) |display| if (display.tableRole()) |role| {
-                    if (role != .table or !standards_body or receipt == null or !trusted or !loaded_ahem or
+                    if (display == .inline_table or role != .table or !standards_body or receipt == null or !trusted or !loaded_ahem or
                         !prefs.recovered_static_xhtml or attrs == null or options.scroll_y != 0 or
                         prefs.reference_runtime != .chromium_158_linux_headless_stock or !isDirectBodyChild(doc, i, frontier.body_index) or
                         container_stage != null or frontier.nested_table != null or frontier.count != 1 or flex_item or grid_item or
@@ -9044,7 +9051,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 (parent.style.direction orelse .ltr) != .ltr or
                                 (parent.style.text_align orelse .start) != .start or
                                 (parent.style.white_space orelse .normal) != .normal or
-                                !try solitaryInlineGrid(doc, indexes, i, sheet, implied_shell, parent, allocator))
+                                !try solitaryRootAtomicInline(doc, indexes, i, sheet, implied_shell, parent, allocator))
                                 return error.UnsupportedInlineGridScope;
                             state.computed = computed;
                             state.color = style.color orelse state.color;
@@ -11854,6 +11861,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         plans[state.owner.?].grid_direct_heading = direct_grid_heading_margin != null;
                         plans[state.owner.?].grid_heading_margin_after_64 = direct_grid_heading_margin orelse 0;
                         plans[state.owner.?].blockified_legacy_inline_atomic = blockified_inline_block;
+                        plans[state.owner.?].solitary_empty_inline_table = empty_css_table and inline_empty_table;
                         plans[state.owner.?].passive_flex_rule = passive_flex_rule;
                         plans[state.owner.?].positioned_parent = position_parent;
                         plans[state.owner.?].owned_auto_port = owned_auto_port;
@@ -12766,6 +12774,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .blockified_grid_text = plan.blockified_grid_text,
             .clipped_initial_indent = plan.clipped_initial_indent,
             .clipped_control_label = plan.clipped_control_label,
+            .empty_inline_table_strut = if (plan.solitary_empty_inline_table) blk: {
+                var parent_strut = body_strut.computed;
+                parent_strut.style.letter_spacing = null;
+                parent_strut.style.font_variant_ligatures = null;
+                const witness = try resolveTrustedMetrics(prefs.text_metrics orelse return error.UnsupportedTableStyle, parent_strut, "I", false, loaded_ahem);
+                const strut = try measuredAtomicStrut(witness);
+                break :blk .{ @intCast(strut.above), @intCast(strut.below) };
+            } else null,
             .inline_grid_line = if (plan.solitary_inline_grid) blk: {
                 var parent_strut = body_strut.computed;
                 parent_strut.style.letter_spacing = null;
