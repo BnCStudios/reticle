@@ -1,0 +1,36 @@
+{
+  "scope": "exact source-only production frontier; still refuses layout and paint",
+  "renderer_sha256": "48f304d38ef81823d192e0df71c5e39e0fcda87a03e8fd7605ada1ee6a9ce799",
+  "stack": 8388608,
+  "exit": 1,
+  "stdout_bytes": 0,
+  "requests": [
+    "/docs/installation/using-vite",
+    "/_next/static/chunks/017r-ibrf-le-.css",
+    "/_next/static/chunks/0n9_1tq74i09x.css"
+  ],
+  "native_descriptor": {
+    "source": 854,
+    "parent": 822,
+    "root": 811,
+    "centered": 810,
+    "roster": 18,
+    "existing_plans": 507,
+    "existing_root_members": 28
+  },
+  "live_style_winners": [
+    "adjacent",
+    "18",
+    "1536",
+    "2560"
+  ],
+  "live_style_hold": null,
+  "live_inline": [
+    81920,
+    58368,
+    58368,
+    55296
+  ],
+  "inline_hold": null,
+  "stderr": "Tailwind pending native descriptor: source=854 parent=822 root=811 centered=810 roster=18 existing_plans=507 existing_root_members=28 width=not_measured paint=unbound\nTailwind live Steps CSS: adjacent native direct sources=18 gaps=(1536,2560)px64; measurements unbound\nTailwind live Steps inline: root=81920 selected_track=58368 centered=58368 section=55296px64; rows and paint unbound\nArchive stock fallback catalog: 14 of 14 exact unavailable descriptors\nCSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 1153 rules admitted (3 exact compact), 3971 proven absent; 0 of 0 projected custom declarations retained\nCSS exact archive compiler storage: 1153 rules, 1201 selectors, 1288 compounds\nCSS absent type-selector branches: 1\nCSS initial pointer proof: 163 selector branches pruned in admitted groups\nzig-styled-browser: UnsupportedFlexContainer\n"
+}
