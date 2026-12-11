@@ -79,8 +79,20 @@ pub const Clear = enum { none, left, right, both };
 
 pub const TableDisplayRole = enum { table, row, data_cell };
 pub const Display = enum {
-    block, inline_box, inline_block, none, flex, inline_flex, grid, inline_grid, flow_root, contents,
-    table, inline_table, table_row, table_cell,
+    block,
+    inline_box,
+    inline_block,
+    none,
+    flex,
+    inline_flex,
+    grid,
+    inline_grid,
+    flow_root,
+    contents,
+    table,
+    inline_table,
+    table_row,
+    table_cell,
 
     pub fn tableRole(self: Display) ?TableDisplayRole {
         return switch (self) {
@@ -958,10 +970,10 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
 }
 
 fn backgroundOrNativeLayer(paint: ColorPaint, current: ?Color, native: ?*Program.NativePlateInk) ParseError!?Color {
-    return resolveBackgroundPaint(paint,current) catch |err| {
+    return resolveBackgroundPaint(paint, current) catch |err| {
         const plate = native orelse return err;
         if (!ColorCSSOM.isPaintFunction(paint.raw)) return err;
-        const typed = ColorCSSOM.resolveOpaqueSdrSourceOver(paint.raw,.{.scheme=paint.scheme,.font_px=paint.font_px}) orelse return err;
+        const typed = ColorCSSOM.resolveOpaqueSdrSourceOver(paint.raw, .{ .scheme = paint.scheme, .font_px = paint.font_px }) orelse return err;
         if (typed.alpha <= 0 or typed.alpha >= 1) return err;
         plate.background = typed;
         return null;
@@ -1440,8 +1452,8 @@ pub const Program = struct {
             .absolute_plate => "span",
             else => return error.UnsupportedValue,
         };
-        if (!std.mem.eql(u8,element.tag,expected)) return error.UnsupportedValue;
-        return self.computeTargetWithScratch(null,element,ancestors,null,inherited,allocator,scratch,null,false,scope,plate);
+        if (!std.mem.eql(u8, element.tag, expected)) return error.UnsupportedValue;
+        return self.computeTargetWithScratch(null, element, ancestors, null, inherited, allocator, scratch, null, false, scope, plate);
     }
 
     pub fn computeDirectSvgVectorFill(self: *const Program, element: Element, ancestors: []const Element, inherited: Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
@@ -3071,7 +3083,6 @@ fn rtlLogicalArms(args: FunctionalArgs) bool {
     return count != 0;
 }
 
-
 fn archivePositiveInputArm(source: []const u8, escaped_classes: bool, witness: ArchivedInputState) bool {
     if (source.len == 0 or source.len > max_selector_bytes) return false;
     var i: usize = 0;
@@ -3822,7 +3833,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 // from pre, and white-space-trim has no represented rendering semantics.
 fn renderWhiteSpace(value: []const u8) ParseError!WhiteSpace {
     if (keyword(value, WhiteSpace, &.{
-        .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap },
+        .{ "normal", .normal },     .{ "nowrap", .nowrap },             .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap },
         .{ "pre-line", .pre_line }, .{ "break-spaces", .break_spaces },
     })) |old| return old else |_| {}
     const Collapse = enum { collapse, preserve, preserve_breaks, break_spaces };
@@ -3839,7 +3850,7 @@ fn renderWhiteSpace(value: []const u8) ParseError!WhiteSpace {
         } else {
             if (collapse != null) return error.UnsupportedValue;
             collapse = try keyword(part, Collapse, &.{
-                .{ "collapse", .collapse }, .{ "preserve", .preserve },
+                .{ "collapse", .collapse },               .{ "preserve", .preserve },
                 .{ "preserve-breaks", .preserve_breaks }, .{ "break-spaces", .break_spaces },
             });
         }
@@ -3853,7 +3864,6 @@ fn renderWhiteSpace(value: []const u8) ParseError!WhiteSpace {
         .break_spaces => if (wraps) .break_spaces else error.UnsupportedValue,
     };
 }
-
 
 fn parseBackdropFilter(value: []const u8) ParseError!BackdropFilter {
     if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
@@ -3875,10 +3885,10 @@ fn renderDisplay(value: []const u8) ParseError!Display {
     var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
     const first = tokens.next() orelse return error.UnsupportedValue;
     const second = tokens.next() orelse return keyword(first, Display, &.{
-        .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none },
-        .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid },
-        .{ "flow-root", .flow_root }, .{ "flow", .block },
-        .{ "table", .table }, .{ "inline-table", .inline_table }, .{ "table-row", .table_row }, .{ "table-cell", .table_cell },
+        .{ "block", .block },         .{ "inline", .inline_box },       .{ "inline-block", .inline_block }, .{ "none", .none },
+        .{ "flex", .flex },           .{ "inline-flex", .inline_flex }, .{ "grid", .grid },                 .{ "inline-grid", .inline_grid },
+        .{ "flow-root", .flow_root }, .{ "flow", .block },              .{ "table", .table },               .{ "inline-table", .inline_table },
+        .{ "table-row", .table_row }, .{ "table-cell", .table_cell },
     });
     if (tokens.next() != null) return error.UnsupportedValue;
     const left = std.ascii.eqlIgnoreCase(first, "block") or std.ascii.eqlIgnoreCase(first, "inline");
@@ -4011,8 +4021,8 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             const parsed = PeelComposition.DropShadow.parse(value) catch return error.UnsupportedValue;
             if (parsed.x_64 == 0 and parsed.y_64 == 64 and parsed.blur_64 == 128 and parsed.alpha == 0.04 and
                 std.meta.eql(parsed.rgb, [3]f64{ 0, 0, 0 })) break :filter .calibrated_svg_rect2;
-            if (parsed.x_64 != 4*64 or parsed.y_64 != 6*64 or parsed.blur_64 != 10*64 or
-                parsed.alpha != 0.16 or !std.meta.eql(parsed.rgb, [3]f64{0,0,0})) return error.UnsupportedValue;
+            if (parsed.x_64 != 4 * 64 or parsed.y_64 != 6 * 64 or parsed.blur_64 != 10 * 64 or
+                parsed.alpha != 0.16 or !std.meta.eql(parsed.rgb, [3]f64{ 0, 0, 0 })) return error.UnsupportedValue;
             break :filter .calibrated_peel10;
         },
         BackdropFilter => try parseBackdropFilter(value),
@@ -4499,15 +4509,15 @@ fn parseBorderEndpoint(raw: []const u8) ParseError!ColumnRuleColor {
 
 fn columnRuleFromDraft(draft: BorderDraftColor) ColumnRuleColor {
     return switch (draft) {
-        .system => |system| .{.system=system},
-        .color => |color| .{.color=color},
+        .system => |system| .{ .system = system },
+        .color => |color| .{ .color = color },
     };
 }
 
 fn parseBorderDraftEndpoint(raw: []const u8) ParseError!BorderDraftColor {
     return switch (try parseBorderEndpoint(raw)) {
-        .system => |system| .{.system=system},
-        .color => |color| .{.color=color},
+        .system => |system| .{ .system = system },
+        .color => |color| .{ .color = color },
     };
 }
 
@@ -4645,14 +4655,14 @@ fn legacyBorder(declarations: *Declarations, property: Visual.Property, value: [
 
 fn projectZeroSvgPrimitiveSpacing(style: *Style) void {
     inline for (.{ "padding_top", "padding_right", "padding_bottom", "padding_left" }) |field| {
-        if (@field(style,field)) |length| {
-            if (length == .px and length.px == 0) @field(style,field) = null;
+        if (@field(style, field)) |length| {
+            if (length == .px and length.px == 0) @field(style, field) = null;
         }
     }
     inline for (.{ "margin_top", "margin_right", "margin_bottom", "margin_left" }) |field| {
-        if (@field(style,field)) |length| switch (length) {
+        if (@field(style, field)) |length| switch (length) {
             .px, .px64 => |px| if (px == 0) {
-                @field(style,field) = null;
+                @field(style, field) = null;
             },
             else => {},
         };
@@ -4665,14 +4675,14 @@ fn provedZeroSvgPrimitiveBorders(borders: BorderCascade) bool {
         if (side[0] == null and side[1] == null and side[2] == null) continue;
         const width = side[@backingInt(BorderPart.width)] orelse return false;
         if (width.deferred or width.logical_draft != null) return false;
-        const parsed = parseBorder(width.property,width.raw) catch return false;
+        const parsed = parseBorder(width.property, width.raw) catch return false;
         if (parsed != .edges or parsed.edges[i].width.unit != .px or parsed.edges[i].width.magnitude != 0) return false;
         // Inherited/reverted/deferred edge fields may depend on wider paint
         // semantics, so this scoped witness accepts only typed literal edges.
         for (side) |maybe| {
             const entry = maybe orelse continue;
             if (entry.deferred or entry.logical_draft != null or
-                (parseBorder(entry.property,entry.raw) catch return false) != .edges) return false;
+                (parseBorder(entry.property, entry.raw) catch return false) != .edges) return false;
         }
     }
     for (borders.candidates[4..]) |side| for (side) |candidate| {
@@ -4823,7 +4833,7 @@ fn borderWinner(entry_option: ?BorderEntry, earlier: ?BorderEntry, resolver: *va
             var tokens: Visual.Tokens = .{ .raw = raw };
             const solid = (try tokens.next()) orelse return error.UncertifiedComputedValue;
             if (try tokens.next() == null and ColorCSSOM.isPaintFunction(solid)) {
-                if (ColorCSSOM.resolveOpaqueSdrSourceOver(solid,.{})) |ink| {
+                if (ColorCSSOM.resolveOpaqueSdrSourceOver(solid, .{})) |ink| {
                     if (ink.alpha > 0 and ink.alpha < 1) {
                         native_plate_ink.?.* = ink;
                         break :layer BorderValue{ .edges = @splat(.{ .color = .{ .color = .transparent } }) };
@@ -5529,9 +5539,9 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             if (compactInsetShadowStack(value)) |compact| return compact else |_| {}
         }
     }
-    if (comptime std.mem.eql(u8,field,"grid_template_columns") or std.mem.eql(u8,field,"grid_template_rows")) {
+    if (comptime std.mem.eql(u8, field, "grid_template_columns") or std.mem.eql(u8, field, "grid_template_rows")) {
         if (certify_values)
-            return parseLonghand(field,value) catch (Grid.List.parseComputed(value,bases.rem) catch return error.UncertifiedComputedValue);
+            return parseLonghand(field, value) catch (Grid.List.parseComputed(value, bases.rem) catch return error.UncertifiedComputedValue);
     }
     if (comptime std.mem.eql(u8, field, "fill")) {
         if (bases.direct_vector_fill) {
@@ -10651,38 +10661,37 @@ test "direct and substituted gap calc share grammar and preserve input meaning" 
     const e: Element = .{ .tag = "div" };
     const direct = try (try parse("div{gap:calc(2px * 3) calc(2px + 5px);row-gap:calc(1rem / 2)}")).compute(e);
     const variable = try (try parse("div{--u:2px;gap:calc(var(--u) * 3) calc(var(--u) + 5px);row-gap:calc(var(--n,1rem) / 2)}")).compute(e);
-    try std.testing.expectEqual(@as(?u32,8),direct.row_gap);
-    try std.testing.expectEqual(Columns.Gap{.px=7},direct.column_gap.?);
-    try std.testing.expectEqual(direct.row_gap,variable.row_gap);
-    try std.testing.expectEqual(direct.column_gap,variable.column_gap);
+    try std.testing.expectEqual(@as(?u32, 8), direct.row_gap);
+    try std.testing.expectEqual(Columns.Gap{ .px = 7 }, direct.column_gap.?);
+    try std.testing.expectEqual(direct.row_gap, variable.row_gap);
+    try std.testing.expectEqual(direct.column_gap, variable.column_gap);
     const ignored = try (try parse("div{gap:3px 4px;gap:calc(10px * 2) calc(2) !important;row-gap:calc(1px + ) !important}")).compute(e);
-    try std.testing.expectEqual(@as(?u32,3),ignored.row_gap);
-    try std.testing.expectEqual(Columns.Gap{.px=4},ignored.column_gap.?);
+    try std.testing.expectEqual(@as(?u32, 3), ignored.row_gap);
+    try std.testing.expectEqual(Columns.Gap{ .px = 4 }, ignored.column_gap.?);
     const reset = try (try parse("div{gap:3px 4px;--bad:2;gap:calc(10px * 2) calc(var(--bad)) !important}")).compute(e);
-    try std.testing.expectEqual(@as(?u32,0),reset.row_gap);
-    try std.testing.expectEqual(Columns.Gap.normal,reset.column_gap.?);
+    try std.testing.expectEqual(@as(?u32, 0), reset.row_gap);
+    try std.testing.expectEqual(Columns.Gap.normal, reset.column_gap.?);
     const missing = try (try parse("div{gap:3px 4px;gap:calc(2 * var(--missing))}")).compute(e);
-    try std.testing.expectEqual(@as(?u32,0),missing.row_gap);
-    try std.testing.expectEqual(Columns.Gap.normal,missing.column_gap.?);
+    try std.testing.expectEqual(@as(?u32, 0), missing.row_gap);
+    try std.testing.expectEqual(Columns.Gap.normal, missing.column_gap.?);
     const negative = try (try parse("div{gap:calc(1px - 3px) normal}")).compute(e);
-    try std.testing.expectEqual(@as(?u32,0),negative.row_gap);
-    try std.testing.expectEqual(Columns.Gap.normal,negative.column_gap.?);
+    try std.testing.expectEqual(@as(?u32, 0), negative.row_gap);
+    try std.testing.expectEqual(Columns.Gap.normal, negative.column_gap.?);
 
-    for ([_][]const u8{"div{gap:calc(0% + 3px)}", "div{--u:0%;gap:calc(var(--u) + 3px)}"}) |css| {
+    for ([_][]const u8{ "div{gap:calc(0% + 3px)}", "div{--u:0%;gap:calc(var(--u) + 3px)}" }) |css| {
         const sheet = try parse(css);
-        try std.testing.expectError(error.UncertifiedComputedValue,sheet.compute(e));
+        try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(e));
     }
-    for ([_][]const u8{"div{gap:calc(3vw + 2px)}", "div{--u:3vw;gap:calc(var(--u) + 2px)}"}) |css| {
+    for ([_][]const u8{ "div{gap:calc(3vw + 2px)}", "div{--u:3vw;gap:calc(var(--u) + 2px)}" }) |css| {
         var sheet = try parse(css);
-        try std.testing.expectError(error.MissingFontViewport,sheet.compute(e));
-        sheet.font_viewport = fixedFontViewport(400,300);
+        try std.testing.expectError(error.MissingFontViewport, sheet.compute(e));
+        sheet.font_viewport = fixedFontViewport(400, 300);
         const accepted = try sheet.compute(e);
-        try std.testing.expectEqual(@as(?u32,14),accepted.row_gap);
-        try std.testing.expectEqual(Columns.Gap{.px=14},accepted.column_gap.?);
+        try std.testing.expectEqual(@as(?u32, 14), accepted.row_gap);
+        try std.testing.expectEqual(Columns.Gap{ .px = 14 }, accepted.column_gap.?);
     }
-    try std.testing.expectError(error.UnsupportedFractionalGeometry,(try parse("div{gap:calc(2.5px)}")).compute(e));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, (try parse("div{gap:calc(2.5px)}")).compute(e));
 }
-
 
 test "gap distinguishes proven invalid tokens from held syntax in both cascade phases" {
     const e: Element = .{ .tag = "div" };
@@ -10709,17 +10718,15 @@ test "archive input proofs separate escaped required focus-visible activation an
     try std.testing.expect(archiveAllArmsRequireInput(".focus-visible\\:outline:FOCUS-VISIBLE > span, .focus-visible\\:outline-link:focus-visible", .focus_visible));
     try std.testing.expect(archiveAllArmsRequireInput(".active\\:scale-95:active,.active\\:scale-\\[\\.98\\]:active", .active));
     for ([_][]const u8{
-        ".focus-visible\\:outline", ".a:focus", ".a:focus-within", ".a:hover",
-        ".a:focus-visible()",
-        ".a:not(:focus-visible)", ".a:is(:focus-visible,.b)", ".a:has(:focus-visible)",
-        ".a:focus-visible,.b", ".a:focus-visible,", ".a:focus-visible::before",
+        ".focus-visible\\:outline", ".a:focus",               ".a:focus-within",          ".a:hover",
+        ".a:focus-visible()",       ".a:not(:focus-visible)", ".a:is(:focus-visible,.b)", ".a:has(:focus-visible)",
+        ".a:focus-visible,.b",      ".a:focus-visible,",      ".a:focus-visible::before",
     }) |bad| try std.testing.expect(!archiveAllArmsRequireInput(bad, .focus_visible));
     try std.testing.expect(!archivePositiveHover(".a:focus-visible"));
     try std.testing.expect(!archiveAllArmsRequireInput(".a:focus-visible", .active));
     try std.testing.expectError(error.UnsupportedSelector, parse(".a:focus-visible{color:red}"));
     try std.testing.expectError(error.UnsupportedSelector, parse(".a:active{color:red}"));
 }
-
 
 test "measured quiet linked capacity preserves exact counts and portable declarations" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -10741,10 +10748,10 @@ test "typed hover witness retains originating ancestor on terminal generated box
     try std.testing.expect(archiveAllArmsRequireInput(one, .hover));
     try std.testing.expect(archiveAllArmsRequireInput(one ++ "," ++ two, .hover));
     for ([_][]const u8{
-        ".group:hover::before", ".group:where(:hover) .item::before",
-        ".group:not(:hover) .item::after", ".group:hover .item::placeholder",
-        ".group:hover + .item::before", ".group:hover ~ .item::before",
-        ".group:hover .item::before > span", ".group:hover .item::before:hover",
+        ".group:hover::before",                           ".group:where(:hover) .item::before",
+        ".group:not(:hover) .item::after",                ".group:hover .item::placeholder",
+        ".group:hover + .item::before",                   ".group:hover ~ .item::before",
+        ".group:hover .item::before > span",              ".group:hover .item::before:hover",
         ".group:hover .item::before,.live .item::before",
     }) |bad| try std.testing.expect(!archiveAllArmsRequireInput(bad, .hover));
     try std.testing.expect(!archivePositiveHover(".group:hover .item::before"));
@@ -10773,10 +10780,10 @@ test "typed static RTL witness survives escaped classes without rewriting any lo
     try std.testing.expect(archiveAllArmsRequireRtlAttribute(".rtl\\:rotate-0:is([DIR='RtL'],[dir=rtl] *)"));
     try std.testing.expect(archiveAllArmsRequireRtlAttribute("[class*=space-x-]:where([dir=rtl],[dir=rtl] *)>:not([hidden])~:not([hidden])"));
     for ([_][]const u8{
-        ".rtl\\:a:where([dir=rtl],.live)", ".rtl\\:a:where([dir=rtl],[dir=ltr])",
-        ".rtl\\:a:not(:where([dir=rtl]))", ".rtl\\:a:where(:dir(rtl))",
-        ".rtl\\:a:where([dir=rtl i])", ".rtl\\:a:where([dir=rtl] > *)",
-        ".rtl\\:a:where([dir=rtl]), .live", ".rtl\\:a:where([dir=rtl],)",
+        ".rtl\\:a:where([dir=rtl],.live)",   ".rtl\\:a:where([dir=rtl],[dir=ltr])",
+        ".rtl\\:a:not(:where([dir=rtl]))",   ".rtl\\:a:where(:dir(rtl))",
+        ".rtl\\:a:where([dir=rtl i])",       ".rtl\\:a:where([dir=rtl] > *)",
+        ".rtl\\:a:where([dir=rtl]), .live",  ".rtl\\:a:where([dir=rtl],)",
         ".rtl\\:a:where([dir=rtl])::before",
     }) |s_| try std.testing.expect(!archiveAllArmsRequireRtlAttribute(s_));
     const wants = try parse(".a:where([dir=rtl]){color:red}");
@@ -10817,12 +10824,12 @@ test "case-folded exact dir is real cascade semantics with bounded namespace evi
 test "direct SVG fill regards only bounded authored literal physical zero box resets as inert" {
     const e: Element = .{ .tag = "path", .classes = &.{"ink"} };
     const safe = try parse("*{box-sizing:border-box;border:0 solid;margin:0;padding:0}.ink{fill:#123456}");
-    try std.testing.expectEqual(Program.PrimitiveFillProof.owned,safe.svgPrimitiveFillProof(e,&.{},true));
-    try std.testing.expectEqual(Program.PrimitiveFillProof.unproven,safe.svgPrimitiveFillProof(e,&.{},false));
-    for ([_][]const u8{"border:1px solid","border-style:solid","border:var(--width) solid","border-inline:0 solid","opacity:.5","stroke:red","padding-left:0%","margin-right:0%","padding-left:1px","margin-right:-1px"}) |value| {
+    try std.testing.expectEqual(Program.PrimitiveFillProof.owned, safe.svgPrimitiveFillProof(e, &.{}, true));
+    try std.testing.expectEqual(Program.PrimitiveFillProof.unproven, safe.svgPrimitiveFillProof(e, &.{}, false));
+    for ([_][]const u8{ "border:1px solid", "border-style:solid", "border:var(--width) solid", "border-inline:0 solid", "opacity:.5", "stroke:red", "padding-left:0%", "margin-right:0%", "padding-left:1px", "margin-right:-1px" }) |value| {
         var buf: [96]u8 = undefined;
-        const sheet = try parse(try std.fmt.bufPrint(&buf,"path{{{s}}}",.{value}));
-        try std.testing.expectEqual(Program.PrimitiveFillProof.unproven,sheet.svgPrimitiveFillProof(e,&.{},true));
+        const sheet = try parse(try std.fmt.bufPrint(&buf, "path{{{s}}}", .{value}));
+        try std.testing.expectEqual(Program.PrimitiveFillProof.unproven, sheet.svgPrimitiveFillProof(e, &.{}, true));
     }
 }
 
@@ -10850,11 +10857,11 @@ test "owned SVG ovals can keep typed zero border reset but not CSS ink or deferr
     const group: Element = .{ .tag = "g" };
     const svg: Element = .{ .tag = "svg" };
     const ok = try parse("*{box-sizing:border-box;border:0 solid #e5e7eb}");
-    for ([_]Element{circle, ellipse, group}) |primitive| {
+    for ([_]Element{ circle, ellipse, group }) |primitive| {
         try std.testing.expect(!ok.canKeepSvgPrimitivePaint(primitive, &.{svg}));
         try std.testing.expect(ok.canKeepOwnedSvgOvalPaint(primitive, &.{svg}));
     }
-    try std.testing.expect(!ok.canKeepOwnedSvgOvalPaint(.{.tag="path"},&.{svg}));
+    try std.testing.expect(!ok.canKeepOwnedSvgOvalPaint(.{ .tag = "path" }, &.{svg}));
     for ([_][]const u8{
         "*{border:1px solid #e5e7eb}",
         "circle{fill:red}",
@@ -10867,7 +10874,7 @@ test "owned SVG ovals can keep typed zero border reset but not CSS ink or deferr
             try std.testing.expect(err == error.UnsupportedValue);
             continue;
         };
-        try std.testing.expect(!unsafe.canKeepOwnedSvgOvalPaint(circle,&.{svg}));
+        try std.testing.expect(!unsafe.canKeepOwnedSvgOvalPaint(circle, &.{svg}));
     }
 }
 
@@ -10903,15 +10910,13 @@ test "stock computed foreground functions retain bounded partial SDR RGBA" {
     defer arena.deinit();
     const mem = arena.allocator();
     const sheet = try mem.create(Program);
-    try parseCompactInto(
-        "button { --copy-white: #fff; color: color-mix(in oklab, var(--copy-white) 50%, transparent) }" ++
-            ".direct { color: color-mix(in srgb, red 25%, transparent) }" ++
-            ".wide { color: color-mix(in oklab, color(display-p3 1 0 0) 50%, transparent) }" ++
-            ".tiny { color: color-mix(in srgb, white .1%, transparent) }" ++
-            ".opaque { color: color-mix(in srgb, white, white) }" ++
-            ".clear { color: alpha(from blue / 0) }" ++
-            "span { color: inherit }",
-        .archive_initial_certified_linked, sheet, mem);
+    try parseCompactInto("button { --copy-white: #fff; color: color-mix(in oklab, var(--copy-white) 50%, transparent) }" ++
+        ".direct { color: color-mix(in srgb, red 25%, transparent) }" ++
+        ".wide { color: color-mix(in oklab, color(display-p3 1 0 0) 50%, transparent) }" ++
+        ".tiny { color: color-mix(in srgb, white .1%, transparent) }" ++
+        ".opaque { color: color-mix(in srgb, white, white) }" ++
+        ".clear { color: alpha(from blue / 0) }" ++
+        "span { color: inherit }", .archive_initial_certified_linked, sheet, mem);
     try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(.{ .tag = "button" }, &.{}, null, .{}, mem));
     sheet.stock_legacy_rgba_foreground = true;
     const white = try sheet.computeResolved(.{ .tag = "button" }, &.{}, null, .{}, mem);

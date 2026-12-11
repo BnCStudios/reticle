@@ -1652,7 +1652,7 @@ pub const OpaqueSdrSourceOver = struct {
             // remains high precision through premultiplication. Premultiplied
             // device channels saturate before blending and rounding once.
             const previous: f32 = @floatFromInt(dest);
-            pixel.* = @intFromFloat(@round(std.math.clamp(previous * (1 - weight) + 255 * std.math.clamp(@as(f32,@floatCast(source)) * weight, 0, 1), 0, 255)));
+            pixel.* = @intFromFloat(@round(std.math.clamp(previous * (1 - weight) + 255 * std.math.clamp(@as(f32, @floatCast(source)) * weight, 0, 1), 0, 255)));
         }
         return out;
     }
@@ -1687,6 +1687,6 @@ test "typed background source over keeps fractional alpha and actual opaque samp
     try std.testing.expectEqual(@as([3]u8, .{ 1, 21, 28 }), bg.sample(.{ 1, 2, 3 }, 65535).?);
     try std.testing.expectEqual(@as([3]u8, .{ 221, 244, 253 }), bg.sample(.{ 245, 250, 253 }, 65535).?);
     try std.testing.expectEqual(@as([3]u8, .{ 18, 109, 42 }), bg.sample(.{ 20, 100, 18 }, 65535).?);
-    try std.testing.expectEqual(@as([3]u8, .{12,34,56}), bg.sample(.{12,34,56},0).?);
-    try std.testing.expectEqual(@as(?[3]u8,null), (OpaqueSdrSourceOver{.alpha=1.1,.extended_srgb=@splat(0)}).sample(@splat(0),65535));
+    try std.testing.expectEqual(@as([3]u8, .{ 12, 34, 56 }), bg.sample(.{ 12, 34, 56 }, 0).?);
+    try std.testing.expectEqual(@as(?[3]u8, null), (OpaqueSdrSourceOver{ .alpha = 1.1, .extended_srgb = @splat(0) }).sample(@splat(0), 65535));
 }

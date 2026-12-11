@@ -21,7 +21,9 @@ pub const Guard = struct {
     flat: usize,
     scopes: [media.max_linked_guard_depth]Scope = undefined,
     count: usize = 0,
-    pub fn entries(self: *const Guard) []const Scope { return self.scopes[0..self.count]; }
+    pub fn entries(self: *const Guard) []const Scope {
+        return self.scopes[0..self.count];
+    }
 };
 const CounterDefinition = struct {
     source: Identity,
@@ -29,8 +31,12 @@ const CounterDefinition = struct {
     name: []const u8,
 };
 const blank = " \t\n\r\x0c";
-fn unpad(bytes: []const u8) []const u8 { return std.mem.trim(u8, bytes, blank); }
-fn identTail(c: u8) bool { return std.ascii.isAlphanumeric(c) or c == '-' or c == '_'; }
+fn unpad(bytes: []const u8) []const u8 {
+    return std.mem.trim(u8, bytes, blank);
+}
+fn identTail(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '-' or c == '_';
+}
 fn unusedSimpleName(name: []const u8) bool {
     if (name.len == 0 or name.len > 48 or !std.ascii.isAlphabetic(name[0])) return false;
     for (name) |c| if (!identTail(c)) return false;
@@ -38,8 +44,7 @@ fn unusedSimpleName(name: []const u8) bool {
     inline for (std.enums.values(cascade.ListStyle)) |style| {
         if (std.ascii.eqlIgnoreCase(name, @tagName(style))) return false;
     }
-    for ([_][]const u8{ "disclosure-open", "disclosure-closed", "lower-alpha", "upper-alpha", "lower-latin", "upper-latin",
-        "lower-roman", "upper-roman", "inherit", "initial", "unset", "revert", "revert-layer", "default" }) |reserved|
+    for ([_][]const u8{ "disclosure-open", "disclosure-closed", "lower-alpha", "upper-alpha", "lower-latin", "upper-latin", "lower-roman", "upper-roman", "inherit", "initial", "unset", "revert", "revert-layer", "default" }) |reserved|
         if (std.ascii.eqlIgnoreCase(name, reserved)) return false;
     return true;
 }
@@ -79,7 +84,10 @@ fn canName(raw: []const u8, name: []const u8) bool {
         std.ascii.findIgnoreCase(raw, "attr(") != null or std.ascii.findIgnoreCase(raw, "env(") != null) return true;
     var at: usize = 0;
     while (at < raw.len) {
-        if (!identTail(raw[at])) { at += 1; continue; }
+        if (!identTail(raw[at])) {
+            at += 1;
+            continue;
+        }
         const start = at;
         while (at < raw.len and identTail(raw[at])) : (at += 1) {}
         if (std.ascii.eqlIgnoreCase(raw[start..at], name)) return true;
@@ -104,14 +112,16 @@ pub const Plan = struct {
         self.curr = null;
         self.current_body = "";
     }
-    pub fn sink(self: *Plan) media.LinkedGuardSink { return .{ .ctx = self, .enroll = enroll, .counter = counter }; }
+    pub fn sink(self: *Plan) media.LinkedGuardSink {
+        return .{ .ctx = self, .enroll = enroll, .counter = counter };
+    }
     fn span(source: []const u8, sub: []const u8) ?Span {
         const a = @intFromPtr(source.ptr);
         const b = @intFromPtr(sub.ptr);
         if (b < a or b - a > source.len or sub.len > source.len - (b - a) or sub.len == 0) return null;
         return .{ .start = b - a, .end = b - a + sub.len };
     }
-    fn enroll(ptr: *anyopaque, raw_guards: []const media.GuardedQuery, raw_leaf: []const u8, flat: usize) error{UnprovedLinkedContainer,OutOfMemory}!void {
+    fn enroll(ptr: *anyopaque, raw_guards: []const media.GuardedQuery, raw_leaf: []const u8, flat: usize) error{ UnprovedLinkedContainer, OutOfMemory }!void {
         const self: *Plan = @ptrCast(@alignCast(ptr));
         const id = self.curr orelse return error.UnprovedLinkedContainer;
         if (self.marks.items.len == 4096) return error.UnprovedLinkedContainer;
@@ -138,7 +148,7 @@ pub const Plan = struct {
         try self.marks.append(self.a, result);
     }
 
-    fn counter(ptr: *anyopaque, raw_name: []const u8, body: []const u8, whole: []const u8) error{UnprovedCounterStyle, OutOfMemory}!void {
+    fn counter(ptr: *anyopaque, raw_name: []const u8, body: []const u8, whole: []const u8) error{ UnprovedCounterStyle, OutOfMemory }!void {
         const self: *Plan = @ptrCast(@alignCast(ptr));
         const id = self.curr orelse return error.UnprovedCounterStyle;
         const original = span(self.current_body, whole) orelse return error.UnprovedCounterStyle;

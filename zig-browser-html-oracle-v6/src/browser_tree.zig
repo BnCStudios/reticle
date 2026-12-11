@@ -1441,8 +1441,7 @@ const Builder = struct {
             }
             if (self.phase == .body and one(name, &.{ "pre", "listing", "li", "dd", "dt", "button", "applet", "marquee", "object", "table", "area", "br", "embed", "img", "keygen", "wbr", "hr", "textarea", "xmp", "iframe", "select", "template" }))
                 self.frameset_ok = false;
-            if (eq(name, "form") and self.hasLiteralTemplate() and self.findOpen("table") != null and self.inTable())
-            {
+            if (eq(name, "form") and self.hasLiteralTemplate() and self.findOpen("table") != null and self.inTable()) {
                 // In a literal table inside an HTML template, this element
                 // stays with the table, but does not become the document's
                 // active form or an open stack entry.
@@ -2078,15 +2077,15 @@ fn special(n: Node) bool {
     // explicit rather than representing them as passed shared originals.
     return switch (n.ns) {
         .html => one(n.value, &.{
-            "address",   "applet", "area",     "article",  "aside",    "base",       "basefont", "bgsound", "blockquote", "body",
-            "br",        "button", "caption",  "center",   "col",      "colgroup",   "dd",       "details", "dialog",     "dir",
-            "div",       "dl",     "dt",       "embed",    "fieldset", "figcaption", "figure",   "footer",  "form",       "frame",
-            "frameset",  "h1",     "h2",       "h3",       "h4",       "h5",         "h6",       "head",    "header",     "hgroup",
-            "hr",        "html",   "iframe",   "img",      "input",    "li",         "link",     "listing", "main",       "marquee",
-            "menu",      "meta",   "nav",      "noembed",  "noframes", "noscript",   "object",   "ol",      "p",          "param",
-            "plaintext", "pre",    "script",   "section",  "select",   "source",     "style",    "summary", "table",
-            "tbody",     "td",     "template", "textarea", "tfoot",    "th",         "thead",    "title",   "tr",         "track",
-            "ul",        "wbr",    "xmp",
+            "address",   "applet",   "area",     "article", "aside",    "base",       "basefont", "bgsound", "blockquote", "body",
+            "br",        "button",   "caption",  "center",  "col",      "colgroup",   "dd",       "details", "dialog",     "dir",
+            "div",       "dl",       "dt",       "embed",   "fieldset", "figcaption", "figure",   "footer",  "form",       "frame",
+            "frameset",  "h1",       "h2",       "h3",      "h4",       "h5",         "h6",       "head",    "header",     "hgroup",
+            "hr",        "html",     "iframe",   "img",     "input",    "li",         "link",     "listing", "main",       "marquee",
+            "menu",      "meta",     "nav",      "noembed", "noframes", "noscript",   "object",   "ol",      "p",          "param",
+            "plaintext", "pre",      "script",   "section", "select",   "source",     "style",    "summary", "table",      "tbody",
+            "td",        "template", "textarea", "tfoot",   "th",       "thead",      "title",    "tr",      "track",      "ul",
+            "wbr",       "xmp",
         }),
         .svg => one(n.value, &.{ "desc", "foreignObject", "title" }),
         .math => one(n.value, &.{ "mi", "mo", "mn", "ms", "mtext", "annotation-xml" }),
@@ -2948,7 +2947,6 @@ test "modern parser does not run or load classic scripts with nomodule" {
     try std.testing.expectError(error.UnsupportedParserScriptAttributes, observeDocumentWithParserTree(arena.allocator(), "<!doctype html><script type=module nomodule>active()</script>", .{}, .{ .ctx = &trace, .run = Trace.run }));
 }
 
-
 test "empty parser scripts do not claim a callback slot" {
     const Counter = struct {
         count: usize = 0,
@@ -3087,8 +3085,7 @@ test "synthetic template uses form pointer without changing literal template iso
     try std.testing.expectEqual(@as(?Id, 4), open_block[5].parent);
     try std.testing.expectEqualStrings("G", open_block[6].value);
     try std.testing.expectEqual(@as(?Id, null), open_block[6].parent);
-    const isolated = try parseFragmentDomIncludingTemplateContents(a,
-        "<form><template><form><form>x</template><form>y</form>z<form>w</form>", .{}, context);
+    const isolated = try parseFragmentDomIncludingTemplateContents(a, "<form><template><form><form>x</template><form>y</form>z<form>w</form>", .{}, context);
     try std.testing.expectEqual(@as(usize, 9), isolated.len);
     try std.testing.expectEqualStrings("form", isolated[2].value);
     try std.testing.expectEqual(@as(?Id, 1), isolated[2].parent);

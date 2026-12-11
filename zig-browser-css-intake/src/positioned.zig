@@ -258,15 +258,15 @@ pub fn shiftOwnedSvgY64(box: *layout.Box, x_shift: i64, y_shift_64: i64, opt: la
         return error.UnsupportedPositionContainingBlock;
     const unit = layout.subpixels_per_px;
     var v = layout.VerticalGeometry.fromRect(box.rect);
-    const x = @as(i64,box.rect.x) + x_shift;
-    const y64 = @as(i64,v.y_64) + y_shift_64;
+    const x = @as(i64, box.rect.x) + x_shift;
+    const y64 = @as(i64, v.y_64) + y_shift_64;
     if (x < 0 or x + box.rect.width > layout.max_viewport_axis or y64 < 0 or
-        y64 + v.height_64 > @as(i64,layout.max_document_height)*unit)
+        y64 + v.height_64 > @as(i64, layout.max_document_height) * unit)
         return error.UnsupportedPositionClipping;
     v.y_64 = @intCast(y64);
-    box.rect = v.toRect(@intCast(x),box.rect.width);
+    box.rect = v.toRect(@intCast(x), box.rect.width);
     box.precise = v.optional();
-    const clip = layout.clipVertical(box.rect,box.precise,opt.height,opt.scroll_y);
+    const clip = layout.clipVertical(box.rect, box.precise, opt.height, opt.scroll_y);
     box.visible = if (clip) |c| c.rect else null;
     box.visible_precise = if (clip) |c| c.precise else null;
     box.actionable = false;

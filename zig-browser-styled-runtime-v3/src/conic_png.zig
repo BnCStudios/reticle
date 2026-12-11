@@ -100,40 +100,40 @@ pub fn encodeDiagonalLinear(a: std.mem.Allocator, value: cascade.StaticBackgroun
     return encodeRows(a, raw, w, h, 3);
 }
 
-pub fn encodeLocalPolygon(a: std.mem.Allocator, g: cascade.OrthogonalClip.Geometry, ink: [3]u8, canvas: [3]u8, w:u32, h:u32) ![]u8 {
-    if (w==0 or h==0 or @as(u64,w)*h>80_000) return error.LocalPolygonRasterLimit;
-    const stride=w*3+1;
-    const raw=try a.alloc(u8,stride*h);
+pub fn encodeLocalPolygon(a: std.mem.Allocator, g: cascade.OrthogonalClip.Geometry, ink: [3]u8, canvas: [3]u8, w: u32, h: u32) ![]u8 {
+    if (w == 0 or h == 0 or @as(u64, w) * h > 80_000) return error.LocalPolygonRasterLimit;
+    const stride = w * 3 + 1;
+    const raw = try a.alloc(u8, stride * h);
     defer a.free(raw);
-    const coverage=@import("polygon_coverage.zig");
+    const coverage = @import("polygon_coverage.zig");
     for (0..h) |y| {
-        const row=raw[y*stride..][0..stride];
-        row[0]=0;
+        const row = raw[y * stride ..][0..stride];
+        row[0] = 0;
         for (0..w) |x| {
             const a8 = coverage.alpha(g.points[0..g.count], @intCast(x), @intCast(y));
             const rgb = switch (a8) {
                 0 => canvas,
-                128 => [3]u8{coverage.opaqueHalf(ink[0],canvas[0]),coverage.opaqueHalf(ink[1],canvas[1]),coverage.opaqueHalf(ink[2],canvas[2])},
+                128 => [3]u8{ coverage.opaqueHalf(ink[0], canvas[0]), coverage.opaqueHalf(ink[1], canvas[1]), coverage.opaqueHalf(ink[2], canvas[2]) },
                 255 => ink,
                 else => return error.LocalPolygonRasterLimit,
             };
-            row[1+x*3..][0..3].*=rgb;
+            row[1 + x * 3 ..][0..3].* = rgb;
         }
     }
-    return encodeRows(a,raw,w,h,3);
+    return encodeRows(a, raw, w, h, 3);
 }
 
-pub fn encodePeelRgb(a:std.mem.Allocator, pixels:[]const [3]u8,w:u32,h:u32) ![]u8 {
-    if(w==0 or h==0 or @as(u64,w)*h>100_000 or pixels.len!=w*h)return error.UnprovedCalibratedPeelScope;
-    const stride=w*3+1;
-    const raw=try a.alloc(u8,stride*h);
+pub fn encodePeelRgb(a: std.mem.Allocator, pixels: []const [3]u8, w: u32, h: u32) ![]u8 {
+    if (w == 0 or h == 0 or @as(u64, w) * h > 100_000 or pixels.len != w * h) return error.UnprovedCalibratedPeelScope;
+    const stride = w * 3 + 1;
+    const raw = try a.alloc(u8, stride * h);
     defer a.free(raw);
-    for(0..h)|y|{
-        const row=raw[y*stride..][0..stride];
-        row[0]=0;
-        @memcpy(row[1..],std.mem.sliceAsBytes(pixels[y*w..][0..w]));
+    for (0..h) |y| {
+        const row = raw[y * stride ..][0..stride];
+        row[0] = 0;
+        @memcpy(row[1..], std.mem.sliceAsBytes(pixels[y * w ..][0..w]));
     }
-    return encodeRows(a,raw,w,h,3);
+    return encodeRows(a, raw, w, h, 3);
 }
 
 fn encodeRows(a: std.mem.Allocator, raw: []const u8, w: u32, h: u32, channels: u32) ![]u8 {
@@ -168,14 +168,14 @@ fn encodeRows(a: std.mem.Allocator, raw: []const u8, w: u32, h: u32, channels: u
 
 test "native opaque tile limits and fixed transport" {
     const alloc = std.testing.allocator;
-    const sample: [4][3]u8 = .{ .{1,2,3}, .{4,5,6}, .{7,8,9}, .{10,11,12} };
-    const png = try encodeOpaqueTile(alloc,&sample,2,2);
+    const sample: [4][3]u8 = .{ .{ 1, 2, 3 }, .{ 4, 5, 6 }, .{ 7, 8, 9 }, .{ 10, 11, 12 } };
+    const png = try encodeOpaqueTile(alloc, &sample, 2, 2);
     defer alloc.free(png);
-    try std.testing.expectEqualSlices(u8,&.{137,80,78,71,13,10,26,10},png[0..8]);
-    try std.testing.expectEqualStrings("IHDR",png[12..16]);
-    try std.testing.expectEqualStrings("IDAT",png[37..41]);
-    try std.testing.expectEqualStrings("IEND",png[png.len-8..][0..4]);
-    try std.testing.expectError(error.NativeTileRasterLimit,encodeOpaqueTile(alloc,&sample,0,2));
-    try std.testing.expectError(error.NativeTileRasterLimit,encodeOpaqueTile(alloc,&sample,2,3));
-    try std.testing.expectError(error.NativeTileRasterLimit,encodeOpaqueTile(alloc,&sample,129,1));
+    try std.testing.expectEqualSlices(u8, &.{ 137, 80, 78, 71, 13, 10, 26, 10 }, png[0..8]);
+    try std.testing.expectEqualStrings("IHDR", png[12..16]);
+    try std.testing.expectEqualStrings("IDAT", png[37..41]);
+    try std.testing.expectEqualStrings("IEND", png[png.len - 8 ..][0..4]);
+    try std.testing.expectError(error.NativeTileRasterLimit, encodeOpaqueTile(alloc, &sample, 0, 2));
+    try std.testing.expectError(error.NativeTileRasterLimit, encodeOpaqueTile(alloc, &sample, 2, 3));
+    try std.testing.expectError(error.NativeTileRasterLimit, encodeOpaqueTile(alloc, &sample, 129, 1));
 }

@@ -1309,7 +1309,7 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
     const authored_root = blocks[0].grid_template orelse return error.UnsupportedGridScope;
     if (authored_root.subgrid_columns or blocks[0].grid_owner != null or blocks[0].flex_item)
         return error.UnsupportedGridScope;
-    const root_geom = try modelFor(opt,blocks[0]);
+    const root_geom = try modelFor(opt, blocks[0]);
     const root_width = root_geom.content_width;
     if (root_width == 0 or root_width > opt.width or root_geom.content_inset.horizontal() != 0 or
         root_geom.height_bounds.max != null)
@@ -1375,29 +1375,34 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
             .start_padding = pad.left * subpixels_per_px,
             .end_padding = pad.right * subpixels_per_px,
         } else null;
-        nodes[i] = .{ .parent = block.grid_owner, .placement = placement, .centered_inline = center, .content = if (block.grid_template) |template| upper: {
-            if (block.content_height != null or template.column_repeat != null or template.row_repeat != null or
-                template.column_gap > max_viewport_axis or template.row_gap > max_viewport_axis or
-                (template.subgrid_column_gap orelse 0) > max_viewport_axis or template.auto_columns.len != 0 or template.auto_rows.len != 0 or template.mode != .row_sparse or
-                template.align_columns != .start or template.align_rows != .start or
-                (template.justify_items_at_start or template.justify_items_at_center or template.align_items_at_center))
-                return error.UnsupportedGridScope;
-            break :upper .{ .container = .{
-                .columns = if (template.subgrid_columns) .subgrid else .{ .independent = template.columns },
-                .rows = if (template.rows.len != 0) template.rows else &subgrid_default_row,
-                .column_gap = if (template.subgrid_columns) (if (template.subgrid_column_gap) |gap| gap * subpixels_per_px else null) else template.column_gap * subpixels_per_px,
-                .row_gap = template.row_gap * subpixels_per_px,
-                .min_content_block = if (i == 0) root_geom.height_bounds.min * subpixels_per_px else 0,
-                .block_start_padding = if (i == 0) root_geom.content_inset.top * subpixels_per_px else if (centered) pad.top * subpixels_per_px else 0,
-                .block_end_padding = if (i == 0) root_geom.content_inset.bottom * subpixels_per_px else if (centered) pad.bottom * subpixels_per_px else 0,
-            } };
-        } else if (block_flow) leaf: {
-            // The scene keeps all rectangle outputs private until every row
-            // passes. Reuse the caller's idle preparation buffer for this
-            // first, non-publishing ordinary flow measurement.
-            flow_probes[i] = .{ .block = block, .opt = opt, .scratch = prepared };
-            break :leaf .{ .leaf = .{ .ctx = &flow_probes[i], .measure = SubgridFlowProbe.measure } };
-        } else .{ .leaf = .{ .ctx = block, .measure = subgridEmptyMeasure } } };
+        nodes[i] = .{
+            .parent = block.grid_owner,
+            .placement = placement,
+            .centered_inline = center,
+            .content = if (block.grid_template) |template| upper: {
+                if (block.content_height != null or template.column_repeat != null or template.row_repeat != null or
+                    template.column_gap > max_viewport_axis or template.row_gap > max_viewport_axis or
+                    (template.subgrid_column_gap orelse 0) > max_viewport_axis or template.auto_columns.len != 0 or template.auto_rows.len != 0 or template.mode != .row_sparse or
+                    template.align_columns != .start or template.align_rows != .start or
+                    (template.justify_items_at_start or template.justify_items_at_center or template.align_items_at_center))
+                    return error.UnsupportedGridScope;
+                break :upper .{ .container = .{
+                    .columns = if (template.subgrid_columns) .subgrid else .{ .independent = template.columns },
+                    .rows = if (template.rows.len != 0) template.rows else &subgrid_default_row,
+                    .column_gap = if (template.subgrid_columns) (if (template.subgrid_column_gap) |gap| gap * subpixels_per_px else null) else template.column_gap * subpixels_per_px,
+                    .row_gap = template.row_gap * subpixels_per_px,
+                    .min_content_block = if (i == 0) root_geom.height_bounds.min * subpixels_per_px else 0,
+                    .block_start_padding = if (i == 0) root_geom.content_inset.top * subpixels_per_px else if (centered) pad.top * subpixels_per_px else 0,
+                    .block_end_padding = if (i == 0) root_geom.content_inset.bottom * subpixels_per_px else if (centered) pad.bottom * subpixels_per_px else 0,
+                } };
+            } else if (block_flow) leaf: {
+                // The scene keeps all rectangle outputs private until every row
+                // passes. Reuse the caller's idle preparation buffer for this
+                // first, non-publishing ordinary flow measurement.
+                flow_probes[i] = .{ .block = block, .opt = opt, .scratch = prepared };
+                break :leaf .{ .leaf = .{ .ctx = &flow_probes[i], .measure = SubgridFlowProbe.measure } };
+            } else .{ .leaf = .{ .ctx = block, .measure = subgridEmptyMeasure } },
+        };
     }
     var rects: [64]grid.Rect = undefined;
     const measured = subgrid_scene.format(nodes[0..blocks.len], root_width * subpixels_per_px, rects[0..blocks.len]) catch return error.UnsupportedGridScope;
@@ -1589,7 +1594,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
         }
         const measured_fractional_body = (host.fractional_track_leaf and host.fractional_track_body) or host.exact_sidebar_nav_item;
         if (measured_fractional_body) {
-            if (count > (if (host.fractional_track_leaf) @as(usize,64) else 4) or host.content_height != null or host.relative_height != null or used_width[original] == 0)
+            if (count > (if (host.fractional_track_leaf) @as(usize, 64) else 4) or host.content_height != null or host.relative_height != null or used_width[original] == 0)
                 return error.UnsupportedFlexDescendantFlow;
             precise_rows[original] = true;
             var row_root: ?usize = null;
@@ -1680,7 +1685,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
                     if ((!child.precise_ordinary_row and !(host.exact_sidebar_nav_item and child.proven_nav_row)) or
                         row_root != null or child.content_height != null or
                         row.direction != .row or row.wrap or row.wrap_reverse or
-                        row.justify != (if (host.exact_sidebar_nav_item) @as(flex_rows.Justify,.start) else .space_between) or row.alignment != .center)
+                        row.justify != (if (host.exact_sidebar_nav_item) @as(flex_rows.Justify, .start) else .space_between) or row.alignment != .center)
                         return error.UnsupportedFlexDescendantFlow;
                     row_root = j;
                 } else if (child.content_height == null and !direct_text) {
@@ -1752,7 +1757,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
         const y_64 = @as(u64, item.y_64) + owner.y_64 + owner.model.content_inset.top * subpixels_per_px;
         if ((!precise_rows[owner_id] and (y_64 % subpixels_per_px != 0 or item.height_64 % subpixels_per_px != 0 or item.inline_offset_px64 != 0)) or
             x * subpixels_per_px + item.inline_offset_px64 + item.model.exactWidth() +
-            item.model.content_inset.horizontal() * subpixels_per_px > @as(u64, opt.width) * subpixels_per_px or
+                item.model.content_inset.horizontal() * subpixels_per_px > @as(u64, opt.width) * subpixels_per_px or
             y_64 + item.height_64 > @as(u64, max_document_height) * subpixels_per_px)
             return error.UnsupportedFlexDescendantFlow;
         item.x = @intCast(x);
@@ -1830,7 +1835,7 @@ fn measureOwnedIntrinsicRow(blocks: []const Block, owners: *const [max_blocks]?u
     var low_64: u64 = 0;
     var high_64: u64 = 0;
     var proof: OwnedRowProof = .{ .hints = undefined };
-    for (blocks[host + 1 ..], host + 1 ..) |direct, slot| {
+    for (blocks[host + 1 ..], host + 1..) |direct, slot| {
         if (owners[slot] != host or proof.skip(slot)) continue;
         if (row_slot) |row_idx| {
             var block = direct;
@@ -2413,9 +2418,7 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         if (holders[parent] or
             (if (item.sticky_intrinsic_member)
                 parent != 0 or !blocks[parent].sticky_fill_row or blocks[parent].flex_item or !item.nested_max_row
-            else if (item.sticky_fill_row) !blocks[parent].sticky_backdrop_row
-            else if (item.nested_max_row) (if (item.fixed_intrinsic_flex) !blocks[parent].fixed_nested_row else !blocks[parent].precise_ordinary_row)
-            else !blocks[parent].fit_auto_scroll))
+            else if (item.sticky_fill_row) !blocks[parent].sticky_backdrop_row else if (item.nested_max_row) (if (item.fixed_intrinsic_flex) !blocks[parent].fixed_nested_row else !blocks[parent].precise_ordinary_row) else !blocks[parent].fit_auto_scroll))
             return error.UnsupportedFlexDescendantFlow;
         const row = item.flex_row.?;
         const sizing = item.flex_sizing orelse FlexSizing{};
@@ -2436,8 +2439,9 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         }
         if (host_count == 7 or (if (item.nested_max_row)
             row.direction != .row or row.justify != .start or (row.alignment != .stretch and row.alignment != .center) or
-            item.content_width != null or item.relative_width != null or item.intrinsic_width != null
-        else row.direction != .column and (row.direction != .row or row.wrap or row.justify != .space_between or row.alignment != .center)) or row.wrap_reverse or item.kind != .text or
+                item.content_width != null or item.relative_width != null or item.intrinsic_width != null
+        else
+            row.direction != .column and (row.direction != .row or row.wrap or row.justify != .space_between or row.alignment != .center)) or row.wrap_reverse or item.kind != .text or
             item.text.len != 0 or item.fit_auto_scroll or (item.content_height != null and !item.sticky_fill_row) or item.relative_height != null or
             item.max_height != null or item.min_height != null or item.aspect_ratio != null or item.fractional_width != null or
             item.min_width != null or item.max_width != null or item.flow_parent != null or
@@ -2482,7 +2486,8 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         const host = blocks[i];
         if (widths[i] == 0 or (if (host.nested_max_row)
             widths[i] != outer[slots[i].?].measured_nested_row_inline_64.?
-        else false)) return error.UnsupportedFlexDescendantFlow;
+        else
+            false)) return error.UnsupportedFlexDescendantFlow;
         var local = opt;
         var sub: [25]Block = undefined;
         var ids: [25]usize = undefined;
@@ -2554,7 +2559,7 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
                         item.flex_row != null or item.sticky_transparent_member
                     else
                         !sub[owner].sticky_intrinsic_member or sub[owner].admitted_flex_owner != 0 or
-                        (item.flex_row != null and !item.sticky_transparent_member and !item.sticky_single_text_row)))
+                            (item.flex_row != null and !item.sticky_transparent_member and !item.sticky_single_text_row)))
                     return error.UnsupportedFlexDescendantFlow;
             }
             if (host.sticky_fill_row and (direct_items > 4 or owned_rows > 2))
@@ -3270,10 +3275,10 @@ fn plainOwnedFlowChild(block: Block) bool {
         block.admitted_flex_owner == null and block.grid_flow_contents.len == 0 and !block.owned_grid_flow_root and
         block.fractional_width == null and block.content_width == null and block.relative_width == null and
         block.min_width == null and (block.max_width == null or (block.capped_paragraph_panel and
-            block.max_width.? == .px and block.max_width.?.px > 0 and block.allow_nested_leading_margin and
-            block.text.len == 0 and block.content_height == null and block.border_edges == null and block.border_width == 0 and
-            std.meta.eql(block.padding orelse Insets{}, Insets{}) and block.margin.top == 0 and block.margin.left == 0 and
-            block.margin.right == 0)) and block.relative_height == null and
+        block.max_width.? == .px and block.max_width.?.px > 0 and block.allow_nested_leading_margin and
+        block.text.len == 0 and block.content_height == null and block.border_edges == null and block.border_width == 0 and
+        std.meta.eql(block.padding orelse Insets{}, Insets{}) and block.margin.top == 0 and block.margin.left == 0 and
+        block.margin.right == 0)) and block.relative_height == null and
         block.min_height == null and block.max_height == null and block.intrinsic_width == null and block.aspect_ratio == null and
         block.terminal_block_height_64 == null and block.replaced_line == null and block.replaced_block_height_64 == null and
         block.measured_compound_row == null and block.columns == null and block.floating == null and !block.flow_root and
@@ -3423,8 +3428,8 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
             owned_by[i] = if (blocks[parent].owned_grid_flow_root) parent else owned_by[parent];
         }
         if ((owned_by[i] != null and (!ownedGridFlowChild(block) or
-                ((blocks[owned_by[i].?].owned_grid_column and block.flow_parent == owned_by[i]) !=
-                    (block.owned_grid_column_order != null)))) or
+            ((blocks[owned_by[i].?].owned_grid_column and block.flow_parent == owned_by[i]) !=
+                (block.owned_grid_column_order != null)))) or
             (owned_by[i] == null and block.owned_grid_flow_leaf))
             return error.UnsupportedGridScope;
     }
@@ -3989,10 +3994,8 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
                 return error.UnsupportedGridScope;
         }
     }
-    const columns_axis: grid.Axis = .{ .tracks = columns, .available = width_64, .gap = .{ .px_64 = col_gap },
-        .equal_half_partition_witnessed = template.checked_dual_text_halves,
-        .alignment = template.align_columns, .pinned_equal_flex_rounding = template.pinned_equal_flex_rounding and
-            template.column_repeat == null and leading.columns == 0 and placement.columns == col_explicit };
+    const columns_axis: grid.Axis = .{ .tracks = columns, .available = width_64, .gap = .{ .px_64 = col_gap }, .equal_half_partition_witnessed = template.checked_dual_text_halves, .alignment = template.align_columns, .pinned_equal_flex_rounding = template.pinned_equal_flex_rounding and
+        template.column_repeat == null and leading.columns == 0 and placement.columns == col_explicit };
     if (columns.len != 0) _ = try grid.sizeTracks(columns_axis, &column_geometry);
     const has_indefinite_flex = height_64 == null and for (row_tracks) |track| {
         if (track == .flex) break true;
@@ -4003,7 +4006,7 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
             return error.UnsupportedGridScope;
         const finished_inline = column_geometry[0..columns.len];
         var measurements: [grid.max_items]grid_subgrid.RowContribution = undefined;
-        for (cells, selected, children, measurements[0..children.len]) |cell,item,child,*measurement| {
+        for (cells, selected, children, measurements[0..children.len]) |cell, item, child, *measurement| {
             if (child.relative_height != null or child.aspect_ratio != null or child.stretch.any() or
                 child.percent_padding.any() or child.floating != null or child.rtl_containing or
                 child.inline_grid_line != null or child.replaced_line != null or child.clipped_initial_indent != null or
@@ -4011,13 +4014,12 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
                 child.percent_margin.top != 0 or child.percent_margin.bottom != 0 or
                 (child.content_height == null and child.text.len != 0 and !child.grid_intrinsic_row_leaf))
                 return error.UnsupportedGridScope;
-            const area_width = gridAreaInlineWidth(finished_inline,cell.column,item.column_span);
-            const natural = try gridNaturalBlockContribution(child,area_width,opt);
-            measurement.* = .{.start=cell.row,.span=item.row_span,.maximum=natural};
+            const area_width = gridAreaInlineWidth(finished_inline, cell.column, item.column_span);
+            const natural = try gridNaturalBlockContribution(child, area_width, opt);
+            measurement.* = .{ .start = cell.row, .span = item.row_span, .maximum = natural };
         }
-        const settled = grid_subgrid.resolveIndefiniteSingleFlexRowsWithMinimum(row_tracks,row_gap,
-            measurements[0..children.len],model.height_bounds.min*subpixels_per_px) catch return error.UnsupportedGridScope;
-        @memcpy(computed_rows[0..settled.len],settled.tracks[0..settled.len]);
+        const settled = grid_subgrid.resolveIndefiniteSingleFlexRowsWithMinimum(row_tracks, row_gap, measurements[0..children.len], model.height_bounds.min * subpixels_per_px) catch return error.UnsupportedGridScope;
+        @memcpy(computed_rows[0..settled.len], settled.tracks[0..settled.len]);
         break :measured computed_rows[0..settled.len];
     } else ordinary: {
         try solveGridAutoTracks(row_tracks, height_64, row_gap, template.stretch_rows, cells, selected, children, column_geometry[0..columns.len], opt, false);
@@ -4167,12 +4169,12 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             }
             if (block.flex_row != null) {
                 const owned_contained_member = owned: {
-                    const containing_id=block.owned_contained_parent orelse break :owned false;
-                    const h=blocks[parent];
-                    const row=block.flex_row.?;
-                    if (h.id!=containing_id or h.owned_contained_child!=block.id or !h.flow_root or !h.clip_contained_child_overflow or
-                        h.flex_row!=null or h.content_height!=null or row.direction!=.column or row.wrap or row.wrap_reverse or block.flex_item or
-                        block.content_height!=null or block.relative_height!=null or block.min_height!=null or block.max_height!=null) return error.UnsupportedNestedFlex;
+                    const containing_id = block.owned_contained_parent orelse break :owned false;
+                    const h = blocks[parent];
+                    const row = block.flex_row.?;
+                    if (h.id != containing_id or h.owned_contained_child != block.id or !h.flow_root or !h.clip_contained_child_overflow or
+                        h.flex_row != null or h.content_height != null or row.direction != .column or row.wrap or row.wrap_reverse or block.flex_item or
+                        block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null) return error.UnsupportedNestedFlex;
                     break :owned true;
                 };
                 if (block.fixed_nested_row and
@@ -4621,9 +4623,8 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             const host = blocks[parent];
             const row = host.flex_row orelse return error.UnsupportedFlexDescendantFlow;
             const sizing = block.flex_sizing orelse FlexSizing{};
-            const verified = PairedCtaLayout.measure(ownership.owner,ownership.anchors,ownership.column_gap_64,ownership.before_64)
-                catch return error.UnsupportedFlexDescendantFlow;
-            if (!std.meta.eql(verified,ownership.*) or block.id != ownership.owner.id or
+            const verified = PairedCtaLayout.measure(ownership.owner, ownership.anchors, ownership.column_gap_64, ownership.before_64) catch return error.UnsupportedFlexDescendantFlow;
+            if (!std.meta.eql(verified, ownership.*) or block.id != ownership.owner.id or
                 host.id != ownership.owner.parent or !host.owned_nested_replaced_column or row.direction != .column or row.wrap or row.wrap_reverse or
                 !block.flex_item or block.admitted_flex_owner != parent or block.flow_parent != null or grid_area != null or
                 block.kind != .text or block.text.len != 0 or block.font != null or block.flex_row != null or
@@ -4633,13 +4634,13 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 block.aspect_ratio != null or block.replaced_column_height_64 != null or block.flex_flow_height_64 != null or
                 block.owned_column_flex_text != null or block.percent_padding.any() or model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
                 block.margin.left != 0 or block.margin.right != 0 or block.margin.bottom != 0 or block.margin.top < 0 or
-                @as(i64,block.margin.top)*subpixels_per_px != @as(i64,ownership.before_64) or block.auto_margin.left or block.auto_margin.right or
+                @as(i64, block.margin.top) * subpixels_per_px != @as(i64, ownership.before_64) or block.auto_margin.left or block.auto_margin.right or
                 block.flex_overflow != .visible or sizing.alignment_override != .center or
                 sizing.basis != .auto or sizing.grow != 0 or sizing.shrink != 1 or sizing.order != 0 or
                 verified.inline_64 > prepared[parent].model.exactWidth())
                 return error.UnsupportedFlexDescendantFlow;
             model.inline_px64 = verified.inline_64;
-            model.content_width = verified.inline_64/subpixels_per_px;
+            model.content_width = verified.inline_64 / subpixels_per_px;
         }
         if (block.owned_column_flex_text) |ownership| {
             const parent = container orelse return error.UnsupportedFlexDescendantFlow;
@@ -4790,8 +4791,10 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 if (later.flow_parent == i or later.grid_owner == i or later.admitted_flex_owner == i)
                     return error.UnsupportedGridScope;
             const fit = nested.measure(nested.ctx, .{
-                .parent_id = nested.parent_id, .source_id = nested.source_id,
-                .containing_px64 = prepared[parent].model.exactWidth(), .content_px64 = model.exactWidth(),
+                .parent_id = nested.parent_id,
+                .source_id = nested.source_id,
+                .containing_px64 = prepared[parent].model.exactWidth(),
+                .content_px64 = model.exactWidth(),
             }) orelse return error.UnsupportedGridScope;
             if (fit.inline_px64 != model.exactWidth() or fit.block_px64 == 0 or
                 fit.block_px64 > max_document_height * subpixels_per_px)
@@ -4867,7 +4870,10 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 opt.margin_collapse == null) return error.InvalidMetrics;
             const width_64 = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px;
             break :blk inline_grid_text.solveKnownAtomic(
-                @intCast(basis * subpixels_per_px), @intCast(width_64), @intCast(box_height_64), outer,
+                @intCast(basis * subpixels_per_px),
+                @intCast(width_64),
+                @intCast(box_height_64),
+                outer,
             ) orelse return error.InvalidMetrics;
         } else null;
         if (replaced_flex) |used| box_height_64 = used.block_64;
@@ -4932,8 +4938,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             const inline_size = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px;
             if (((grid_item_inline_center or grid_item_inline_end) and inline_size > area.width) or
                 (grid_item_block_center and box_height_64 > area.height)) return error.UnsupportedGridScope;
-            const inline_shift = if (replaced_flex) |used| used.margin_start_64 else if (grid_item_inline_end) area.width - inline_size else
-                if (grid_item_inline_center) (area.width - inline_size) / 2 else 0;
+            const inline_shift = if (replaced_flex) |used| used.margin_start_64 else if (grid_item_inline_end) area.width - inline_size else if (grid_item_inline_center) (area.width - inline_size) / 2 else 0;
             const block_shift = if (grid_item_block_center) (area.height - box_height_64) / 2 else 0;
             if ((grid_item_inline_center and (area.width - inline_size) % 2 != 0) or
                 (grid_item_block_center and (area.height - box_height_64) % 2 != 0)) return error.UnsupportedFractionalTrack;
@@ -4960,8 +4965,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         } else if (item.parent orelse block.flow_parent) |parent| {
             if (block.owned_grid_card_role == .card) {
                 if (prepared[parent].inline_offset_px64 != 0) return error.UnsupportedOwnedGridCard;
-                const extent = try OwnedGridCard.inlineEdges(prepared[parent].x * subpixels_per_px,
-                    prepared[parent].model.exactWidth(), @as(u32, @intCast(-block.margin.left)) * subpixels_per_px, opt.width * subpixels_per_px);
+                const extent = try OwnedGridCard.inlineEdges(prepared[parent].x * subpixels_per_px, prepared[parent].model.exactWidth(), @as(u32, @intCast(-block.margin.left)) * subpixels_per_px, opt.width * subpixels_per_px);
                 if (extent.width != item.model.exactWidth() + item.model.content_inset.horizontal() * subpixels_per_px)
                     return error.UnsupportedOwnedGridCard;
                 item.x = extent.x / subpixels_per_px;
@@ -5285,8 +5289,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             }
             const child_slot = sole orelse return error.UnsupportedOwnedGridCard;
             const child = &prepared[child_slot];
-            const used = try OwnedGridCard.cardFlow(inset.top * subpixels_per_px,
-                @as(u32, @intCast(-child.used_margin.top)) * subpixels_per_px, child.height_64);
+            const used = try OwnedGridCard.cardFlow(inset.top * subpixels_per_px, @as(u32, @intCast(-child.used_margin.top)) * subpixels_per_px, child.height_64);
             child.y_64 = used.y;
             owner.height_64 = used.height;
             owner.used_before = (MarginStrut{}).include64(used.collapsed_before);
@@ -5495,7 +5498,8 @@ fn placeOwnedTabStrip(blocks: []const Block, prepared: *[max_blocks]Prepared, ro
             return error.UnsupportedGridScope;
         authors[count] = .{
             .ids = .{ .item = blocks[i].id, .wrapper = blocks[i + 1].id, .link = link.id },
-            .label = link.text, .line_block_64 = link.font.?.advanceY(),
+            .label = link.text,
+            .line_block_64 = link.font.?.advanceY(),
             .padding_before_64 = link_inset.top * subpixels_per_px,
             .padding_after_64 = (link_inset.bottom - border.bottom) * subpixels_per_px,
             .border_after_64 = border.bottom * subpixels_per_px,
@@ -5510,14 +5514,17 @@ fn placeOwnedTabStrip(blocks: []const Block, prepared: *[max_blocks]Prepared, ro
     const ctx: Measure = .{ .blocks = blocks, .anchors = anchors[0..count] };
     var got: [16]tab_strip.UsedTab = undefined;
     const used = tab_strip.measure(.{
-        .scrollport_width_64 = owner.model.exactWidth(), .start_padding_64 = 0, .end_padding_64 = 0,
-        .gap_64 = row.tab_gap * subpixels_per_px, .row_border_after_64 = inset.bottom * subpixels_per_px,
+        .scrollport_width_64 = owner.model.exactWidth(),
+        .start_padding_64 = 0,
+        .end_padding_64 = 0,
+        .gap_64 = row.tab_gap * subpixels_per_px,
+        .row_border_after_64 = inset.bottom * subpixels_per_px,
         .row_margin_after_64 = @as(u32, @intCast(row.margin.bottom)) * subpixels_per_px,
-    }, authors[0..count], .{.ctx = &ctx,.width = Measure.width}, got[0..count]) catch return error.UnsupportedGridScope;
+    }, authors[0..count], .{ .ctx = &ctx, .width = Measure.width }, got[0..count]) catch return error.UnsupportedGridScope;
     owner.height_64 = used.row.height;
     owner.owns_children = true;
     for (got[0..count], sources[0..count]) |geometry, indices| {
-        for (indices, [_]tab_strip.Rect{geometry.flex_item, geometry.wrapper, geometry.anchor}, 0..) |at, g, depth| {
+        for (indices, [_]tab_strip.Rect{ geometry.flex_item, geometry.wrapper, geometry.anchor }, 0..) |at, g, depth| {
             const item = &prepared[at];
             item.x = if (depth == 0) g.x / subpixels_per_px else 0;
             item.inline_offset_px64 = if (depth == 0) @intCast(g.x % subpixels_per_px) else 0;
@@ -6450,7 +6457,8 @@ fn simpleWrapForBlock(block: Block) bool {
     if (block.capped_paragraph_text and !block.forced_break and block.white_space == .normal)
         return plainCommaPeriodWords(block.text);
     if ((block.grid_card_weighted_suffix or block.ordered_grid_summary_paragraph) and
-        !block.forced_break and block.white_space == .normal and block.text.len > 1) {
+        !block.forced_break and block.white_space == .normal and block.text.len > 1)
+    {
         const end = block.text.len - 1;
         const tail = block.text[end];
         if ((tail == '.' or (block.grid_card_weighted_suffix and (tail == ':' or tail == ';' or tail == ','))) and
@@ -7842,32 +7850,26 @@ test "sole fractional text flex item keeps its used inline width at space-betwee
     try std.testing.expectEqual(@as(usize, 1), boxes[1].line_count);
 }
 
-
 test "measured compound toolbar child retains exact owned geometry" {
     var b: [6]Block = .{
         .{ .id = 1, .text = "", .flex_row = .{} },
-        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0,
-           .content_width = 250, .flex_sizing = .{.shrink = 0} },
-        .{ .id = 3, .text = "", .flow_parent = 1, .precise_ordinary_row = true,
-           .flex_row = .{ .justify = .space_between, .alignment = .center } },
-        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 2,
-           .nested_max_row = true, .flex_row = .{ .column_gap = 8 } },
-        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 3,
-           .measured_compound_row = .{.width_64 = 7405, .height_64 = 1984} },
-        .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 3,
-           .content_width = 17, .content_height = 31 },
+        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .content_width = 250, .flex_sizing = .{ .shrink = 0 } },
+        .{ .id = 3, .text = "", .flow_parent = 1, .precise_ordinary_row = true, .flex_row = .{ .justify = .space_between, .alignment = .center } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 2, .nested_max_row = true, .flex_row = .{ .column_gap = 8 } },
+        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 3, .measured_compound_row = .{ .width_64 = 7405, .height_64 = 1984 } },
+        .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_width = 17, .content_height = 31 },
     };
-    const opt: Options = .{.width=300, .height=140,.outer=0,.padding=0,.gap=0,.margin_collapse=.{.before=false,.after=false}};
+    const opt: Options = .{ .width = 300, .height = 140, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{ .before = false, .after = false } };
     var boxes: [6]Box = undefined;
     var lines: [4]Line = undefined;
     _ = try layout(&b, opt, &boxes, &lines);
-    try std.testing.expectEqual(@as(u32, 7405),boxes[4].horizontal.?.width_px64);
-    try std.testing.expectEqual(@as(u32, 7405+512),boxes[5].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 7405), boxes[4].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 7405 + 512), boxes[5].horizontal.?.x_px64);
     try std.testing.expectEqual(@as(u32, 31), boxes[4].rect.height);
     const old = boxes;
     b[5].content_height = 39;
-    try std.testing.expectError(error.UnsupportedFlexDescendantFlow,layout(&b,opt,&boxes,&lines));
-    try std.testing.expectEqualDeep(old,boxes);
+    try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&b, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(old, boxes);
 }
 
 test "fractional border-box tracks keep one subpixel of actual positive auto margin" {
@@ -7876,17 +7878,10 @@ test "fractional border-box tracks keep one subpixel of actual positive auto mar
     const blocks: [4]Block = .{
         .{ .id = 1, .text = "", .padding = .{ .left = 12, .right = 12 } },
         .{ .id = 2, .text = "", .flow_parent = 0, .flex_row = .{ .wrap = true }, .margin = .{ .left = -12, .right = -12 } },
-        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true,
-           .fractional_width = .{ .significand = 1666666667, .scale = 8, .unit = .percent },
-           .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 },
-           .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 } },
-        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true,
-           .fractional_width = .{ .significand = 8333333333, .scale = 8, .unit = .percent },
-           .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 },
-           .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 }, .auto_margin = .{ .left = true } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_width = .{ .significand = 1666666667, .scale = 8, .unit = .percent }, .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_width = .{ .significand = 8333333333, .scale = 8, .unit = .percent }, .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 }, .auto_margin = .{ .left = true } },
     };
-    const opt: Options = .{ .width = width, .height = 90, .outer = 0, .gap = 0, .padding = 0,
-        .margin_collapse = .{ .before = false, .after = false } };
+    const opt: Options = .{ .width = width, .height = 90, .outer = 0, .gap = 0, .padding = 0, .margin_collapse = .{ .before = false, .after = false } };
     var boxes: [blocks.len]Box = undefined;
     var lines: [1]Line = undefined;
     _ = try layout(&blocks, opt, &boxes, &lines);
@@ -7901,19 +7896,12 @@ test "ordinary auto-width child uses fractional containing inline basis and inhe
     const blocks: [6]Block = .{
         .{ .id = 1, .text = "", .padding = .{ .left = 12, .right = 12 } },
         .{ .id = 2, .text = "", .flow_parent = 0, .flex_row = .{ .wrap = true }, .margin = .{ .left = -12, .right = -12 } },
-        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true,
-           .fractional_width = .{ .significand = 1666666667, .scale = 8, .unit = .percent },
-           .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 },
-           .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 } },
-        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_track_body = true,
-           .fractional_width = .{ .significand = 8333333333, .scale = 8, .unit = .percent },
-           .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 },
-           .padding = .{ .left = 6, .right = 6 }, .auto_margin = .{ .left = true } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_width = .{ .significand = 1666666667, .scale = 8, .unit = .percent }, .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_track_body = true, .fractional_width = .{ .significand = 8333333333, .scale = 8, .unit = .percent }, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 }, .auto_margin = .{ .left = true } },
         .{ .id = 5, .text = "", .flow_parent = 3, .content_height = 31 },
         .{ .id = 6, .text = "", .content_height = 8 },
     };
-    const opt: Options = .{ .width = width, .height = 90, .outer = 0, .gap = 0, .padding = 0,
-        .margin_collapse = .{ .before = false, .after = false } };
+    const opt: Options = .{ .width = width, .height = 90, .outer = 0, .gap = 0, .padding = 0, .margin_collapse = .{ .before = false, .after = false } };
     var boxes: [blocks.len]Box = undefined;
     var lines: [1]Line = undefined;
     _ = try layout(&blocks, opt, &boxes, &lines);
@@ -7927,21 +7915,13 @@ test "fractional width reaches primary row far-edge placement before paint proje
     const blocks: [7]Block = .{
         .{ .id = 1, .text = "", .padding = .{ .left = 12, .right = 12 } },
         .{ .id = 2, .text = "", .flow_parent = 0, .flex_row = .{ .wrap = true }, .margin = .{ .left = -12, .right = -12 } },
-        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true,
-           .fractional_width = .{ .significand = 1666666667, .scale = 8, .unit = .percent },
-           .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 },
-           .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 } },
-        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_track_body = true,
-           .fractional_width = .{ .significand = 8333333333, .scale = 8, .unit = .percent },
-           .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 },
-           .padding = .{ .left = 6, .right = 6 }, .auto_margin = .{ .left = true } },
-        .{ .id = 5, .text = "", .flow_parent = 3, .precise_ordinary_row = true,
-           .flex_row = .{.justify=.space_between,.alignment=.center} },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_width = .{ .significand = 1666666667, .scale = 8, .unit = .percent }, .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_track_body = true, .fractional_width = .{ .significand = 8333333333, .scale = 8, .unit = .percent }, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 }, .auto_margin = .{ .left = true } },
+        .{ .id = 5, .text = "", .flow_parent = 3, .precise_ordinary_row = true, .flex_row = .{ .justify = .space_between, .alignment = .center } },
         .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 4, .content_height = 31, .content_width = 32 },
         .{ .id = 7, .text = "", .flex_item = true, .admitted_flex_owner = 4, .content_height = 15, .content_width = 9 },
     };
-    const opt: Options = .{ .width = width, .height = 90, .outer = 0, .gap = 0, .padding = 0,
-        .margin_collapse = .{ .before = false, .after = false } };
+    const opt: Options = .{ .width = width, .height = 90, .outer = 0, .gap = 0, .padding = 0, .margin_collapse = .{ .before = false, .after = false } };
     var boxes: [blocks.len]Box = undefined;
     var lines: [1]Line = undefined;
     _ = try layout(&blocks, opt, &boxes, &lines);
@@ -7953,58 +7933,49 @@ test "fractional width reaches primary row far-edge placement before paint proje
 
 test "fractional sidebar width travels through auto-width shell and auto overflow stretch" {
     const b: [8]Block = .{
-        .{ .id=1,.text="",.padding=.{.left=12,.right=12} },
-        .{ .id=2,.text="",.flow_parent=0,.flex_row=.{.wrap=true},.margin=.{.left=-12,.right=-12} },
-        .{ .id=3,.text="",.flex_item=true,.admitted_flex_owner=1,.fractional_track_leaf=true,
-           .fractional_width=.{.significand=1666666667,.scale=8,.unit=.percent},.content_height=31,.box_sizing=.border_box,
-           .max_width=.{.percent=100},.flex_sizing=.{.shrink=0},.padding=.{.left=6,.right=6} },
-        .{ .id=4,.text="",.flex_item=true,.admitted_flex_owner=1,.fractional_track_leaf=true,.fractional_track_body=true,
-           .fractional_width=.{.significand=8333333333,.scale=8,.unit=.percent},.box_sizing=.border_box,
-           .max_width=.{.percent=100},.flex_sizing=.{.shrink=0},.padding=.{.left=6,.right=6},.auto_margin=.{.left=true} },
-        .{ .id=5,.text="",.flow_parent=3,.padding=.{.left=2,.right=2,.top=1,.bottom=1} },
-        .{ .id=6,.text="",.flow_parent=4,.fit_auto_scroll=true,.flex_overflow=.scrollable,
-           .padding=.{.left=4,.right=4,.top=3,.bottom=3},.flex_row=.{.direction=.column,.row_gap=3} },
-        .{ .id=7,.text="",.flex_item=true,.admitted_flex_owner=5,.content_height=31 },
-        .{ .id=8,.text="",.flex_item=true,.admitted_flex_owner=5,.content_height=13,.content_width=21 },
+        .{ .id = 1, .text = "", .padding = .{ .left = 12, .right = 12 } },
+        .{ .id = 2, .text = "", .flow_parent = 0, .flex_row = .{ .wrap = true }, .margin = .{ .left = -12, .right = -12 } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_width = .{ .significand = 1666666667, .scale = 8, .unit = .percent }, .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_track_body = true, .fractional_width = .{ .significand = 8333333333, .scale = 8, .unit = .percent }, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 }, .auto_margin = .{ .left = true } },
+        .{ .id = 5, .text = "", .flow_parent = 3, .padding = .{ .left = 2, .right = 2, .top = 1, .bottom = 1 } },
+        .{ .id = 6, .text = "", .flow_parent = 4, .fit_auto_scroll = true, .flex_overflow = .scrollable, .padding = .{ .left = 4, .right = 4, .top = 3, .bottom = 3 }, .flex_row = .{ .direction = .column, .row_gap = 3 } },
+        .{ .id = 7, .text = "", .flex_item = true, .admitted_flex_owner = 5, .content_height = 31 },
+        .{ .id = 8, .text = "", .flex_item = true, .admitted_flex_owner = 5, .content_height = 13, .content_width = 21 },
     };
-    const opt: Options = .{.width=1280,.height=90,.outer=0,.gap=0,.padding=0,.margin_collapse=.{.before=false,.after=false}};
-    var boxes:[b.len]Box=undefined;var lines:[1]Line=undefined;
-    _=try layout(&b,opt,&boxes,&lines);
-    try std.testing.expectEqual(@as(u32,14166),boxes[5].horizontal.?.x_px64);
-    try std.testing.expectEqual(@as(u32,67242),boxes[5].horizontal.?.width_px64);
-    try std.testing.expectEqual(@as(u32,14422),boxes[6].horizontal.?.x_px64);
-    try std.testing.expectEqual(@as(u32,66730),boxes[6].horizontal.?.width_px64);
+    const opt: Options = .{ .width = 1280, .height = 90, .outer = 0, .gap = 0, .padding = 0, .margin_collapse = .{ .before = false, .after = false } };
+    var boxes: [b.len]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&b, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 14166), boxes[5].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 67242), boxes[5].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 14422), boxes[6].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 66730), boxes[6].horizontal.?.width_px64);
 }
 
 test "two fractional sidebar flex contexts own their nested rows and preserve exact right edges" {
     const b: [12]Block = .{
-        .{ .id=1,.text="",.padding=.{.left=12,.right=12} },
-        .{ .id=2,.text="",.flow_parent=0,.flex_row=.{.wrap=true},.margin=.{.left=-12,.right=-12} },
-        .{ .id=3,.text="",.flex_item=true,.admitted_flex_owner=1,.fractional_track_leaf=true,
-           .fractional_width=.{.significand=1666666667,.scale=8,.unit=.percent},.content_height=31,.box_sizing=.border_box,
-           .max_width=.{.percent=100},.flex_sizing=.{.shrink=0},.padding=.{.left=6,.right=6} },
-        .{ .id=4,.text="",.flex_item=true,.admitted_flex_owner=1,.fractional_track_leaf=true,.fractional_track_body=true,
-           .fractional_width=.{.significand=8333333333,.scale=8,.unit=.percent},.box_sizing=.border_box,
-           .max_width=.{.percent=100},.flex_sizing=.{.shrink=0},.padding=.{.left=6,.right=6},.auto_margin=.{.left=true} },
-        .{ .id=5,.text="",.flow_parent=3,.padding=.{.left=2,.right=2,.top=1,.bottom=1} },
-        .{ .id=6,.text="",.flow_parent=4,.fit_auto_scroll=true,.flex_overflow=.scrollable,
-           .padding=.{.left=4,.right=4,.top=3,.bottom=3},.flex_row=.{.direction=.column,.row_gap=3} },
-        .{ .id=7,.text="",.flex_item=true,.admitted_flex_owner=5,.padding=.{.left=2,.right=2,.top=1,.bottom=1},
-           .flex_row=.{.justify=.space_between,.alignment=.center} },
-        .{ .id=8,.text="",.flex_item=true,.admitted_flex_owner=6,.content_height=14,.content_width=23 },
-        .{ .id=9,.text="",.flex_item=true,.admitted_flex_owner=6,.content_height=16,.content_width=10 },
-        .{ .id=10,.text="",.flex_item=true,.admitted_flex_owner=5,.flex_row=.{.direction=.column,.wrap=true,.row_gap=2} },
-        .{ .id=11,.text="",.flex_item=true,.admitted_flex_owner=9,.content_height=31 },
-        .{ .id=12,.text="",.flex_item=true,.admitted_flex_owner=9,.content_height=13,.content_width=21 },
+        .{ .id = 1, .text = "", .padding = .{ .left = 12, .right = 12 } },
+        .{ .id = 2, .text = "", .flow_parent = 0, .flex_row = .{ .wrap = true }, .margin = .{ .left = -12, .right = -12 } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_width = .{ .significand = 1666666667, .scale = 8, .unit = .percent }, .content_height = 31, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .fractional_track_leaf = true, .fractional_track_body = true, .fractional_width = .{ .significand = 8333333333, .scale = 8, .unit = .percent }, .box_sizing = .border_box, .max_width = .{ .percent = 100 }, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 6, .right = 6 }, .auto_margin = .{ .left = true } },
+        .{ .id = 5, .text = "", .flow_parent = 3, .padding = .{ .left = 2, .right = 2, .top = 1, .bottom = 1 } },
+        .{ .id = 6, .text = "", .flow_parent = 4, .fit_auto_scroll = true, .flex_overflow = .scrollable, .padding = .{ .left = 4, .right = 4, .top = 3, .bottom = 3 }, .flex_row = .{ .direction = .column, .row_gap = 3 } },
+        .{ .id = 7, .text = "", .flex_item = true, .admitted_flex_owner = 5, .padding = .{ .left = 2, .right = 2, .top = 1, .bottom = 1 }, .flex_row = .{ .justify = .space_between, .alignment = .center } },
+        .{ .id = 8, .text = "", .flex_item = true, .admitted_flex_owner = 6, .content_height = 14, .content_width = 23 },
+        .{ .id = 9, .text = "", .flex_item = true, .admitted_flex_owner = 6, .content_height = 16, .content_width = 10 },
+        .{ .id = 10, .text = "", .flex_item = true, .admitted_flex_owner = 5, .flex_row = .{ .direction = .column, .wrap = true, .row_gap = 2 } },
+        .{ .id = 11, .text = "", .flex_item = true, .admitted_flex_owner = 9, .content_height = 31 },
+        .{ .id = 12, .text = "", .flex_item = true, .admitted_flex_owner = 9, .content_height = 13, .content_width = 21 },
     };
-    const opt: Options = .{.width=1280,.height=90,.outer=0,.gap=0,.padding=0,.margin_collapse=.{.before=false,.after=false}};
-    var boxes:[b.len]Box=undefined;var lines:[1]Line=undefined;
-    _=try layout(&b,opt,&boxes,&lines);
-    try std.testing.expectEqual(@as(u32,66730),boxes[6].horizontal.?.width_px64);
-    try std.testing.expectEqual(@as(u32,14550),boxes[7].horizontal.?.x_px64);
-    try std.testing.expectEqual(@as(u32,80384),boxes[8].horizontal.?.x_px64);
-    try std.testing.expectEqual(@as(u32,66730),boxes[10].horizontal.?.width_px64);
-    try std.testing.expectEqual(@as(u32,25),boxes[10].rect.y);
+    const opt: Options = .{ .width = 1280, .height = 90, .outer = 0, .gap = 0, .padding = 0, .margin_collapse = .{ .before = false, .after = false } };
+    var boxes: [b.len]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&b, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 66730), boxes[6].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 14550), boxes[7].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 80384), boxes[8].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 66730), boxes[10].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 25), boxes[10].rect.y);
 }
 
 test "an authored letter-hyphen-letter opportunity keeps the hyphen on its native line" {
@@ -8013,18 +7984,23 @@ test "an authored letter-hyphen-letter opportunity keeps the hyphen on its nativ
     const intrinsic = try intrinsicInlineSize(block);
     try std.testing.expectEqual(@as(u32, 15 * subpixels_per_px), intrinsic.min_64);
     try std.testing.expectEqual(@as(u32, 25 * subpixels_per_px), intrinsic.max_64);
-    var boxes: [1]Box = undefined; var lines: [3]Line = undefined;
-    _ = try layout(&.{block}, .{.width=40,.height=55,.outer=0,.padding=0,.gap=0}, &boxes, &lines);
-    try std.testing.expectEqual(@as(usize,2),boxes[0].line_count);
-    try std.testing.expectEqual(@as(usize,3),lines[0].byte_end);
-    try std.testing.expectEqual(@as(usize,3),lines[1].byte_start);
-    try std.testing.expectEqual(@as(usize,5),lines[1].byte_end);
+    var boxes: [1]Box = undefined;
+    var lines: [3]Line = undefined;
+    _ = try layout(&.{block}, .{ .width = 40, .height = 55, .outer = 0, .padding = 0, .gap = 0 }, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 2), boxes[0].line_count);
+    try std.testing.expectEqual(@as(usize, 3), lines[0].byte_end);
+    try std.testing.expectEqual(@as(usize, 3), lines[1].byte_start);
+    try std.testing.expectEqual(@as(usize, 5), lines[1].byte_end);
 }
 
 test "text box metrics transfer signed leading and retain fractional cap" {
     const face: FaceMetrics = .{
-        .face_id = 1, .ascent_64 = 3867, .descent_64 = 1049, .cap_height_64 = 2826,
-        .normal_line_height = 77, .advances_64 = @splat(64),
+        .face_id = 1,
+        .ascent_64 = 3867,
+        .descent_64 = 1049,
+        .cap_height_64 = 2826,
+        .normal_line_height = 77,
+        .advances_64 = @splat(64),
     };
     var trim: TextBoxTrim = .{ .start = true, .end = true, .cap_start = true, .alphabetic_end = false };
     try std.testing.expectEqual([2]i64{ 2826, 1024 }, trim.extents(face, 4096).?);
@@ -8111,20 +8087,20 @@ test "measured min-content rows aggregate same-span planned increases and do not
     const cells = [_]grid.Cell{ .{ .row = 0, .column = 0 }, .{ .row = 1, .column = 0 }, .{ .row = 2, .column = 0 }, .{ .row = 0, .column = 1 }, .{ .row = 1, .column = 2 } };
     const items = [_]grid.Item{ .{}, .{}, .{}, .{ .row_span = 2 }, .{ .row_span = 2 } };
     var rows: [3]grid.Track = .{ .min_content, .min_content, .auto };
-    try solveMeasuredMinContentRows(&rows, null, 4*64, true, &cells, &items, &source, &.{}, opt);
-    try std.testing.expectEqual(@as(u32,19*64), rows[0].fixed.px_64);
-    try std.testing.expectEqual(@as(u32,37*64), rows[1].fixed.px_64);
-    try std.testing.expectEqual(@as(u32,39*64), rows[2].fixed.px_64);
+    try solveMeasuredMinContentRows(&rows, null, 4 * 64, true, &cells, &items, &source, &.{}, opt);
+    try std.testing.expectEqual(@as(u32, 19 * 64), rows[0].fixed.px_64);
+    try std.testing.expectEqual(@as(u32, 37 * 64), rows[1].fixed.px_64);
+    try std.testing.expectEqual(@as(u32, 39 * 64), rows[2].fixed.px_64);
     var swapped_cells = cells;
     var swapped_source = source;
     std.mem.swap(grid.Cell, &swapped_cells[3], &swapped_cells[4]);
     std.mem.swap(Block, &swapped_source[3], &swapped_source[4]);
     var reordered: [3]grid.Track = .{ .min_content, .min_content, .auto };
-    try solveMeasuredMinContentRows(&reordered, null, 4*64, true, &swapped_cells, &items, &swapped_source, &.{}, opt);
-    try std.testing.expectEqualDeep(rows,reordered);
+    try solveMeasuredMinContentRows(&reordered, null, 4 * 64, true, &swapped_cells, &items, &swapped_source, &.{}, opt);
+    try std.testing.expectEqualDeep(rows, reordered);
     var only_min: [3]grid.Track = @splat(.min_content);
-    try solveMeasuredMinContentRows(&only_min, 120*64, 4*64, true, cells[0..3], items[0..3], source[0..3], &.{}, opt);
-    try std.testing.expectEqual(@as(u32,18*64), only_min[2].fixed.px_64);
+    try solveMeasuredMinContentRows(&only_min, 120 * 64, 4 * 64, true, cells[0..3], items[0..3], source[0..3], &.{}, opt);
+    try std.testing.expectEqual(@as(u32, 18 * 64), only_min[2].fixed.px_64);
 }
 
 test "a proved inline replacement participates in flex line size and keeps its fractional owner region" {
@@ -8334,7 +8310,8 @@ test "owned grid flow lays out nested text at the solved fractional column span"
     var blocks = [_]Block{
         .{ .id = 1, .text = "", .grid_template = .{ .columns = &columns, .rows = &.{} } },
         .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{ .authored = .{
-            .column_start = .{ .positive = 2 }, .column_end = .{ .span = 2 },
+            .column_start = .{ .positive = 2 },
+            .column_end = .{ .span = 2 },
         } }, .owned_grid_flow_root = true },
         .{ .id = 3, .text = "", .flow_parent = 1, .owned_grid_flow_leaf = true, .padding = .{ .left = 3, .right = 2 } },
         .{ .id = 4, .text = "AAAA AAAA AAAA", .font = &font, .flow_parent = 2, .owned_grid_flow_leaf = true },
@@ -8350,8 +8327,8 @@ test "owned grid flow lays out nested text at the solved fractional column span"
     const span = boxes[1].horizontal.?;
     try std.testing.expect(span.width_px64 % 64 != 0 and span.x_px64 % 64 != 0);
     try std.testing.expectEqual(span.width_px64, boxes[2].horizontal.?.width_px64);
-    try std.testing.expectEqual(span.width_px64 - 5*64, boxes[3].horizontal.?.width_px64);
-    try std.testing.expectEqual(span.x_px64 + 3*64, boxes[3].horizontal.?.x_px64);
+    try std.testing.expectEqual(span.width_px64 - 5 * 64, boxes[3].horizontal.?.width_px64);
+    try std.testing.expectEqual(span.x_px64 + 3 * 64, boxes[3].horizontal.?.x_px64);
     try std.testing.expectEqual(@as(u32, 33), boxes[4].rect.y);
     try std.testing.expect(lines[0].font.?.x_64 >= boxes[3].horizontal.?.x_px64);
     opt.width = 161;
@@ -8506,7 +8483,6 @@ test "a shared collapsed margin strut preserves fractional maxima and both signs
     try std.testing.expectEqual(@as(i32, 19 * 64 + 32), source.merge(ten.include(-3)).value64());
 }
 
-
 test "Grid ordered column keeps exact source slots and noncollapsing flex margins" {
     const track: grid.Track = .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = 1_000_000 } };
     var scene = [_]Block{
@@ -8562,7 +8538,7 @@ test "owned start-aligned members preserve signed origin and shaped exact widths
     const unit = subpixels_per_px;
     const opt: Options = .{ .width = 80, .height = 200, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
     const font = TextMetrics{
-        .face = .{ .face_id = 1, .normal_line_height = 16, .ascent_64 = 11*unit, .descent_64 = 3*unit, .advances_64 = @splat(5*unit + 17) },
+        .face = .{ .face_id = 1, .normal_line_height = 16, .ascent_64 = 11 * unit, .descent_64 = 3 * unit, .advances_64 = @splat(5 * unit + 17) },
         .line_height = 16,
         .font_px = 14,
     };
@@ -8579,8 +8555,8 @@ test "owned start-aligned members preserve signed origin and shaped exact widths
     try std.testing.expectEqual(@as(u32, 80), boxes[1].rect.width);
     try std.testing.expectEqual(@as(u32, 13), boxes[2].id);
     try std.testing.expectEqual(@as(u32, 0), boxes[2].rect.x);
-    try std.testing.expectEqual(@as(u32, 5*unit + 3*(5*unit + 17)), boxes[2].horizontal.?.width_px64);
-    try std.testing.expectEqual(@as(u32, 5*unit), lines[0].font.?.x_64);
+    try std.testing.expectEqual(@as(u32, 5 * unit + 3 * (5 * unit + 17)), boxes[2].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 5 * unit), lines[0].font.?.x_64);
     try std.testing.expectEqual(@as(u32, 80), boxes[3].rect.width);
     try std.testing.expectEqual(@as(u32, 20), boxes[3].rect.y);
     try std.testing.expectEqual(@as(usize, 2), boxes[3].line_count);
@@ -8594,13 +8570,9 @@ test "owned start-aligned members preserve signed origin and shaped exact widths
 
 test "sticky fill row rebinds a second owned intrinsic row from real leaf sizes" {
     var blocks = [_]Block{
-        .{ .id = 1, .text = "", .sticky_backdrop_row = true, .content_height = 64,
-            .padding = .{ .left = 5, .right = 7 }, .flex_row = .{ .alignment = .center, .justify = .space_between } },
-        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .sticky_fill_row = true,
-            .relative_width = 100, .box_sizing = .border_box, .content_height = 64,
-            .flex_row = .{ .alignment = .center, .justify = .space_between, .column_gap = 12 } },
-        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .sticky_intrinsic_member = true,
-            .nested_max_row = true, .flex_row = .{ .alignment = .center, .column_gap = 3 } },
+        .{ .id = 1, .text = "", .sticky_backdrop_row = true, .content_height = 64, .padding = .{ .left = 5, .right = 7 }, .flex_row = .{ .alignment = .center, .justify = .space_between } },
+        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .sticky_fill_row = true, .relative_width = 100, .box_sizing = .border_box, .content_height = 64, .flex_row = .{ .alignment = .center, .justify = .space_between, .column_gap = 12 } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .sticky_intrinsic_member = true, .nested_max_row = true, .flex_row = .{ .alignment = .center, .column_gap = 3 } },
         .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 2, .content_width = 20, .content_height = 20 },
         .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 2, .content_width = 24, .content_height = 12, .margin = .{ .left = 4 } },
         .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 1, .content_width = 28, .content_height = 10 },
@@ -8624,22 +8596,17 @@ test "sticky fill row rebinds a second owned intrinsic row from real leaf sizes"
 test "sticky fill preserves centered versions action and shaped fractional line" {
     const unit = subpixels_per_px;
     const font: TextMetrics = .{
-        .face = .{ .face_id = 71, .ascent_64 = 10 * unit, .descent_64 = 3 * unit, .normal_line_height = 18, .advances_64 = @splat(7*unit + 1) },
-        .font_px = 13, .line_height = 30,
+        .face = .{ .face_id = 71, .ascent_64 = 10 * unit, .descent_64 = 3 * unit, .normal_line_height = 18, .advances_64 = @splat(7 * unit + 1) },
+        .font_px = 13,
+        .line_height = 30,
     };
     var blocks = [_]Block{
-        .{ .id = 1, .text = "", .sticky_backdrop_row = true, .content_height = 64,
-            .padding = .{ .left = 5, .right = 7 }, .flex_row = .{ .alignment = .center, .justify = .space_between } },
-        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .sticky_fill_row = true,
-            .relative_width = 100, .box_sizing = .border_box, .content_height = 64,
-            .flex_row = .{ .alignment = .center, .justify = .space_between, .column_gap = 12 } },
-        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .sticky_intrinsic_member = true,
-            .nested_max_row = true, .flex_row = .{ .alignment = .stretch, .column_gap = 3 } },
+        .{ .id = 1, .text = "", .sticky_backdrop_row = true, .content_height = 64, .padding = .{ .left = 5, .right = 7 }, .flex_row = .{ .alignment = .center, .justify = .space_between } },
+        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .sticky_fill_row = true, .relative_width = 100, .box_sizing = .border_box, .content_height = 64, .flex_row = .{ .alignment = .center, .justify = .space_between, .column_gap = 12 } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .sticky_intrinsic_member = true, .nested_max_row = true, .flex_row = .{ .alignment = .stretch, .column_gap = 3 } },
         .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 2, .content_width = 20, .content_height = 48 },
-        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 2, .sticky_single_text_row = true,
-            .flex_row = .{ .alignment = .center, .justify = .center } },
-        .{ .id = 7, .text = "v19.3", .font = &font, .white_space = .nowrap, .kind = .link, .precise_ordinary_text = true, .flex_item = true, .admitted_flex_owner = 4,
-            .sticky_row_action_text = true, .margin = .{ .left = 4 }, .padding = .{ .top = 8, .bottom = 8 } },
+        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 2, .sticky_single_text_row = true, .flex_row = .{ .alignment = .center, .justify = .center } },
+        .{ .id = 7, .text = "v19.3", .font = &font, .white_space = .nowrap, .kind = .link, .precise_ordinary_text = true, .flex_item = true, .admitted_flex_owner = 4, .sticky_row_action_text = true, .margin = .{ .left = 4 }, .padding = .{ .top = 8, .bottom = 8 } },
         .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 1, .content_width = 28, .content_height = 10 },
     };
     const opt: Options = .{ .width = 180, .height = 80, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
@@ -8647,8 +8614,8 @@ test "sticky fill preserves centered versions action and shaped fractional line"
     var lines: [1]Line = undefined;
     _ = try layout(&blocks, opt, &boxes, &lines);
     try std.testing.expect(boxes[5].actionable);
-    try std.testing.expectEqual(@as(u32, 35*unit+5), boxes[5].horizontal.?.width_px64);
-    try std.testing.expectEqual(@as(u32, 39*unit+5), boxes[4].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 35 * unit + 5), boxes[5].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 39 * unit + 5), boxes[4].horizontal.?.width_px64);
     try std.testing.expectEqual(@as(u32, 46), boxes[5].rect.height);
     try std.testing.expectEqual(@as(u32, 48), boxes[4].rect.height);
     try std.testing.expectEqual(@as(usize, 1), boxes[5].line_count);
@@ -8698,9 +8665,11 @@ test "owned nested column heading uses fractional shaped cross and line height w
     const opt: Options = .{ .width = 1280, .height = 800, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
     var font: TextMetrics = .{
         .face = .{ .face_id = 2, .ascent_64 = 3500, .descent_64 = 1050, .normal_line_height = 72, .advances_64 = @splat(1865) },
-        .font_px = 52, .line_height = 72, .line_height_64 = 4576,
+        .font_px = 52,
+        .line_height = 72,
+        .line_height_64 = 4576,
     };
-    font.face.advances_64['t'-' '] = 1869;
+    font.face.advances_64['t' - ' '] = 1869;
     var blocks = [_]Block{
         .{ .id = 10, .text = "" },
         .{ .id = 185, .text = "", .flow_parent = 0, .margin = .{ .left = 20, .right = 20 }, .flex_row = .{ .direction = .column, .justify = .center }, .owned_nested_replaced_column = true },
@@ -8761,15 +8730,9 @@ test "typed nested Grid contribution drives the real centered Subgrid row" {
     var adapter: OwnedGridNestedContent = .{ .parent_id = 5, .source_id = 6, .ctx = &probe, .measure = Probe.measure };
     var blocks = [_]Block{
         .{ .id = 1, .text = "", .grid_template = .{ .columns = &columns, .rows = &.{} } },
-        .{ .id = 2, .text = "", .flex_item = true, .grid_owner = 0, .grid_item = .{ .column_start = 1 },
-            .grid_template = .{ .columns = &.{}, .rows = &.{}, .subgrid_columns = true } },
-        .{ .id = 3, .text = "", .flex_item = true, .grid_owner = 1, .grid_item = .{},
-            .grid_template = .{ .columns = &inner_columns, .rows = &.{} },
-            .centered_independent_subgrid_child = true, .relative_width = 100, .box_sizing = .border_box,
-            .max_width = .{ .px = 300 }, .auto_margin = .{ .left = true, .right = true },
-            .padding = .{ .left = 9, .right = 3 } },
-        .{ .id = 4, .text = "", .flex_item = true, .grid_owner = 2, .grid_item = .{},
-            .owned_grid_flow_root = true, .padding = .{ .left = 4, .right = 6 } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_owner = 0, .grid_item = .{ .column_start = 1 }, .grid_template = .{ .columns = &.{}, .rows = &.{}, .subgrid_columns = true } },
+        .{ .id = 3, .text = "", .flex_item = true, .grid_owner = 1, .grid_item = .{}, .grid_template = .{ .columns = &inner_columns, .rows = &.{} }, .centered_independent_subgrid_child = true, .relative_width = 100, .box_sizing = .border_box, .max_width = .{ .px = 300 }, .auto_margin = .{ .left = true, .right = true }, .padding = .{ .left = 9, .right = 3 } },
+        .{ .id = 4, .text = "", .flex_item = true, .grid_owner = 2, .grid_item = .{}, .owned_grid_flow_root = true, .padding = .{ .left = 4, .right = 6 } },
         .{ .id = 5, .text = "", .flow_parent = 3, .owned_grid_flow_leaf = true, .padding = .{ .left = 3, .right = 2 } },
         .{ .id = 6, .text = "", .flow_parent = 4, .owned_grid_flow_leaf = true, .owned_grid_nested_content = &adapter },
         .{ .id = 7, .text = "", .flow_parent = 4, .owned_grid_flow_leaf = true, .content_height = 7 },
@@ -8844,7 +8807,12 @@ pub noinline fn measureContainedColumnOffer(body_content_inline: u32, root_to_co
             box.aspect_ratio != null or box.stretch.any() or box.relative_height != null)
             return error.UnsupportedNestedFlex;
         const inline_model = try modelFor(.{
-            .width = inline_basis, .height = 1, .padding = 0, .outer = 0, .gap = 0, .margin_collapse = .{},
+            .width = inline_basis,
+            .height = 1,
+            .padding = 0,
+            .outer = 0,
+            .gap = 0,
+            .margin_collapse = .{},
         }, box);
         if (inline_model.content_width == 0 or inline_model.content_width > inline_basis or
             inline_model.exactWidth() % subpixels_per_px != 0) return error.UnsupportedNestedFlex;
@@ -8858,11 +8826,8 @@ test "contained inline witness follows actual ancestor padding and reciprocal fu
     var graph = [_]Block{
         .{ .id = 96, .text = "", .padding = .{ .left = 3, .right = 7 } },
         .{ .id = 184, .text = "", .flow_parent = 0, .max_width = .{ .px = 900 }, .padding = .{ .left = 12, .right = 18 }, .box_sizing = .border_box },
-        .{ .id = 203, .text = "", .flow_parent = 1, .relative_width = 100, .box_sizing = .border_box,
-            .flow_root = true, .clip_contained_child_overflow = true, .owned_contained_child = 204,
-            .border_edges = .{ .top = 1 } },
-        .{ .id = 204, .text = "", .flow_parent = 2, .relative_width = 100, .box_sizing = .border_box,
-            .flex_row = .{ .direction = .column, .alignment = .center, .row_gap = 8 }, .owned_contained_parent = 203 },
+        .{ .id = 203, .text = "", .flow_parent = 1, .relative_width = 100, .box_sizing = .border_box, .flow_root = true, .clip_contained_child_overflow = true, .owned_contained_child = 204, .border_edges = .{ .top = 1 } },
+        .{ .id = 204, .text = "", .flow_parent = 2, .relative_width = 100, .box_sizing = .border_box, .flex_row = .{ .direction = .column, .alignment = .center, .row_gap = 8 }, .owned_contained_parent = 203 },
     };
     const actual = try measureContainedColumnOffer(1280, &graph);
     try std.testing.expectEqual(@as(u32, 870 * 64), actual.content_inline_64);
@@ -8888,9 +8853,7 @@ pub const ContainedCenteredInline = struct {
 /// The caller proves exact authored width:100%, a positive fixed cap,
 /// no physical box insets, no alignment override, and actual owner links.
 /// Only the offering column and two-sided auto flags enter this scope.
-pub fn measureContainedCenteredInline(offer: ContainedColumnOffer, row: FlexRow, source: u32, parent: u32,
-    max_inline_64: u32, auto: AutoMargins) LayoutError!ContainedCenteredInline
-{
+pub fn measureContainedCenteredInline(offer: ContainedColumnOffer, row: FlexRow, source: u32, parent: u32, max_inline_64: u32, auto: AutoMargins) LayoutError!ContainedCenteredInline {
     if (offer.source != parent or offer.containing_source == 0 or offer.containing_source >= parent or
         source <= parent or row.direction != .column or row.wrap or row.wrap_reverse or row.alignment != .center or
         !auto.left or !auto.right or offer.content_inline_64 == 0 or offer.content_inline_64 > max_viewport_axis * subpixels_per_px or
@@ -8902,23 +8865,23 @@ pub fn measureContainedCenteredInline(offer: ContainedColumnOffer, row: FlexRow,
     const start: u32 = @intCast(try auto.leftOffset(free));
     const end = free - start;
     if (end != start) return error.UnsupportedNestedFlex;
-    return .{ .source=source,.parent=parent,.authored_auto=auto,.border_inline_64=used,.start_64=start,.end_64=end };
+    return .{ .source = source, .parent = parent, .authored_auto = auto, .border_inline_64 = used, .start_64 = start, .end_64 = end };
 }
 
 test "contained centered inline auto retains precise source and paired edges" {
-    const row: FlexRow = .{ .direction=.column,.alignment=.center };
-    const margins: AutoMargins = .{ .left=true,.right=true };
-    var offer: ContainedColumnOffer = .{ .source=204,.containing_source=203,.content_inline_64=1919*64 };
-    const odd = try measureContainedCenteredInline(offer,row,221,204,1280*64,margins);
-    try std.testing.expectEqual(@as(u32,1280*64),odd.border_inline_64);
-    try std.testing.expectEqual(@as(u32,20448),odd.start_64);
-    try std.testing.expectEqual(odd.start_64,odd.end_64);
+    const row: FlexRow = .{ .direction = .column, .alignment = .center };
+    const margins: AutoMargins = .{ .left = true, .right = true };
+    var offer: ContainedColumnOffer = .{ .source = 204, .containing_source = 203, .content_inline_64 = 1919 * 64 };
+    const odd = try measureContainedCenteredInline(offer, row, 221, 204, 1280 * 64, margins);
+    try std.testing.expectEqual(@as(u32, 1280 * 64), odd.border_inline_64);
+    try std.testing.expectEqual(@as(u32, 20448), odd.start_64);
+    try std.testing.expectEqual(odd.start_64, odd.end_64);
     try std.testing.expect(odd.authored_auto.left and odd.authored_auto.right);
-    offer.content_inline_64=768*64;
-    const no_space=try measureContainedCenteredInline(offer,row,221,204,1280*64,margins);
-    try std.testing.expectEqual(@as(u32,768*64),no_space.border_inline_64);
-    try std.testing.expectEqual(@as(u32,0),no_space.start_64);
-    try std.testing.expectError(error.UnsupportedNestedFlex,measureContainedCenteredInline(offer,row,221,204,1280*64,.{.left=true}));
-    try std.testing.expectError(error.UnsupportedNestedFlex,measureContainedCenteredInline(offer,row,221,203,1280*64,margins));
-    try std.testing.expectError(error.UnsupportedNestedFlex,measureContainedCenteredInline(offer,.{.direction=.column,.alignment=.start},221,204,1280*64,margins));
+    offer.content_inline_64 = 768 * 64;
+    const no_space = try measureContainedCenteredInline(offer, row, 221, 204, 1280 * 64, margins);
+    try std.testing.expectEqual(@as(u32, 768 * 64), no_space.border_inline_64);
+    try std.testing.expectEqual(@as(u32, 0), no_space.start_64);
+    try std.testing.expectError(error.UnsupportedNestedFlex, measureContainedCenteredInline(offer, row, 221, 204, 1280 * 64, .{ .left = true }));
+    try std.testing.expectError(error.UnsupportedNestedFlex, measureContainedCenteredInline(offer, row, 221, 203, 1280 * 64, margins));
+    try std.testing.expectError(error.UnsupportedNestedFlex, measureContainedCenteredInline(offer, .{ .direction = .column, .alignment = .start }, 221, 204, 1280 * 64, margins));
 }

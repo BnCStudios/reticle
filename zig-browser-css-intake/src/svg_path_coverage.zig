@@ -401,7 +401,7 @@ pub fn integralIdentityMask(segments: []const svg.PathSegment, width: u8, height
             cursor.y > @as(f64, @floatFromInt(height))) return error.UnsupportedSvgCoverage;
     }
     if (cursor.x != start.x and cursor.y != start.y) return error.UnsupportedSvgCoverage;
-    const support = mask[0..@as(usize, width) * height];
+    const support = mask[0 .. @as(usize, width) * height];
     try rasterize(segments, g, rule, support);
     for (support) |val| if (val != 0 and val != 65535) return error.UnsupportedSvgCoverage;
     return support;

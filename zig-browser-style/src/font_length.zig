@@ -119,8 +119,19 @@ pub const max_expression_depth = 12;
 pub const ExpressionError = error{ InvalidSyntax, UnsupportedSyntax, ExpressionLimit, NoViewportBasis };
 
 const Coefficient = enum {
-    px, em, rem, percent, vw, vh, ex,
-    svw, svh, lvw, lvh, dvw, dvh,
+    px,
+    em,
+    rem,
+    percent,
+    vw,
+    vh,
+    ex,
+    svw,
+    svh,
+    lvw,
+    lvh,
+    dvw,
+    dvh,
 };
 const advanced_viewport_units = [_]Coefficient{ .svw, .svh, .lvw, .lvh, .dvw, .dvh };
 
@@ -429,10 +440,10 @@ pub fn parseNonnegativeCalc(source: []const u8) ExpressionError!NonnegativeCalc 
     var parser: Parser = .{ .bytes = source };
     _ = try parser.trivia();
     if (!parser.starts("calc(")) return error.InvalidSyntax;
-    const token = try parser.atom(0,false);
+    const token = try parser.atom(0, false);
     _ = try parser.trivia();
     if (parser.peek() != null) return error.InvalidSyntax;
-    return switch(token) {
+    return switch (token) {
         .number => |number_value| .{ .number = @max(0, try finite(number_value)) },
         .length => |terms| .{ .length = .{ .coefficients = terms, .clamp_negative = true } },
     };
@@ -540,16 +551,21 @@ test "equivalent decimal physical tokens do not cross pixel quantum boundaries" 
 
 test "advanced viewport units retain distinct dimensions and axis" {
     const basis: Basis = .{ .parent_font_px = 16, .root_font_px = 16, .viewport = .{
-        .width = 900, .height = 850, .small = .{ .width = 300, .height = 400 },
-        .large = .{ .width = 700, .height = 800 }, .dynamic = .{ .width = 500, .height = 600 },
+        .width = 900,
+        .height = 850,
+        .small = .{ .width = 300, .height = 400 },
+        .large = .{ .width = 700, .height = 800 },
+        .dynamic = .{ .width = 500, .height = 600 },
     } };
     const cases = .{
-        .{ "100svw", 300.0 }, .{ "100svh", 400.0 }, .{ "100lvw", 700.0 }, .{ "100lvh", 800.0 },
-        .{ "100dvw", 500.0 }, .{ "100dvh", 600.0 }, .{ "100vw", 900.0 }, .{ "100vh", 850.0 },
+        .{ "100svw", 300.0 },                     .{ "100svh", 400.0 }, .{ "100lvw", 700.0 }, .{ "100lvh", 800.0 },
+        .{ "100dvw", 500.0 },                     .{ "100dvh", 600.0 }, .{ "100vw", 900.0 },  .{ "100vh", 850.0 },
         .{ "calc(50dvh + 10svw - 5lvh)", 290.0 },
     };
     inline for (cases) |case| try std.testing.expectEqual(case[1], try (try parseFontSize(case[0])).evaluate(basis));
     try std.testing.expectError(error.NoViewportBasis, (try parsePosition("10dvW")).forPosition(.{
-        .parent_font_px = 16, .root_font_px = 16, .viewport = .{ .width = 19, .height = 21 },
+        .parent_font_px = 16,
+        .root_font_px = 16,
+        .viewport = .{ .width = 19, .height = 21 },
     }));
 }

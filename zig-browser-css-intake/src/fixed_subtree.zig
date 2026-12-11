@@ -84,8 +84,7 @@ pub fn stage(
     const root_v = boxes[0].precise orelse layout.VerticalGeometry.fromRect(boxes[0].rect);
     for (boxes) |*box| {
         const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-        const right = if (box.horizontal) |x| @as(u64, x.x_px64) + x.width_px64
-            else (@as(u64, box.rect.x) + box.rect.width) * layout.subpixels_per_px;
+        const right = if (box.horizontal) |x| @as(u64, x.x_px64) + x.width_px64 else (@as(u64, box.rect.x) + box.rect.width) * layout.subpixels_per_px;
         if (box.actionable or box.continuations != null or box.visible_text_overflow or
             right > @as(u64, options.width) * layout.subpixels_per_px or
             @as(u64, vertical.y_64) + vertical.height_64 > root_v.height_64)

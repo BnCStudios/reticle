@@ -2666,7 +2666,14 @@ const Parser = struct {
     }
 
     const FunctionOp = enum {
-        ctor, proto, bind, call, apply, toString, has_instance, throw_type,
+        ctor,
+        proto,
+        bind,
+        call,
+        apply,
+        toString,
+        has_instance,
+        throw_type,
 
         fn callable(op: FunctionOp) Value {
             return .{ .callable = CallableRef.method(FunctionOp, op, CallableRef.function_native_base) };
@@ -2701,7 +2708,11 @@ const Parser = struct {
             .has_instance => "[Symbol.hasInstance]",
             else => @tagName(op),
         };
-        const arity: f64 = switch (op) { .proto, .toString, .throw_type => 0, .apply => 2, else => 1 };
+        const arity: f64 = switch (op) {
+            .proto, .toString, .throw_type => 0,
+            .apply => 2,
+            else => 1,
+        };
         const owner = try self.nativeFunctionProperties(slot, name, arity);
         if (op == .ctor) {
             try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = FunctionOp.callable(.proto) });
@@ -2814,7 +2825,7 @@ const Parser = struct {
         for (0..bound.prefix_count) |i|
             storage[i] = (try self.state.objects.get(bound.inputs, .{ .index = @intCast(i + 1) })).?;
         @memcpy(storage[bound.prefix_count..][0..args.len], args);
-        return storage[0..bound.prefix_count + args.len];
+        return storage[0 .. bound.prefix_count + args.len];
     }
 
     noinline fn callBoundFunction(self: *Parser, ref: CallableRef, args: []const Value) Error!Value {
@@ -4979,7 +4990,13 @@ const Parser = struct {
     }
 
     const DisposalOp = enum {
-        ctor, use, adopt, defer_, dispose, disposed, move,
+        ctor,
+        use,
+        adopt,
+        defer_,
+        dispose,
+        disposed,
+        move,
 
         fn name(self: DisposalOp) []const u8 {
             return switch (self) {
@@ -5052,7 +5069,7 @@ const Parser = struct {
         // Private ordinary storage uses the existing property budget and
         // BigInt remapping rather than introducing another inline Value arena.
         const i = cursor.count * 3;
-        try self.state.objects.put(owner, .{ .index = i }, .{ .number = @floatFromInt(@intFromEnum(kind)) });
+        try self.state.objects.put(owner, .{ .index = i }, .{ .number = @floatFromInt(@backingInt(kind)) });
         try self.state.objects.put(owner, .{ .index = i + 1 }, value);
         try self.state.objects.put(owner, .{ .index = i + 2 }, callback);
         cursor.count += 1;
@@ -5073,7 +5090,7 @@ const Parser = struct {
             const kind_value = (try self.state.objects.get(owner, .{ .index = i })) orelse return error.InvalidPropertyKey;
             const value = (try self.state.objects.get(owner, .{ .index = i + 1 })) orelse return error.InvalidPropertyKey;
             const callback = (try self.state.objects.get(owner, .{ .index = i + 2 })) orelse return error.InvalidPropertyKey;
-            const kind: DisposalKind = @enumFromInt(@as(u8, @intFromFloat(kind_value.number)));
+            const kind: DisposalKind = @fromBackingInt(@intCast(@as(u8, @intFromFloat(kind_value.number))));
             _ = try self.state.objects.delete(owner, .{ .index = i });
             _ = try self.state.objects.delete(owner, .{ .index = i + 1 });
             _ = try self.state.objects.delete(owner, .{ .index = i + 2 });
@@ -9817,11 +9834,8 @@ const Parser = struct {
         fn arity(op: ByteOp) f64 {
             return switch (op) {
                 .Uint8Array => 3,
-                .ArrayBuffer, .DataView, .isView,
-                .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64,
-                .getFloat16, .getBigInt64, .getBigUint64 => 1,
-                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64,
-                .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice => 2,
+                .ArrayBuffer, .DataView, .isView, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
+                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64, .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice => 2,
                 else => 0,
             };
         }
@@ -9892,8 +9906,8 @@ const Parser = struct {
             try self.byteGetter(object, "byteOffset", .viewByteOffset);
             try self.byteGetter(object, "byteLength", .viewByteLength);
             const operations = [_]ByteOp{
-                .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64,
-                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64,
+                .getInt8,    .getUint8,   .getInt16,    .getUint16,    .getInt32,    .getUint32,    .getFloat32, .getFloat64,
+                .setInt8,    .setUint8,   .setInt16,    .setUint16,    .setInt32,    .setUint32,    .setFloat32, .setFloat64,
                 .getFloat16, .setFloat16, .getBigInt64, .getBigUint64, .setBigInt64, .setBigUint64,
             };
             for (operations) |op|
@@ -10126,11 +10140,9 @@ const Parser = struct {
         if (op == .setBigInt64 or op == .setBigUint64) return self.byteToBigIntResidue(value);
         const number = try self.ordinaryNumber(value);
         return switch (op) {
-            .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32 =>
-                @as(u32, @bitCast(toInt32(number))),
+            .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32 => @as(u32, @bitCast(toInt32(number))),
             .setFloat16 => byte_store.encodeBinary16(number),
-            .setFloat32 => if (std.math.isNan(number)) 0x7fc00000 else
-                @as(u32, @bitCast(@as(f32, @floatCast(number)))),
+            .setFloat32 => if (std.math.isNan(number)) 0x7fc00000 else @as(u32, @bitCast(@as(f32, @floatCast(number)))),
             .setFloat64 => if (std.math.isNan(number)) 0x7ff8000000000000 else @bitCast(number),
             else => unreachable,
         };
@@ -10160,8 +10172,7 @@ const Parser = struct {
         if (receiver != .object) return self.raiseNativeException(.TypeError);
         const source = self.state.byte_storage.buffer(receiver.object) orelse return self.raiseNativeException(.TypeError);
         const begin_index = try self.arrayClamp(if (args.len > 0) args[0] else .undefined, source.len);
-        const end_index = if (args.len < 2 or args[1] == .undefined) @as(u32, source.len) else
-            try self.arrayClamp(args[1], source.len);
+        const end_index = if (args.len < 2 or args[1] == .undefined) @as(u32, source.len) else try self.arrayClamp(args[1], source.len);
         const count = end_index -| begin_index;
         const species = try self.byteSliceSpecies(source.owner);
         const result = try self.instantiateCallable(species, &.{.{ .number = @floatFromInt(count) }}, species);
@@ -10229,8 +10240,7 @@ const Parser = struct {
         }
         const offset = try self.byteToIndex(first);
         const writing = switch (op) {
-            .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64,
-            .setFloat16, .setBigInt64, .setBigUint64 => true,
+            .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64, .setFloat16, .setBigInt64, .setBigUint64 => true,
             else => false,
         };
         const width: usize = switch (op) {
@@ -11197,9 +11207,9 @@ const Parser = struct {
                     receiver.callable.methodAs(ByteOp, CallableRef.byte_native_base) != null or
                     (key == .symbol and (key.symbol == @backingInt(SymbolName.hasInstance) or key.symbol == @backingInt(SymbolName.species))) or
                     (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
-                    std.mem.eql(u8, key.name.slice(), "toString") or
-                    (self.state.function_owners[@backingInt(FunctionOp.proto)] != null and
-                        (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))))))
+                        std.mem.eql(u8, key.name.slice(), "toString") or
+                        (self.state.function_owners[@backingInt(FunctionOp.proto)] != null and
+                            (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))))))
             {
                 const method = try self.ordinaryCallableMember(receiver.callable, key, false);
                 if (try self.eat(.lparen)) {

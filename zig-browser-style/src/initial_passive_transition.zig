@@ -11,7 +11,7 @@ pub fn property(raw: []const u8) ?[]const u8 {
     const webkit = std.ascii.startsWithIgnoreCase(raw, "-webkit-");
     const name = if (webkit) raw[8..] else raw;
     for ([_][]const u8{
-        "transition", "transition-property", "transition-duration", "transition-timing-function",
+        "transition",       "transition-property", "transition-duration", "transition-timing-function",
         "transition-delay", "transition-behavior",
     }) |candidate| {
         if (webkit and std.mem.eql(u8, candidate, "transition-behavior")) continue;

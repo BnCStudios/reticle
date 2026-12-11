@@ -158,7 +158,9 @@ test "escaped classes, positive where, selector lists and uncertain anchors" {
 test "starting styles use positive same-frame facts, never negative or unknown arms" {
     const Mock = struct {
         const State = struct { has_enter: bool = false, has_open: bool = false };
-        fn classes(_: *const anyopaque, _: []const u8) bool { return true; }
+        fn classes(_: *const anyopaque, _: []const u8) bool {
+            return true;
+        }
         fn attrs(p: *const anyopaque, name: []const u8) bool {
             const x: *const State = @ptrCast(@alignCast(p));
             return (x.has_enter and std.ascii.eqlIgnoreCase(name, "data-enter")) or (x.has_open and std.ascii.eqlIgnoreCase(name, "open"));

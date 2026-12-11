@@ -9,7 +9,7 @@ pub fn Ledger(comptime Effect: type) type {
     return struct {
         const Self = @This();
         pub const Barrier = struct { owner: u32, effect: Effect, box_slot: ?usize = null };
-        const Fault = error{BackdropLimit, InvalidBackdropOwner, UnboundBackdropOwner};
+        const Fault = error{ BackdropLimit, InvalidBackdropOwner, UnboundBackdropOwner };
         entries: [max_barriers]Barrier = undefined,
         count: usize = 0,
 

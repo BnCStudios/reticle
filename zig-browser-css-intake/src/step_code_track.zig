@@ -131,4 +131,3 @@ test "code clip leaves overflowing original extent and fraction intact" {
     foreign.box.y = 2047;
     try std.testing.expectError(error.UnprovedScroll, visibleLine(r, foreign));
 }
-

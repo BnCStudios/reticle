@@ -667,7 +667,10 @@ test "sparse universal registration defaults reserve no slots but do not grow re
     var registrations: [48]registered.Registration = undefined;
     var missing: [48][12]u8 = undefined;
     for (&registrations, &missing, 0..) |*reg, *name, i| reg.* = .{
-        .name = try std.fmt.bufPrint(name, "--empty{d}", .{i}), .syntax = .universal, .inherits = false, .initial = null,
+        .name = try std.fmt.bufPrint(name, "--empty{d}", .{i}),
+        .syntax = .universal,
+        .inherits = false,
+        .initial = null,
     };
     var sparse = try Resolver.initCompact(&.{}, a);
     defer sparse.deinitCompact(a);

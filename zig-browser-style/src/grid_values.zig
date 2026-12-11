@@ -221,7 +221,7 @@ pub const List = struct {
     }
 
     pub fn parse(raw: []const u8) Error!List {
-        return parseComputed(raw,null);
+        return parseComputed(raw, null);
     }
 
     pub fn parseComputed(raw: []const u8, root_font_px: ?f64) Error!List {
@@ -320,7 +320,7 @@ pub const List = struct {
                     out.len += list.len;
                 }
             } else {
-                out.tracks[out.len] = try track(start[0..next],root_font_px);
+                out.tracks[out.len] = try track(start[0..next], root_font_px);
                 out.len += 1;
             }
             tail = std.mem.trimStart(u8, start[next..], space);
@@ -339,7 +339,7 @@ pub const Line = union(enum) {
 
     pub fn parse(raw: []const u8) Error!Line {
         const value = std.mem.trim(u8, raw, space);
-    if (std.ascii.eqlIgnoreCase(value, "auto")) return .auto;
+        if (std.ascii.eqlIgnoreCase(value, "auto")) return .auto;
         if (std.mem.indexOfAny(u8, value, space)) |i| {
             if (!std.ascii.eqlIgnoreCase(value[0..i], "span")) return error.UnsupportedValue;
             return .{ .span = try positive(std.mem.trim(u8, value[i..], space)) };
@@ -410,16 +410,16 @@ const DecimalRem = struct {
 };
 
 fn fixed(value: []const u8, root_font_px: ?f64) Error!Track {
-    if (std.ascii.endsWithIgnoreCase(value,"rem")) {
+    if (std.ascii.endsWithIgnoreCase(value, "rem")) {
         const basis = root_font_px orelse return error.UnsupportedValue;
         if (!std.math.isFinite(basis) or basis <= 0 or basis > 4096) return error.UnsupportedValue;
         // Resolve in the winning computed stage without string-splicing
         // px or independently rounding fractions in minmax/repeats.
-        const amount = DecimalRem.parse(value[0..value.len-3]) orelse return error.UnsupportedValue;
+        const amount = DecimalRem.parse(value[0 .. value.len - 3]) orelse return error.UnsupportedValue;
         const units = amount * basis * 64;
         if (!std.math.isFinite(units) or units != @floor(units) or units > (1 << 28))
             return error.UnsupportedValue;
-        return .{.unit=.px64,.minimum=@intFromFloat(units)};
+        return .{ .unit = .px64, .minimum = @intFromFloat(units) };
     }
     if (std.ascii.endsWithIgnoreCase(value, "px")) return .{
         .unit = .px64,
@@ -444,14 +444,14 @@ fn track(value: []const u8, root_font_px: ?f64) Error!Track {
         var t: Track = if (std.ascii.eqlIgnoreCase(minimum, "auto"))
             .{ .unit = .px64, .minimum = 0, .minimum_is_auto = true }
         else
-            try fixed(minimum,root_font_px);
+            try fixed(minimum, root_font_px);
         const flex = std.mem.trim(u8, args[comma + 1 ..], space);
         if (std.ascii.eqlIgnoreCase(flex, "auto") and !t.minimum_is_auto and t.unit == .px64) {
             t.auto_track = true;
             return t;
         }
         if (!std.ascii.endsWithIgnoreCase(flex, "fr")) {
-            const maximum = try fixed(flex,root_font_px);
+            const maximum = try fixed(flex, root_font_px);
             if (t.minimum_is_auto or maximum.unit != t.unit) return error.UnsupportedValue;
             // Equal or inverted bounds collapse to the minimum. A
             // genuine higher cap survives to the maximize-tracks phase.
@@ -467,7 +467,7 @@ fn track(value: []const u8, root_font_px: ?f64) Error!Track {
         .flex = try number(value[0 .. value.len - 2], 1_000_000, 1_000_000_000),
         .minimum_is_auto = true,
     };
-    return fixed(value,root_font_px);
+    return fixed(value, root_font_px);
 }
 
 test "exact fixed-point Track syntax and positive authored lines" {
@@ -562,10 +562,10 @@ test "named template tracks preserve rectangle shape, exact case, null runs and 
 
 test "exact computed root basis composes rem with established grid syntax" {
     const raw = "18rem 2.5rem minmax(0,1fr) 2.5rem";
-    const computed = try List.parseComputed(raw,16);
-    try std.testing.expectEqualDeep(try List.parse("288px 40px minmax(0,1fr) 40px"),computed);
-    try std.testing.expectEqualDeep(try List.parse("repeat(2,minmax(10px,25px))"),try List.parseComputed("repeat(2,minmax(1rem,2.5rem))",10));
-    try std.testing.expectError(error.UnsupportedValue,List.parse(raw));
-    try std.testing.expectError(error.UnsupportedValue,List.parseComputed("0.0001rem",16));
-    try std.testing.expectError(error.UnsupportedValue,List.parseComputed("-1rem",16));
+    const computed = try List.parseComputed(raw, 16);
+    try std.testing.expectEqualDeep(try List.parse("288px 40px minmax(0,1fr) 40px"), computed);
+    try std.testing.expectEqualDeep(try List.parse("repeat(2,minmax(10px,25px))"), try List.parseComputed("repeat(2,minmax(1rem,2.5rem))", 10));
+    try std.testing.expectError(error.UnsupportedValue, List.parse(raw));
+    try std.testing.expectError(error.UnsupportedValue, List.parseComputed("0.0001rem", 16));
+    try std.testing.expectError(error.UnsupportedValue, List.parseComputed("-1rem", 16));
 }

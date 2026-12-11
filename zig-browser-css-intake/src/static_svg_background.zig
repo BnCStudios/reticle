@@ -694,7 +694,6 @@ test "closed data images reject foreign attributes and markup" {
     try std.testing.expectError(error.UnsupportedBackgroundSvg, readSvg("%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cscript/%3E%3C/svg%3E", &scratch));
 }
 
-
 test "fixed repeat stripe accepts exact integral grid edges but not fractional projections" {
     const style: cascade.Style = .{
         .background_size = .{ .raw = "10px 10px" },
@@ -706,7 +705,12 @@ test "fixed repeat stripe accepts exact integral grid edges but not fractional p
     const opt: layout.Options = .{ .width = 1280, .height = 800, .scroll_y = 137 };
     const bounds: layout.Rect = .{ .x = 288, .y = 57, .width = 40, .height = 2490 };
     var strip: layout.Box = .{
-        .id = 1, .rect = bounds, .visible = null, .first_line = 0, .line_count = 0, .actionable = false,
+        .id = 1,
+        .rect = bounds,
+        .visible = null,
+        .first_line = 0,
+        .line_count = 0,
+        .actionable = false,
         .precise = layout.VerticalGeometry.fromRect(bounds),
     };
     const old = try realizeRepeatDiagonal(style, strip, border, 16, 16, null, ink, opt);

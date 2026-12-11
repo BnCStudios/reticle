@@ -477,8 +477,8 @@ pub const max_linked_guard_depth = 4;
 pub const GuardedQuery = struct { prelude: []const u8, whole: []const u8 };
 pub const LinkedGuardSink = struct {
     ctx: *anyopaque,
-    enroll: *const fn (*anyopaque, []const GuardedQuery, []const u8, usize) error{UnprovedLinkedContainer, OutOfMemory}!void,
-    counter: *const fn (*anyopaque, []const u8, []const u8, []const u8) error{UnprovedCounterStyle, OutOfMemory}!void,
+    enroll: *const fn (*anyopaque, []const GuardedQuery, []const u8, usize) error{ UnprovedLinkedContainer, OutOfMemory }!void,
+    counter: *const fn (*anyopaque, []const u8, []const u8, []const u8) error{ UnprovedCounterStyle, OutOfMemory }!void,
 };
 
 const LayerContext = struct {
@@ -849,7 +849,8 @@ fn containerLeavesAbsent(source: []const u8, classes: ClassPresence, depth: usiz
             if (std.mem.indexOfAny(u8, body, "{}@") != null or
                 !(if (classes.starting_state) |witness|
                     absence.startingSelectorsAbsent(rest[0..open], classes.ctx, classes.contains, witness)
-                else absence.selectorsAbsent(rest[0..open], classes.ctx, classes.contains))) return false;
+                else
+                    absence.selectorsAbsent(rest[0..open], classes.ctx, classes.contains))) return false;
         }
         rest = trim(rest[end + 1 ..]);
     }
@@ -1607,7 +1608,9 @@ test "bounded stock nesting preserves child lists and declaration runs in author
     var roster = layer.Plan.init(&storage);
     const spec: FeatureProjection = .{ .reference_runtime = .chromium_158_linux_headless_stock, .scripts_off = true, .fixed_scroll = true };
     const allow = struct {
-        fn leaf(_: []const u8) FeatureState { return .supported; }
+        fn leaf(_: []const u8) FeatureState {
+            return .supported;
+        }
     }.leaf;
     const nested = "@layer a{html.dark{color:red;table td,table th{border-color:green} &.dark{color:blue} color:yellow;}}";
     const len = try flattenCertifiedWithLayers(nested, 1280, 800, &out, allow, .no_preference, .light, spec, &roster, 0);

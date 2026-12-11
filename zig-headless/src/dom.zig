@@ -65,7 +65,7 @@ fn xmlBomlessPreambleEnd(source: []const u8) ?usize {
     const terminator = std.mem.indexOfScalarPos(u8, prefix, 6, '>') orelse return null;
     // HTML tokenizer closes a bogus comment at the first >, even inside
     // quotes. Never leap past a different terminator or past input.
-    if (prefix[terminator - 1] != '?' or std.mem.indexOfScalar(u8, prefix[6..terminator - 1], '<') != null)
+    if (prefix[terminator - 1] != '?' or std.mem.indexOfScalar(u8, prefix[6 .. terminator - 1], '<') != null)
         return null;
     const end = terminator + 1;
     var rest = std.mem.trimStart(u8, prefix[end..], standards_space);
@@ -295,7 +295,6 @@ test "SVG self-closing syntax is namespace and attribute aware" {
     defer slash_value.deinit(a);
     try std.testing.expectEqual(@as(usize, 2), slash_value.nodes.len);
 }
-
 
 test "bounded XML-shaped inert HTML preamble preserves explicit standards doctype and source nodes" {
     const prefix = "<?xml version='1.0' encoding='utf-8'?>";

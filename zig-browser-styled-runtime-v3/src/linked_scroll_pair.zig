@@ -56,7 +56,7 @@ const Capture = struct {
                 @tagName(phase), b.rule.index, b.rule.offset, b.reason,
             }) catch {};
         } else {
-            d.print("Linked snapshot {s} did not certify a frame: {s}\n", .{@tagName(phase), @errorName(err)}) catch {};
+            d.print("Linked snapshot {s} did not certify a frame: {s}\n", .{ @tagName(phase), @errorName(err) }) catch {};
         }
         if (receipt.rules_examined != 0) {
             d.print("Linked snapshot CSS examined {d}; admitted {d}; proved absent {d}\n", .{

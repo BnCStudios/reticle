@@ -450,12 +450,12 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         decorated = body.precise != null;
     }
     const canvas_color = if (page.canvas_color) |rgb| colorOf(rgb) else paper;
-    if(page.calibrated_peel!=null){
-        if(page.result.boxes_written!=0 or page.result.lines_written!=0 or
-            page.body_paint!=null or page.backdrops.count!=0 or options.scroll_y!=0 or
-            page.local_polygon!=null)return error.UnprovedCalibratedPeelScope;
-        try addEvent(&events,allocator,0,.{.peel10=&page.calibrated_peel.?});
-        decorated=true;
+    if (page.calibrated_peel != null) {
+        if (page.result.boxes_written != 0 or page.result.lines_written != 0 or
+            page.body_paint != null or page.backdrops.count != 0 or options.scroll_y != 0 or
+            page.local_polygon != null) return error.UnprovedCalibratedPeelScope;
+        try addEvent(&events, allocator, 0, .{ .peel10 = &page.calibrated_peel.? });
+        decorated = true;
     }
     if (page.calibrated_svg_rect) |*scope| {
         if (page.result.boxes_written != 0 or page.result.lines_written != 0 or page.body_paint != null or
@@ -488,14 +488,15 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         const box = item.geometry;
         const owned_inset = if (item.same_owner_rounded_inset) |expected|
             try prepareOwnedRoundedInset(page, input.boxes, box_index, expected, options)
-        else null;
+        else
+            null;
         const close_rounded = pending_rounded_label != null;
         if (close_rounded and (pending_rounded_label.? != box_index or item.rounded_svg_text_owner == null or
             box.visible == null or box.line_count != 1 or item.hidden_box_paint))
             return error.UnsupportedRoundedSvgOwner;
         if (page.local_polygon) |local_clip| if (local_clip.owner == box_index) {
             if (page.result.boxes_written != 1 or options.scroll_y != 0 or page.backdrops.count != 0 or
-                instances.count != 0 or events.items.len != 0 or !std.meta.eql(local_clip.rect,box.rect))
+                instances.count != 0 or events.items.len != 0 or !std.meta.eql(local_clip.rect, box.rect))
                 return error.UnsupportedClipPathGeometry;
             try addEvent(&events, allocator, 0, .{ .local_polygon = &page.local_polygon.? });
             decorated = true;
@@ -554,15 +555,15 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             const rect = box.visible orelse return error.UnprovedNativePlate;
             if (fonts == null or options.scroll_y != 0 or box.actionable or box.line_count != 0 or
                 item.opacity != 1 or box.continuations != null or item.hidden_box_paint or
-                !std.meta.eql(rect,box.rect) or rect.width < 2 or rect.height < 2 or
+                !std.meta.eql(rect, box.rect) or rect.width < 2 or rect.height < 2 or
                 item.background_color != null or item.border_edges != null or page.svg_graphics[box_index] != null)
                 return error.UnprovedNativePlate;
-            if (box.horizontal) |h| if (h.x_px64 != rect.x*64 or h.width_px64 != rect.width*64) return error.UnprovedNativePlate;
-            if (box.precise) |v| if (v.y_64 != rect.y*64 or v.height_64 != rect.height*64) return error.UnprovedNativePlate;
-            try addEvent(&events,allocator,instances.count,.{.ordered_plate=.{
-                .bounds=.{.left=@intCast(rect.x),.top=@intCast(rect.y),.right=@intCast(rect.x+rect.width),.bottom=@intCast(rect.y+rect.height)},
-                .ink=plate,
-            }});
+            if (box.horizontal) |h| if (h.x_px64 != rect.x * 64 or h.width_px64 != rect.width * 64) return error.UnprovedNativePlate;
+            if (box.precise) |v| if (v.y_64 != rect.y * 64 or v.height_64 != rect.height * 64) return error.UnprovedNativePlate;
+            try addEvent(&events, allocator, instances.count, .{ .ordered_plate = .{
+                .bounds = .{ .left = @intCast(rect.x), .top = @intCast(rect.y), .right = @intCast(rect.x + rect.width), .bottom = @intCast(rect.y + rect.height) },
+                .ink = plate,
+            } });
             decorated = true;
             continue;
         }
@@ -590,7 +591,8 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         else
             false;
         if (item.border_edges) |edges| if (box.visible != null and (unequal_precise_horizontal or box.actionable or
-            box.continuations != null or !cascade.PaintRadius.squareAll(item.radii))) {
+            box.continuations != null or !cascade.PaintRadius.squareAll(item.radii)))
+        {
             for ([_]intake.BorderEdge{ edges.top, edges.right, edges.bottom, edges.left }) |edge|
                 if (edge.width != 0 and edge.style == .dashed) return error.UnsupportedDashedBorderScope;
         };
@@ -599,8 +601,8 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             return error.UnsupportedInsetShadowScope;
         decorated = decorated or box.visible_precise != null;
         if (owned_inset) |material| {
-            try addEvent(&events,allocator,instances.count,material);
-            decorated=true;
+            try addEvent(&events, allocator, instances.count, material);
+            decorated = true;
         } else if (!item.hidden_box_paint and box.visible != null and (item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or (box.actionable and item.control_group == null)) return error.UnsupportedCornerPaintScope;
             const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y, page.background_svgs[box_index] != null);
@@ -725,16 +727,19 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                     break :clip null;
                 const exact = phase.aperture64(0) orelse break :clip null;
                 const device = svg_viewport_geometry.positionedRootClip(.{
-                    .x = exact.x, .y = exact.y, .width = exact.width, .height = exact.height,
+                    .x = exact.x,
+                    .y = exact.y,
+                    .width = exact.width,
+                    .height = exact.height,
                     .parent_y64 = phase.padding_y_64.?,
                     .view = .{ graphic.view_box.x, graphic.view_box.y, graphic.view_box.width, graphic.view_box.height },
                     .viewport = .{ options.width, options.height },
                 }) orelse break :clip null;
-                break :clip OwnedPositionedSvgClip{ .device=device,.slot=box_index,
-                    .source=.{.node=item.source_node,.box_id=box.id} };
+                break :clip OwnedPositionedSvgClip{ .device = device, .slot = box_index, .source = .{ .node = item.source_node, .box_id = box.id } };
             } else null;
             const svg_paint: SvgPaint = .{
-                .graphic = graphic, .positioned_clip = positioned_clip,
+                .graphic = graphic,
+                .positioned_clip = positioned_clip,
                 .page = page,
                 .rect = if (item.inline_svg_line) |line|
                     if (line.image_width_64 != null and box.horizontal != null)
@@ -754,8 +759,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                     return error.UnsupportedRoundedSvgOwner;
                 const clip_slot = graphic.rounded_clip_owner.?;
                 if (clip_slot >= input.boxes.len) return error.UnsupportedRoundedSvgOwner;
-                try addScopeEvent(&events, allocator, instances.count, .{ .open_rounded_svg_group = svg_paint },
-                    scopeOwner(.rounded_svg,clip_slot,input.boxes[clip_slot]));
+                try addScopeEvent(&events, allocator, instances.count, .{ .open_rounded_svg_group = svg_paint }, scopeOwner(.rounded_svg, clip_slot, input.boxes[clip_slot]));
                 pending_rounded_label = label_slot;
             }
             try addEvent(&events, allocator, instances.count, .{ .svg = svg_paint });
@@ -859,8 +863,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                     return error.UnsupportedOwnedScrollGlyphClip;
                 glyph_clip = .{ .box = .{ b.x * 64, b.y * 64, b.width * 64, b.height * 64 }, .radius = used[0].x };
             }
-            try addScopeEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = glyph_clip },
-                scopeOwner(.glyph_clip,owned.port_slot,host));
+            try addScopeEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = glyph_clip }, scopeOwner(.glyph_clip, owned.port_slot, host));
             decorated = true;
         }
         for (page.lines[box.first_line..][0..box.line_count]) |line| {
@@ -880,8 +883,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 const font = line.font orelse return error.UnboundTextDecoration;
                 const registered = fonts orelse return error.UnboundTextDecoration;
                 if (run.color.a != 0)
-                    try addInlineUnderline(&events, allocator, instances.count, registered, page, box_index, font,
-                        label, line.byte_end, run, options.scroll_y);
+                    try addInlineUnderline(&events, allocator, instances.count, registered, page, box_index, font, label, line.byte_end, run, options.scroll_y);
                 decorated = true;
             };
             var cursor: usize = 0;
@@ -941,8 +943,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 });
             }
         }
-        if (owned_clip) |owned| try addScopeEvent(&events, allocator, instances.count, .close_scroll_glyph_clip,
-            scopeOwner(.glyph_clip,owned.port_slot,input.boxes[owned.port_slot]));
+        if (owned_clip) |owned| try addScopeEvent(&events, allocator, instances.count, .close_scroll_glyph_clip, scopeOwner(.glyph_clip, owned.port_slot, input.boxes[owned.port_slot]));
         if (item.outline) |outline| {
             if (!cascade.PaintRadius.squareAll(item.radii) or box.horizontal != null or item.control)
                 return error.UnsupportedOutlinePaint;
@@ -950,12 +951,11 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             decorated = true;
         }
         if (item.opacity != 1)
-            try addScopeEvent(&events, allocator, instances.count, .close_group, scopeOwner(.opacity,box_index,item));
+            try addScopeEvent(&events, allocator, instances.count, .close_group, scopeOwner(.opacity, box_index, item));
         if (close_rounded) {
             const clip_slot = item.rounded_svg_text_owner.?;
             if (clip_slot >= input.boxes.len) return error.UnsupportedRoundedSvgOwner;
-            try addScopeEvent(&events, allocator, instances.count, .close_group,
-                scopeOwner(.rounded_svg,clip_slot,input.boxes[clip_slot]));
+            try addScopeEvent(&events, allocator, instances.count, .close_group, scopeOwner(.rounded_svg, clip_slot, input.boxes[clip_slot]));
             pending_rounded_label = null;
         }
     }
@@ -1062,8 +1062,10 @@ fn verifyBackdropBarrier(item: intake.StyledBox, options: layout.Options, canvas
             v_ < 0 or v_ > @as(f32, @floatFromInt(layout.max_viewport_axis)))
             return false;
         const bounds: backdrop_witness.Rect = .{
-            .left = @intFromFloat(draw.rect[0]), .top = @intFromFloat(draw.rect[1]),
-            .right = @intFromFloat(draw.rect[0] + draw.rect[2]), .bottom = @intFromFloat(draw.rect[1] + draw.rect[3]),
+            .left = @intFromFloat(draw.rect[0]),
+            .top = @intFromFloat(draw.rect[1]),
+            .right = @intFromFloat(draw.rect[0] + draw.rect[2]),
+            .bottom = @intFromFloat(draw.rect[1] + draw.rect[3]),
         };
         const c = draw.fill_rgba;
         out.* = if (c[3] == 1) .{ .opaque_integer_rect = .{
@@ -1181,23 +1183,23 @@ const PaintEvent = struct {
 
     fn scopeStep(e: PaintEvent) owned_effect_stream.Step {
         return switch (e.material) {
-            .open_group => .{ .begin=.opacity },
-            .open_rounded_svg_group => .{ .begin=.rounded_svg },
-            .open_scroll_glyph_clip => .{ .begin=.glyph_clip },
-            .close_scroll_glyph_clip => .{ .end=.glyph_clip },
-            .close_group => .{ .end=null },
+            .open_group => .{ .begin = .opacity },
+            .open_rounded_svg_group => .{ .begin = .rounded_svg },
+            .open_scroll_glyph_clip => .{ .begin = .glyph_clip },
+            .close_scroll_glyph_clip => .{ .end = .glyph_clip },
+            .close_group => .{ .end = null },
             else => .ordinary,
         };
     }
 };
 
 fn scopeOwner(kind: owned_effect_stream.Kind, slot: usize, item: intake.StyledBox) owned_effect_stream.Owner {
-    return .{ .kind=kind,.slot=slot,.source_node=item.source_node,.geometry_id=item.geometry.id };
+    return .{ .kind = kind, .slot = slot, .source_node = item.source_node, .geometry_id = item.geometry.id };
 }
 
 fn addScopeEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before_rect: usize, material: PaintMaterial, owner: owned_effect_stream.Owner) !void {
     const slot = events.items.len;
-    try addEvent(events,allocator,before_rect,material);
+    try addEvent(events, allocator, before_rect, material);
     events.items[slot].owner = owner;
 }
 
@@ -1220,7 +1222,8 @@ fn completedRootCapsule(
     query: capsule_paint_owner.Rect,
 ) !CapsuleWitness {
     const clip: capsule_paint_owner.Rect = .{
-        .l = 0, .t = 0,
+        .l = 0,
+        .t = 0,
         .r = std.math.cast(i32, options.width) orelse return error.UnprovedCapsuleOwner,
         .b = std.math.cast(i32, options.height) orelse return error.UnprovedCapsuleOwner,
     };
@@ -1228,7 +1231,7 @@ fn completedRootCapsule(
     var scopes: owned_effect_stream.Cursor = .{};
     var witness: ?CapsuleWitness = null;
     for (placed, 0..) |event, i| {
-        _ = try scopes.visit(i,event.before_rect,rect_count,event.scopeStep(),event.owner);
+        _ = try scopes.visit(i, event.before_rect, rect_count, event.scopeStep(), event.owner);
         try cursor.visit(event.before_rect, rect_count, switch (event.material) {
             .open_group, .open_rounded_svg_group => .begin_group,
             .close_group => .end_group,
@@ -1516,9 +1519,7 @@ fn alphaBorderBackdrop(item: intake.StyledBox, background_image: bool) ?cascade.
     const own = item.background_color orelse return null;
     return if (own.a == 255) own else null;
 }
-fn prepareOwnedRoundedInset(page: *const intake.Frame, boxes: []const intake.StyledBox, owner: usize,
-    expected: intake.SameOwnerRoundedInset, options: layout.Options) !PaintMaterial
-{
+fn prepareOwnedRoundedInset(page: *const intake.Frame, boxes: []const intake.StyledBox, owner: usize, expected: intake.SameOwnerRoundedInset, options: layout.Options) !PaintMaterial {
     if (options.width != 1280 or options.height != 800 or expected.parent_slot >= owner or owner >= boxes.len or owner >= page.result.boxes_written)
         return error.UnsupportedInsetShadowScope;
     const item = boxes[owner];
@@ -1527,13 +1528,13 @@ fn prepareOwnedRoundedInset(page: *const intake.Frame, boxes: []const intake.Sty
     const visible = b.visible orelse return error.UnsupportedInsetShadowScope;
     const vertical = b.precise orelse layout.VerticalGeometry.fromRect(b.rect);
     const visible_v = b.visible_precise orelse layout.VerticalGeometry.fromRect(visible);
-    const horizontal = b.horizontal orelse layout.HorizontalGeometry{ .x_px64=b.rect.x*64, .width_px64=b.rect.width*64, .content_px64=b.rect.width*64 };
+    const horizontal = b.horizontal orelse layout.HorizontalGeometry{ .x_px64 = b.rect.x * 64, .width_px64 = b.rect.width * 64, .content_px64 = b.rect.width * 64 };
     if (item.control or parent.control or item.intrinsic_overlay or parent.intrinsic_overlay or item.hidden_box_paint or
         item.control_group != null or item.opacity != 1 or parent.opacity != 1 or item.outline != null or
         item.exterior_shadow != null or item.native_plate != null or item.programmatic_viewport_fixed or
         item.background_clip != .border_box or item.border_width != 0 or
         item.border_image != null or item.paint_sticky_inset_band or b.continuations != null or
-        b.visible_text_overflow or !std.meta.eql(visible,b.rect) or !std.meta.eql(vertical,visible_v) or
+        b.visible_text_overflow or !std.meta.eql(visible, b.rect) or !std.meta.eql(vertical, visible_v) or
         page.background_svgs[owner] != null or page.svg_graphics[owner] != null)
         return error.UnsupportedInsetShadowScope;
     if (item.border_edges) |edges| if (edges.top.width != 0 or edges.right.width != 0 or edges.bottom.width != 0 or edges.left.width != 0)
@@ -1541,28 +1542,28 @@ fn prepareOwnedRoundedInset(page: *const intake.Frame, boxes: []const intake.Sty
     const radius = item.radii[0].x;
     if (radius != .px or radius.px < 1 or radius.px > 32768 or radius.px != @trunc(radius.px))
         return error.UnsupportedInsetShadowScope;
-    for (item.radii) |corner| if (!std.meta.eql(corner.x,radius) or !std.meta.eql(corner.y,radius))
+    for (item.radii) |corner| if (!std.meta.eql(corner.x, radius) or !std.meta.eql(corner.y, radius))
         return error.UnsupportedInsetShadowScope;
-    const rect: owned_rounded_inset.Px64 = .{.x=horizontal.x_px64,.y=vertical.y_64,.width=horizontal.width_px64,.height=vertical.height_64};
-    try owned_rounded_inset.verifyPlacement(.{.source=expected.source,.parent_source=expected.parent_source,
-        .owner_slot=expected.owner_slot,.parent_slot=expected.parent_slot,.rank=expected.rank},.{
-        .placement=.{.source=item.source_node,.parent_source=parent.source_node,.owner_slot=owner,.parent_slot=expected.parent_slot,.rank=item.paint_order},
-        .parent_rank=parent.paint_order,.promoted=item.paint_order!=parent.paint_order,
-        .actionable=b.actionable or parent.geometry.actionable,.links_enabled=page.navigationHref(owner)!=null,
-        .scroll=options.scroll_y,.owner=rect,.visible=rect,
+    const rect: owned_rounded_inset.Px64 = .{ .x = horizontal.x_px64, .y = vertical.y_64, .width = horizontal.width_px64, .height = vertical.height_64 };
+    try owned_rounded_inset.verifyPlacement(.{ .source = expected.source, .parent_source = expected.parent_source, .owner_slot = expected.owner_slot, .parent_slot = expected.parent_slot, .rank = expected.rank }, .{
+        .placement = .{ .source = item.source_node, .parent_source = parent.source_node, .owner_slot = owner, .parent_slot = expected.parent_slot, .rank = item.paint_order },
+        .parent_rank = parent.paint_order,
+        .promoted = item.paint_order != parent.paint_order,
+        .actionable = b.actionable or parent.geometry.actionable,
+        .links_enabled = page.navigationHref(owner) != null,
+        .scroll = options.scroll_y,
+        .owner = rect,
+        .visible = rect,
     });
-    const clip:owned_rounded_inset.Px64=.{.x=0,.y=0,.width=options.width*64,.height=options.height*64};
-    if (expected.effect==.primary_fill) {
-        if (item.inset_shadow!=null) return error.UnsupportedInsetShadowScope;
-        const bg=item.background_color orelse return error.UnsupportedInsetShadowScope;
-        return .{ .same_owner_cta_fill=try owned_rounded_inset.provePill(rect,clip,@intFromFloat(radius.px),
-            .{.r=bg.r,.g=bg.g,.b=bg.b,.a=bg.a}) };
+    const clip: owned_rounded_inset.Px64 = .{ .x = 0, .y = 0, .width = options.width * 64, .height = options.height * 64 };
+    if (expected.effect == .primary_fill) {
+        if (item.inset_shadow != null) return error.UnsupportedInsetShadowScope;
+        const bg = item.background_color orelse return error.UnsupportedInsetShadowScope;
+        return .{ .same_owner_cta_fill = try owned_rounded_inset.provePill(rect, clip, @intFromFloat(radius.px), .{ .r = bg.r, .g = bg.g, .b = bg.b, .a = bg.a }) };
     }
-    if (item.background_color!=null) return error.UnsupportedInsetShadowScope;
-    const inset=item.inset_shadow orelse return error.UnsupportedInsetShadowScope;
-    return .{.same_owner_rounded_inset=try owned_rounded_inset.prove(rect,clip,
-        @intFromFloat(radius.px),.{.r=inset.color.r,.g=inset.color.g,.b=inset.color.b,.a=inset.color.a},
-        inset.x,inset.y,0,inset.spread)};
+    if (item.background_color != null) return error.UnsupportedInsetShadowScope;
+    const inset = item.inset_shadow orelse return error.UnsupportedInsetShadowScope;
+    return .{ .same_owner_rounded_inset = try owned_rounded_inset.prove(rect, clip, @intFromFloat(radius.px), .{ .r = inset.color.r, .g = inset.color.g, .b = inset.color.b, .a = inset.color.a }, inset.x, inset.y, 0, inset.spread) };
 }
 
 fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, item: intake.StyledBox, scroll: u32, background_image: bool) !bool {
@@ -1672,7 +1673,8 @@ fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Al
             placed.capsule_candidate = capsule_paint_owner.Candidate.capture(
                 .{ .node = item.source_node, .box_id = box.id },
                 .{ placed.outer.x, placed.outer.y, placed.outer.w, placed.outer.h },
-                used_radii, placed.color,
+                used_radii,
+                placed.color,
                 item.opacity == 1 and item.background_clip == .border_box and !background_image and
                     item.inset_shadow == null and placed.inner == null and box.continuations == null,
             );
@@ -1803,9 +1805,7 @@ fn certifyDottedFrames(page: *const intake.Frame, boxes: []const intake.StyledBo
             item.orthogonal_overlay != null or item.inline_bands != null or item.column_rule != null or
             !cascade.PaintRadius.squareAll(item.radii) or page.svg_graphics[i] != null or page.background_svgs[i] != null)
             return error.UnsupportedDottedBorderScope;
-        try checkDottedEdges(.{ .x0 = @as(i64, box.rect.x) * 64, .y0 = @as(i64, box.rect.y) * 64,
-            .x1 = (@as(i64, box.rect.x) + box.rect.width) * 64, .y1 = (@as(i64, box.rect.y) + box.rect.height) * 64 },
-            .{ paintEdge(sides[0]), paintEdge(sides[1]), paintEdge(sides[2]), paintEdge(sides[3]) });
+        try checkDottedEdges(.{ .x0 = @as(i64, box.rect.x) * 64, .y0 = @as(i64, box.rect.y) * 64, .x1 = (@as(i64, box.rect.x) + box.rect.width) * 64, .y1 = (@as(i64, box.rect.y) + box.rect.height) * 64 }, .{ paintEdge(sides[0]), paintEdge(sides[1]), paintEdge(sides[2]), paintEdge(sides[3]) });
     }
 }
 
@@ -1847,7 +1847,8 @@ fn paintDottedFrame(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloc
                 .y = box.y0 + @as(i64, @intCast(part.y)) * 64,
                 .w = @as(i64, @intCast(part.width)) * 64,
                 .h = @as(i64, @intCast(part.height)) * 64,
-                .color = color, .dotted = true,
+                .color = color,
+                .dotted = true,
             } });
         }
         return;
@@ -1928,8 +1929,7 @@ fn paintSolidAlphaBands(events: *std.ArrayList(PaintEvent), allocator: std.mem.A
             const sample: cascade.Color = .{ .r = u[0], .g = u[1], .b = u[2], .a = u[3] };
             ink_edge.color = colorOf(compositeStockOpaqueShadow(sample, backdrop).?);
         }
-        try polygon(events, allocator, index, ink_edge, .{ .{ .x = q.x0, .y = q.y0 }, .{ .x = q.x1, .y = q.y0 },
-            .{ .x = q.x1, .y = q.y1 }, .{ .x = q.x0, .y = q.y1 } });
+        try polygon(events, allocator, index, ink_edge, .{ .{ .x = q.x0, .y = q.y0 }, .{ .x = q.x1, .y = q.y0 }, .{ .x = q.x1, .y = q.y1 }, .{ .x = q.x0, .y = q.y1 } });
     }
 }
 
@@ -1954,8 +1954,7 @@ fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.
             return paintDashedFrame(events, allocator, index, .{ .x0 = x0, .x1 = x1, .y0 = y0, .y1 = y1 }, edges);
     }
     if (hasAlphaBorder(edges))
-        return paintSolidAlphaBands(events, allocator, index, .{ .x0 = x0, .x1 = x1, .y0 = y0, .y1 = y1 },
-            .{ .x0 = l, .x1 = r, .y0 = t, .y1 = b }, edges, backdrop);
+        return paintSolidAlphaBands(events, allocator, index, .{ .x0 = x0, .x1 = x1, .y0 = y0, .y1 = y1 }, .{ .x0 = l, .x1 = r, .y0 = t, .y1 = b }, edges, backdrop);
     var active: usize = 0;
     var doubled: usize = 0;
     var uniform = true;
@@ -2156,12 +2155,10 @@ fn writeRoundedSvgOwnerOpen(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, o
         return error.UnsupportedRoundedSvgOwner;
     if (radii[0].x == 0) return error.UnsupportedRoundedSvgOwner;
     try w.print("<clipPath id=\"svg-owner-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" rx=\"{d}\">" ++
-        "</rect></clipPath><g clip-path=\"url(#svg-owner-{d})\"",
-        .{ event_id, rect.x, rect.y, rect.width, rect.height, radii[0].x, event_id });
+        "</rect></clipPath><g clip-path=\"url(#svg-owner-{d})\"", .{ event_id, rect.x, rect.y, rect.width, rect.height, radii[0].x, event_id });
     if (svg.graphic.clipped_label_index) |slot| {
         const label = svg.page.clipped_svg_labels[slot];
-        try w.print(" data-css-clipped-label=\"{d}\" data-css-clipped-label-layout-px64=\"{d} {d} 64 64\"",
-            .{ label.source_node, label.x_64, label.y_64 });
+        try w.print(" data-css-clipped-label=\"{d}\" data-css-clipped-label-layout-px64=\"{d} {d} 64 64\"", .{ label.source_node, label.x_64, label.y_64 });
     }
     try w.writeAll(">\n");
 }
@@ -2175,18 +2172,22 @@ fn positionedSvgOwner(svg: SvgPaint, options: layout.Options) !OwnedPositionedSv
     const item = svg.page.boxes[p.slot];
     const phase = svg.page.usedPositionedSvg(p.slot) orelse return error.UnprovedPositionedSvgClip;
     if (item.source_node != p.source.node or item.geometry.id != p.source.box_id or
-        !std.meta.eql(item.geometry.rect,svg.rect) or !phase.default_svg_clip or phase.padding_y_64 == null or
-        !std.meta.eql(svg.page.svg_graphics[p.slot].?,svg.graphic))
+        !std.meta.eql(item.geometry.rect, svg.rect) or !phase.default_svg_clip or phase.padding_y_64 == null or
+        !std.meta.eql(svg.page.svg_graphics[p.slot].?, svg.graphic))
         return error.UnprovedPositionedSvgClip;
     const exact = phase.aperture64(0) orelse return error.UnprovedPositionedSvgClip;
     if (exact.y != svg.vertical.y_64 or exact.height != svg.vertical.height_64)
         return error.UnprovedPositionedSvgClip;
     const expected = svg_viewport_geometry.positionedRootClip(.{
-        .x=exact.x,.y=exact.y,.width=exact.width,.height=exact.height,.parent_y64=phase.padding_y_64.?,
-        .view=.{svg.graphic.view_box.x,svg.graphic.view_box.y,svg.graphic.view_box.width,svg.graphic.view_box.height},
-        .viewport=.{options.width,options.height},
+        .x = exact.x,
+        .y = exact.y,
+        .width = exact.width,
+        .height = exact.height,
+        .parent_y64 = phase.padding_y_64.?,
+        .view = .{ svg.graphic.view_box.x, svg.graphic.view_box.y, svg.graphic.view_box.width, svg.graphic.view_box.height },
+        .viewport = .{ options.width, options.height },
     }) orelse return error.UnprovedPositionedSvgClip;
-    if (!std.meta.eql(p.device,expected)) return error.UnprovedPositionedSvgClip;
+    if (!std.meta.eql(p.device, expected)) return error.UnprovedPositionedSvgClip;
     return p;
 }
 
@@ -2324,7 +2325,6 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
     if (svg.graphic.cover or single_round_clip != null or host_clip != null) try w.writeAll("</g>\n");
 }
 
-
 fn toRgb8(fill: [4]f32) [3]u8 {
     return .{ @intFromFloat(@round(fill[0] * 255)), @intFromFloat(@round(fill[1] * 255)), @intFromFloat(@round(fill[2] * 255)) };
 }
@@ -2337,8 +2337,10 @@ fn backdropRect(r: Instance) backdrop_witness.Draw {
         @abs(x) > 32768 or @abs(y) > 32768 or w <= 0 or h <= 0 or w > 32768 or h > 32768)
         return .{ .unproved = null };
     const bounds: backdrop_witness.Rect = .{
-        .left = @intFromFloat(@floor(x)), .top = @intFromFloat(@floor(y)),
-        .right = @intFromFloat(@ceil(x + w)), .bottom = @intFromFloat(@ceil(y + h)),
+        .left = @intFromFloat(@floor(x)),
+        .top = @intFromFloat(@floor(y)),
+        .right = @intFromFloat(@ceil(x + w)),
+        .bottom = @intFromFloat(@ceil(y + h)),
     };
     if (@trunc(x) != x or @trunc(y) != y or @trunc(w) != w or @trunc(h) != h or r.fill_rgba[3] != 1)
         return .{ .unproved = bounds };
@@ -2389,12 +2391,12 @@ fn writeIntegralGamutSvg(w: *std.Io.Writer, svg: SvgPaint, in_group: bool) !bool
     const rgb = lab.deviceSrgb();
     for (rgb) |c| if (!std.math.isFinite(c)) return error.UnsupportedSvgFill;
     const typed_ink: cascade.Color = .{
-        .r = @intFromFloat(@round(std.math.clamp(rgb[0], 0, 1)*255)),
-        .g = @intFromFloat(@round(std.math.clamp(rgb[1], 0, 1)*255)),
-        .b = @intFromFloat(@round(std.math.clamp(rgb[2], 0, 1)*255)),
+        .r = @intFromFloat(@round(std.math.clamp(rgb[0], 0, 1) * 255)),
+        .g = @intFromFloat(@round(std.math.clamp(rgb[1], 0, 1) * 255)),
+        .b = @intFromFloat(@round(std.math.clamp(rgb[2], 0, 1) * 255)),
     };
     for (0..height) |y| {
-        const row = coverage[y * width..][0..width];
+        const row = coverage[y * width ..][0..width];
         var x: usize = 0;
         while (x < width) {
             if (row[x] == 0) {
@@ -2419,13 +2421,14 @@ fn boundedInkRect(x: f64, y: f64, width: f64, height: f64) ?native_prefix.Box {
     if (!std.math.isFinite(x) or !std.math.isFinite(y) or !std.math.isFinite(width) or !std.math.isFinite(height) or
         width <= 0 or height <= 0 or x < -8190 or y < -8190 or x + width > 8190 or y + height > 8190)
         return null;
-    return .{ .left=@intFromFloat(@floor(x)), .top=@intFromFloat(@floor(y)),
-        .right=@intFromFloat(@ceil(x+width)), .bottom=@intFromFloat(@ceil(y+height)) };
+    return .{ .left = @intFromFloat(@floor(x)), .top = @intFromFloat(@floor(y)), .right = @intFromFloat(@ceil(x + width)), .bottom = @intFromFloat(@ceil(y + height)) };
 }
 fn intersectsInk(first: native_prefix.Box, second: native_prefix.Box) bool {
     return first.left < second.right and second.left < first.right and first.top < second.bottom and second.top < first.bottom;
 }
-fn deviceOffset(value: anytype) f64 { return @as(f64,@floatFromInt(value))/64; }
+fn deviceOffset(value: anytype) f64 {
+    return @as(f64, @floatFromInt(value)) / 64;
+}
 
 fn writeOwnedRgb8(w: *std.Io.Writer, a: std.mem.Allocator, paint: intake.OwnedRgb8Background, source: []const u8) !void {
     const owner = paint.rect;
@@ -2457,8 +2460,7 @@ fn writeOwnedRgb8(w: *std.Io.Writer, a: std.mem.Allocator, paint: intake.OwnedRg
         },
         .half_bilinear => {
             const q4 = cascade.StaticBackground.BackgroundQ4;
-            const tile: q4.DeviceTile = .{ .x = placement.tile_x, .y = placement.tile_y,
-                .width = placement.width, .height = placement.height };
+            const tile: q4.DeviceTile = .{ .x = placement.tile_x, .y = placement.tile_y, .width = placement.width, .height = placement.height };
             for (0..r.height) |y| {
                 const span: q4.Span = .{ .image = image, .tile = tile, .first_x = tile.x, .row_y = @intCast(r.y + y) };
                 for (0..r.width) |x| pixels[y * r.width + x] = try span.sampleInterior(@intCast(r.x + x));
@@ -2471,29 +2473,28 @@ fn writeOwnedRgb8(w: *std.Io.Writer, a: std.mem.Allocator, paint: intake.OwnedRg
     const encoded = try a.alloc(u8, encoder.calcSize(png.len));
     defer a.free(encoded);
     _ = encoder.encode(encoded, png);
-    try w.print("<image data-kind=\"owned-rgb8-background\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n",
-        .{ r.x, r.y, r.width, r.height, encoded });
+    try w.print("<image data-kind=\"owned-rgb8-background\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{ r.x, r.y, r.width, r.height, encoded });
 }
 
 fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_canvas: [4]f32, plate: OrderedPlate, rects: []const Instance, draws: []const PaintEvent, fonts: *const TrustedFonts, active_group: bool) !void {
-    if (active_group or opaque_canvas[3] != 1 or rects.len+draws.len > 510) return error.UnprovedNativePlate;
+    if (active_group or opaque_canvas[3] != 1 or rects.len + draws.len > 510) return error.UnprovedNativePlate;
     const box = plate.bounds;
-    const width: u32 = @intCast(box.right-box.left);
-    const height: u32 = @intCast(box.bottom-box.top);
-    if (width > 128 or height > 128 or width*height > 4096) return error.UnprovedNativePlate;
-    const count: usize = width*height;
+    const width: u32 = @intCast(box.right - box.left);
+    const height: u32 = @intCast(box.bottom - box.top);
+    if (width > 128 or height > 128 or width * height > 4096) return error.UnprovedNativePlate;
+    const count: usize = width * height;
     var orders: [512]native_prefix.Draw = undefined;
     var used: usize = 0;
     var e: usize = 0;
     var masks: [12][]u16 = undefined;
     var owned: usize = 0;
     defer for (masks[0..owned]) |m| allocator.free(m);
-    const shape = try allocator.alloc(native_text.Segment,4096);
+    const shape = try allocator.alloc(native_text.Segment, 4096);
     defer allocator.free(shape);
-    const commands = try allocator.alloc(intake.SvgSymbols.PathSegment,native_glyph_mask.limit);
+    const commands = try allocator.alloc(intake.SvgSymbols.PathSegment, native_glyph_mask.limit);
     defer allocator.free(commands);
     var in_group = false;
-    for (0..rects.len+1) |i| {
+    for (0..rects.len + 1) |i| {
         while (e < draws.len and draws[e].before_rect == i) : (e += 1) {
             switch (draws[e].material) {
                 .open_group => {
@@ -2508,46 +2509,44 @@ fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_can
                     if (g.color[3] != 1) return error.UnprovedNativePlate;
                     const face = fonts.faceAt(g.face_id) orelse return error.UnprovedNativePlate;
                     const glyph_id = g.glyph_id orelse try face.glyph(g.byte);
-                    const segments = try face.outlines.glyphSegments(glyph_id,shape);
+                    const segments = try face.outlines.glyphSegments(glyph_id, shape);
                     if (segments.len == 0) continue;
-                    const points = try native_glyph_mask.plateCommands(segments,commands);
+                    const points = try native_glyph_mask.plateCommands(segments, commands);
                     const hull = try intake.SvgPathCoverage.visualHull(points);
-                    const scale = g.font_px/(@as(f64,@floatFromInt(face.metrics.units_per_em))*2);
-                    const ox = deviceOffset(g.x_64)+@as(f64,@floatFromInt(g.x_sub64))/65536;
+                    const scale = g.font_px / (@as(f64, @floatFromInt(face.metrics.units_per_em)) * 2);
+                    const ox = deviceOffset(g.x_64) + @as(f64, @floatFromInt(g.x_sub64)) / 65536;
                     const oy = deviceOffset(g.y_64);
-                    const bounds = boundedInkRect(ox+hull.left*scale-1,oy+hull.top*scale-1,
-                        (hull.right-hull.left)*scale+2,(hull.bottom-hull.top)*scale+2) orelse return error.UnprovedNativePlate;
-                    if (!intersectsInk(box,bounds)) continue;
+                    const bounds = boundedInkRect(ox + hull.left * scale - 1, oy + hull.top * scale - 1, (hull.right - hull.left) * scale + 2, (hull.bottom - hull.top) * scale + 2) orelse return error.UnprovedNativePlate;
+                    if (!intersectsInk(box, bounds)) continue;
                     if (in_group or owned == masks.len) return error.UnprovedNativePlate;
-                    masks[owned] = try allocator.alloc(u16,count);
+                    masks[owned] = try allocator.alloc(u16, count);
                     const mask = masks[owned];
                     owned += 1;
-                    try native_glyph_mask.samplePlate(points,.{.x_64=g.x_64,.x_sub64=g.x_sub64,.y_64=g.y_64,.px=g.font_px,.units_per_em=face.metrics.units_per_em},
-                        box.left,box.top,width,height,mask);
-                    orders[used] = .{.stroke_mask=.{.rect=box,.rgb=toRgb8(g.color),.mask=mask}};
+                    try native_glyph_mask.samplePlate(points, .{ .x_64 = g.x_64, .x_sub64 = g.x_sub64, .y_64 = g.y_64, .px = g.font_px, .units_per_em = face.metrics.units_per_em }, box.left, box.top, width, height, mask);
+                    orders[used] = .{ .stroke_mask = .{ .rect = box, .rgb = toRgb8(g.color), .mask = mask } };
                     used += 1;
                 },
                 .svg => |p| {
                     // The nested generated SVG viewport actually clips its
                     // fill and stroke. Cover has a separate clip; reject it.
                     if (p.graphic.cover) return error.UnprovedNativePlate;
-                    const x = if (p.horizontal) |h| deviceOffset(h.x_px64) else @as(f64,@floatFromInt(p.rect.x));
-                    const width_px = if (p.horizontal) |h| deviceOffset(h.width_px64) else @as(f64,@floatFromInt(p.rect.width));
-                    const y = deviceOffset(p.vertical.y_64)-@as(f64,@floatFromInt(p.scroll_y));
-                    const rect = boundedInkRect(x-1,y-1,width_px+2,deviceOffset(p.vertical.height_64)+2) orelse return error.UnprovedNativePlate;
-                    if (intersectsInk(box,rect)) return error.UnprovedNativePlate;
+                    const x = if (p.horizontal) |h| deviceOffset(h.x_px64) else @as(f64, @floatFromInt(p.rect.x));
+                    const width_px = if (p.horizontal) |h| deviceOffset(h.width_px64) else @as(f64, @floatFromInt(p.rect.width));
+                    const y = deviceOffset(p.vertical.y_64) - @as(f64, @floatFromInt(p.scroll_y));
+                    const rect = boundedInkRect(x - 1, y - 1, width_px + 2, deviceOffset(p.vertical.height_64) + 2) orelse return error.UnprovedNativePlate;
+                    if (intersectsInk(box, rect)) return error.UnprovedNativePlate;
                 },
                 .pattern_rect => |p| {
                     if (p.dotted) return error.UnprovedNativePlate;
-                    const rect = boundedInkRect(deviceOffset(p.x)-1,deviceOffset(p.y)-1,deviceOffset(p.w)+2,deviceOffset(p.h)+2) orelse return error.UnprovedNativePlate;
-                    if (intersectsInk(box,rect)) return error.UnprovedNativePlate;
+                    const rect = boundedInkRect(deviceOffset(p.x) - 1, deviceOffset(p.y) - 1, deviceOffset(p.w) + 2, deviceOffset(p.h) + 2) orelse return error.UnprovedNativePlate;
+                    if (intersectsInk(box, rect)) return error.UnprovedNativePlate;
                 },
                 .rounded => |p| {
                     const c = p.outer;
-                    const rect = boundedInkRect(c.x-1,c.y-1,c.w+2,c.h+2) orelse return error.UnprovedNativePlate;
-                    if (intersectsInk(box,rect)) return error.UnprovedNativePlate;
+                    const rect = boundedInkRect(c.x - 1, c.y - 1, c.w + 2, c.h + 2) orelse return error.UnprovedNativePlate;
+                    if (intersectsInk(box, rect)) return error.UnprovedNativePlate;
                 },
-                .ordered_plate => |p| if (intersectsInk(box,p.bounds)) return error.UnprovedNativePlate,
+                .ordered_plate => |p| if (intersectsInk(box, p.bounds)) return error.UnprovedNativePlate,
                 // A standalone tiled gradient is not an authenticated ordered plate prefix.
                 .diagonal_linear, .repeat_diagonal, .local_polygon, .peel10, .svg_rect2, .integral_svg_mask => return error.UnprovedNativePlate,
                 else => return error.UnprovedNativePlate,
@@ -2557,28 +2556,28 @@ fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_can
         const rect = backdropRect(rects[i]);
         switch (rect) {
             .opaque_integer_rect => |p| {
-                if (in_group and intersectsInk(box,p.bounds)) return error.UnprovedNativePlate;
-                orders[used] = .{.opaque_rect=.{.rect=p.bounds,.rgb=p.ink}};
+                if (in_group and intersectsInk(box, p.bounds)) return error.UnprovedNativePlate;
+                orders[used] = .{ .opaque_rect = .{ .rect = p.bounds, .rgb = p.ink } };
             },
-            .unproved => |p| orders[used] = .{.unproved=p},
+            .unproved => |p| orders[used] = .{ .unproved = p },
         }
         used += 1;
     }
     if (e != draws.len or in_group) return error.UnprovedNativePlate;
-    orders[used] = .{ .translucent_rect=.{.rect=box,.ink=plate.ink.background} };
+    orders[used] = .{ .translucent_rect = .{ .rect = box, .ink = plate.ink.background } };
     var border_mask: [4096]u8 = undefined;
-    try grouped_dash.rasterMask(width,height,border_mask[0..count]);
-    orders[used+1] = .{ .dashed_layer=.{.rect=box,.ink=try grouped_dash.Drawing.fromColor(plate.ink.border),.mask=border_mask[0..count]} };
+    try grouped_dash.rasterMask(width, height, border_mask[0..count]);
+    orders[used + 1] = .{ .dashed_layer = .{ .rect = box, .ink = try grouped_dash.Drawing.fromColor(plate.ink.border), .mask = border_mask[0..count] } };
     var rgb: [4096][3]u8 = undefined;
-    try native_prefix.replay(box,toRgb8(opaque_canvas),orders[0..used+2],rgb[0..count]);
-    const png = try conic_png.encodeOpaqueTile(allocator,rgb[0..count],width,height);
+    try native_prefix.replay(box, toRgb8(opaque_canvas), orders[0 .. used + 2], rgb[0..count]);
+    const png = try conic_png.encodeOpaqueTile(allocator, rgb[0..count], width, height);
     defer allocator.free(png);
     const encoder = std.base64.standard.Encoder;
-    const encoded = try allocator.alloc(u8,encoder.calcSize(png.len));
+    const encoded = try allocator.alloc(u8, encoder.calcSize(png.len));
     defer allocator.free(encoded);
-    _ = encoder.encode(encoded,png);
-    try w.print("<image data-kind=\"native-wide-gamut-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,",.{
-        box.left,box.top,width,height,
+    _ = encoder.encode(encoded, png);
+    try w.print("<image data-kind=\"native-wide-gamut-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,", .{
+        box.left, box.top, width, height,
     });
     try w.writeAll(encoded);
     try w.writeAll("\"/>\n");
@@ -2611,10 +2610,12 @@ fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, optio
         used += 1;
     }
     var ordered: [512]backdrop_witness.Draw = undefined;
-    const result = try wide_gamut_tile.build(allocator,.{
+    const result = try wide_gamut_tile.build(allocator, .{
         .viewport = .{
-            .x = @as(f64,@floatFromInt(x.x_px64))/64, .y = @as(f64,@floatFromInt(svg.vertical.y_64))/64,
-            .width = @as(f64,@floatFromInt(x.width_px64))/64, .height = @as(f64,@floatFromInt(svg.vertical.height_64))/64,
+            .x = @as(f64, @floatFromInt(x.x_px64)) / 64,
+            .y = @as(f64, @floatFromInt(svg.vertical.y_64)) / 64,
+            .width = @as(f64, @floatFromInt(x.width_px64)) / 64,
+            .height = @as(f64, @floatFromInt(svg.vertical.height_64)) / 64,
         },
         .viewbox = svg.graphic.view_box,
         .first = first,
@@ -2635,10 +2636,10 @@ fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, optio
     const encoder = std.base64.standard.Encoder;
     const encoded = try allocator.alloc(u8, encoder.calcSize(result.png_bytes.len));
     defer allocator.free(encoded);
-    _ = encoder.encode(encoded,result.png_bytes);
+    _ = encoder.encode(encoded, result.png_bytes);
     const tile = result.rect;
     try w.print("<image data-kind=\"native-wide-gamut-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,", .{
-        tile.left, tile.top, tile.right-tile.left, tile.bottom-tile.top,
+        tile.left, tile.top, tile.right - tile.left, tile.bottom - tile.top,
     });
     try w.writeAll(encoded);
     try w.writeAll("\"/>\n");
@@ -2705,7 +2706,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     for (0..rects.len + 1) |i| {
         while (p < placed.len and placed[p].before_rect == i) : (p += 1) {
             const evt = placed[p];
-            _ = try scopes.visit(p,evt.before_rect,rects.len,evt.scopeStep(),evt.owner);
+            _ = try scopes.visit(p, evt.before_rect, rects.len, evt.scopeStep(), evt.owner);
             if (in_scroll_clip and placed[p].material != .glyph and placed[p].material != .close_scroll_glyph_clip)
                 return error.UnsupportedOwnedScrollGlyphClip;
             switch (placed[p].material) {
@@ -2727,7 +2728,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     // This narrow root clip does not supply any nested
                     // overlay, rounded, opacity or filter clip authority.
                     if (in_group or in_scroll_clip) svg.positioned_clip = null;
-                    const owner = if (svg.positioned_clip != null) try positionedSvgOwner(svg,options) else null;
+                    const owner = if (svg.positioned_clip != null) try positionedSvgOwner(svg, options) else null;
                     if (try writeIntegralGamutSvg(w, svg, in_group)) continue;
                     const painted_first = try writeWideGamutSvgFirst(w, allocator, options, canvas, svg, rects[0..i], placed[0..p], in_group);
                     const matches_owner = if (replay) |query| if (owner) |used| std.meta.eql(query.owner, used.source) else false else false;
@@ -2747,8 +2748,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     const backdrop_color = [4]f32{ float(filter.ink[0]) / 255, float(filter.ink[1]) / 255, float(filter.ink[2]) / 255, 1 };
                     // This is the actual clipped filtered root contribution
                     // before the ordinary owner fill, not that fill itself.
-                    try w.print("<rect data-kind=\"native-uniform-backdrop\" data-owner=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n",
-                        .{ filter.owner, filter.width, filter.height, colorHex(backdrop_color) });
+                    try w.print("<rect data-kind=\"native-uniform-backdrop\" data-owner=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n", .{ filter.owner, filter.width, filter.height, colorHex(backdrop_color) });
                 },
                 .card_raster => |tile| {
                     const png = try conic_png.encodeRgbaTile(allocator, tile.pixels, tile.width, tile.height);
@@ -2776,13 +2776,15 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                         @intFromFloat(@round(canvas[0] * 255)), @intFromFloat(@round(canvas[1] * 255)), @intFromFloat(@round(canvas[2] * 255)),
                     };
                     const tile = try intake.SvgIntegralMask.render(.{
-                        .scope = .{ .matched_unique_local_resource = true, .integral_unit_host_identity = true,
-                            .user_space_units_on_mask_and_contents = true, .rectangular_hidden_overflow = true,
-                            .plain_srgb_opaque_white_consumer_over_opaque_canvas = true },
-                        .mode = mask.mode, .host_origin = mask.host_origin,
+                        .scope = .{ .matched_unique_local_resource = true, .integral_unit_host_identity = true, .user_space_units_on_mask_and_contents = true, .rectangular_hidden_overflow = true, .plain_srgb_opaque_white_consumer_over_opaque_canvas = true },
+                        .mode = mask.mode,
+                        .host_origin = mask.host_origin,
                         .viewport_width = std.math.cast(u16, options.width) orelse return error.UnprovedIntegralSvgMask,
                         .viewport_height = std.math.cast(u16, options.height) orelse return error.UnprovedIntegralSvgMask,
-                        .canvas = backdrop, .mask_region = mask.mask_region, .target = mask.target, .shapes_in_paint_order = mask.shapes[0..mask.count],
+                        .canvas = backdrop,
+                        .mask_region = mask.mask_region,
+                        .target = mask.target,
+                        .shapes_in_paint_order = mask.shapes[0..mask.count],
                     });
                     const png = try conic_png.encodePeelRgb(allocator, &tile.pixels, 24, 24);
                     defer allocator.free(png);
@@ -2790,8 +2792,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     const b64 = try allocator.alloc(u8, enc.calcSize(png.len));
                     defer allocator.free(b64);
                     _ = enc.encode(b64, png);
-                    try w.print("<image data-kind=\"native-integral-svg-mask\" x=\"{d}\" y=\"{d}\" width=\"24\" height=\"24\" href=\"data:image/png;base64,{s}\"/>\n",
-                        .{ tile.origin.x, tile.origin.y, b64 });
+                    try w.print("<image data-kind=\"native-integral-svg-mask\" x=\"{d}\" y=\"{d}\" width=\"24\" height=\"24\" href=\"data:image/png;base64,{s}\"/>\n", .{ tile.origin.x, tile.origin.y, b64 });
                 },
                 .svg_rect2 => |scope| {
                     if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1) return error.UnprovedSvgRectScope;
@@ -2808,40 +2809,38 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     const b64 = try allocator.alloc(u8, enc.calcSize(png.len));
                     defer allocator.free(b64);
                     _ = enc.encode(b64, png);
-                    try w.print("<image data-kind=\"native-svg-rect2\" x=\"{d}\" y=\"{d}\" width=\"24\" height=\"24\" href=\"data:image/png;base64,{s}\"/>\n",
-                        .{ @as(u32, @intFromFloat(scope.host.x)), @as(u32, @intFromFloat(scope.host.y)), b64 });
+                    try w.print("<image data-kind=\"native-svg-rect2\" x=\"{d}\" y=\"{d}\" width=\"24\" height=\"24\" href=\"data:image/png;base64,{s}\"/>\n", .{ @as(u32, @intFromFloat(scope.host.x)), @as(u32, @intFromFloat(scope.host.y)), b64 });
                 },
                 .peel10 => |owned| {
-                    if(in_group or canvas[3]!=1 or rects.len!=0 or placed.len!=1)return error.UnprovedCalibratedPeelScope;
-                    const backdrop:[3]u8=.{@intFromFloat(@round(canvas[0]*255)),@intFromFloat(@round(canvas[1]*255)),@intFromFloat(@round(canvas[2]*255))};
-                    const raster=try @import("peel10.zig").paint(allocator,owned.plan,options.width,options.height,.{.source_draws=1},
-                         .{owned.ink.r,owned.ink.g,owned.ink.b},backdrop);
+                    if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1) return error.UnprovedCalibratedPeelScope;
+                    const backdrop: [3]u8 = .{ @intFromFloat(@round(canvas[0] * 255)), @intFromFloat(@round(canvas[1] * 255)), @intFromFloat(@round(canvas[2] * 255)) };
+                    const raster = try @import("peel10.zig").paint(allocator, owned.plan, options.width, options.height, .{ .source_draws = 1 }, .{ owned.ink.r, owned.ink.g, owned.ink.b }, backdrop);
                     defer allocator.free(raster.alpha);
                     defer allocator.free(raster.rgb);
-                    const png=try conic_png.encodePeelRgb(allocator,raster.rgb,options.width,options.height);
+                    const png = try conic_png.encodePeelRgb(allocator, raster.rgb, options.width, options.height);
                     defer allocator.free(png);
-                    const encoder=std.base64.standard.Encoder;
-                    const b64=try allocator.alloc(u8,encoder.calcSize(png.len));
+                    const encoder = std.base64.standard.Encoder;
+                    const b64 = try allocator.alloc(u8, encoder.calcSize(png.len));
                     defer allocator.free(b64);
-                    _=encoder.encode(b64,png);
-                    try w.print("<image data-kind=\"native-calibrated-peel10\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n",.{options.width,options.height,b64});
+                    _ = encoder.encode(b64, png);
+                    try w.print("<image data-kind=\"native-calibrated-peel10\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{ options.width, options.height, b64 });
                 },
                 .local_polygon => |clip| {
                     if (in_group) return error.UnsupportedClipPathGeometry;
                     const rect = clip.rect;
                     if (canvas[3] != 1) return error.UnsupportedClipPathGeometry;
                     const backdrop: [3]u8 = .{
-                        @intFromFloat(@round(canvas[0]*255)),
-                        @intFromFloat(@round(canvas[1]*255)),
-                        @intFromFloat(@round(canvas[2]*255)),
+                        @intFromFloat(@round(canvas[0] * 255)),
+                        @intFromFloat(@round(canvas[1] * 255)),
+                        @intFromFloat(@round(canvas[2] * 255)),
                     };
-                    const png = try conic_png.encodeLocalPolygon(allocator,clip.geometry,.{clip.ink.r,clip.ink.g,clip.ink.b},backdrop,rect.width,rect.height);
+                    const png = try conic_png.encodeLocalPolygon(allocator, clip.geometry, .{ clip.ink.r, clip.ink.g, clip.ink.b }, backdrop, rect.width, rect.height);
                     defer allocator.free(png);
-                    const encoder=std.base64.standard.Encoder;
-                    const b64=try allocator.alloc(u8,encoder.calcSize(png.len));
+                    const encoder = std.base64.standard.Encoder;
+                    const b64 = try allocator.alloc(u8, encoder.calcSize(png.len));
                     defer allocator.free(b64);
-                    _=encoder.encode(b64,png);
-                    try w.print("<image data-kind=\"native-local-polygon\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{rect.x,rect.y,rect.width,rect.height,b64});
+                    _ = encoder.encode(b64, png);
+                    try w.print("<image data-kind=\"native-local-polygon\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{ rect.x, rect.y, rect.width, rect.height, b64 });
                 },
                 .diagonal_linear => |event| {
                     if (in_group or event.paint.index >= event.page.diagonal_gradient_count) return error.LayeredRasterLimit;
@@ -2875,7 +2874,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     if (in_group or in_scroll_clip or options.scroll_y != 0) return error.UnprovedOwnedRgb8Background;
                     try writeOwnedRgb8(w, allocator, entry.paint, entry.page.rgb8_background_source[0..entry.page.rgb8_background_size]);
                 },
-                .ordered_plate => |plate| try writeOrderedPlate(w,allocator,canvas,plate,rects[0..i],placed[0..p],fonts orelse return error.UnprovedNativePlate,in_group),
+                .ordered_plate => |plate| try writeOrderedPlate(w, allocator, canvas, plate, rects[0..i], placed[0..p], fonts orelse return error.UnprovedNativePlate, in_group),
                 .conic => |c| {
                     const rect = c.paint.rect;
                     conic_pixels += rect.width * rect.height;
@@ -2906,7 +2905,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     const top = @floor(stripe_paint.rect.y + 0.5);
                     const bottom = @floor(stripe_paint.rect.y + stripe_paint.rect.h + 0.5);
                     try w.print("<rect data-kind=\"inline-hard-band\" x=\"{d:.8}\" y=\"{d:.8}\" width=\"{d:.8}\" height=\"{d:.8}\" fill=\"#{s}\"/>\n", .{
-                        left, top - @as(f64, @floatFromInt(stripe.scroll)), right-left, bottom-top, colorHex(colorOf(color)),
+                        left, top - @as(f64, @floatFromInt(stripe.scroll)), right - left, bottom - top, colorHex(colorOf(color)),
                     });
                 },
                 .orthogonal_overlay => |paint| {
@@ -2919,9 +2918,9 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     for (paint.geometry.clip.points[0..paint.geometry.clip.count]) |point| {
                         const fx = @as(f64, @floatFromInt(point.x_640000)) / 640000.0;
                         const fy = @as(f64, @floatFromInt(point.y_640000)) / 640000.0 - @as(f64, @floatFromInt(paint.scroll));
-                        try w.print("{d:.8},{d:.8} ", .{fx, fy});
+                        try w.print("{d:.8},{d:.8} ", .{ fx, fy });
                     }
-                    try w.print("\"/></clipPath></defs><rect data-kind=\"clipped-orthogonal-overlay\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\" clip-path=\"url(#orthogonal-{d})\"/>\n", .{x, y, x2-x, y2-y, colorHex(colorOf(paint.geometry.color)), paint.id});
+                    try w.print("\"/></clipPath></defs><rect data-kind=\"clipped-orthogonal-overlay\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\" clip-path=\"url(#orthogonal-{d})\"/>\n", .{ x, y, x2 - x, y2 - y, colorHex(colorOf(paint.geometry.color)), paint.id });
                 },
                 .underline => |u| {
                     try w.writeAll("<rect data-kind=\"trusted-underline\" x=\"");
@@ -2941,7 +2940,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("\"/>\n");
                 },
                 .same_owner_cta_fill => |pill| {
-                    try owned_rounded_inset.writePill(w,pill);
+                    try owned_rounded_inset.writePill(w, pill);
                     try w.writeByte('\n');
                 },
                 .same_owner_rounded_inset => |coverage| {
@@ -3124,17 +3123,21 @@ fn paintBorder(queue: *PaintQueue, box: layout.Rect, width: u32, options: layout
     }
 }
 
-
 test "actual rounded owner from native HTML through finished ordinary writer" {
     const a = std.testing.allocator;
     const width = 120;
     const height = 100;
     const options: layout.Options = .{
-        .width = width, .height = height, .outer = 0, .padding = 0, .gap = 0,
-        .cell_width = 10, .line_height = 18,
+        .width = width,
+        .height = height,
+        .outer = 0,
+        .padding = 0,
+        .gap = 0,
+        .cell_width = 10,
+        .line_height = 18,
     };
     const prefs: Preferences = .{ .body_geometry = .standards_block_fixture };
-    const fixtures = [_]struct{ source: []const u8, witnessed: bool }{
+    const fixtures = [_]struct { source: []const u8, witnessed: bool }{
         .{ .source = "<!doctype html><style>body{margin:0}main{width:80px;height:40px;border-radius:20px;background:white}</style><main></main>", .witnessed = true },
         .{ .source = "<!doctype html><style>body{margin:0}main{width:80px;height:40px;border-radius:20px;background:white;opacity:0.5}</style><main></main>", .witnessed = false },
         .{ .source = "<!doctype html><style>body{margin:0}main{width:80px;height:40px;border-radius:18px;background:white}</style><main></main>", .witnessed = false },
@@ -3144,12 +3147,12 @@ test "actual rounded owner from native HTML through finished ordinary writer" {
     for (fixtures) |fixture| {
         var normal: std.Io.Writer.Allocating = .init(a);
         defer normal.deinit();
-        try snapshotWithPreferences(a,fixture.source,options,prefs,null,null,&normal.writer);
-        try std.testing.expect(std.mem.indexOf(u8,normal.written(),"rounded-box") != null);
+        try snapshotWithPreferences(a, fixture.source, options, prefs, null, null, &normal.writer);
+        try std.testing.expect(std.mem.indexOf(u8, normal.written(), "rounded-box") != null);
         page.* = .{};
-        try intake.buildWithPreferences(a,fixture.source,options,prefs,null,null,page);
-        if (page.canvas_color == null) page.canvas_color = .{ .r=255,.g=255,.b=255 };
-        page.fallback_text_color = cascade.systemRgb(.canvas_text,.light);
+        try intake.buildWithPreferences(a, fixture.source, options, prefs, null, null, page);
+        if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
+        page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
         const input = try PaintInput.borrow(page);
         var item: ?intake.StyledBox = null;
         for (input.boxes) |box| if (box.geometry.rect.width == 80 and box.geometry.rect.height == 40) {
@@ -3162,106 +3165,109 @@ test "actual rounded owner from native HTML through finished ordinary writer" {
         const y: i32 = @intCast(r.y);
         var probe: CapsuleReplay = .{
             .expected = .{ .node = source.source_node, .box_id = source.geometry.id },
-            .query = .{ .l = x+16, .t = y+8, .r = x+64, .b = y+32 },
+            .query = .{ .l = x + 16, .t = y + 8, .r = x + 64, .b = y + 32 },
         };
         var queried: std.Io.Writer.Allocating = .init(a);
         defer queried.deinit();
-        try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,null,&queried.writer);
-        try std.testing.expectEqualSlices(u8,normal.written(),queried.written());
+        try paintPreparedFrameObserved(a, page, options, 1, null, null, &probe, null, &queried.writer);
+        try std.testing.expectEqualSlices(u8, normal.written(), queried.written());
         std.debug.print("fixture expected={any} got={any} source={any} box={any}\n", .{ fixture.witnessed, probe.result != null, probe.expected, r });
-        try std.testing.expectEqual(fixture.witnessed,probe.result != null);
+        try std.testing.expectEqual(fixture.witnessed, probe.result != null);
         if (probe.result) |got| {
-            try std.testing.expectEqual(probe.expected,got.fill.source);
-            try std.testing.expectEqual(capsule_paint_owner.Rect{.l=x,.t=y,.r=x+80,.b=y+40},got.fill.contour);
-            try std.testing.expectEqual(capsule_paint_owner.Rect{.l=0,.t=0,.r=width,.b=height},got.viewport_clip);
+            try std.testing.expectEqual(probe.expected, got.fill.source);
+            try std.testing.expectEqual(capsule_paint_owner.Rect{ .l = x, .t = y, .r = x + 80, .b = y + 40 }, got.fill.contour);
+            try std.testing.expectEqual(capsule_paint_owner.Rect{ .l = 0, .t = 0, .r = width, .b = height }, got.viewport_clip);
             probe.query.r += 200;
             var over: std.Io.Writer.Allocating = .init(a);
             defer over.deinit();
-            try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,null,&over.writer);
+            try paintPreparedFrameObserved(a, page, options, 1, null, null, &probe, null, &over.writer);
             try std.testing.expect(probe.result == null);
-            try std.testing.expectEqualSlices(u8,normal.written(),over.written());
+            try std.testing.expectEqualSlices(u8, normal.written(), over.written());
         }
     }
 }
 
-
 fn fixturePlacedSvgFace(_: *const anyopaque, request: intake.FontRequest) ?intake.FaceMetrics {
-    if (request.font_px < 30 or request.font_px > 42 or request.weight != 500 or !std.mem.eql(u8,request.text,"Wi")) return null;
-    return .{ .face_id=37,.ascent_64=1536,.descent_64=384,.normal_line_height=31,.advances_64=@splat(512) };
+    if (request.font_px < 30 or request.font_px > 42 or request.weight != 500 or !std.mem.eql(u8, request.text, "Wi")) return null;
+    return .{ .face_id = 37, .ascent_64 = 1536, .descent_64 = 384, .normal_line_height = 31, .advances_64 = @splat(512) };
 }
 
 test "actual parent-owned absolute SVG snaps and hard clips only its unit viewport" {
     const a = std.testing.allocator;
     const css_ctx: u8 = 0;
     const prefs: Preferences = .{
-        .scroll_behavior=.static_fixed_offset,.initial_pointer_outside=true,.initial_focus=.fresh_scripts_off,
-        .reference_runtime=.chromium_158_linux_headless_stock,.body_geometry=.standards_block_fixture,
-        .text_metrics=.{.ctx=&css_ctx,.resolve=fixturePlacedSvgFace},
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .body_geometry = .standards_block_fixture,
+        .text_metrics = .{ .ctx = &css_ctx, .resolve = fixturePlacedSvgFace },
     };
-    const sources = [_]struct{ name: []const u8, html: []const u8 }{
-        .{ .name="cross.html",.html="<!doctype html><style>html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:#7dd3fc}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z'/></svg></div>\n" },
-        .{ .name="overhang.html",.html="<!doctype html><style>html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:#7dd3fc}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n" },
+    const sources = [_]struct { name: []const u8, html: []const u8 }{
+        .{ .name = "cross.html", .html = "<!doctype html><style>html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:#7dd3fc}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z'/></svg></div>\n" },
+        .{ .name = "overhang.html", .html = "<!doctype html><style>html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:#7dd3fc}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n" },
     };
-    const widths = [_]u32{611,614,615,616,617,618,619,620,639,640,641,642};
+    const widths = [_]u32{ 611, 614, 615, 616, 617, 618, 619, 620, 639, 640, 641, 642 };
     for (sources) |case| {
         for (widths) |width| {
-            const opt: layout.Options = .{.width=width,.height=100,.outer=0,.padding=0,.gap=0};
+            const opt: layout.Options = .{ .width = width, .height = 100, .outer = 0, .padding = 0, .gap = 0 };
             var receipt: Certification = .{};
             var snapshot_output: std.Io.Writer.Allocating = .init(a);
             defer snapshot_output.deinit();
-            try snapshotWithPreferences(a,case.html,opt,prefs,null,&receipt,&snapshot_output.writer);
+            try snapshotWithPreferences(a, case.html, opt, prefs, null, &receipt, &snapshot_output.writer);
             const out = snapshot_output.written();
             const expected_y = if (width < 617) "70" else "71";
-            const clip = try std.fmt.allocPrint(a,"x=\\\"47\\\" y=\\\"{s}\\\" width=\\\"5\\\" height=\\\"5\\\"",.{expected_y});
+            const clip = try std.fmt.allocPrint(a, "x=\\\"47\\\" y=\\\"{s}\\\" width=\\\"5\\\" height=\\\"5\\\"", .{expected_y});
             defer a.free(clip);
-            try std.testing.expect(std.mem.indexOf(u8,out,"inline-root-host-") != null);
-            try std.testing.expect(std.mem.indexOf(u8,out,clip) != null);
+            try std.testing.expect(std.mem.indexOf(u8, out, "inline-root-host-") != null);
+            try std.testing.expect(std.mem.indexOf(u8, out, clip) != null);
             // This is the actual native serialized SVG snapshot; test host
             // may rasterize it independently, but never feeds oracle pixels
             // or sampled underlay back into the product.
-            std.debug.print("PLACED-CLIP {s} {d} {s}\n",.{case.name,width,out});
+            std.debug.print("PLACED-CLIP {s} {d} {s}\n", .{ case.name, width, out });
         }
     }
 }
 
-
 test "actual scope owner pairs ordinary opacity groups before writer restore" {
     const a = std.testing.allocator;
     const source = "<!doctype html><style>html,body{margin:0;background:white}section,aside,main{width:20px;height:10px}section{background:red;opacity:.5}aside{background:blue;opacity:.25}main{background:green}</style><section></section><aside></aside><main></main>\n";
-    const opt: layout.Options = .{.width=120,.height=100,.outer=0,.padding=0,.gap=0};
+    const opt: layout.Options = .{ .width = 120, .height = 100, .outer = 0, .padding = 0, .gap = 0 };
     var normal: std.Io.Writer.Allocating = .init(a);
     defer normal.deinit();
-    try snapshotWithPreferences(a,source,opt,.{.body_geometry=.standards_block_fixture},null,null,&normal.writer);
+    try snapshotWithPreferences(a, source, opt, .{ .body_geometry = .standards_block_fixture }, null, null, &normal.writer);
     const result = normal.written();
-    try std.testing.expectEqual(@as(usize,2),std.mem.count(u8,result,"isolated-opacity"));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, result, "isolated-opacity"));
     std.debug.print("OWNED-GROUP-SNAPSHOT {s}\n", .{result});
 
-    const owner: owned_effect_stream.Owner = .{.kind=.opacity,.slot=0,.source_node=2,.geometry_id=2};
-    const wrong: owned_effect_stream.Owner = .{.kind=.opacity,.slot=1,.source_node=2,.geometry_id=2};
+    const owner: owned_effect_stream.Owner = .{ .kind = .opacity, .slot = 0, .source_node = 2, .geometry_id = 2 };
+    const wrong: owned_effect_stream.Owner = .{ .kind = .opacity, .slot = 1, .source_node = 2, .geometry_id = 2 };
     const events = [_]PaintEvent{
-        .{.before_rect=0,.material=.{.open_group=0.5},.owner=owner},
-        .{.before_rect=0,.material=.close_group,.owner=wrong},
+        .{ .before_rect = 0, .material = .{ .open_group = 0.5 }, .owner = owner },
+        .{ .before_rect = 0, .material = .close_group, .owner = wrong },
     };
     var bad: std.Io.Writer.Allocating = .init(a);
     defer bad.deinit();
-    try std.testing.expectError(error.UnprovedPaintScopeOwner,writeNativePaintSvg(&bad.writer,a,opt,white,&.{},&events,null,null));
+    try std.testing.expectError(error.UnprovedPaintScopeOwner, writeNativePaintSvg(&bad.writer, a, opt, white, &.{}, &events, null, null));
 }
-
 
 test "actual ordinary SVG writer binds source clip and resolved ink before blend" {
     const a = std.testing.allocator;
     const text_ctx: u8 = 0;
     const prefs: Preferences = .{
-        .scroll_behavior=.static_fixed_offset,.initial_pointer_outside=true,.initial_focus=.fresh_scripts_off,
-        .reference_runtime=.chromium_158_linux_headless_stock,.body_geometry=.standards_block_fixture,
-        .text_metrics=.{.ctx=&text_ctx,.resolve=fixturePlacedSvgFace},
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .body_geometry = .standards_block_fixture,
+        .text_metrics = .{ .ctx = &text_ctx, .resolve = fixturePlacedSvgFace },
     };
-    const options: layout.Options = .{.width=640,.height=100,.outer=0,.padding=0,.gap=0};
-    const samples = [_]struct{ name: []const u8, html: []const u8, rgba: [4]u8, second_rgba: ?[4]u8 = null }{
-        .{.name="ink20.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n",.rgba=.{0,0,0,20}},
-        .{.name="accent80.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}#ornament.accent{--ds-gray-alpha-400:#00800050}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 class='accent' viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n",.rgba=.{0,128,0,80}},
-        .{.name="red-blue.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path fill=\"red\" d='M-2 -2h9v9h-9z'/><path fill=\"none\" d='M0 0h5v5h-5z'/><path fill=\"blue\" d='M2 -1h5v7h-5z'/></svg></div>\n",.rgba=.{255,0,0,255},.second_rgba=.{0,0,255,255}},
-        .{.name="blue-red.html",.html="<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path fill=\"blue\" d='M2 -1h5v7h-5z'/><path fill=\"none\" d='M0 0h5v5h-5z'/><path fill=\"red\" d='M-2 -2h9v9h-9z'/></svg></div>\n",.rgba=.{0,0,255,255},.second_rgba=.{255,0,0,255}},
+    const options: layout.Options = .{ .width = 640, .height = 100, .outer = 0, .padding = 0, .gap = 0 };
+    const samples = [_]struct { name: []const u8, html: []const u8, rgba: [4]u8, second_rgba: ?[4]u8 = null }{
+        .{ .name = "ink20.html", .html = "<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n", .rgba = .{ 0, 0, 0, 20 } },
+        .{ .name = "accent80.html", .html = "<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}#ornament.accent{--ds-gray-alpha-400:#00800050}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 class='accent' viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n", .rgba = .{ 0, 128, 0, 80 } },
+        .{ .name = "red-blue.html", .html = "<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path fill=\"red\" d='M-2 -2h9v9h-9z'/><path fill=\"none\" d='M0 0h5v5h-5z'/><path fill=\"blue\" d='M2 -1h5v7h-5z'/></svg></div>\n", .rgba = .{ 255, 0, 0, 255 }, .second_rgba = .{ 0, 0, 255, 255 } },
+        .{ .name = "blue-red.html", .html = "<!doctype html><style>:root{--ds-gray-alpha-400:#00000014}html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:var(--ds-gray-alpha-400)}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path fill=\"blue\" d='M2 -1h5v7h-5z'/><path fill=\"none\" d='M0 0h5v5h-5z'/><path fill=\"red\" d='M-2 -2h9v9h-9z'/></svg></div>\n", .rgba = .{ 0, 0, 255, 255 }, .second_rgba = .{ 255, 0, 0, 255 } },
     };
     const page = try a.create(intake.Frame);
     defer a.destroy(page);
@@ -3269,77 +3275,82 @@ test "actual ordinary SVG writer binds source clip and resolved ink before blend
         var normal: std.Io.Writer.Allocating = .init(a);
         defer normal.deinit();
         var first: Certification = .{};
-        try snapshotWithPreferences(a,sample.html,options,prefs,null,&first,&normal.writer);
+        try snapshotWithPreferences(a, sample.html, options, prefs, null, &first, &normal.writer);
         page.* = .{};
         var receipt: Certification = .{};
-        try intake.buildWithPreferences(a,sample.html,options,prefs,null,&receipt,page);
-        if (page.canvas_color == null) page.canvas_color = .{.r=255,.g=255,.b=255};
-        page.fallback_text_color = cascade.systemRgb(.canvas_text,.light);
+        try intake.buildWithPreferences(a, sample.html, options, prefs, null, &receipt, page);
+        if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
+        page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
         const slot = 2;
         const item = page.boxes[slot];
-        const owner: capsule_paint_owner.Identity = .{.node=item.source_node,.box_id=item.geometry.id};
+        const owner: capsule_paint_owner.Identity = .{ .node = item.source_node, .box_id = item.geometry.id };
         try std.testing.expect(page.usedPositionedSvg(slot) != null);
-        var replay: SvgInkReplay = .{.owner=owner};
+        var replay: SvgInkReplay = .{ .owner = owner };
         var observed: std.Io.Writer.Allocating = .init(a);
         defer observed.deinit();
-        try paintPreparedFrameObserved(a,page,options,1,null,null,null,&replay,&observed.writer);
-        try std.testing.expectEqualSlices(u8,normal.written(),observed.written());
+        try paintPreparedFrameObserved(a, page, options, 1, null, null, null, &replay, &observed.writer);
+        try std.testing.expectEqualSlices(u8, normal.written(), observed.written());
         const w = replay.result orelse return error.MissingPositionedSourceInk;
-        try std.testing.expectEqual(owner,w.owner);
+        try std.testing.expectEqual(owner, w.owner);
         try std.testing.expectEqual(@as(usize, if (sample.second_rgba != null) 2 else 1), w.layers.count);
         try std.testing.expectEqual(@as(usize, 0), w.layers.items[0].ordinal);
         if (sample.second_rgba) |second| {
             try std.testing.expectEqual(second, w.layers.items[1].rgba);
             try std.testing.expectEqual(@as(usize, 2), w.layers.items[1].ordinal);
         }
-        try std.testing.expectEqual(sample.rgba,w.layers.items[0].rgba);
-        try std.testing.expectEqual(svg_viewport_geometry.Rect64{.x=47*64,.y=71*64,.width=5*64,.height=5*64},w.clip);
+        try std.testing.expectEqual(sample.rgba, w.layers.items[0].rgba);
+        try std.testing.expectEqual(svg_viewport_geometry.Rect64{ .x = 47 * 64, .y = 71 * 64, .width = 5 * 64, .height = 5 * 64 }, w.clip);
         var stale: SvgPaint = .{
-            .graphic=page.svg_graphics[slot].?,.page=page,.rect=item.geometry.rect,
-            .vertical=item.geometry.precise.?,.scroll_y=0,
-            .positioned_clip=.{.slot=slot,.source=owner,.device=w.clip},
+            .graphic = page.svg_graphics[slot].?,
+            .page = page,
+            .rect = item.geometry.rect,
+            .vertical = item.geometry.precise.?,
+            .scroll_y = 0,
+            .positioned_clip = .{ .slot = slot, .source = owner, .device = w.clip },
         };
         stale.positioned_clip.?.device.y -= 64;
-        try std.testing.expectError(error.UnprovedPositionedSvgClip,positionedSvgOwner(stale,options));
-        replay.owner = .{.node=owner.node+1,.box_id=owner.box_id};
+        try std.testing.expectError(error.UnprovedPositionedSvgClip, positionedSvgOwner(stale, options));
+        replay.owner = .{ .node = owner.node + 1, .box_id = owner.box_id };
         var wrong: std.Io.Writer.Allocating = .init(a);
         defer wrong.deinit();
-        try paintPreparedFrameObserved(a,page,options,1,null,null,null,&replay,&wrong.writer);
+        try paintPreparedFrameObserved(a, page, options, 1, null, null, null, &replay, &wrong.writer);
         try std.testing.expect(replay.result == null);
-        try std.testing.expectEqualSlices(u8,normal.written(),wrong.written());
-        std.debug.print("OWNED-SVG-INK {s} {s}\n",.{sample.name,normal.written()});
+        try std.testing.expectEqualSlices(u8, normal.written(), wrong.written());
+        std.debug.print("OWNED-SVG-INK {s} {s}\n", .{ sample.name, normal.written() });
     }
 }
 
 test "actual integral SVG mask writer consumes owned partial gray alpha" {
     const allocator = std.testing.allocator;
-    const opts: layout.Options = .{.width=96,.height=68,.outer=0,.padding=0,.gap=0};
+    const opts: layout.Options = .{ .width = 96, .height = 68, .outer = 0, .padding = 0, .gap = 0 };
     const prefs: Preferences = .{
-        .scroll_behavior=.static_fixed_offset,.initial_pointer_outside=true,.initial_focus=.fresh_scripts_off,
-        .reference_runtime=.chromium_158_linux_headless_stock,.body_geometry=.standards_block_fixture,
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .body_geometry = .standards_block_fixture,
     };
-    const cases = [_]struct {name: []const u8, html: []const u8, allow: bool}{
-        .{.name="opaque",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(128 128 128)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=true},
-        .{.name="luminance",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=true},
-        .{.name="alpha",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:21px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:alpha\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=true},
-        .{.name="masked-consumer",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=\"rgb(255 255 255 / 0.5)\" mask=\"url(#m)\"/></svg></body></html>",.allow=false},
-        .{.name="colored-source",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(255 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=false},
-        .{.name="clip-held",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:visible;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=false},
-        .{.name="group-held",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}svg{opacity:0.5}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=false},
-
+    const cases = [_]struct { name: []const u8, html: []const u8, allow: bool }{
+        .{ .name = "opaque", .html = "<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(128 128 128)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>", .allow = true },
+        .{ .name = "luminance", .html = "<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>", .allow = true },
+        .{ .name = "alpha", .html = "<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:21px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:alpha\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>", .allow = true },
+        .{ .name = "masked-consumer", .html = "<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=\"rgb(255 255 255 / 0.5)\" mask=\"url(#m)\"/></svg></body></html>", .allow = false },
+        .{ .name = "colored-source", .html = "<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(255 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>", .allow = false },
+        .{ .name = "clip-held", .html = "<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:visible;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>", .allow = false },
+        .{ .name = "group-held", .html = "<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}svg{opacity:0.5}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>", .allow = false },
     };
     for (cases) |fixture| {
         var cert: Certification = .{};
         var test_output: std.Io.Writer.Allocating = .init(allocator);
         defer test_output.deinit();
-        const result = snapshotWithPreferences(allocator,fixture.html,opts,prefs,null,&cert,&test_output.writer);
+        const result = snapshotWithPreferences(allocator, fixture.html, opts, prefs, null, &cert, &test_output.writer);
         if (!fixture.allow) {
             if (result) |_| return error.UnexpectedMaskScope else |_| {}
-            try std.testing.expectEqual(@as(usize,0),test_output.written().len);
+            try std.testing.expectEqual(@as(usize, 0), test_output.written().len);
             continue;
         }
         try result;
-        try std.testing.expect(std.mem.indexOf(u8,test_output.written(),"native-integral-svg-mask") != null);
-        std.debug.print("MASK-NATIVE {s} {s}\n",.{fixture.name,test_output.written()});
+        try std.testing.expect(std.mem.indexOf(u8, test_output.written(), "native-integral-svg-mask") != null);
+        std.debug.print("MASK-NATIVE {s} {s}\n", .{ fixture.name, test_output.written() });
     }
 }

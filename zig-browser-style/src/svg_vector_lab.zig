@@ -17,7 +17,7 @@ pub const Lab = struct {
         const text = std.mem.trim(u8, raw, " \t\r\n\x0c");
         if (!std.ascii.startsWithIgnoreCase(text, "lab(") or text.len < 6 or text[text.len - 1] != ')')
             return null;
-        var components = std.mem.tokenizeAny(u8, text[4..text.len - 1], " \t\r\n\x0c");
+        var components = std.mem.tokenizeAny(u8, text[4 .. text.len - 1], " \t\r\n\x0c");
         const l = component(components.next() orelse return null, true) orelse return null;
         const a = component(components.next() orelse return null, false) orelse return null;
         const b = component(components.next() orelse return null, false) orelse return null;
@@ -28,7 +28,7 @@ pub const Lab = struct {
     fn component(term: []const u8, lightness: bool) ?f64 {
         // The downstream typed serializer prints at most 10 fractional
         // digits. Refuse a token that would lose its authored precision.
-        const text = if (lightness and std.mem.endsWith(u8, term, "%")) term[0..term.len - 1] else term;
+        const text = if (lightness and std.mem.endsWith(u8, term, "%")) term[0 .. term.len - 1] else term;
         if (text.len == 0 or text.len > 16) return null;
         for (text) |c| if (!std.ascii.isDigit(c) and c != '.' and c != '-' and c != '+') return null;
         if (std.mem.indexOfScalar(u8, text, '.')) |at| if (text.len - at - 1 > 10) return null;
@@ -42,7 +42,7 @@ test "typed absolute opaque Lab keeps capture components without gamut quantizat
     const expected: Lab = .{ .l = 70.687, .a = -23.6078, .b = -45.9483 };
     try std.testing.expectEqualDeep(expected, Lab.parse("lab(70.687% -23.6078 -45.9483)").?);
     try std.testing.expectEqualDeep(expected, Lab.parse("LAB(70.687 -23.6078 -45.9483)").?);
-    for ([_][]const u8{"lab(70.687 -23.6078 -45.9483 / .5)", "lab(from red l a b)", "lab(1 2 3)</path>", "lab(101 2 3)", "lab(1.12345678901 2 3)"}) |bad| {
+    for ([_][]const u8{ "lab(70.687 -23.6078 -45.9483 / .5)", "lab(from red l a b)", "lab(1 2 3)</path>", "lab(101 2 3)", "lab(1.12345678901 2 3)" }) |bad| {
         try std.testing.expectEqual(@as(?Lab, null), Lab.parse(bad));
     }
 }

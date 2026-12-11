@@ -4,8 +4,14 @@ const std = @import("std");
 pub const Rect = struct { x: u32, y: u32, w: u32, h: u32 };
 pub const Used = struct { border: Rect, text: Rect, baseline: u32 };
 pub const Spec = struct {
-    left: u32, top: u32, padding_left: u32, padding_right: u32,
-    block: u32, word: u32, strut: u32, baseline: u32,
+    left: u32,
+    top: u32,
+    padding_left: u32,
+    padding_right: u32,
+    block: u32,
+    word: u32,
+    strut: u32,
+    baseline: u32,
     /// CSS absolute auto width = shrink-to-fit. A single unbreakable
     /// measured token has equal min-content/max-content inline widths.
     pub fn resolve(self: Spec, tile: Rect) !Used {

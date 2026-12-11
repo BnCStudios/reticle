@@ -127,8 +127,7 @@ pub const Capture = struct {
                 if (!std.mem.eql(u8, &sha, &entry.pin.sha256)) return error.UnprovedBackgroundImageDigest;
                 const actual_size: picture_source.Dimensions = switch (entry.mime) {
                     .png => size: {
-                        const d = if (entry.figure_rgb) try rgba_png_geometry.measureNeutralFigureRgb(allocator, bytes)
-                            else try rgba_png_geometry.measure(allocator, bytes);
+                        const d = if (entry.figure_rgb) try rgba_png_geometry.measureNeutralFigureRgb(allocator, bytes) else try rgba_png_geometry.measure(allocator, bytes);
                         break :size .{ .width = d.width, .height = d.height };
                     },
                     .jpeg => size: {
@@ -249,7 +248,7 @@ pub const Capture = struct {
             } else if (row.svg orelse row.png orelse row.jpeg_header) |pin| {
                 digest.append(if (row.jpeg_header != null) "200/image/jpeg;header-only" else if (row.png_rgb8) "200/image/png;rgb8-background/v1" else if (row.png != null) "200/image/png" else "200/image/svg+xml");
                 digest.append(&pin.sha256);
-            } else digest.append(&.{@intFromEnum(row.status.?)});
+            } else digest.append(&.{@backingInt(row.status.?)});
         }
         return digest.finish();
     }

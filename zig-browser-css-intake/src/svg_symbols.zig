@@ -59,7 +59,10 @@ pub const Stroke = struct {
 
 pub const Oval = struct {
     kind: enum { circle, ellipse },
-    cx: f64, cy: f64, rx: f64, ry: f64,
+    cx: f64,
+    cy: f64,
+    rx: f64,
+    ry: f64,
     origin_rotation: ?f64 = null,
 };
 pub const Path = struct {
@@ -243,10 +246,10 @@ pub fn boundedViewBoxHeight64(raw: []const u8, width_64: u32) !u32 {
 }
 
 test "authored decimal viewBox ratio stays exact through app-unit flooring" {
-    try std.testing.expectEqual(@as(u32, 6451), try boundedViewBoxHeight64("-10.5 -9.45 21 18.9", 112*64));
-    try std.testing.expectEqual(@as(u32, 5529), try boundedViewBoxHeight64("-10.5,-9.45,21,18.9", 96*64));
-    try std.testing.expectEqual(@as(u32, 6144), try boundedViewBoxHeight64("0 0 21 16.8", 120*64));
-    try std.testing.expectError(error.UnsupportedSvgViewport, boundedViewBoxHeight64("0 0 21 18.9001", 112*64));
+    try std.testing.expectEqual(@as(u32, 6451), try boundedViewBoxHeight64("-10.5 -9.45 21 18.9", 112 * 64));
+    try std.testing.expectEqual(@as(u32, 5529), try boundedViewBoxHeight64("-10.5,-9.45,21,18.9", 96 * 64));
+    try std.testing.expectEqual(@as(u32, 6144), try boundedViewBoxHeight64("0 0 21 16.8", 120 * 64));
+    try std.testing.expectError(error.UnsupportedSvgViewport, boundedViewBoxHeight64("0 0 21 18.9001", 112 * 64));
 }
 
 fn arity(cmd: u8) ?usize {
@@ -262,16 +265,26 @@ fn arity(cmd: u8) ?usize {
 }
 
 pub const PathCommand = enum(u8) {
-    move = 'M', move_relative = 'm',
-    line = 'L', line_relative = 'l',
-    horizontal = 'H', horizontal_relative = 'h',
-    vertical = 'V', vertical_relative = 'v',
-    cubic = 'C', cubic_relative = 'c',
-    smooth_cubic = 'S', smooth_cubic_relative = 's',
-    quadratic = 'Q', quadratic_relative = 'q',
-    smooth_quadratic = 'T', smooth_quadratic_relative = 't',
-    arc = 'A', arc_relative = 'a',
-    close = 'Z', close_relative = 'z',
+    move = 'M',
+    move_relative = 'm',
+    line = 'L',
+    line_relative = 'l',
+    horizontal = 'H',
+    horizontal_relative = 'h',
+    vertical = 'V',
+    vertical_relative = 'v',
+    cubic = 'C',
+    cubic_relative = 'c',
+    smooth_cubic = 'S',
+    smooth_cubic_relative = 's',
+    quadratic = 'Q',
+    quadratic_relative = 'q',
+    smooth_quadratic = 'T',
+    smooth_quadratic_relative = 't',
+    arc = 'A',
+    arc_relative = 'a',
+    close = 'Z',
+    close_relative = 'z',
 };
 
 pub const PathSegment = struct {
@@ -279,7 +292,7 @@ pub const PathSegment = struct {
     arguments: [7]f64,
 
     pub fn operands(self: *const PathSegment) []const f64 {
-        return self.arguments[0..arity(@intFromEnum(self.command)).?];
+        return self.arguments[0..arity(@backingInt(self.command)).?];
     }
 };
 
@@ -336,7 +349,7 @@ fn parsePath(comptime capture: bool, raw: []const u8, scratch: []PathSegment) !u
         if (groups == max_path_segments) return error.SvgPathLimit;
         if (capture) {
             if (groups >= scratch.len) return error.SvgPathLimit;
-            scratch[groups] = .{ .command = @enumFromInt(command), .arguments = arguments };
+            scratch[groups] = .{ .command = @fromBackingInt(@intCast(command)), .arguments = arguments };
         }
         groups += 1;
         if (command == 'M' or command == 'm') current = if (command == 'M') 'L' else 'l';
@@ -507,7 +520,13 @@ pub fn hasSourceTranslate(attrs: []const cascade.Attribute) bool {
 const TranslatedRole = enum { group, path, invisible_polygon };
 
 fn translatedSourceRole(doc: dom.Document, reader: AttributeReader, node: usize, parent_style: ShapeStyle, parent_translate: Translation, color: cascade.Color, depth: u8, picture: *Picture) error{
-    UnsupportedSvgAttribute, UnsupportedSvgNumber, UnsupportedSvgPath, UnsupportedSvgTopology, UnsupportedSvgFillRule, UnprovenSvgPrimitiveStyle, SvgPathLimit,
+    UnsupportedSvgAttribute,
+    UnsupportedSvgNumber,
+    UnsupportedSvgPath,
+    UnsupportedSvgTopology,
+    UnsupportedSvgFillRule,
+    UnprovenSvgPrimitiveStyle,
+    SvgPathLimit,
 }!void {
     // Exactly two grouping levels, small ordered roster, no use or SVG
     // viewport recursion. Paint is committed only with the whole picture.
@@ -588,7 +607,7 @@ test "owned translated path coordinates retain half units and reject non-transla
     const outer = try parseSourceTranslation("translate(-440 -200)");
     const inner = try parseSourceTranslation("translate(354.5 192)");
     try std.testing.expectEqual(Translation{ .x_half = -171, .y_half = -16 }, try outer.sum(inner));
-    for ([_][]const u8{"translate(2.25 1)", "translate(1 2) scale(2)", "rotate(45)", "translate(1)", "translate(1 2 3)"}) |negative|
+    for ([_][]const u8{ "translate(2.25 1)", "translate(1 2) scale(2)", "rotate(45)", "translate(1)", "translate(1 2 3)" }) |negative|
         try std.testing.expectError(error.UnsupportedSvgAttribute, parseSourceTranslation(negative));
 }
 
@@ -742,11 +761,7 @@ fn ovalPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
     var rotation: ?f64 = null;
     for (reader.attrs(index)) |attr| {
         const target: ?*?f64 =
-            if (keyword(attr.name, "cx")) &cx
-            else if (keyword(attr.name, "cy")) &cy
-            else if (keyword(attr.name, if (circle) "r" else "rx")) &rx
-            else if (!circle and keyword(attr.name, "ry")) &ry
-            else null;
+            if (keyword(attr.name, "cx")) &cx else if (keyword(attr.name, "cy")) &cy else if (keyword(attr.name, if (circle) "r" else "rx")) &rx else if (!circle and keyword(attr.name, "ry")) &ry else null;
         if (target) |slot| {
             if (slot.* != null) return error.UnsupportedSvgAttribute;
             slot.* = try ovalNumber(attr.value);
@@ -767,14 +782,19 @@ fn ovalPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
         .data = "",
         .oval = .{
             .kind = if (circle) .circle else .ellipse,
-            .cx = cx orelse 0, .cy = cy orelse 0, .rx = x_radius, .ry = y_radius,
+            .cx = cx orelse 0,
+            .cy = cy orelse 0,
+            .rx = x_radius,
+            .ry = y_radius,
             .origin_rotation = rotation,
         },
         .rule = style.inherited_rule,
         .paint = style.inherited_fill.resolve(color),
         .stroke = if (stroke_ink.a != 0 and style.inherited_width > 0) .{
-            .ink = stroke_ink, .width = style.inherited_width,
-            .cap = style.inherited_cap, .join = style.inherited_join,
+            .ink = stroke_ink,
+            .width = style.inherited_width,
+            .cap = style.inherited_cap,
+            .join = style.inherited_join,
         } else null,
     };
 }
@@ -836,7 +856,7 @@ test "viewBox uses one centered contain transform" {
 
 test "viewBox-only SVG width truncates exact ratio to LayoutUnit" {
     const rows = [_][2]u32{
-        .{ 20 * 64, 10179 }, .{ 15 * 64, 7634 }, .{ 21 * 64, 167 * 64 },
+        .{ 20 * 64, 10179 }, .{ 15 * 64, 7634 },       .{ 21 * 64, 167 * 64 },
         .{ 23 * 64, 11705 }, .{ 20 * 64 + 32, 10433 },
     };
     for (rows) |r| try std.testing.expectEqual(r[1], try integralViewBoxWidth64("0 0 167 21", r[0]));
@@ -848,30 +868,28 @@ test "viewBox-only SVG width truncates exact ratio to LayoutUnit" {
     try std.testing.expectError(error.UnsupportedSvgViewport, integralViewBoxWidth64("0 0 167 21", 0));
 }
 
-
 test "typed path shares repeats, implicit line commands, exponent and arc flags with validation" {
     const raw = "M0 0 1 2m-1.5.5 2e-1-4a.5.5 0 10-4 -5z";
     try validatePath(raw);
     var scratch: [6]PathSegment = undefined;
     const segments = try decodePath(raw, &scratch);
     try std.testing.expectEqual(@as(usize, 6), segments.len);
-    const names = [_]PathCommand{.move,.line,.move_relative,.line_relative,.arc_relative,.close_relative};
+    const names = [_]PathCommand{ .move, .line, .move_relative, .line_relative, .arc_relative, .close_relative };
     for (segments, names) |segment, name| try std.testing.expectEqual(name, segment.command);
-    try std.testing.expectEqualSlices(f64, &.{1, 2}, segments[1].operands());
-    try std.testing.expectEqualSlices(f64, &.{0.2, -4}, segments[3].operands());
-    try std.testing.expectEqualSlices(f64, &.{0.5, 0.5, 0, 1, 0, -4, -5}, segments[4].operands());
+    try std.testing.expectEqualSlices(f64, &.{ 1, 2 }, segments[1].operands());
+    try std.testing.expectEqualSlices(f64, &.{ 0.2, -4 }, segments[3].operands());
+    try std.testing.expectEqualSlices(f64, &.{ 0.5, 0.5, 0, 1, 0, -4, -5 }, segments[4].operands());
     try std.testing.expectEqual(@as(usize, 0), segments[5].operands().len);
     try std.testing.expectError(error.SvgPathLimit, decodePath(raw, scratch[0..5]));
     try std.testing.expectError(error.UnsupportedSvgPath, decodePath("M0 0 A1 1 0 20 1 1", &scratch));
     try std.testing.expectError(error.UnsupportedSvgNumber, decodePath("M0 0 L32769 1", &scratch));
 }
 
-
 test "owned currentColor group preserves the exact original GitHub path" {
     const source = "M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z";
     const group: []const cascade.Attribute = &.{.{ .name = "fill", .value = "currentColor" }};
     try std.testing.expect(isOwnedColorPathGroup(group, &.{.{ .name = "d", .value = source }}));
     try std.testing.expect(!isOwnedColorPathGroup(group, &.{.{ .name = "d", .value = source[0 .. source.len - 1] }}));
-    try std.testing.expect(!isOwnedColorPathGroup(group, &.{.{ .name = "d", .value = source }, .{ .name = "fill", .value = "currentColor" }}));
+    try std.testing.expect(!isOwnedColorPathGroup(group, &.{ .{ .name = "d", .value = source }, .{ .name = "fill", .value = "currentColor" } }));
     try std.testing.expect(!isOwnedColorPathGroup(&.{.{ .name = "fill", .value = "red" }}, &.{.{ .name = "d", .value = source }}));
 }

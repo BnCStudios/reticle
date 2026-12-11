@@ -56,8 +56,6 @@ pub fn solve(input: Input) ?Used {
     };
 }
 
-
-
 /// Atomic box with no in-flow child baseline. Outside alignment and its
 /// subsequent line advance are independent from the painted border box.
 pub fn solveKnownAtomic(available: i32, width: i32, height: i32, outer: [2]i32) ?Used {

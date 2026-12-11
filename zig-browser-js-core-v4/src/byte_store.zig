@@ -208,7 +208,6 @@ test "views read actual shared offset bytes in either byte order; distinct alloc
     try std.testing.expectEqual(@as(u16, 18), store.used);
 }
 
-
 test "numeric writes alias exactly and failed full ranges preserve every neighbor" {
     var store: Store = .{};
     const root: heap.Ref = .{ .epoch = 1, .slot = 0 };
@@ -236,7 +235,6 @@ test "numeric writes alias exactly and failed full ranges preserve every neighbo
     try store.write(wide, 4, 8, false, 0x0123456789abcdef);
     try std.testing.expectEqual(@as(u64, 0x0123456789abcdef), try store.read(wide, 4, 8, false));
 }
-
 
 test "fixed slices copy actual bytes into independent targets without writing their tail" {
     var store: Store = .{};

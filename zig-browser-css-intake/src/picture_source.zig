@@ -2,7 +2,7 @@
 //! certifies real attributes and records provenance of the selected response.
 const std = @import("std");
 const sizes = @import("responsive_image_sizes.zig");
-pub const Error = error{UnsupportedPictureSource, UnsupportedResponsiveImage};
+pub const Error = error{ UnsupportedPictureSource, UnsupportedResponsiveImage };
 pub const Mime = enum { png, jpeg };
 pub const Dimensions = struct {
     width: u32,
@@ -99,13 +99,15 @@ pub fn select(sources: []const Source, img: Source, origin: []const u8, viewport
 test "source ordering and inclusive width boundary choose different route and aspect hints" {
     const origin = "https://fixture.example";
     const compact: Source = .{
-        .media = "(max-width: 1311px)", .type = "image/png",
+        .media = "(max-width: 1311px)",
+        .type = "image/png",
         .srcset = "/compact-400.png 400w, /compact-800.png 800w",
         .sizes = "(min-width: 768px) calc((100vw - 32px) / 2), calc(100vw - 32px)",
         .dimensions = .{ .width = 1600, .height = 900 },
     };
     const other: Source = .{
-        .media = "(min-width: 1000px)", .type = "image/jpeg",
+        .media = "(min-width: 1000px)",
+        .type = "image/jpeg",
         .srcset = "/desktop-400.jpg 400w, /desktop-800.jpg 800w",
         .sizes = "680px",
     };
@@ -137,7 +139,9 @@ fn fallbackHint(img: Source) Dimensions {
 
 test "an unproved applicable source never demotes to an invented IMG fallback" {
     const good: Source = .{
-        .srcset = "/actual.jpg 800w", .sizes = "680px", .dimensions = .{ .width = 1400, .height = 700 },
+        .srcset = "/actual.jpg 800w",
+        .sizes = "680px",
+        .dimensions = .{ .width = 1400, .height = 700 },
     };
     var bad = good;
     bad.media = "(orientation: landscape)";
@@ -153,12 +157,15 @@ test "an unproved applicable source never demotes to an invented IMG fallback" {
 test "a selected art-directed source owns its ratio but cannot replace the fallback or inline cap" {
     const origin = "https://fixture.example";
     const wide: Source = .{
-        .media = "(max-width: 1311px)", .type = "image/jpeg",
-        .srcset = "/current.jpg 800w", .sizes = "624px",
+        .media = "(max-width: 1311px)",
+        .type = "image/jpeg",
+        .srcset = "/current.jpg 800w",
+        .sizes = "624px",
         .dimensions = .{ .width = 1400, .height = 700 },
     };
     const img: Source = .{
-        .srcset = "/portrait.jpg 800w", .sizes = "624px",
+        .srcset = "/portrait.jpg 800w",
+        .sizes = "624px",
         .dimensions = .{ .width = 1400, .height = 1120 },
     };
     const landscape: Dimensions = .{ .width = 800, .height = 400 };

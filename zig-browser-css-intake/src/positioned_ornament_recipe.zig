@@ -66,11 +66,9 @@ test "real measured 40 by 24 padded relative host retains inset fill and four ne
     const end: Axis = .{ .far = neg, .extent = width };
     const both: Axis = .{ .near = 0, .far = 0 };
     const layers: []const Layer = &.{
-        .{ .decor = .{ .x = both, .y = both } }, .label,
-        .{ .decor = .{ .x = start, .y = start } },
-        .{ .decor = .{ .x = end, .y = start } },
-        .{ .decor = .{ .x = start, .y = end } },
-        .{ .decor = .{ .x = end, .y = end } },
+        .{ .decor = .{ .x = both, .y = both } },   .label,
+        .{ .decor = .{ .x = start, .y = start } }, .{ .decor = .{ .x = end, .y = start } },
+        .{ .decor = .{ .x = start, .y = end } },   .{ .decor = .{ .x = end, .y = end } },
     };
     var out: [6]Positioned = undefined;
     try solve(.{ .x = 1172 * px, .y = 16 * px, .width = 40 * px, .height = 24 * px }, layers, &out);
@@ -89,7 +87,7 @@ test "ambiguous auto, overconstrained and crossing bounds refuse without emittin
     const box: Rect = .{ .x = 64, .y = 64, .width = 1024, .height = 1280 };
     const near: Axis = .{ .near = 0, .extent = 64 };
     for ([_]Axis{ .{}, .{ .near = 64, .far = 64, .extent = 64 }, .{ .near = -4096, .extent = 64 }, .{ .far = 2000, .extent = 64 } }) |x| {
-        try std.testing.expectError(error.UnprovedOrnamentPosition, solve(box,&.{.label,.{.decor=.{.x=x,.y=near}}},&prior));
-        try std.testing.expectEqualDeep([2]Positioned{.label,.label},prior);
+        try std.testing.expectError(error.UnprovedOrnamentPosition, solve(box, &.{ .label, .{ .decor = .{ .x = x, .y = near } } }, &prior));
+        try std.testing.expectEqualDeep([2]Positioned{ .label, .label }, prior);
     }
 }

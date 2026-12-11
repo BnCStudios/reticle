@@ -176,7 +176,7 @@ pub const StockFaces = struct {
             if (byte < ' ' or byte > '~') return error.UnsupportedStockFontRun;
             glyphs[i] = font.view.metrics.glyphForCodepoint(byte) orelse return error.UnsupportedStockFontRun;
         }
-        return self.positionMapped(id,px,glyphs[0..text.len],enabled,output,replacement);
+        return self.positionMapped(id, px, glyphs[0..text.len], enabled, output, replacement);
     }
 
     /// Exact single command key token on the separately pinned DejaVu
@@ -203,7 +203,7 @@ pub const StockFaces = struct {
         var glyphs: [limit]u16 = undefined;
         var latin = false;
         var nbsp = false;
-        for (text,0..) |cp,j| {
+        for (text, 0..) |cp, j| {
             if (cp == 0x00a0) {
                 nbsp = true;
             } else {
@@ -213,8 +213,8 @@ pub const StockFaces = struct {
             glyphs[j] = font.view.metrics.glyphForCodepoint(cp) orelse return error.UnsupportedStockFontRun;
         }
         if (!latin or !nbsp) return error.UnsupportedStockFontRun;
-        const total = try self.positionMapped(id,px,glyphs[0..text.len],enabled,output,replacement);
-        for (text,0..) |cp,j| if (cp == 0x00a0 and replacement[j] == 0) {
+        const total = try self.positionMapped(id, px, glyphs[0..text.len], enabled, output, replacement);
+        for (text, 0..) |cp, j| if (cp == 0x00a0 and replacement[j] == 0) {
             replacement[j] = glyphs[j];
         };
         return total;

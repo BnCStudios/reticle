@@ -16,8 +16,9 @@ pub fn input(attrs: []const cascade.Attribute) ?bool {
     const kind = attribute(attrs, "type") orelse "text";
     // HTML's invalid-value default is text. The listed distinct HTML
     // control states never expose a text placeholder.
-    for ([_][]const u8{ "hidden", "date", "month", "week", "time", "datetime-local", "range", "color",
-        "checkbox", "radio", "file", "submit", "image", "reset", "button",
+    for ([_][]const u8{
+        "hidden",   "date",  "month", "week",   "time",  "datetime-local", "range",  "color",
+        "checkbox", "radio", "file",  "submit", "image", "reset",          "button",
     }) |no_placeholder| if (eq(kind, no_placeholder)) return false;
     const authored = attribute(attrs, "value") orelse return true;
     if (std.mem.indexOfAny(u8, authored, "&\x00") != null) return null;
@@ -86,13 +87,13 @@ pub fn textarea(attrs: []const cascade.Attribute, literal_rcdata: []const u8) ?b
 test "initial input and RCDATA sanitize without guessing unsupported reference bytes" {
     const test_ = std.testing;
     try test_.expectEqual(@as(?bool, true), input(&.{.{ .name = "placeholder", .value = "" }}));
-    try test_.expectEqual(@as(?bool, false), input(&.{.{ .name = "placeholder", .value = "" }, .{ .name = "value", .value = " " }}));
-    try test_.expectEqual(@as(?bool, true), input(&.{.{ .name = "placeholder", .value = "hint" }, .{ .name = "type", .value = "URL" }, .{ .name = "value", .value = " \t\r\n" }}));
-    try test_.expectEqual(@as(?bool, false), input(&.{.{ .name = "placeholder", .value = "" }, .{ .name = "type", .value = "date" }}));
-    try test_.expectEqual(@as(?bool, null), input(&.{.{ .name = "placeholder", .value = "" }, .{ .name = "value", .value = "&NewLine;" }}));
+    try test_.expectEqual(@as(?bool, false), input(&.{ .{ .name = "placeholder", .value = "" }, .{ .name = "value", .value = " " } }));
+    try test_.expectEqual(@as(?bool, true), input(&.{ .{ .name = "placeholder", .value = "hint" }, .{ .name = "type", .value = "URL" }, .{ .name = "value", .value = " \t\r\n" } }));
+    try test_.expectEqual(@as(?bool, false), input(&.{ .{ .name = "placeholder", .value = "" }, .{ .name = "type", .value = "date" } }));
+    try test_.expectEqual(@as(?bool, null), input(&.{ .{ .name = "placeholder", .value = "" }, .{ .name = "value", .value = "&NewLine;" } }));
     for ([_][]const u8{ "1", "-1", ".1", "0.1", "-.1", "12e+2", "1E-12" }) |valid| try test_.expect(validHTMLFloatingPoint(valid));
     for ([_][]const u8{ "NaN", " ", "+1", "1.", "1e", "1e309", " 1", "-" }) |invalid| try test_.expect(!validHTMLFloatingPoint(invalid));
-    const html: []const cascade.Attribute = &.{.{ .name = "placeholder", .value = "" }, .{ .name = "value", .value = "not used" }};
+    const html: []const cascade.Attribute = &.{ .{ .name = "placeholder", .value = "" }, .{ .name = "value", .value = "not used" } };
     try test_.expectEqual(@as(?bool, true), textarea(html, "\r\n"));
     try test_.expectEqual(@as(?bool, false), textarea(html, "\r\n\n"));
     try test_.expectEqual(@as(?bool, false), textarea(html, " "));
@@ -101,14 +102,14 @@ test "initial input and RCDATA sanitize without guessing unsupported reference b
 
 test "initial required state follows applicability and boolean presence not string spellings or disabled validation" {
     const Req = cascade.FormRequirement;
-    const a: []const cascade.Attribute = &.{.{ .name = "required", .value = "false" }, .{ .name = "disabled", .value = "" }};
+    const a: []const cascade.Attribute = &.{ .{ .name = "required", .value = "false" }, .{ .name = "disabled", .value = "" } };
     try std.testing.expectEqual(Req.required, requirement("input", a));
     try std.testing.expectEqual(Req.required, requirement("textarea", a));
     try std.testing.expectEqual(Req.required, requirement("select", a));
     try std.testing.expectEqual(Req.optional, requirement("button", a));
     try std.testing.expectEqual(Req.not_applicable, requirement("fieldset", a));
     try std.testing.expectEqual(Req.not_applicable, requirement("div", a));
-    try std.testing.expectEqual(Req.optional, requirement("input", &.{.{ .name = "type", .value = "COLOR" }, .{ .name = "required", .value = "" }}));
-    try std.testing.expectEqual(Req.required, requirement("input", &.{.{ .name = "type", .value = "wrong name" }, .{ .name = "required", .value = "" }}));
+    try std.testing.expectEqual(Req.optional, requirement("input", &.{ .{ .name = "type", .value = "COLOR" }, .{ .name = "required", .value = "" } }));
+    try std.testing.expectEqual(Req.required, requirement("input", &.{ .{ .name = "type", .value = "wrong name" }, .{ .name = "required", .value = "" } }));
     try std.testing.expectEqual(Req.optional, requirement("input", &.{}));
 }

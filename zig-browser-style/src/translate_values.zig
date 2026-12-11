@@ -43,16 +43,17 @@ pub const Value = struct {
     pub fn withFont(a: Value, em: f64, rem: f64) E!Value {
         return .{ .enabled = a.enabled, .exchange = a.exchange, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.withFont(em, rem), .y = try a.y.withFont(em, rem) };
     }
-    pub fn reflected(t: Value) bool { return t.reflect_x or t.reflect_y; }
+    pub fn reflected(t: Value) bool {
+        return t.reflect_x or t.reflect_y;
+    }
     /// The bounds of a uniform rectangle under T(pivot) S(-1) T(-pivot).
     pub fn boundaryShift(t: Value, origin: ?Origin.Value, w: f64, h: f64) E![2]i64 {
         if (t.exchange != null) return error.UnsupportedValue;
         const x = try t.x.resolve(w);
         const y = try t.y.resolve(h);
-        if (!t.reflected()) return .{ x,y };
+        if (!t.reflected()) return .{ x, y };
         const p = try Origin.used(origin, .{ .css_border = .{ .width = w, .height = h } });
-        return .{ x + try (Axis{ .px = if (t.reflect_x) 2*p.x-w else 0 }).resolve(0),
-            y + try (Axis{ .px = if (t.reflect_y) 2*p.y-h else 0 }).resolve(0) };
+        return .{ x + try (Axis{ .px = if (t.reflect_x) 2 * p.x - w else 0 }).resolve(0), y + try (Axis{ .px = if (t.reflect_y) 2 * p.y - h else 0 }).resolve(0) };
     }
 };
 fn eq(a: []const u8, b: []const u8) bool {

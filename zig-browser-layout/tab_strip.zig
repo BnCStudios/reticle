@@ -82,4 +82,3 @@ pub fn measure(style: Style, tabs: []const Tab, measure_text: Measurer, out: []U
     @memcpy(out[0..tabs.len], staged[0..tabs.len]);
     return result;
 }
-

@@ -25,9 +25,7 @@ pub const Value = packed struct(u5) {
         var result: Value = .{};
         var tokens = std.mem.tokenizeAny(u8, input, " \t\r\n\x0c");
         while (tokens.next()) |token| {
-            const bit: Value = if (eq(token, "size")) .{ .size = true } else if (eq(token, "inline-size")) .{ .inline_size = true } else
-                if (eq(token, "layout")) .{ .layout = true } else if (eq(token, "style")) .{ .style = true } else
-                if (eq(token, "paint")) .{ .paint = true } else return error.UnsupportedValue;
+            const bit: Value = if (eq(token, "size")) .{ .size = true } else if (eq(token, "inline-size")) .{ .inline_size = true } else if (eq(token, "layout")) .{ .layout = true } else if (eq(token, "style")) .{ .style = true } else if (eq(token, "paint")) .{ .paint = true } else return error.UnsupportedValue;
             const mask: u5 = @bitCast(bit);
             const seen: u5 = @bitCast(result);
             if (seen & mask != 0) return error.UnsupportedValue;

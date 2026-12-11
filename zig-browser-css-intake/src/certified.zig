@@ -666,20 +666,47 @@ test "long escaped single-class proof omits only certified absent selectors" {
     const allocator = arena.allocator();
     const authored = selector ++ "{unknown-proof-field:red}";
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
-        allocator, allocator, authored, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
+        allocator,
+        allocator,
+        authored,
+        &.{},
+        index,
+        &receipt,
+        null,
+        .portable,
+        null,
+        .archive_certified_linked,
     ));
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
     Rules.present = false;
     defer Rules.present = true;
     receipt = .{};
     const projected = try projectLayeredWithOffsets(
-        allocator, allocator, authored ++ "p{color:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
+        allocator,
+        allocator,
+        authored ++ "p{color:red}",
+        &.{},
+        index,
+        &receipt,
+        null,
+        .portable,
+        null,
+        .archive_certified_linked,
     );
     try std.testing.expectEqualStrings("p{color:red}", projected);
     try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
-        allocator, allocator, selector ++ ",p{unknown-proof-field:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
+        allocator,
+        allocator,
+        selector ++ ",p{unknown-proof-field:red}",
+        &.{},
+        index,
+        &receipt,
+        null,
+        .portable,
+        null,
+        .archive_certified_linked,
     ));
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
 }
@@ -708,7 +735,16 @@ test "archive single positive is-branch must prove absence and cannot drop a liv
     present = false;
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
-        a, a, ":is(.p\\.a>*,p){margin-bottom:5cqw}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
+        a,
+        a,
+        ":is(.p\\.a>*,p){margin-bottom:5cqw}",
+        &.{},
+        index,
+        &receipt,
+        null,
+        .portable,
+        null,
+        .archive_certified_linked,
     ));
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
 }
@@ -833,7 +869,7 @@ test "complete failed selector group requires each positive class absent" {
     const common = ".other:is(:where(.group):has(.dynamic) *):is(:where(.group):not(:has(:is([data-hover],[data-focus]))) *)";
     try std.testing.expect(group.len + common.len + 1 > cascade.max_selector_bytes);
     try std.testing.expect(allArchivePositiveArmsAbsent(group ++ "," ++ common, index));
-    for ([_][]const u8{ group ++ ",",group ++ ",p",group ++ ",.other:not(:hover)",group ++ ",,.x:is(.body *)" }) |uncertain|
+    for ([_][]const u8{ group ++ ",", group ++ ",p", group ++ ",.other:not(:hover)", group ++ ",,.x:is(.body *)" }) |uncertain|
         try std.testing.expect(!allArchivePositiveArmsAbsent(uncertain, index));
     var receipt: Receipt = .{};
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -905,7 +941,6 @@ test "missing generated pseudo host never bypasses live first-line or marker sel
     }
 }
 
-
 test "all generated selector list arms must be independently absent" {
     const Seen = struct {
         fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
@@ -918,8 +953,10 @@ test "all generated selector list arms must be independently absent" {
     const index: Index = .{ .ctx = &live, .contains = Seen.contains };
     try std.testing.expect(allArchivePositiveArmsAbsent(raw, index));
     try std.testing.expect(allArchivePositiveArmsAbsent(raw ++ ",.extra::file-selector-button,.extra::backdrop,.extra::details-content", index));
-    for ([_][]const u8{ raw ++ ",.extra ::file-selector-button", raw ++ ",.extra::unsupported-pseudo",
-        raw ++ ",.extra::selection p", raw ++ ",.extra::selection:active", raw ++ ",.extra:is(::selection)", raw ++ ",",
+    for ([_][]const u8{
+        raw ++ ",.extra ::file-selector-button", raw ++ ",.extra::unsupported-pseudo",
+        raw ++ ",.extra::selection p",           raw ++ ",.extra::selection:active",
+        raw ++ ",.extra:is(::selection)",        raw ++ ",",
     }) |uncertain| try std.testing.expect(!allArchivePositiveArmsAbsent(uncertain, index));
     live = true;
     try std.testing.expect(!allArchivePositiveArmsAbsent(raw, index));
@@ -935,7 +972,6 @@ test "all generated selector list arms must be independently absent" {
     try std.testing.expectEqualStrings("p{color:blue}", projected);
     try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
 }
-
 
 test "absent classic generated hosts can avoid property refusal but live hosts still need proof" {
     const Seen = struct {
@@ -965,7 +1001,6 @@ test "absent classic generated hosts can avoid property refusal but live hosts s
         try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
     }
 }
-
 
 test "Chromium legacy Unicode host proof cannot hide a live unsupported generated selector" {
     const Seen = struct {
@@ -1342,7 +1377,16 @@ test "typed escaped hover lists require positive input in every arm" {
     const a = arena.allocator();
     var r: Receipt = .{};
     try std.testing.expectEqualStrings(retained, try projectLayeredWithOffsets(
-        a, a, pair ++ retained, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+        a,
+        a,
+        pair ++ retained,
+        &.{},
+        idx,
+        &r,
+        null,
+        .chromium_158_linux_headless_stock,
+        null,
+        .archive_certified_linked,
     ));
     try std.testing.expectEqual(@as(usize, 1), r.rules_proven_absent);
     try std.testing.expectEqual(@as(usize, 1), r.rules_requiring_initial_pointer_absence);
@@ -1350,12 +1394,30 @@ test "typed escaped hover lists require positive input in every arm" {
     try std.testing.expectEqual(@as(usize, 0), r.rules_requiring_initial_focus_absence);
     r = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
-        a, a, ".group:hover .group-hover\\:rotate-1,p{transform:rotate(1deg)}", &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+        a,
+        a,
+        ".group:hover .group-hover\\:rotate-1,p{transform:rotate(1deg)}",
+        &.{},
+        idx,
+        &r,
+        null,
+        .chromium_158_linux_headless_stock,
+        null,
+        .archive_certified_linked,
     ));
     idx.initial_pointer_outside = false;
     r = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
-        a, a, pair, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+        a,
+        a,
+        pair,
+        &.{},
+        idx,
+        &r,
+        null,
+        .chromium_158_linux_headless_stock,
+        null,
+        .archive_certified_linked,
     ));
 }
 
@@ -1374,14 +1436,32 @@ test "archive RTL certificate requires exact frozen source evidence for escaped 
     const a = arena.allocator();
     var r: Receipt = .{};
     try std.testing.expectEqualStrings(retained, try projectLayeredWithOffsets(
-        a, a, rule ++ retained, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+        a,
+        a,
+        rule ++ retained,
+        &.{},
+        idx,
+        &r,
+        null,
+        .chromium_158_linux_headless_stock,
+        null,
+        .archive_certified_linked,
     ));
     try std.testing.expectEqual(@as(usize, 1), r.rules_proven_absent);
     try std.testing.expectEqual(@as(usize, 0), r.rules_requiring_initial_pointer_absence);
     idx.stock_html_rtl_attr_absent = false;
     r = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
-        a, a, rule ++ retained, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+        a,
+        a,
+        rule ++ retained,
+        &.{},
+        idx,
+        &r,
+        null,
+        .chromium_158_linux_headless_stock,
+        null,
+        .archive_certified_linked,
     ));
 }
 
@@ -1401,13 +1481,31 @@ test "a closed quoted escape remains held unless the complete declaration-only r
     const a = arena.allocator();
     var r: Receipt = .{};
     try std.testing.expectEqualStrings(normal, try projectLayeredWithOffsets(
-        a, a, css ++ normal, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked,
+        a,
+        a,
+        css ++ normal,
+        &.{},
+        idx,
+        &r,
+        null,
+        .chromium_158_linux_headless_stock,
+        null,
+        .archive_initial_certified_linked,
     ));
     try std.testing.expectEqual(@as(usize, 1), r.rules_proven_absent);
     live = true;
     r = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
-        a, a, css ++ normal, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked,
+        a,
+        a,
+        css ++ normal,
+        &.{},
+        idx,
+        &r,
+        null,
+        .chromium_158_linux_headless_stock,
+        null,
+        .archive_initial_certified_linked,
     ));
     try std.testing.expectEqualStrings("EscapedDeclarationTokensUnproven", r.blocked.?.reason);
     for ([_][]const u8{
@@ -1420,7 +1518,16 @@ test "a closed quoted escape remains held unless the complete declaration-only r
         live = false;
         r = .{};
         try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
-            a, a, bad, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked,
+            a,
+            a,
+            bad,
+            &.{},
+            idx,
+            &r,
+            null,
+            .chromium_158_linux_headless_stock,
+            null,
+            .archive_initial_certified_linked,
         ));
     }
 }

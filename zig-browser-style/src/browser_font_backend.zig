@@ -60,8 +60,7 @@ pub const CapturedFonts = struct {
         // prepared Mozilla Text semibold face carrying this wire pin.
         self.calibrated_integral_baseline[@backingInt(id)] =
             std.mem.eql(u8, &hashed, "b00bebab1bbda6c19a982b6bbda267b213bdefdadf363a514a810449d6b7a68c") and
-            std.mem.eql(u8, &std.fmt.bytesToHex(resource.woff2_sha256, .lower),
-                "9d3f980121659e323f3a19a62eb3821864664b33064d5e75ac457ad9b5e29955");
+            std.mem.eql(u8, &std.fmt.bytesToHex(resource.woff2_sha256, .lower), "9d3f980121659e323f3a19a62eb3821864664b33064d5e75ac457ad9b5e29955");
         const wire_hashed = std.fmt.bytesToHex(resource.woff2_sha256, .lower);
         // Separate roles and exact wire+prepared identities: this does not
         // broaden the earlier ordinary-run integral-baseline profile.
@@ -700,7 +699,7 @@ pub const FontSet = struct {
         return positioned_metrics;
     }
 
-    fn positionLocalAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics { 
+    fn positionLocalAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
         if (!req.features.isNormal()) return null;
         return positionLocalNotoBound(ctx, req, out, false, false, &.{});
     }
@@ -753,7 +752,7 @@ pub const FontSet = struct {
         };
         if (!saw_alpha) {
             const common = pair_position.PairTable.fromDefaultScriptForRun(sfnt, proven) catch return null;
-            for (steps[0..out.len - 1], 0..) |step, i| {
+            for (steps[0 .. out.len - 1], 0..) |step, i| {
                 const adjustment = common.adjustment(proven[i], proven[i + 1]) catch return null;
                 if (step.gpos_delta != adjustment) return null;
             }
@@ -786,13 +785,13 @@ pub const FontSet = struct {
                 if (min_x < 0) return null;
                 const max_x = pen + @as(i64, bounds.x_max) * size * 65536;
                 right = @max(right, -@divFloor(-max_x, denominator));
-                above = @max(above, -@divFloor(-@as(i64,bounds.y_max)*size*64,em));
-                below = @max(below, -@divFloor(@as(i64,bounds.y_min)*size*64,em));
+                above = @max(above, -@divFloor(-@as(i64, bounds.y_max) * size * 64, em));
+                below = @max(below, -@divFloor(@as(i64, bounds.y_min) * size * 64, em));
             }
             metrics_for_run.positioned_inline_ink = .{
-                .above = std.math.cast(u32,above) orelse return null,
-                .below = std.math.cast(u32,below) orelse return null,
-                .right = std.math.cast(u32,right) orelse return null,
+                .above = std.math.cast(u32, above) orelse return null,
+                .below = std.math.cast(u32, below) orelse return null,
+                .right = std.math.cast(u32, right) orelse return null,
             };
         }
         if (table_run) {
@@ -861,17 +860,19 @@ pub const FontSet = struct {
         if (!req.features.isNormal() or req.ligatures != .normal) return null;
         const id = self.selectStock(req) orelse return null;
         if (id != .mono_bold or self.stock.?.host.profile != .react) return null;
-        const command = self.stock.?.host.positionCommandBadge(@intFromFloat(req.font_px),req.text) catch return null;
+        const command = self.stock.?.host.positionCommandBadge(@intFromFloat(req.font_px), req.text) catch return null;
         const view = self.stock.?.host.face(id).view;
         const bounds = (view.outlines.designBounds(command.glyph) catch return null) orelse return null;
-        const scale = req.font_px*64/@as(f64,@floatFromInt(view.metrics.units_per_em));
+        const scale = req.font_px * 64 / @as(f64, @floatFromInt(view.metrics.units_per_em));
         return .{
-            .face=self.stockFaceMetrics(id,req.font_px) orelse return null,.glyph_id=command.glyph,.advance_64=command.advance_64,
-            .ink_64=.{
-                @intFromFloat(@floor(@as(f64,@floatFromInt(bounds.x_min))*scale)),
-                @intFromFloat(@floor(-@as(f64,@floatFromInt(bounds.y_max))*scale)),
-                @intFromFloat(@ceil(@as(f64,@floatFromInt(bounds.x_max))*scale)),
-                @intFromFloat(@ceil(-@as(f64,@floatFromInt(bounds.y_min))*scale)),
+            .face = self.stockFaceMetrics(id, req.font_px) orelse return null,
+            .glyph_id = command.glyph,
+            .advance_64 = command.advance_64,
+            .ink_64 = .{
+                @intFromFloat(@floor(@as(f64, @floatFromInt(bounds.x_min)) * scale)),
+                @intFromFloat(@floor(-@as(f64, @floatFromInt(bounds.y_max)) * scale)),
+                @intFromFloat(@ceil(@as(f64, @floatFromInt(bounds.x_max)) * scale)),
+                @intFromFloat(@ceil(-@as(f64, @floatFromInt(bounds.y_min)) * scale)),
             },
         };
     }
@@ -896,7 +897,9 @@ pub const FontSet = struct {
         _ = self.stock.?.host.positionNoBreakSpace(id, @intFromFloat(req.font_px), scalars[0..output.len], req.features.write(&tags), slots[0..output.len], ids[0..output.len]) catch return null;
         const out = self.stockFaceMetrics(id, req.font_px) orelse return null;
         for (output, slots[0..output.len], ids[0..output.len]) |*destination, source, glyph| destination.* = .{
-            .layout_advance_64 = source.layout_advance_64, .draw_pen_65536 = source.draw_pen_65536, .substitute_glyph = glyph,
+            .layout_advance_64 = source.layout_advance_64,
+            .draw_pen_65536 = source.draw_pen_65536,
+            .substitute_glyph = glyph,
         };
         return out;
     }
@@ -904,39 +907,39 @@ pub const FontSet = struct {
     /// Exact host-pinned outlines from the real glyphs that the native
     /// writer uses. Hull all actual quadratic controls; do not infer a
     /// line strut or substitute a nominal glyph's bbox.
-    noinline fn stockPositionedInkHull(face: Face,text:[]const u8,slots:[]const stock_fallback.Slot,ids:[]const u16) ?[3]u32 {
-        var segments:[4096]outline.Segment=undefined;
-        var upper:i64=0;
-        var lower:i64=0;
-        var right:i64=0;
-        const em=@as(i64,face.metrics.units_per_em);
-        const divisor=2*em*1024;
-        const xy_unit=17*64*1024;
-        for (text,slots,ids) |byte,slot,chosen| {
-            if (byte==' ' and chosen!=0) return null;
-            const id=if (chosen!=0) chosen else face.metrics.glyphForCodepoint(byte) orelse return null;
-            if (id==0) return null;
-            const path=face.outlines.glyphSegments(id,&segments) catch return null;
-            if ((path.len==0)!=(byte==' ')) return null;
-            const pen=@as(i64,slot.draw_pen_65536)*2*em;
+    noinline fn stockPositionedInkHull(face: Face, text: []const u8, slots: []const stock_fallback.Slot, ids: []const u16) ?[3]u32 {
+        var segments: [4096]outline.Segment = undefined;
+        var upper: i64 = 0;
+        var lower: i64 = 0;
+        var right: i64 = 0;
+        const em = @as(i64, face.metrics.units_per_em);
+        const divisor = 2 * em * 1024;
+        const xy_unit = 17 * 64 * 1024;
+        for (text, slots, ids) |byte, slot, chosen| {
+            if (byte == ' ' and chosen != 0) return null;
+            const id = if (chosen != 0) chosen else face.metrics.glyphForCodepoint(byte) orelse return null;
+            if (id == 0) return null;
+            const path = face.outlines.glyphSegments(id, &segments) catch return null;
+            if ((path.len == 0) != (byte == ' ')) return null;
+            const pen = @as(i64, slot.draw_pen_65536) * 2 * em;
             for (path) |segment| {
-                const points:[2]?outline.Point=switch (segment) {
-                    .move,.line => |point| .{point,null},
-                    .quad => |curve| .{curve.control,curve.end},
-                    .close => .{null,null},
+                const points: [2]?outline.Point = switch (segment) {
+                    .move, .line => |point| .{ point, null },
+                    .quad => |curve| .{ curve.control, curve.end },
+                    .close => .{ null, null },
                 };
                 for (points) |optional| if (optional) |point| {
-                    const x=pen+@as(i64,point.x)*xy_unit;
-                    const y=@as(i64,point.y)*xy_unit;
-                    if (x<0) return null;
-                    right=@max(right,-@divFloor(-x,divisor));
-                    upper=@max(upper,-@divFloor(-y,divisor));
-                    lower=@max(lower,-@divFloor(y,divisor));
+                    const x = pen + @as(i64, point.x) * xy_unit;
+                    const y = @as(i64, point.y) * xy_unit;
+                    if (x < 0) return null;
+                    right = @max(right, -@divFloor(-x, divisor));
+                    upper = @max(upper, -@divFloor(-y, divisor));
+                    lower = @max(lower, -@divFloor(y, divisor));
                 };
             }
         }
-        if (right==0) return null;
-        return .{std.math.cast(u32,upper) orelse return null,std.math.cast(u32,lower) orelse return null,std.math.cast(u32,right) orelse return null};
+        if (right == 0) return null;
+        return .{ std.math.cast(u32, upper) orelse return null, std.math.cast(u32, lower) orelse return null, std.math.cast(u32, right) orelse return null };
     }
 
     fn positionStock(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
@@ -1002,10 +1005,10 @@ pub const FontSet = struct {
                     if (c == ' ') continue;
                     break :nominal;
                 };
-                above = @max(above,@as(u32,@intFromFloat(@ceil(@max(0,@as(f64,@floatFromInt(ink.y_max))*scale*64)))));
-                below = @max(below,@as(u32,@intFromFloat(@ceil(@max(0,-@as(f64,@floatFromInt(ink.y_min))*scale*64)))));
+                above = @max(above, @as(u32, @intFromFloat(@ceil(@max(0, @as(f64, @floatFromInt(ink.y_max)) * scale * 64)))));
+                below = @max(below, @as(u32, @intFromFloat(@ceil(@max(0, -@as(f64, @floatFromInt(ink.y_min)) * scale * 64)))));
             }
-            out.nominal_vertical_ink = .{ .above=above,.below=below };
+            out.nominal_vertical_ink = .{ .above = above, .below = below };
         }
         if (self.captured) |fonts| {
             const slot = id - CapturedFonts.first_id;

@@ -341,12 +341,22 @@ test "positive fractional leftover goes to each auto edge rather than justify" {
     try std.testing.expectEqual(@as(u32, 64), slots[1].cross);
 }
 
-
 test "distributed alignment applies start fallback on proved visible main overflow" {
     const entry: Item = .{
-        .base = 40, .inner_base = 40, .min_main = 0, .max_main = 90, .cross = 10,
-        .cross_auto = false, .grow = 0, .shrink = 0, .order = 0,
-        .main_before = 5, .main_after = 5, .cross_before = 0, .cross_after = 0, .alignment_override = null,
+        .base = 40,
+        .inner_base = 40,
+        .min_main = 0,
+        .max_main = 90,
+        .cross = 10,
+        .cross_auto = false,
+        .grow = 0,
+        .shrink = 0,
+        .order = 0,
+        .main_before = 5,
+        .main_after = 5,
+        .cross_before = 0,
+        .cross_after = 0,
+        .alignment_override = null,
     };
     var slots: [3]Slot = undefined;
     for ([_]ContentAlign{ .space_between, .space_around, .space_evenly }) |mode| {
@@ -359,7 +369,6 @@ test "distributed alignment applies start fallback on proved visible main overfl
         }
     }
     const prior = slots;
-    try std.testing.expectError(error.UnsupportedFlexOverflow, place(&.{ entry, entry, entry },
-        .{ .main = 100, .cross = 30, .justify = .space_between, .allow_distributed_visible_main_overflow = true, .reverse = true }, &slots));
+    try std.testing.expectError(error.UnsupportedFlexOverflow, place(&.{ entry, entry, entry }, .{ .main = 100, .cross = 30, .justify = .space_between, .allow_distributed_visible_main_overflow = true, .reverse = true }, &slots));
     try std.testing.expectEqualDeep(prior, slots);
 }

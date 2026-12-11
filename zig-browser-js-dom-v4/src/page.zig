@@ -581,7 +581,6 @@ test "rejected layout preserves action and revision; another action can then com
     try std.testing.expectEqualStrings("Saved", page.frame.label(page.map.elements[page.map.find("status").?].index).?);
 }
 
-
 fn expectLinkedStatus(page: *const Page, expected: []const u8) !void {
     const status = page.map.elements[page.map.find("status").?].index;
     for (page.frame.boxes[0..page.frame.result.boxes_written]) |item| {
@@ -628,7 +627,6 @@ test "sealed stylesheet authority refuses wrong digest, wrong document and wrong
     try std.testing.expectError(error.StylesheetIntegrityMismatch, Page.initWithStyles(a, "<p>Other</p>", &sealed));
     try std.testing.expectError(error.UnlistedCaptureStylesheet, Page.initWithStyles(a, html, &sealed));
 }
-
 
 test "sealed linked sheets retain cascade order and ownership across actions" {
     const a = std.testing.allocator;

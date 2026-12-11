@@ -188,7 +188,7 @@ test "typed CSS grid keeps source tags and refuses unproved or non-data roles" {
     const a = std.testing.allocator;
     const tree = try dom.parse(a, "<div><div><div>A</div><div>B</div></div></div>", .{});
     defer tree.deinit(a);
-    var roles: [6]?Role = .{ .table,.row,.data_cell,null,.data_cell,null };
+    var roles: [6]?Role = .{ .table, .row, .data_cell, null, .data_cell, null };
     const policy: Policy = .{ .ctx = &roles, .admit = testPermitCss, .css_role = testCssRole };
     const shape = try lower(tree, 0, policy);
     try std.testing.expectEqual(@as(usize, 2), shape.columns);

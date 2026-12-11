@@ -12,7 +12,7 @@ pub const Fit = struct {
     host_kind: enum { flex, ordinary_block } = .flex,
     inline_mode: enum { fit_end, stretch_box } = .fit_end,
 
-    pub const Error = error{ UnsupportedGridReplacedFlex };
+    pub const Error = error{UnsupportedGridReplacedFlex};
     pub const Sizing = struct {
         inline_64: u32,
         natural_block_64: u32,

@@ -98,7 +98,6 @@ test "authored focus, nested navigation, and mixed case Refresh refuse" {
     }) |source| try std.testing.expectError(error.UnsupportedProgrammaticRootOrigin, verify(fresh, source));
 }
 
-
 test "only a proved quiet receipt for the exact document bytes can be reused" {
     const quiet = try proveQuietDocument(fresh, fixture);
     try std.testing.expect(quiet.binds(fixture));

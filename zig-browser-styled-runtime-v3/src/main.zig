@@ -427,7 +427,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     }
     var image_wire: ImageWire = .{ .io = init.io, .port = port orelse 0, .storage = init.arena.allocator() };
     var image_capture: ?paint.OfflineImageCapture.Capture = if (image_digest) |digest| .{
-        .expected = digest, .origin = capture_origin_raw.?, .document_path = document_path orelse transport.fixture_path,
+        .expected = digest,
+        .origin = capture_origin_raw.?,
+        .document_path = document_path orelse transport.fixture_path,
         .routes = image_routes[0..image_route_count],
         .witness = .{ .ctx = &image_wire, .observe = ImageWire.observe, .observe_svg = ImageWire.observeSvg, .observe_png = ImageWire.observePng, .observe_picture_png = ImageWire.observePicturePng, .observe_jpeg = ImageWire.observeJpeg },
     } else null;

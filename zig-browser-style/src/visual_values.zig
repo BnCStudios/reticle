@@ -31,8 +31,8 @@ pub fn property(name: []const u8) ?Property {
     }
     for ([_]struct { []const u8, Logical }{
         .{ "inline-start", .inline_start }, .{ "inline-end", .inline_end },
-        .{ "block-start", .block_start }, .{ "block-end", .block_end },
-        .{ "inline", .inline_axis }, .{ "block", .block_axis },
+        .{ "block-start", .block_start },   .{ "block-end", .block_end },
+        .{ "inline", .inline_axis },        .{ "block", .block_axis },
     }) |entry| {
         const word, const side = entry;
         if (std.ascii.eqlIgnoreCase(suffix, word)) return .{ .logical = side, .group = .full };

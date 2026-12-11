@@ -51,8 +51,7 @@ pub const Shape = struct {
         var result: Geometry = .{ .count = self.count };
         for (self.points[0..self.count], 0..) |p, i| {
             if (p.x > basis or p.y > basis) return error.UnsupportedClipPath;
-            result.points[i] = .{ .x_640000 = @as(i64, rect.x) * basis + @as(i64, rect.width) * p.x,
-                .y_640000 = @as(i64, rect.y) * basis + @as(i64, rect.height) * p.y };
+            result.points[i] = .{ .x_640000 = @as(i64, rect.x) * basis + @as(i64, rect.width) * p.x, .y_640000 = @as(i64, rect.y) * basis + @as(i64, rect.height) * p.y };
         }
         return result;
     }

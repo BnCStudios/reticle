@@ -361,7 +361,11 @@ fn distance(raw: []const u8, kind: enum { zero, one_px, half_percent }) bool {
         F.number(raw)
     else
         null;
-    const exact: f64 = switch (kind) { .zero => 0, .one_px => 1, .half_percent => 50 };
+    const exact: f64 = switch (kind) {
+        .zero => 0,
+        .one_px => 1,
+        .half_percent => 50,
+    };
     return (n orelse return false) == exact;
 }
 
@@ -449,7 +453,7 @@ test "single external background shorthand keeps image position slash sizing and
     try std.testing.expectEqualStrings("no-repeat", actual.repeat.?);
     const auto = (try hostedShorthand("rgb(255 0 0 / 1) url(/images/icon.svg) center / auto")).?;
     try std.testing.expectEqualStrings("auto", auto.size.?);
-    for ([_][]const u8{"url(/images/icon.svg)/20px", "url(/images/icon.svg) center/20px/20px", "url(/images/icon.svg) center/-20px", "url(/images/icon.svg) center / no-repeat", "url(/images/icon.svg) center/20px,none"}) |raw|
+    for ([_][]const u8{ "url(/images/icon.svg)/20px", "url(/images/icon.svg) center/20px/20px", "url(/images/icon.svg) center/-20px", "url(/images/icon.svg) center / no-repeat", "url(/images/icon.svg) center/20px,none" }) |raw|
         try std.testing.expectError(error.UnsupportedBackgroundImage, hostedShorthand(raw));
 }
 

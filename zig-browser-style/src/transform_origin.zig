@@ -17,22 +17,36 @@ const Axis = packed struct(u32) {
         for ([_]struct { []const u8, f64 }{ .{ "left", 0 }, .{ "top", 0 }, .{ "center", 50 }, .{ "right", 100 }, .{ "bottom", 100 } }) |pair|
             if (std.ascii.eqlIgnoreCase(raw, pair[0])) return init(pair[1], .percent);
         const length = font.parse(raw) orelse return error.UnsupportedValue;
-        return init(length.magnitude, @enumFromInt(@intFromEnum(length.unit)));
+        return init(length.magnitude, @fromBackingInt(@intCast(@backingInt(length.unit))));
     }
-    fn number(a: Axis) f64 { return @as(f64, @floatFromInt(a.value)) / 4096; }
+    fn number(a: Axis) f64 {
+        return @as(f64, @floatFromInt(a.value)) / 4096;
+    }
     fn compute(a: Axis, em: f64, rem: f64) E!Axis {
-        return switch (a.unit) { .em => init(a.number() * em, .px), .rem => init(a.number() * rem, .px), else => a };
+        return switch (a.unit) {
+            .em => init(a.number() * em, .px),
+            .rem => init(a.number() * rem, .px),
+            else => a,
+        };
     }
     fn used(a: Axis, extent: f64) E!f64 {
-        return switch (a.unit) { .px => a.number(), .percent => a.number() * extent / 100, else => error.UnsupportedValue };
+        return switch (a.unit) {
+            .px => a.number(),
+            .percent => a.number() * extent / 100,
+            else => error.UnsupportedValue,
+        };
     }
 };
 pub const Value = packed struct(u64) {
-    x: Axis, y: Axis,
+    x: Axis,
+    y: Axis,
     pub const center: Value = .{ .x = .{ .value = 50 * 4096, .unit = .percent }, .y = .{ .value = 50 * 4096, .unit = .percent } };
     pub const zero: Value = .{ .x = .{ .value = 0, .unit = .percent }, .y = .{ .value = 0, .unit = .percent } };
     pub noinline fn parse(raw: []const u8) E!Value {
-        const serial = switch (cssom.specified("transform-origin", raw)) { .valid => |known| known, else => return error.UnsupportedValue };
+        const serial = switch (cssom.specified("transform-origin", raw)) {
+            .valid => |known| known,
+            else => return error.UnsupportedValue,
+        };
         var terms = std.mem.tokenizeScalar(u8, serial.slice(), ' ');
         const x = terms.next() orelse return error.UnsupportedValue;
         const y = terms.next() orelse return error.UnsupportedValue;

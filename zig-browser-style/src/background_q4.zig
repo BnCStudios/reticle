@@ -132,7 +132,6 @@ test "three verified device spans preserve full high contrast Chromium control d
     try std.testing.expectError(held, excluded.sampleInterior(4));
 }
 
-
 test "explicit crop refuses non-finite, degenerate, outside, edge and alpha without clamping" {
     var pixels: [16]png.Rgba = @splat(.{ 1, 2, 3, 255 });
     const im: png.Image = .{ .width = 4, .height = 4, .pixels = &pixels };

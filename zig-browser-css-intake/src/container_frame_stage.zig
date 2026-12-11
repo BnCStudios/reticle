@@ -73,7 +73,6 @@ pub const Stage = struct {
             }
             slot.* = .{ .identity = id, .scopes = exact_scopes };
         }
-        
     }
 
     pub noinline fn initLinkedInto(result: *Stage, plan: *const linked.Plan, offsets: []const certified.RetainedOffset, compiler: []const u8, sheet: *const cascade.Program, generation: u32) !void {
@@ -129,7 +128,6 @@ pub const Stage = struct {
         var compiler_digest: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(compiler, &compiler_digest, .{});
         result.compiler_sha256 = std.fmt.bytesToHex(compiler_digest, .lower);
-        
     }
 
     pub fn entries(self: *const Stage) []const Host {
@@ -160,8 +158,7 @@ pub const Stage = struct {
             // from the fixed small viewport, never a manufactured host.
             if (self.count != 0 or self.margin_width_uses == 0) return error.UnprovenContainerFrame;
             const small = self.fallback_small_width orelse return error.UnprovenContainerFrame;
-            return .{ .generation = self.generation, .owner = 0, .used_inline_px64 = small * layout.subpixels_per_px,
-                .applied = 0, .not_matched = 0, .compiler_sha256 = self.compiler_sha256, .linked_guard_sha256 = self.linked_guard_sha256 };
+            return .{ .generation = self.generation, .owner = 0, .used_inline_px64 = small * layout.subpixels_per_px, .applied = 0, .not_matched = 0, .compiler_sha256 = self.compiler_sha256, .linked_guard_sha256 = self.linked_guard_sha256 };
         }
         // No selected ancestor may publish from an early sizing estimate.
         // Validate all registered hosts, including those with no leaf match.

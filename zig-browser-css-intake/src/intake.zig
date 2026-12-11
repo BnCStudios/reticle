@@ -21,7 +21,6 @@ pub const SvgIntegralMaskPaint = struct {
     consumer_node: u16,
     source_nodes: [8]u16 = undefined,
 
-
     mode: SvgIntegralMask.Mode,
     host_origin: SvgIntegralMask.Origin,
     mask_region: SvgIntegralMask.Box,
@@ -123,9 +122,7 @@ fn proveCapturedAsciiWrap(provider: TextMetricsProvider, request: FontRequest, o
     return proveCapturedAsciiWrapInScope(provider, request, original, lines, expected_face, false);
 }
 
-fn proveCapturedAsciiWrapInScope(provider: TextMetricsProvider, request: FontRequest, original: []const PositionedAsciiGlyph,
-    lines: []const layout.Line, expected_face: u32, terminal_period: bool) !void
-{
+fn proveCapturedAsciiWrapInScope(provider: TextMetricsProvider, request: FontRequest, original: []const PositionedAsciiGlyph, lines: []const layout.Line, expected_face: u32, terminal_period: bool) !void {
     if (request.text.len < 3 or request.text.len > 128 or request.text.len != original.len or
         request.letter_spacing_px != 0 or request.ligatures != .normal or !request.features.isNormal() or
         request.measure_clip_ink or request.measure_positioned_inline_ink or lines.len < 2 or lines.len > 8)
@@ -599,11 +596,11 @@ pub const Frame = struct {
         var owner = false;
         for (self.boxes[0..self.result.boxes_written]) |parent| {
             if (parent.geometry.id != f.parent_id) continue;
-            const phases: ?[2]u32 = if (parent.geometry.precise) |p| .{p.y_64,p.height_64} else null;
+            const phases: ?[2]u32 = if (parent.geometry.precise) |p| .{ p.y_64, p.height_64 } else null;
             if (owner or parent.source_node != f.parent_id or parent.geometry.horizontal != null or
-                !std.meta.eql(f.parent_vertical_64,phases) or parent.geometry.continuations != null or !std.meta.eql(f.parent_layout, [4]u32{
-                    parent.geometry.rect.x, parent.geometry.rect.y, parent.geometry.rect.width, parent.geometry.rect.height,
-                }))
+                !std.meta.eql(f.parent_vertical_64, phases) or parent.geometry.continuations != null or !std.meta.eql(f.parent_layout, [4]u32{
+                parent.geometry.rect.x, parent.geometry.rect.y, parent.geometry.rect.width, parent.geometry.rect.height,
+            }))
                 return null;
             owner = true;
         }
@@ -1298,9 +1295,7 @@ fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, inde
     if (positively_owned_picture_subject) {
         if (program.responsive_image_origin == null or stage != null)
             return error.UnsupportedOrderedGridPicture;
-        if (dom.eq(element.tag, "img")) element.authenticated_responsive_img = true
-        else if (dom.eq(element.tag, "source")) element.authenticated_picture_source = true
-        else return error.UnsupportedOrderedGridPicture;
+        if (dom.eq(element.tag, "img")) element.authenticated_responsive_img = true else if (dom.eq(element.tag, "source")) element.authenticated_picture_source = true else return error.UnsupportedOrderedGridPicture;
     } else if (program.responsive_image_origin) |origin| {
         if (try responsiveImageSelection(element, origin, program.responsive_image_viewport) != null)
             element.authenticated_responsive_img = true;
@@ -1308,7 +1303,7 @@ fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, inde
     const parents = ancestors[0..count];
     const resolved = if (native_ink != .ordinary) native: {
         if (stage != null or inline_source != null) return error.UnprovedNativePlate;
-        break :native try program.computeNativeChild(native_ink,element,parents,inherited,allocator,scratch_allocator,native_plate);
+        break :native try program.computeNativeChild(native_ink, element, parents, inherited, allocator, scratch_allocator, native_plate);
     } else if (stage) |current| computed: {
         // Walk real DOM parents, not a paint parent or the most recently
         // measured host. The subject itself is never its own candidate.
@@ -2205,10 +2200,10 @@ fn decimalBandRoster(doc: dom.Document, grid_index: usize) ?DecimalBandRoster {
         members[len] = index;
         len += 1;
     }
-    if (len != 2 or members[0]+2 > members[1] or doc.nodes[members[0]+1].kind != .text or
-        doc.nodes[members[0]+1].parent != @as(u16, @intCast(members[0]))) return null;
-    const text = dom.trim(doc.nodes[members[0]+1].value);
-    if (text.len < 2 or text.len > 12 or doc.nodes[members[0]+2].parent == @as(u16, @intCast(members[0]))) return null;
+    if (len != 2 or members[0] + 2 > members[1] or doc.nodes[members[0] + 1].kind != .text or
+        doc.nodes[members[0] + 1].parent != @as(u16, @intCast(members[0]))) return null;
+    const text = dom.trim(doc.nodes[members[0] + 1].value);
+    if (text.len < 2 or text.len > 12 or doc.nodes[members[0] + 2].parent == @as(u16, @intCast(members[0]))) return null;
     for (text) |digit| if (!std.ascii.isDigit(digit)) return null;
     return .{ .label = members[0], .carrier = members[1] };
 }
@@ -4006,7 +4001,9 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     else
         null;
     const absent_classes: ?viewport_media.ClassPresence = if (class_inventory) |*classes|
-        .{ .ctx = classes, .contains = CaptureClassInventory.contains,
+        .{
+            .ctx = classes,
+            .contains = CaptureClassInventory.contains,
             .starting_state = if (classes.attrs_verified) .{
                 .hasAttribute = CaptureClassInventory.hasAttribute,
                 .closed_popovers = true,
@@ -5154,7 +5151,7 @@ const BodyFlow = struct {
                 if (precise_padding_y) |py| {
                     if (!have_integral_svg or (l == null and r == null) or (t == null and b == null))
                         return error.UnsupportedPositionContainingBlock;
-                    try positioned.shiftOwnedSvgY64(&box,@as(i64,containing.x)+x,@as(i64,py)+y*layout.subpixels_per_px,opt);
+                    try positioned.shiftOwnedSvgY64(&box, @as(i64, containing.x) + x, @as(i64, py) + y * layout.subpixels_per_px, opt);
                 } else try positioned.shift(&box, lines, @as(i64, containing.x) + x, @as(i64, containing.y) + y, opt);
                 if (self.svg_origins) |store| if (placement.integral_svg_origin and have_integral_svg and !fixed) {
                     if (placement.parent) |parent| {
@@ -5163,9 +5160,10 @@ const BodyFlow = struct {
                         {
                             if (std.math.cast(i32, x)) |left| if (std.math.cast(i32, y)) |top| {
                                 const fact: positioned_svg_origin.Fact = .{
-                                    .child_id = block.id, .parent_id = blocks[parent].id,
+                                    .child_id = block.id,
+                                    .parent_id = blocks[parent].id,
                                     .parent_layout = .{ boxes[parent].rect.x, boxes[parent].rect.y, boxes[parent].rect.width, boxes[parent].rect.height },
-                                    .parent_vertical_64 = if (boxes[parent].precise) |v| .{v.y_64,v.height_64} else null,
+                                    .parent_vertical_64 = if (boxes[parent].precise) |v| .{ v.y_64, v.height_64 } else null,
                                     .padding_y_64 = precise_padding_y,
                                     .default_svg_clip = placement.default_svg_clip,
                                     .padding_origin = .{ @intCast(containing.x), @intCast(containing.y) },
@@ -5174,7 +5172,7 @@ const BodyFlow = struct {
                                     .used_size = .{ detached_svg_rect.width, detached_svg_rect.height },
                                 };
                                 const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-                                if (fact.agrees64(box.rect.x*layout.subpixels_per_px,v.y_64,box.rect.width*layout.subpixels_per_px,v.height_64)) store.put(fact);
+                                if (fact.agrees64(box.rect.x * layout.subpixels_per_px, v.y_64, box.rect.width * layout.subpixels_per_px, v.height_64)) store.put(fact);
                             };
                         }
                     }
@@ -5639,7 +5637,6 @@ fn stockAuthorButtonSurface(style: cascade.Style, attrs: []const cascade.Attribu
     return first.width != 0 and (first.color == .transparent or (first.color == .rgb and first.color.rgb.a == 0));
 }
 
-
 fn fixedPassiveButtonType(attrs: []const cascade.Attribute) bool {
     var explicit = false;
     var has_popup = false;
@@ -5654,10 +5651,10 @@ fn fixedPassiveButtonType(attrs: []const cascade.Attribute) bool {
         } else if (dom.eq(attr.name, "aria-expanded")) {
             if (collapsed or !dom.eq(attr.value, "false")) return false;
             collapsed = true;
-        } else if (!isAny(attr.name, &.{"id","class","aria-label","disabled"})) {
+        } else if (!isAny(attr.name, &.{ "id", "class", "aria-label", "disabled" })) {
             // Admitted data attributes were parsed for CSS matching before
             // this point. They don't by themselves confer native behavior.
-            if (!std.ascii.startsWithIgnoreCase(attr.name,"data-") or attr.name.len <= 5) return false;
+            if (!std.ascii.startsWithIgnoreCase(attr.name, "data-") or attr.name.len <= 5) return false;
         }
     }
     return explicit and has_popup == collapsed;
@@ -5942,7 +5939,7 @@ const SvgAttributes = struct {
             .owned => {},
         }
         for (element.attributes) |attr| {
-            if (isAny(attr.name, &.{"fill", "style"})) return error.UnprovenSvgPrimitiveStyle;
+            if (isAny(attr.name, &.{ "fill", "style" })) return error.UnprovenSvgPrimitiveStyle;
         }
         const resolved = try sheet.computeDirectSvgVectorFill(element, ancestors, direct.inherited, direct.allocator, direct.scratch);
         const ink = resolved.style.fill orelse return error.UnprovenSvgPrimitiveStyle;
@@ -6078,7 +6075,10 @@ fn attachSvgPictureScoped(allocator: std.mem.Allocator, doc: dom.Document, index
         fixedHeight(style.height) == null or fixedHeight(style.height) == 0)
         return error.UnsupportedSvgViewport;
     return attachSvgPictureToViewport(allocator, doc, indexes, i, style, initial_color, sheet, .{
-        .x = 0, .y = 0, .width = @floatFromInt(style.width.?.px), .height = @floatFromInt(fixedHeight(style.height).?),
+        .x = 0,
+        .y = 0,
+        .width = @floatFromInt(style.width.?.px),
+        .height = @floatFromInt(fixedHeight(style.height).?),
     }, null, owned_reset);
 }
 
@@ -6397,10 +6397,7 @@ const RasterFigure = struct {
     fit: layout.OrdinaryRasterFigure,
 };
 
-noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, index: usize,
-    inherited: cascade.Computed, figure_style: *const cascade.Style, storage: std.mem.Allocator, scratch: std.mem.Allocator,
-    implied_shell: ImpliedShell, capture: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, allow_ahem: bool) !?RasterFigure
-{
+noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, index: usize, inherited: cascade.Computed, figure_style: *const cascade.Style, storage: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, capture: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, allow_ahem: bool) !?RasterFigure {
     const image_index = soleInlineGraphicChild(doc, index, "img") orelse return null;
     const node = indexes[image_index];
     var raw_src: ?[]const u8 = null;
@@ -6457,16 +6454,14 @@ noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sh
     const baseline = @divFloor(asc + @divFloor(@as(i64, line) - asc - desc, 2), unit) * unit;
     if (baseline < 0 or baseline > line) return error.UnsupportedRasterFigure;
     return .{ .source_img = @intCast(image_index), .fit = .{
-        .width = geometry.width, .height = geometry.height,
-        .strut_above_64 = @intCast(baseline), .strut_below_64 = line - @as(u32, @intCast(baseline)),
+        .width = geometry.width,
+        .height = geometry.height,
+        .strut_above_64 = @intCast(baseline),
+        .strut_below_64 = line - @as(u32, @intCast(baseline)),
     } };
 }
 
-noinline fn attachCheckedRasterFigure(plans: []Plan, count: *usize, doc: dom.Document,
-    indexes: []const NodeInfo, sheet: *const cascade.Program, i: usize, state: *State, style: *const cascade.Style,
-    storage: std.mem.Allocator, allocator: std.mem.Allocator, implied_shell: ImpliedShell,
-    images: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, loaded_ahem: bool) !bool
-{
+noinline fn attachCheckedRasterFigure(plans: []Plan, count: *usize, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, i: usize, state: *State, style: *const cascade.Style, storage: std.mem.Allocator, allocator: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, loaded_ahem: bool) !bool {
     const host = state.owner orelse return false;
     const parent_id = doc.nodes[i].parent orelse return false;
     const parent = &plans[host];
@@ -6475,8 +6470,7 @@ noinline fn attachCheckedRasterFigure(plans: []Plan, count: *usize, doc: dom.Doc
         !normalBlockTag(doc.nodes[parent_id].value) or (parent.style.display orelse .block) != .block or
         !flatFlexStackPosition(parent.style) or !ordinaryGridHolderPaint(parent.style))
         return false;
-    const figure = (try checkedRasterFigure(doc, indexes, sheet, i, state.computed, style, storage, allocator,
-        implied_shell, images, provider, loaded_ahem)) orelse return false;
+    const figure = (try checkedRasterFigure(doc, indexes, sheet, i, state.computed, style, storage, allocator, implied_shell, images, provider, loaded_ahem)) orelse return false;
     const own = try addPlan(plans, count, i, state.*, false, style.*);
     plans[own].flow_parent = host;
     plans[own].owned_raster_figure = figure;
@@ -6495,9 +6489,7 @@ const OrderedBadge = struct {
     text_color: cascade.Color,
 };
 
-noinline fn measureOrderedBadge(doc: dom.Document, i: usize, element: cascade.Element, style: *const cascade.Style,
-    computed: *const cascade.Computed, ink: ?cascade.Color, provider: TextMetricsProvider) !OrderedBadge
-{
+noinline fn measureOrderedBadge(doc: dom.Document, i: usize, element: cascade.Element, style: *const cascade.Style, computed: *const cascade.Computed, ink: ?cascade.Color, provider: TextMetricsProvider) !OrderedBadge {
     if (!dom.eq(doc.nodes[i].value, "div") or !ordinaryGridHolderPaint(style.*) or
         style.position != .absolute or style.display != .flex or
         style.left == null or style.left.? != .px or style.left.?.px < 1 or style.left.?.px > 64 or
@@ -6515,7 +6507,7 @@ noinline fn measureOrderedBadge(doc: dom.Document, i: usize, element: cascade.El
         style.text_indent != null or style.text_box_trim != null or style.animation_effect == .possible or
         (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
         style.align_items != .center or (style.justify_content != null and style.justify_content != .normal and
-            style.justify_content != .start and style.justify_content != .flex_start) or
+        style.justify_content != .start and style.justify_content != .flex_start) or
         style.letter_spacing != null or (style.font_variant_ligatures orelse .normal) != .normal or
         (style.row_gap orelse 0) != 0 or style.flexGridColumnGap() != 0 or
         computed.font_px != 14 or weightFor(computed.*) != 700 or !usedFontFeatures(computed.*).isNormal())
@@ -6536,8 +6528,11 @@ noinline fn measureOrderedBadge(doc: dom.Document, i: usize, element: cascade.El
     const place = provider.position_ascii orelse return error.UnsupportedOrderedBadgeText;
     var positions: [24]PositionedAsciiGlyph = undefined;
     const face = place(provider.ctx, .{
-        .family = style.font_family, .font_px = computed.font_px, .weight = weightFor(computed.*),
-        .text = word, .measure_outline_run_ink = true,
+        .family = style.font_family,
+        .font_px = computed.font_px,
+        .weight = weightFor(computed.*),
+        .text = word,
+        .measure_outline_run_ink = true,
     }, positions[0..word.len]) orelse return error.UnsupportedOrderedBadgeText;
     if (face.capture_inline_band_role != .badge_14_authentic_700) return error.UnsupportedOrderedBadgeText;
     const line = try metricsWithLineHeight(computed.*, face);
@@ -6549,13 +6544,18 @@ noinline fn measureOrderedBadge(doc: dom.Document, i: usize, element: cascade.El
         advance = std.math.add(u32, advance, slot.layout_advance_64) catch return error.UnsupportedOrderedBadgeText;
     }
     const bounds = face.measured_outline_run_ink orelse return error.UnsupportedOrderedBadgeText;
-    if (@as(i64, bounds.left_64) < -@as(i64, pad.left)*64 or @as(i64, bounds.right_64) > @as(i64, advance) + @as(i64, pad.right)*64 or
+    if (@as(i64, bounds.left_64) < -@as(i64, pad.left) * 64 or @as(i64, bounds.right_64) > @as(i64, advance) + @as(i64, pad.right) * 64 or
         -@as(i64, bounds.top_64) > strut.above or bounds.bottom_64 > strut.below)
         return error.UnsupportedOrderedBadgeText;
     return .{ .source = @intCast(i), .geometry = .{
-        .left = @as(u32, @intCast(style.left.?.px))*64, .top = @as(u32, @intCast(style.top.?.px))*64,
-        .padding_left = pad.left*64, .padding_right = pad.right*64, .block = height*64,
-        .word = advance, .strut = line.advanceY(), .baseline = strut.above,
+        .left = @as(u32, @intCast(style.left.?.px)) * 64,
+        .top = @as(u32, @intCast(style.top.?.px)) * 64,
+        .padding_left = pad.left * 64,
+        .padding_right = pad.right * 64,
+        .block = height * 64,
+        .word = advance,
+        .strut = line.advanceY(),
+        .baseline = strut.above,
     }, .background = style.background_color.?, .text_color = ink.? };
 }
 
@@ -6574,14 +6574,7 @@ fn pictureNodeAttributes(element: cascade.Element, img: bool, origin: []const u8
     var src = false;
     var lazy = false;
     for (element.attributes) |attr| {
-        if (dom.eq(attr.name, "srcset") and list == null) list = attr.value
-        else if (dom.eq(attr.name, "sizes") and sizes == null) sizes = attr.value
-        else if (dom.eq(attr.name, "media") and !img and media == null) media = attr.value
-        else if (dom.eq(attr.name, "type") and !img and mime == null) mime = attr.value
-        else if (dom.eq(attr.name, "width") and w == null) w = try html_image.attrsDimension(attr.value)
-        else if (dom.eq(attr.name, "height") and h == null) h = try html_image.attrsDimension(attr.value)
-        else if (dom.eq(attr.name, "loading") and img and !lazy and dom.eq(attr.value, "lazy")) lazy = true
-        else if (dom.eq(attr.name, "src") and img and !src) {
+        if (dom.eq(attr.name, "srcset") and list == null) list = attr.value else if (dom.eq(attr.name, "sizes") and sizes == null) sizes = attr.value else if (dom.eq(attr.name, "media") and !img and media == null) media = attr.value else if (dom.eq(attr.name, "type") and !img and mime == null) mime = attr.value else if (dom.eq(attr.name, "width") and w == null) w = try html_image.attrsDimension(attr.value) else if (dom.eq(attr.name, "height") and h == null) h = try html_image.attrsDimension(attr.value) else if (dom.eq(attr.name, "loading") and img and !lazy and dom.eq(attr.value, "lazy")) lazy = true else if (dom.eq(attr.name, "src") and img and !src) {
             const route = if (std.mem.startsWith(u8, attr.value, origin)) attr.value[origin.len..] else attr.value;
             if (!OfflineImageCapture.rootResourcePath(route)) return error.UnsupportedOrderedGridPicture;
             src = true;
@@ -6589,15 +6582,15 @@ fn pictureNodeAttributes(element: cascade.Element, img: bool, origin: []const u8
     }
     if (img and (!src or !lazy)) return error.UnsupportedOrderedGridPicture;
     return .{
-        .media = media, .type = mime, .srcset = list orelse return error.UnsupportedOrderedGridPicture,
+        .media = media,
+        .type = mime,
+        .srcset = list orelse return error.UnsupportedOrderedGridPicture,
         .sizes = sizes orelse return error.UnsupportedOrderedGridPicture,
         .dimensions = .{ .width = w orelse return error.UnsupportedOrderedGridPicture, .height = h orelse return error.UnsupportedOrderedGridPicture },
     };
 }
 
-fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize,
-    inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture) !ColumnPicture
-{
+fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture) !ColumnPicture {
     var pic: ?u16 = null;
     var replacement: ?u16 = null;
     var sources: [8]picture_source.Source = undefined;
@@ -6626,8 +6619,7 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     const chosen = try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
     const decoded = images.availablePictureGeometry(chosen.candidate.route) orelse return error.UnprovedOrderedGridPictureAsset;
     const hint = chosen.hint;
-    if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?,
-        .{ .width = decoded.size.width, .height = decoded.size.height }, decoded.mime))
+    if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, .{ .width = decoded.size.width, .height = decoded.size.height }, decoded.mime))
         return error.UnprovedOrderedGridPictureAsset;
 
     var generated: GeneratedBoxes = .{};
@@ -6656,7 +6648,9 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     neutral.max_width = null;
     if (!columnHeadingNeutralBox(neutral)) return error.UnsupportedOrderedGridPicture;
     return .{ .source_img = img_id, .fit = .{
-        .width = decoded.size.width, .height = decoded.size.height, .max_inline = hint.width,
+        .width = decoded.size.width,
+        .height = decoded.size.height,
+        .max_inline = hint.width,
     } };
 }
 
@@ -6850,7 +6844,7 @@ fn validateZeroOffsetGridPaint(plans: []const Plan, placements: []const position
         if (!grid.owned_zero_offset_grid) continue;
         if (p.position != .relative or p.level != null or grid.id == 0 or grid.id > doc.nodes.len)
             return error.UnsupportedPositionScope;
-        for (plans[index + 1 ..], placements[index + 1 ..], index + 1 ..) |child, place, j| {
+        for (plans[index + 1 ..], placements[index + 1 ..], index + 1..) |child, place, j| {
             if (child.id == 0 or child.id > doc.nodes.len)
                 return error.UnsupportedPositionScope;
             if (!isDescendant(doc, child.id - 1, grid.id - 1)) continue;
@@ -7676,7 +7670,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const exact_quiet_linked = if (!wide_capture_lists and loader != null and attrs == null and candidate == null and
         prefs.allowsProgrammaticCss(.immutable_html) and prefs.reference_runtime == .chromium_158_linux_headless_stock and
         prefs.scroll_behavior == .static_fixed_offset and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
-        receipt != null) sized: {
+        receipt != null)
+    sized: {
         const trace = receipt.?;
         const capacity: cascade.ExactArchiveCapacity = .{
             .rules = trace.rules_admitted,
@@ -7940,12 +7935,10 @@ const OwnedContainedIntro = struct {
     /// Must receive actual settled content offer of the native DOM203 flex.
     /// Intrinsic measurements are live, never hydrated from Chromium.
     fn atWidth(self: *const OwnedContainedIntro, parent_content_inline: u32) !Pieces {
-        const scope: intro_card.Scope = .{ .owner = self.owner, .parent = self.parent,
-            .parent_content_inline = parent_content_inline, .max_inline = self.max_inline, .pad_inline_edge = self.pad_inline_edge };
+        const scope: intro_card.Scope = .{ .owner = self.owner, .parent = self.parent, .parent_content_inline = parent_content_inline, .max_inline = self.max_inline, .pad_inline_edge = self.pad_inline_edge };
         const cross = try intro_card.crossFit(scope, self.inline_lanes);
         var result: Pieces = undefined;
-        result.paragraph_lines = try intro_prose.format(self,cross.children[1].width,self.body_line,self.code_pad.left*64,
-            self.code_pad.top*64,(self.paragraph.computed.style.text_align orelse .start)==.center,&self.code_span_tape);
+        result.paragraph_lines = try intro_prose.format(self, cross.children[1].width, self.body_line, self.code_pad.left * 64, self.code_pad.top * 64, (self.paragraph.computed.style.text_align orelse .start) == .center, &self.code_span_tape);
         const raw = self.heading_text.raw;
         result.heading_line_count = 0;
         var start: usize = 0;
@@ -7953,39 +7946,38 @@ const OwnedContainedIntro = struct {
             if (result.heading_line_count == result.heading_lines.len) return hold;
             var last: ?usize = null;
             var w: u32 = 0;
-            for (start + 1 .. raw.len + 1) |end| {
+            for (start + 1..raw.len + 1) |end| {
                 if (end != raw.len and raw[end] != ' ') continue;
-                const candidate = try shape(self.provider,self.heading.computed,raw[start..end]);
+                const candidate = try shape(self.provider, self.heading.computed, raw[start..end]);
                 if (candidate.width > cross.children[0].width) break;
-                last=end; w=candidate.width;
+                last = end;
+                w = candidate.width;
             }
-            const end=last orelse return hold;
-            result.heading_lines[result.heading_line_count]=.{.start=start,.end=end,.width=w};
-            result.heading_line_count+=1;
-            start=end+@intFromBool(end<raw.len);
+            const end = last orelse return hold;
+            result.heading_lines[result.heading_line_count] = .{ .start = start, .end = end, .width = w };
+            result.heading_line_count += 1;
+            start = end + @intFromBool(end < raw.len);
         }
-        result.geometry=try intro_card.bind(scope,self.inline_lanes,.{
-            .{.source=@as(u32,self.heading.node)+1,.parent=self.owner,.inline_used=cross.children[0].width,
-                .block_used=@as(u32,@intCast(result.heading_line_count))*self.title_line},
-            .{.source=@as(u32,self.paragraph.node)+1,.parent=self.owner,.inline_used=cross.children[1].width,
-                .block_used=result.paragraph_lines.height},
+        result.geometry = try intro_card.bind(scope, self.inline_lanes, .{
+            .{ .source = @as(u32, self.heading.node) + 1, .parent = self.owner, .inline_used = cross.children[0].width, .block_used = @as(u32, @intCast(result.heading_line_count)) * self.title_line },
+            .{ .source = @as(u32, self.paragraph.node) + 1, .parent = self.owner, .inline_used = cross.children[1].width, .block_used = result.paragraph_lines.height },
         });
         return result;
     }
 
     fn neutral(s: cascade.Style) bool {
-        return rowStyleBase(s) and (s.position orelse .static)==.static and s.clip==null and s.clip_path==null and
-            s.z_index==null and s.contain==null and s.isolation==null and s.content_visibility==null and
-            s.transform==null and s.translate==null and (s.direction orelse .ltr)==.ltr and
-            s.min_width==null and s.height==null and s.min_height==null and s.max_height==null and s.aspect_ratio==null and
-            s.box_sizing==.border_box and s.box_shadow==null and s.outline_style==null and !hasPhysicalBorder(s) and
-            !hasBackgroundImage(s) and s.animation_effect!=.possible and !percentagePaddingFor(s).any() and
-            (s.mix_blend_mode orelse .normal)==.normal and (s.white_space orelse .normal)==.normal and
-            ((s.text_align orelse .start)==.start or s.text_align==.left or s.text_align==.center) and
-            (s.text_align_last orelse .auto)==.auto and s.text_box_trim==null and s.text_indent==null and
-            (s.text_transform orelse .none)==.none and (s.text_decoration_line orelse .none)==.none and
-            (s.flex_basis orelse .auto)==.auto and (s.flex_grow orelse 0)==0 and (s.flex_shrink orelse 1)==1 and
-            (s.align_self orelse .auto)==.auto and (s.order orelse 0)==0 and stickyViewportVisible(s);
+        return rowStyleBase(s) and (s.position orelse .static) == .static and s.clip == null and s.clip_path == null and
+            s.z_index == null and s.contain == null and s.isolation == null and s.content_visibility == null and
+            s.transform == null and s.translate == null and (s.direction orelse .ltr) == .ltr and
+            s.min_width == null and s.height == null and s.min_height == null and s.max_height == null and s.aspect_ratio == null and
+            s.box_sizing == .border_box and s.box_shadow == null and s.outline_style == null and !hasPhysicalBorder(s) and
+            !hasBackgroundImage(s) and s.animation_effect != .possible and !percentagePaddingFor(s).any() and
+            (s.mix_blend_mode orelse .normal) == .normal and (s.white_space orelse .normal) == .normal and
+            ((s.text_align orelse .start) == .start or s.text_align == .left or s.text_align == .center) and
+            (s.text_align_last orelse .auto) == .auto and s.text_box_trim == null and s.text_indent == null and
+            (s.text_transform orelse .none) == .none and (s.text_decoration_line orelse .none) == .none and
+            (s.flex_basis orelse .auto) == .auto and (s.flex_grow orelse 0) == 0 and (s.flex_shrink orelse 1) == 1 and
+            (s.align_self orelse .auto) == .auto and (s.order orelse 0) == 0 and stickyViewportVisible(s);
     }
 
     fn cap(s: cascade.Style) !u32 {
@@ -8002,138 +7994,134 @@ const OwnedContainedIntro = struct {
     }
 
     fn sourceAttrs(e: cascade.Element, code: bool) bool {
-        if (!code) return e.attributes.len == 1 and dom.eq(e.attributes[0].name,"class");
+        if (!code) return e.attributes.len == 1 and dom.eq(e.attributes[0].name, "class");
         if (e.attributes.len != 2) return false;
         var found_class = false;
         var found_dir = false;
         for (e.attributes) |attr| {
-            if (dom.eq(attr.name,"class")) found_class = true
-            else if (dom.eq(attr.name,"dir") and dom.eq(attr.value,"ltr")) found_dir = true
-            else return false;
+            if (dom.eq(attr.name, "class")) found_class = true else if (dom.eq(attr.name, "dir") and dom.eq(attr.value, "ltr")) found_dir = true else return false;
         }
         return found_class and found_dir;
     }
 
-    fn subject(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-        sheet: *const cascade.Program, shell: ImpliedShell, at: u16, inherited: cascade.Computed, code: bool) !Subject
-    {
+    fn subject(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, at: u16, inherited: cascade.Computed, code: bool) !Subject {
         var generated: GeneratedBoxes = .{};
-        var cs = try compute(sheet,doc,indexes,at,inherited,alloc,scratch,shell,&generated,null);
+        var cs = try compute(sheet, doc, indexes, at, inherited, alloc, scratch, shell, &generated, null);
         const el = indexes[at].element orelse return hold;
-        if (generated.active() or generated.first_letter!=null or indexes[at].attrs.hidden or !sourceAttrs(el,code) or !neutral(cs.style)) return hold;
-        if(code and cs.style.color==null) cs.style.color=inherited.style.color orelse return hold;
-        return .{.node=at,.computed=cs};
+        if (generated.active() or generated.first_letter != null or indexes[at].attrs.hidden or !sourceAttrs(el, code) or !neutral(cs.style)) return hold;
+        if (code and cs.style.color == null) cs.style.color = inherited.style.color orelse return hold;
+        return .{ .node = at, .computed = cs };
     }
 
-    fn sourceText(doc:dom.Document,at:usize,parent:u16) !Text {
-        const node=doc.nodes[at];
-        if (node.parent!=parent or node.kind!=.text or node.value.len==0 or node.value.len>max_text) return hold;
-        for(node.value) |ch| if (!std.ascii.isAlphanumeric(ch) and ch!=' ' and ch!='.' and ch!=',') return hold;
-        return .{.node=@intCast(at),.parent=parent,.raw=node.value};
+    fn sourceText(doc: dom.Document, at: usize, parent: u16) !Text {
+        const node = doc.nodes[at];
+        if (node.parent != parent or node.kind != .text or node.value.len == 0 or node.value.len > max_text) return hold;
+        for (node.value) |ch| if (!std.ascii.isAlphanumeric(ch) and ch != ' ' and ch != '.' and ch != ',') return hold;
+        return .{ .node = @intCast(at), .parent = parent, .raw = node.value };
     }
 
-    noinline fn stage(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-        sheet: *const cascade.Program, shell: ImpliedShell, source: u16, parent: u16, cs: cascade.Computed, provider:TextMetricsProvider) !*OwnedContainedIntro
-    {
-        const host=cs.style;
-        const el=indexes[source].element orelse return hold;
-        if (!sourceAttrs(el,false) or doc.nodes[source].parent!=parent or !dom.eq(el.tag,"div") or !neutral(host) or
-            host.display!=.flex or host.width!=null or (host.flex_direction orelse .row)!=.column or
-            (host.flex_wrap orelse .nowrap)!=.nowrap or host.justify_content!=.center or host.align_items!=.center or
-            (host.row_gap orelse 0)!=0 or host.flexGridColumnGap()!=0 or !zeroRowMargins(host) or
-            host.background_color!=null or host.hasCornerPaint()) return hold;
-        const pad=try rowPadding(host);
-        if (pad.top!=0 or pad.bottom!=0 or pad.left!=pad.right) return hold;
-        var roster:[2]u16=undefined;
-        var n:usize=0;
-        for(doc.nodes[@as(usize,source)+1..],@as(usize,source)+1..) |child,i| {
-            if (!isDescendant(doc,i,source)) break;
-            if (child.parent!=source) continue;
-            if (child.kind!=.element or n==roster.len) return hold;
-            roster[n]=@intCast(i);n+=1;
+    noinline fn stage(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: u16, parent: u16, cs: cascade.Computed, provider: TextMetricsProvider) !*OwnedContainedIntro {
+        const host = cs.style;
+        const el = indexes[source].element orelse return hold;
+        if (!sourceAttrs(el, false) or doc.nodes[source].parent != parent or !dom.eq(el.tag, "div") or !neutral(host) or
+            host.display != .flex or host.width != null or (host.flex_direction orelse .row) != .column or
+            (host.flex_wrap orelse .nowrap) != .nowrap or host.justify_content != .center or host.align_items != .center or
+            (host.row_gap orelse 0) != 0 or host.flexGridColumnGap() != 0 or !zeroRowMargins(host) or
+            host.background_color != null or host.hasCornerPaint()) return hold;
+        const pad = try rowPadding(host);
+        if (pad.top != 0 or pad.bottom != 0 or pad.left != pad.right) return hold;
+        var roster: [2]u16 = undefined;
+        var n: usize = 0;
+        for (doc.nodes[@as(usize, source) + 1 ..], @as(usize, source) + 1..) |child, i| {
+            if (!isDescendant(doc, i, source)) break;
+            if (child.parent != source) continue;
+            if (child.kind != .element or n == roster.len) return hold;
+            roster[n] = @intCast(i);
+            n += 1;
         }
-        if(n!=2 or !dom.eq(doc.nodes[roster[0]].value,"h2") or !dom.eq(doc.nodes[roster[1]].value,"p")) return hold;
-        const h=try subject(owned,scratch,doc,indexes,sheet,shell,roster[0],cs,false);
-        const p=try subject(owned,scratch,doc,indexes,sheet,shell,roster[1],cs,false);
-        const htext=try sourceText(doc,@as(usize,roster[0])+1,roster[0]);
-        if(@as(usize,htext.node)+1!=p.node or h.computed.style.width==null or h.computed.style.width.?!=.percent or h.computed.style.width.?.percent!=100 or
-            p.computed.style.width!=null or !stableMargins(h.computed.style,true) or !stableMargins(p.computed.style,false) or
+        if (n != 2 or !dom.eq(doc.nodes[roster[0]].value, "h2") or !dom.eq(doc.nodes[roster[1]].value, "p")) return hold;
+        const h = try subject(owned, scratch, doc, indexes, sheet, shell, roster[0], cs, false);
+        const p = try subject(owned, scratch, doc, indexes, sheet, shell, roster[1], cs, false);
+        const htext = try sourceText(doc, @as(usize, roster[0]) + 1, roster[0]);
+        if (@as(usize, htext.node) + 1 != p.node or h.computed.style.width == null or h.computed.style.width.? != .percent or h.computed.style.width.?.percent != 100 or
+            p.computed.style.width != null or !stableMargins(h.computed.style, true) or !stableMargins(p.computed.style, false) or
             !zeroIntrinsicPadding(h.computed.style) or !zeroIntrinsicPadding(p.computed.style) or
             h.computed.style.hasCornerPaint() or p.computed.style.hasCornerPaint() or
-            h.computed.style.background_color!=null or p.computed.style.background_color!=null or
-            h.computed.style.color==null or p.computed.style.color==null or
-            weightFor(h.computed)!=600 or weightFor(p.computed)!=400 or
+            h.computed.style.background_color != null or p.computed.style.background_color != null or
+            h.computed.style.color == null or p.computed.style.color == null or
+            weightFor(h.computed) != 600 or weightFor(p.computed) != 400 or
             !normalBlockStyle(h.computed.style) or !normalBlockStyle(p.computed.style)) return hold;
-        const after=try resolveMargin(h.computed.style.margin_bottom,0,null);
-        const before=try resolveMargin(h.computed.style.margin_top,0,null);
-        if (after<0 or after>512 or before < -512 or before>0) return hold;
-        const stage_out=try owned.create(OwnedContainedIntro);
-        stage_out.*=.{.owner=@as(u32,source)+1,.parent=@as(u32,parent)+1,.max_inline=try cap(host),.pad_inline_edge=pad.left*64,
-            .heading=h,.heading_text=htext,.paragraph=p,.paragraph_text=undefined,.code=undefined,.code_pad=undefined,.provider=provider};
-        const texts = try owned.alloc(Text,16);
-        const combined = try owned.alloc(u8,max_text);
-        var slot:usize=0;
-        var total:usize=0;
-        var start:usize=0;
-        var codes:usize=0;
-        var t:usize=0;
-        var at:usize=@as(usize,p.node)+1;
-        while(at<doc.nodes.len and isDescendant(doc,at,p.node)) : (at+=1) {
-            const q=doc.nodes[at];
-            if(q.parent!=p.node or t==texts.len) return hold;
-            switch(q.kind) {
-                .text=> {
-                    const plain=try sourceText(doc,at,p.node);
-                    if(plain.raw.len>combined.len-total) return hold;
-                    @memcpy(combined[total..][0..plain.raw.len],plain.raw);
-                    total+=plain.raw.len;
-                    texts[t]=plain;t+=1;
+        const after = try resolveMargin(h.computed.style.margin_bottom, 0, null);
+        const before = try resolveMargin(h.computed.style.margin_top, 0, null);
+        if (after < 0 or after > 512 or before < -512 or before > 0) return hold;
+        const stage_out = try owned.create(OwnedContainedIntro);
+        stage_out.* = .{ .owner = @as(u32, source) + 1, .parent = @as(u32, parent) + 1, .max_inline = try cap(host), .pad_inline_edge = pad.left * 64, .heading = h, .heading_text = htext, .paragraph = p, .paragraph_text = undefined, .code = undefined, .code_pad = undefined, .provider = provider };
+        const texts = try owned.alloc(Text, 16);
+        const combined = try owned.alloc(u8, max_text);
+        var slot: usize = 0;
+        var total: usize = 0;
+        var start: usize = 0;
+        var codes: usize = 0;
+        var t: usize = 0;
+        var at: usize = @as(usize, p.node) + 1;
+        while (at < doc.nodes.len and isDescendant(doc, at, p.node)) : (at += 1) {
+            const q = doc.nodes[at];
+            if (q.parent != p.node or t == texts.len) return hold;
+            switch (q.kind) {
+                .text => {
+                    const plain = try sourceText(doc, at, p.node);
+                    if (plain.raw.len > combined.len - total) return hold;
+                    @memcpy(combined[total..][0..plain.raw.len], plain.raw);
+                    total += plain.raw.len;
+                    texts[t] = plain;
+                    t += 1;
                 },
-                .element=> {
-                    if (!dom.eq(q.value,"code") or codes==3 or total==start or combined[total-1]!=' ') return hold;
-                    const code=try subject(owned,scratch,doc,indexes,sheet,shell,@intCast(at),p.computed,true);
-                    const st=code.computed.style;
-                    const cp=try rowPadding(st);
-                    if ((st.display orelse .inline_box)!=.inline_box or !zeroRowMargins(st) or st.width!=null or st.max_width!=null or
-                        st.background_color==null or st.background_color.?.a==0 or !st.hasCornerPaint() or
-                        (st.vertical_align orelse .baseline)!=.baseline or code.computed.font_px!=p.computed.font_px or
-                        weightFor(code.computed)!=400 or cp.left!=cp.right or cp.top!=cp.bottom) return hold;
-                    if(codes==0) stage_out.code_pad=cp else if (!std.meta.eql(cp,stage_out.code_pad) or
-                        !std.meta.eql(st.font_family,stage_out.code[0].computed.style.font_family) or
-                        !std.meta.eql(st.line_height,stage_out.code[0].computed.style.line_height)) return hold;
-                    at+=1;
-                    if(at>=doc.nodes.len or t==texts.len) return hold;
-                    const text=try sourceText(doc,at,code.node);
-                    for(text.raw) |ch| if(!std.ascii.isAlphanumeric(ch)) return hold;
-                    stage_out.code_span_tape[slot]=.{.role=.inter_regular,.text=combined[start..total]};
-                    stage_out.code_span_tape[slot+1]=.{.role=.mono_regular,.text=text.raw};
-                    stage_out.code[codes]=code;
-                    texts[t]=text;t+=1;slot+=2;codes+=1;start=total;
+                .element => {
+                    if (!dom.eq(q.value, "code") or codes == 3 or total == start or combined[total - 1] != ' ') return hold;
+                    const code = try subject(owned, scratch, doc, indexes, sheet, shell, @intCast(at), p.computed, true);
+                    const st = code.computed.style;
+                    const cp = try rowPadding(st);
+                    if ((st.display orelse .inline_box) != .inline_box or !zeroRowMargins(st) or st.width != null or st.max_width != null or
+                        st.background_color == null or st.background_color.?.a == 0 or !st.hasCornerPaint() or
+                        (st.vertical_align orelse .baseline) != .baseline or code.computed.font_px != p.computed.font_px or
+                        weightFor(code.computed) != 400 or cp.left != cp.right or cp.top != cp.bottom) return hold;
+                    if (codes == 0) stage_out.code_pad = cp else if (!std.meta.eql(cp, stage_out.code_pad) or
+                        !std.meta.eql(st.font_family, stage_out.code[0].computed.style.font_family) or
+                        !std.meta.eql(st.line_height, stage_out.code[0].computed.style.line_height)) return hold;
+                    at += 1;
+                    if (at >= doc.nodes.len or t == texts.len) return hold;
+                    const text = try sourceText(doc, at, code.node);
+                    for (text.raw) |ch| if (!std.ascii.isAlphanumeric(ch)) return hold;
+                    stage_out.code_span_tape[slot] = .{ .role = .inter_regular, .text = combined[start..total] };
+                    stage_out.code_span_tape[slot + 1] = .{ .role = .mono_regular, .text = text.raw };
+                    stage_out.code[codes] = code;
+                    texts[t] = text;
+                    t += 1;
+                    slot += 2;
+                    codes += 1;
+                    start = total;
                 },
             }
         }
-        if(codes!=3 or start==total or combined[0]==' ' or combined[total-1]==' ' or
-            std.mem.indexOf(u8,combined[0..total],"  ")!=null) return hold;
-        stage_out.code_span_tape[6]=.{.role=.inter_regular,.text=combined[start..total]};
-        stage_out.paragraph_text=texts[0..t];
-        const body_face=(try shape(provider,p.computed,"A")).face;
-        const title_face=(try shape(provider,h.computed,"A")).face;
-        const code_face=(try shape(provider,stage_out.code[0].computed,"A")).face;
-        if (body_face.face_id==title_face.face_id or body_face.face_id==code_face.face_id or title_face.face_id==code_face.face_id) return hold;
-        stage_out.body_line=(try metricsWithLineHeight(p.computed,body_face)).advanceY();
-        stage_out.title_line=(try metricsWithLineHeight(h.computed,title_face)).advanceY();
-        if ((try metricsWithLineHeight(stage_out.code[0].computed,code_face)).advanceY()!=stage_out.body_line) return hold;
-        const h_i=try stage_out.titleIntrinsic();
-        const p_i=try intro_prose.intrinsic(stage_out,&stage_out.code_span_tape,stage_out.code_pad.left*64);
-        stage_out.inline_lanes=.{
-            .{.source=@as(u32,h.node)+1,.parent=stage_out.owner,.min_content=h_i[0],.max_content=h_i[1],
-                .max_inline=try cap(h.computed.style),.fill=true,.before=before*64,.after=@as(u32,@intCast(after))*64},
-            .{.source=@as(u32,p.node)+1,.parent=stage_out.owner,.min_content=p_i[0],.max_content=p_i[1],
-                .max_inline=try cap(p.computed.style),.fill=false,.before=0,.after=0},
+        if (codes != 3 or start == total or combined[0] == ' ' or combined[total - 1] == ' ' or
+            std.mem.indexOf(u8, combined[0..total], "  ") != null) return hold;
+        stage_out.code_span_tape[6] = .{ .role = .inter_regular, .text = combined[start..total] };
+        stage_out.paragraph_text = texts[0..t];
+        const body_face = (try shape(provider, p.computed, "A")).face;
+        const title_face = (try shape(provider, h.computed, "A")).face;
+        const code_face = (try shape(provider, stage_out.code[0].computed, "A")).face;
+        if (body_face.face_id == title_face.face_id or body_face.face_id == code_face.face_id or title_face.face_id == code_face.face_id) return hold;
+        stage_out.body_line = (try metricsWithLineHeight(p.computed, body_face)).advanceY();
+        stage_out.title_line = (try metricsWithLineHeight(h.computed, title_face)).advanceY();
+        if ((try metricsWithLineHeight(stage_out.code[0].computed, code_face)).advanceY() != stage_out.body_line) return hold;
+        const h_i = try stage_out.titleIntrinsic();
+        const p_i = try intro_prose.intrinsic(stage_out, &stage_out.code_span_tape, stage_out.code_pad.left * 64);
+        stage_out.inline_lanes = .{
+            .{ .source = @as(u32, h.node) + 1, .parent = stage_out.owner, .min_content = h_i[0], .max_content = h_i[1], .max_inline = try cap(h.computed.style), .fill = true, .before = before * 64, .after = @as(u32, @intCast(after)) * 64 },
+            .{ .source = @as(u32, p.node) + 1, .parent = stage_out.owner, .min_content = p_i[0], .max_content = p_i[1], .max_inline = try cap(p.computed.style), .fill = false, .before = 0, .after = 0 },
         };
         return stage_out;
     }
-
 
     const LocalCard = struct {
         owner: u32,
@@ -8149,26 +8137,24 @@ const OwnedContainedIntro = struct {
     /// The roster remains fully visible to subsequent traversal. This early
     /// native inline calculation has no block-axis sibling contribution,
     /// actual global y, viewport clip or paint authority.
-    noinline fn bindLocal(self: *const OwnedContainedIntro, doc: dom.Document, plans: []const Plan,
-        parent_slot: usize, body_source: usize, body_flow: BodyFlow) !LocalCard
-    {
+    noinline fn bindLocal(self: *const OwnedContainedIntro, doc: dom.Document, plans: []const Plan, parent_slot: usize, body_source: usize, body_flow: BodyFlow) !LocalCard {
         const guard = error.UnsupportedContainedIntroPlacement;
         if (parent_slot >= plans.len or self.parent != plans[parent_slot].id) return guard;
-        const owner_source: u16 = @intCast(self.owner-1);
-        const parent_source: u16 = @intCast(self.parent-1);
+        const owner_source: u16 = @intCast(self.owner - 1);
+        const parent_source: u16 = @intCast(self.parent - 1);
         if (doc.nodes[owner_source].parent != parent_source or doc.nodes[self.heading.node].parent != owner_source or
             doc.nodes[self.heading_text.node].parent != self.heading.node or doc.nodes[self.paragraph.node].parent != owner_source)
             return guard;
         var children: [3]u16 = undefined;
         var seen: usize = 0;
-        for (doc.nodes[@as(usize,parent_source)+1..],@as(usize,parent_source)+1..) |child,i| {
-            if (!isDescendant(doc,i,parent_source)) break;
+        for (doc.nodes[@as(usize, parent_source) + 1 ..], @as(usize, parent_source) + 1..) |child, i| {
+            if (!isDescendant(doc, i, parent_source)) break;
             if (child.parent != parent_source) continue;
-            if (child.kind != .element or !dom.eq(child.value,"div") or seen == children.len) return guard;
+            if (child.kind != .element or !dom.eq(child.value, "div") or seen == children.len) return guard;
             children[seen] = @intCast(i);
             seen += 1;
         }
-        if (seen!=children.len or children[0]!=owner_source) return guard;
+        if (seen != children.len or children[0] != owner_source) return guard;
 
         // Start at actual DOM203 plan and follow actual principal flow parents
         // instead of replacing the ancestry by full-viewport offers.
@@ -8180,65 +8166,73 @@ const OwnedContainedIntro = struct {
             reverse[n] = at;
             n += 1;
             const plan = plans[at];
-            if (plan.id==0 or plan.id>doc.nodes.len) return guard;
-            const dom_parent = doc.nodes[plan.id-1].parent orelse return guard;
+            if (plan.id == 0 or plan.id > doc.nodes.len) return guard;
+            const dom_parent = doc.nodes[plan.id - 1].parent orelse return guard;
             if (plan.flow_parent) |next| {
-                if (next>=at or plans[next].id!=@as(u32,dom_parent)+1) return guard;
-                at=next;
+                if (next >= at or plans[next].id != @as(u32, dom_parent) + 1) return guard;
+                at = next;
             } else {
-                if (dom_parent!=body_source) return guard;
+                if (dom_parent != body_source) return guard;
                 break;
             }
         }
         const owner_slot = plans[parent_slot].flow_parent orelse return guard;
         const containment = plans[owner_slot].owned_contained_column orelse return guard;
-        if (containment.source_child!=parent_source or plans[parent_slot].owned_contained_member!=plans[owner_slot].id)
+        if (containment.source_child != parent_source or plans[parent_slot].owned_contained_member != plans[owner_slot].id)
             return guard;
         var chain: [12]layout.Block = undefined;
         for (0..n) |i| {
-            const plan=plans[reverse[n-i-1]];
-            const s=plan.style;
-            if (plan.block or plan.generated or plan.anonymous_body or plan.flex_item or plan.grid_template!=null or
-                plan.grid_item!=null or plan.columns!=null or plan.navigation_href!=null or plan.svg_picture!=null or
-                plan.admitted_flex_owner!=null or (s.position orelse .static)!=.static or !stickyViewportVisible(s) or
-                (s.direction orelse .ltr)!=.ltr or (s.float orelse .none)!=.none or (s.clear orelse .none)!=.none or
-                s.aspect_ratio!=null or hasTranslation(s) or s.transform!=null or s.translate!=null or s.hasColumns() or
-                s.hasCornerPaint() or s.content_visibility!=null or sizeContainer(s) or stretchFor(s).any() or
-                (!cascade.MarginLength.isZero(s.margin_left) and !marginIsAuto(s.margin_left) and s.margin_left.?!=.px) or
-                (!cascade.MarginLength.isZero(s.margin_right) and !marginIsAuto(s.margin_right) and s.margin_right.?!=.px) or
-                (s.width!=null and s.width.?!=.px and s.width.?!=.percent) or percentagePaddingFor(s).any() or
-                (i+2<n and (s.display orelse .block)!=.block) or
-                (i+2<n and (plan.paint_containment or plan.owned_contained_column!=null or plan.owned_contained_member!=null)))
+            const plan = plans[reverse[n - i - 1]];
+            const s = plan.style;
+            if (plan.block or plan.generated or plan.anonymous_body or plan.flex_item or plan.grid_template != null or
+                plan.grid_item != null or plan.columns != null or plan.navigation_href != null or plan.svg_picture != null or
+                plan.admitted_flex_owner != null or (s.position orelse .static) != .static or !stickyViewportVisible(s) or
+                (s.direction orelse .ltr) != .ltr or (s.float orelse .none) != .none or (s.clear orelse .none) != .none or
+                s.aspect_ratio != null or hasTranslation(s) or s.transform != null or s.translate != null or s.hasColumns() or
+                s.hasCornerPaint() or s.content_visibility != null or sizeContainer(s) or stretchFor(s).any() or
+                (!cascade.MarginLength.isZero(s.margin_left) and !marginIsAuto(s.margin_left) and s.margin_left.? != .px) or
+                (!cascade.MarginLength.isZero(s.margin_right) and !marginIsAuto(s.margin_right) and s.margin_right.? != .px) or
+                (s.width != null and s.width.? != .px and s.width.? != .percent) or percentagePaddingFor(s).any() or
+                (i + 2 < n and (s.display orelse .block) != .block) or
+                (i + 2 < n and (plan.paint_containment or plan.owned_contained_column != null or plan.owned_contained_member != null)))
                 return guard;
             chain[i] = .{
-                .id=plan.id,.text="",.flow_parent=if (i==0) null else i-1,
-                .content_width=if(s.width!=null and s.width.?==.px) s.width.?.px else null,
-                .relative_width=if(s.width!=null and s.width.?==.percent) s.width.?.percent else null,
-                .min_width=try widthBound(s.min_width),.max_width=try widthBound(s.max_width),
-                .content_height=fixedHeight(s.height),.relative_height=percentHeight(s.height),
-                .min_height=heightBound(s.min_height),.max_height=heightBound(s.max_height),
-                .padding=paddingFor(s,0) orelse .{},
-                .margin=.{.left=nonPercentMargin(s.margin_left),.right=nonPercentMargin(s.margin_right)},
-                .auto_margin=.{.left=marginIsAuto(s.margin_left),.right=marginIsAuto(s.margin_right)},
-                .box_sizing=if(s.box_sizing==.border_box) .border_box else .content_box,
-                .border_width=s.border_width orelse 0,.border_edges=if (plan.border_edges) |edges| edges.widths() else null,
-                .flow_root=plan.flow_root,.clip_contained_child_overflow=plan.paint_containment,
-                .flex_row=plan.flex_row,.owned_contained_parent=plan.owned_contained_member,
-                .owned_contained_child=if (plan.owned_contained_column) |c| @as(u32,c.source_child)+1 else null,
+                .id = plan.id,
+                .text = "",
+                .flow_parent = if (i == 0) null else i - 1,
+                .content_width = if (s.width != null and s.width.? == .px) s.width.?.px else null,
+                .relative_width = if (s.width != null and s.width.? == .percent) s.width.?.percent else null,
+                .min_width = try widthBound(s.min_width),
+                .max_width = try widthBound(s.max_width),
+                .content_height = fixedHeight(s.height),
+                .relative_height = percentHeight(s.height),
+                .min_height = heightBound(s.min_height),
+                .max_height = heightBound(s.max_height),
+                .padding = paddingFor(s, 0) orelse .{},
+                .margin = .{ .left = nonPercentMargin(s.margin_left), .right = nonPercentMargin(s.margin_right) },
+                .auto_margin = .{ .left = marginIsAuto(s.margin_left), .right = marginIsAuto(s.margin_right) },
+                .box_sizing = if (s.box_sizing == .border_box) .border_box else .content_box,
+                .border_width = s.border_width orelse 0,
+                .border_edges = if (plan.border_edges) |edges| edges.widths() else null,
+                .flow_root = plan.flow_root,
+                .clip_contained_child_overflow = plan.paint_containment,
+                .flex_row = plan.flex_row,
+                .owned_contained_parent = plan.owned_contained_member,
+                .owned_contained_child = if (plan.owned_contained_column) |c| @as(u32, c.source_child) + 1 else null,
             };
         }
-        const offer = try layout.measureContainedColumnOffer(body_flow.width,chain[0..n]);
-        if (offer.source!=self.parent or offer.containing_source!=plans[owner_slot].id) return guard;
+        const offer = try layout.measureContainedColumnOffer(body_flow.width, chain[0..n]);
+        if (offer.source != self.parent or offer.containing_source != plans[owner_slot].id) return guard;
         const pieces = try self.atWidth(offer.content_inline_64);
-        if (pieces.heading_line_count==0 or pieces.paragraph_lines.count==0 or
+        if (pieces.heading_line_count == 0 or pieces.paragraph_lines.count == 0 or
             pieces.geometry.contents[0].y != self.inline_lanes[0].before) return guard;
-        return .{ .owner=self.owner,.parent=self.parent,.heading_source=self.heading.node,.heading_text_source=self.heading_text.node,
-            .paragraph_source=self.paragraph.node,.source_children=children,.offer=offer,.pieces=pieces };
+        return .{ .owner = self.owner, .parent = self.parent, .heading_source = self.heading.node, .heading_text_source = self.heading_text.node, .paragraph_source = self.paragraph.node, .source_children = children, .offer = offer, .pieces = pieces };
     }
 
-    fn normalBlockStyle(s:cascade.Style) bool { return (s.display orelse .block)==.block; }
+    fn normalBlockStyle(s: cascade.Style) bool {
+        return (s.display orelse .block) == .block;
+    }
 };
-
 
 const OwnedContainedSiblings = struct {
     const hold = error.UnsupportedContainedSiblingSource;
@@ -8280,269 +8274,254 @@ const OwnedContainedSiblings = struct {
     };
 
     fn hasClass(el: cascade.Element, name: []const u8) bool {
-        for (el.classes) |cl| if (std.mem.eql(u8,cl,name)) return true;
+        for (el.classes) |cl| if (std.mem.eql(u8, cl, name)) return true;
         return false;
     }
 
     fn syntaxClass(el: cascade.Element) bool {
-        return el.classes.len==1 and std.mem.startsWith(u8,el.classes[0],"sp-syntax-");
+        return el.classes.len == 1 and std.mem.startsWith(u8, el.classes[0], "sp-syntax-");
     }
 
-    fn scanChild(doc:dom.Document,parent:u16,want:[]const u8) !u16 {
-        return @intCast(soleInlineGraphicChild(doc,parent,want) orelse return hold);
+    fn scanChild(doc: dom.Document, parent: u16, want: []const u8) !u16 {
+        return @intCast(soleInlineGraphicChild(doc, parent, want) orelse return hold);
     }
 
-    fn two(doc:dom.Document,parent:u16) ![2]u16 {
-        var out:[2]u16=undefined;
-        var count:usize=0;
-        for(doc.nodes[@as(usize,parent)+1..], @as(usize,parent)+1..) |n,i| {
-            if (!isDescendant(doc,i,parent)) break;
-            if(n.parent!=parent) continue;
-            if(n.kind!=.element or !dom.eq(n.value,"div") or count==out.len) return hold;
-            out[count]=@intCast(i); count+=1;
+    fn two(doc: dom.Document, parent: u16) ![2]u16 {
+        var out: [2]u16 = undefined;
+        var count: usize = 0;
+        for (doc.nodes[@as(usize, parent) + 1 ..], @as(usize, parent) + 1..) |n, i| {
+            if (!isDescendant(doc, i, parent)) break;
+            if (n.parent != parent) continue;
+            if (n.kind != .element or !dom.eq(n.value, "div") or count == out.len) return hold;
+            out[count] = @intCast(i);
+            count += 1;
         }
-        if(count!=out.len) return hold;
+        if (count != out.len) return hold;
         return out;
     }
 
-    fn authoredStrut(cs:cascade.Computed) !u32 {
-        const line_height=cs.style.line_height orelse return hold;
-        const px=switch(line_height) {
-            .normal=>return hold,
-            .number=>|f| @floor(cs.font_px*64)*f/64,
-            .px=>|v| v,
+    fn authoredStrut(cs: cascade.Computed) !u32 {
+        const line_height = cs.style.line_height orelse return hold;
+        const px = switch (line_height) {
+            .normal => return hold,
+            .number => |f| @floor(cs.font_px * 64) * f / 64,
+            .px => |v| v,
         };
-        const used=@floor(px*64);
-        if(!std.math.isFinite(used) or used<1 or used>8192) return hold;
+        const used = @floor(px * 64);
+        if (!std.math.isFinite(used) or used < 1 or used > 8192) return hold;
         return @intFromFloat(used);
     }
 
-    fn naturalShape(owned:std.mem.Allocator,scratch:std.mem.Allocator,doc:dom.Document,indexes:[]const NodeInfo,
-        sheet:*const cascade.Program,shell:ImpliedShell,at:u16,inherited:cascade.Computed) !cascade.Computed
-    {
-        var generated:GeneratedBoxes=.{};
-        const cs=try compute(sheet,doc,indexes,at,inherited,owned,scratch,shell,&generated,null);
-        if(generated.active() or generated.first_letter!=null or indexes[at].attrs.hidden) return hold;
+    fn naturalShape(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, at: u16, inherited: cascade.Computed) !cascade.Computed {
+        var generated: GeneratedBoxes = .{};
+        const cs = try compute(sheet, doc, indexes, at, inherited, owned, scratch, shell, &generated, null);
+        if (generated.active() or generated.first_letter != null or indexes[at].attrs.hidden) return hold;
         return cs;
     }
 
-    fn unchangedTextAxis(s:cascade.Style) bool {
-        return !hasTranslation(s) and !hiddenVisibility(s) and s.transform==null and s.translate==null and
-            (s.position orelse .static)==.static and s.contain==null and s.isolation==null and s.content_visibility==null and
+    fn unchangedTextAxis(s: cascade.Style) bool {
+        return !hasTranslation(s) and !hiddenVisibility(s) and s.transform == null and s.translate == null and
+            (s.position orelse .static) == .static and s.contain == null and s.isolation == null and s.content_visibility == null and
             !s.hasColumns() and !sizeContainer(s) and !hasPhysicalBorder(s) and
-            (s.float orelse .none)==.none and (s.clear orelse .none)==.none and !stretchFor(s).any() and
-            s.text_indent==null and s.text_box_trim==null and (s.direction orelse .ltr)==.ltr and
-            (s.vertical_align orelse .baseline)==.baseline and (s.opacity orelse 1)==1 and
-            (s.text_transform orelse .none)==.none and (s.letter_spacing orelse 0)==0 and
-            (s.font_variant_ligatures orelse .normal)==.normal and s.animation_effect!=.possible;
+            (s.float orelse .none) == .none and (s.clear orelse .none) == .none and !stretchFor(s).any() and
+            s.text_indent == null and s.text_box_trim == null and (s.direction orelse .ltr) == .ltr and
+            (s.vertical_align orelse .baseline) == .baseline and (s.opacity orelse 1) == 1 and
+            (s.text_transform orelse .none) == .none and (s.letter_spacing orelse 0) == 0 and
+            (s.font_variant_ligatures orelse .normal) == .normal and s.animation_effect != .possible;
     }
 
-    noinline fn tail(owned:std.mem.Allocator,scratch:std.mem.Allocator,doc:dom.Document,indexes:[]const NodeInfo,
-        sheet:*const cascade.Program,shell:ImpliedShell,parent:u16,source:u16,inherited:cascade.Computed,
-        provider:TextMetricsProvider,offered:u32) !Tail
-    {
-        if(doc.nodes[source].parent!=parent) return hold;
-        const outer=try OwnedContainedIntro.subject(owned,scratch,doc,indexes,sheet,shell,source,inherited,false);
-        const s=outer.computed.style;
-        if(s.display!=.flex or (s.flex_direction orelse .row)!=.column or
-            (s.flex_wrap orelse .nowrap)!=.nowrap or s.align_items!=.center or s.justify_content!=.center or
-            (s.row_gap orelse 0)!=0 or s.flexGridColumnGap()!=0 or s.width!=null or !zeroRowMargins(s) or
-            s.background_color!=null or s.hasCornerPaint()) return hold;
-        const pad=try rowPadding(s);
-        if(pad.top!=0 or pad.bottom!=0 or pad.left!=pad.right) return hold;
-        const node=try scanChild(doc,source,"p");
-        const paragraph=try OwnedContainedIntro.subject(owned,scratch,doc,indexes,sheet,shell,node,outer.computed,false);
-        const t=try OwnedContainedIntro.sourceText(doc,@as(usize,node)+1,node);
-        const style=paragraph.computed.style;
-        if((@as(usize,t.node)+1<doc.nodes.len and isDescendant(doc,@as(usize,t.node)+1,source)) or
-            !OwnedContainedIntro.normalBlockStyle(style) or style.width!=null or !OwnedContainedIntro.stableMargins(style,false) or
-            !zeroIntrinsicPadding(style) or style.background_color!=null or style.color==null or style.hasCornerPaint() or
-            weightFor(paragraph.computed)!=400) return hold;
-        const offer=@min(offered,try OwnedContainedIntro.cap(s));
-        if(offer<=2*pad.left*64) return hold;
-        const all=try OwnedContainedIntro.shape(provider,paragraph.computed,t.raw);
-        const used=@min(@min(offer-2*pad.left*64,try OwnedContainedIntro.cap(style)),all.width);
-        if(used==0 or t.raw[0]==' ' or t.raw[t.raw.len-1]==' ' or std.mem.indexOf(u8,t.raw,"  ")!=null) return hold;
-        var out:Tail=.{.source=source,.paragraph=paragraph,.text=t,.width=used+2*pad.left*64,.prose_width=used,.block=0};
-        var begin:usize=0;
-        while(begin<t.raw.len) {
-            if(out.count==out.endings.len) return hold;
-            var last:?usize=null;
-            var width:u32=0;
-            for(begin+1..t.raw.len+1) |end| {
-                if(end!=t.raw.len and t.raw[end]!=' ') continue;
-                const run=try OwnedContainedIntro.shape(provider,paragraph.computed,t.raw[begin..end]);
-                if(run.face.face_id!=all.face.face_id) return hold;
-                if(run.width>used) break;
-                last=end; width=run.width;
+    noinline fn tail(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, parent: u16, source: u16, inherited: cascade.Computed, provider: TextMetricsProvider, offered: u32) !Tail {
+        if (doc.nodes[source].parent != parent) return hold;
+        const outer = try OwnedContainedIntro.subject(owned, scratch, doc, indexes, sheet, shell, source, inherited, false);
+        const s = outer.computed.style;
+        if (s.display != .flex or (s.flex_direction orelse .row) != .column or
+            (s.flex_wrap orelse .nowrap) != .nowrap or s.align_items != .center or s.justify_content != .center or
+            (s.row_gap orelse 0) != 0 or s.flexGridColumnGap() != 0 or s.width != null or !zeroRowMargins(s) or
+            s.background_color != null or s.hasCornerPaint()) return hold;
+        const pad = try rowPadding(s);
+        if (pad.top != 0 or pad.bottom != 0 or pad.left != pad.right) return hold;
+        const node = try scanChild(doc, source, "p");
+        const paragraph = try OwnedContainedIntro.subject(owned, scratch, doc, indexes, sheet, shell, node, outer.computed, false);
+        const t = try OwnedContainedIntro.sourceText(doc, @as(usize, node) + 1, node);
+        const style = paragraph.computed.style;
+        if ((@as(usize, t.node) + 1 < doc.nodes.len and isDescendant(doc, @as(usize, t.node) + 1, source)) or
+            !OwnedContainedIntro.normalBlockStyle(style) or style.width != null or !OwnedContainedIntro.stableMargins(style, false) or
+            !zeroIntrinsicPadding(style) or style.background_color != null or style.color == null or style.hasCornerPaint() or
+            weightFor(paragraph.computed) != 400) return hold;
+        const offer = @min(offered, try OwnedContainedIntro.cap(s));
+        if (offer <= 2 * pad.left * 64) return hold;
+        const all = try OwnedContainedIntro.shape(provider, paragraph.computed, t.raw);
+        const used = @min(@min(offer - 2 * pad.left * 64, try OwnedContainedIntro.cap(style)), all.width);
+        if (used == 0 or t.raw[0] == ' ' or t.raw[t.raw.len - 1] == ' ' or std.mem.indexOf(u8, t.raw, "  ") != null) return hold;
+        var out: Tail = .{ .source = source, .paragraph = paragraph, .text = t, .width = used + 2 * pad.left * 64, .prose_width = used, .block = 0 };
+        var begin: usize = 0;
+        while (begin < t.raw.len) {
+            if (out.count == out.endings.len) return hold;
+            var last: ?usize = null;
+            var width: u32 = 0;
+            for (begin + 1..t.raw.len + 1) |end| {
+                if (end != t.raw.len and t.raw[end] != ' ') continue;
+                const run = try OwnedContainedIntro.shape(provider, paragraph.computed, t.raw[begin..end]);
+                if (run.face.face_id != all.face.face_id) return hold;
+                if (run.width > used) break;
+                last = end;
+                width = run.width;
             }
-            const end=last orelse return hold;
-            begin=end+@intFromBool(end!=t.raw.len);
-            out.endings[out.count]=@intCast(end);
-            out.line_widths[out.count]=width;
-            out.count+=1;
+            const end = last orelse return hold;
+            begin = end + @intFromBool(end != t.raw.len);
+            out.endings[out.count] = @intCast(end);
+            out.line_widths[out.count] = width;
+            out.count += 1;
         }
-        const line=(try metricsWithLineHeight(paragraph.computed,all.face)).advanceY();
-        if(line!=try authoredStrut(paragraph.computed)) return hold;
-        out.block=@as(u32,@intCast(out.count))*line;
+        const line = (try metricsWithLineHeight(paragraph.computed, all.face)).advanceY();
+        if (line != try authoredStrut(paragraph.computed)) return hold;
+        out.block = @as(u32, @intCast(out.count)) * line;
         return out;
     }
 
-    fn sameCodeLine(cs:cascade.Computed,code:cascade.Computed,expected:u32) !bool {
-        return unchangedTextAxis(cs.style) and (cs.style.white_space orelse .pre)==.pre and
-            cs.font_px==code.font_px and weightFor(cs)==weightFor(code) and
-            std.meta.eql(cs.style.font_family,code.style.font_family) and
-            (try authoredStrut(cs))==expected and usedFontFeatures(cs).isNormal() and
-            (cs.style.height==null or cs.style.height.?==.auto);
+    fn sameCodeLine(cs: cascade.Computed, code: cascade.Computed, expected: u32) !bool {
+        return unchangedTextAxis(cs.style) and (cs.style.white_space orelse .pre) == .pre and
+            cs.font_px == code.font_px and weightFor(cs) == weightFor(code) and
+            std.meta.eql(cs.style.font_family, code.style.font_family) and
+            (try authoredStrut(cs)) == expected and usedFontFeatures(cs).isNormal() and
+            (cs.style.height == null or cs.style.height.? == .auto);
     }
 
-    fn codeRow(owned:std.mem.Allocator,scratch:std.mem.Allocator,doc:dom.Document,indexes:[]const NodeInfo,
-        sheet:*const cascade.Program,shell:ImpliedShell,row:u16,base:cascade.Computed,strut:u32) !Row
-    {
-        const el=indexes[row].element orelse return hold;
-        if(!dom.eq(el.tag,"div") or !OwnedContainedIntro.sourceAttrs(el,false) or !hasClass(el,"cm-line")) return hold;
-        const cs=try naturalShape(owned,scratch,doc,indexes,sheet,shell,row,base);
-        if(!try sameCodeLine(cs,base,strut) or !zeroIntrinsicPadding(cs.style) or !zeroRowMargins(cs.style) or
-            !OwnedContainedIntro.normalBlockStyle(cs.style) or cs.style.width!=null or cs.style.min_height!=null or cs.style.max_height!=null)
+    fn codeRow(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, row: u16, base: cascade.Computed, strut: u32) !Row {
+        const el = indexes[row].element orelse return hold;
+        if (!dom.eq(el.tag, "div") or !OwnedContainedIntro.sourceAttrs(el, false) or !hasClass(el, "cm-line")) return hold;
+        const cs = try naturalShape(owned, scratch, doc, indexes, sheet, shell, row, base);
+        if (!try sameCodeLine(cs, base, strut) or !zeroIntrinsicPadding(cs.style) or !zeroRowMargins(cs.style) or
+            !OwnedContainedIntro.normalBlockStyle(cs.style) or cs.style.width != null or cs.style.min_height != null or cs.style.max_height != null)
             return hold;
-        var bracket=false;
-        var text=false;
-        var i:usize=@as(usize,row)+1;
-        while(i<doc.nodes.len and isDescendant(doc,i,row)) : (i+=1) {
-            const q=doc.nodes[i];
-            if(q.parent!=row or bracket) return hold;
-            switch(q.kind) {
-                .text=> {
-                    if(std.mem.indexOfAny(u8,q.value,"\r\n\t")!=null) return hold;
-                    text=text or dom.trim(q.value).len!=0;
+        var bracket = false;
+        var text = false;
+        var i: usize = @as(usize, row) + 1;
+        while (i < doc.nodes.len and isDescendant(doc, i, row)) : (i += 1) {
+            const q = doc.nodes[i];
+            if (q.parent != row or bracket) return hold;
+            switch (q.kind) {
+                .text => {
+                    if (std.mem.indexOfAny(u8, q.value, "\r\n\t") != null) return hold;
+                    text = text or dom.trim(q.value).len != 0;
                 },
-                .element=> {
-                    const inner=indexes[i].element orelse return hold;
-                    const sub=try naturalShape(owned,scratch,doc,indexes,sheet,shell,@intCast(i),cs);
-                    if((sub.style.display orelse .inline_box)!=.inline_box or !zeroIntrinsicPadding(sub.style) or !zeroRowMargins(sub.style)) return hold;
-                    if(dom.eq(inner.tag,"br")) {
-                        if(inner.attributes.len!=0) return hold;
-                        bracket=true;
+                .element => {
+                    const inner = indexes[i].element orelse return hold;
+                    const sub = try naturalShape(owned, scratch, doc, indexes, sheet, shell, @intCast(i), cs);
+                    if ((sub.style.display orelse .inline_box) != .inline_box or !zeroIntrinsicPadding(sub.style) or !zeroRowMargins(sub.style)) return hold;
+                    if (dom.eq(inner.tag, "br")) {
+                        if (inner.attributes.len != 0) return hold;
+                        bracket = true;
                     } else {
-                        if(!dom.eq(inner.tag,"span") or !syntaxClass(inner) or !OwnedContainedIntro.sourceAttrs(inner,false) or
-                            !try sameCodeLine(sub,base,strut) or i+1>=doc.nodes.len)
+                        if (!dom.eq(inner.tag, "span") or !syntaxClass(inner) or !OwnedContainedIntro.sourceAttrs(inner, false) or
+                            !try sameCodeLine(sub, base, strut) or i + 1 >= doc.nodes.len)
                             return hold;
-                        const label=doc.nodes[i+1];
-                        if(label.kind!=.text or label.parent!=@as(u16,@intCast(i)) or
-                            std.mem.indexOfAny(u8,label.value,"\r\n\t")!=null) return hold;
+                        const label = doc.nodes[i + 1];
+                        if (label.kind != .text or label.parent != @as(u16, @intCast(i)) or
+                            std.mem.indexOfAny(u8, label.value, "\r\n\t") != null) return hold;
                         // Preserve source entities/colour owner. This counts a
                         // line, not a surrogate decoded glyph or a paint event.
-                        text=text or dom.trim(label.value).len!=0;
-                        i+=1;
+                        text = text or dom.trim(label.value).len != 0;
+                        i += 1;
                     }
                 },
             }
         }
-        if(!text) return hold;
-        return .{.source=row,.strut=strut,.has_terminal_break=bracket};
+        if (!text) return hold;
+        return .{ .source = row, .strut = strut, .has_terminal_break = bracket };
     }
 
-    noinline fn editor(owned:std.mem.Allocator,scratch:std.mem.Allocator,doc:dom.Document,indexes:[]const NodeInfo,
-        sheet:*const cascade.Program,shell:ImpliedShell,parent:u16,source:u16,inherited:cascade.Computed,
-        provider:TextMetricsProvider, offer:layout.ContainedColumnOffer, owner_row:layout.FlexRow) !Editor
-    {
-        if(doc.nodes[source].parent!=parent) return hold;
-        const outer=try naturalShape(owned,scratch,doc,indexes,sheet,shell,source,inherited);
-        var no_cap=outer.style;
-        no_cap.max_width=null;
-        if(outer.style.display!=.flex or (outer.style.flex_direction orelse .row)!=.column or
-            (outer.style.flex_wrap orelse .nowrap)!=.nowrap or !OwnedContainedColumn.fullInlineAuto(no_cap) or
-            (outer.style.position orelse .static)!=.static or (outer.style.direction orelse .ltr)!=.ltr or
-            !stickyViewportVisible(outer.style) or outer.style.box_sizing!=.border_box or
+    noinline fn editor(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, parent: u16, source: u16, inherited: cascade.Computed, provider: TextMetricsProvider, offer: layout.ContainedColumnOffer, owner_row: layout.FlexRow) !Editor {
+        if (doc.nodes[source].parent != parent) return hold;
+        const outer = try naturalShape(owned, scratch, doc, indexes, sheet, shell, source, inherited);
+        var no_cap = outer.style;
+        no_cap.max_width = null;
+        if (outer.style.display != .flex or (outer.style.flex_direction orelse .row) != .column or
+            (outer.style.flex_wrap orelse .nowrap) != .nowrap or !OwnedContainedColumn.fullInlineAuto(no_cap) or
+            (outer.style.position orelse .static) != .static or (outer.style.direction orelse .ltr) != .ltr or
+            !stickyViewportVisible(outer.style) or outer.style.box_sizing != .border_box or
             !zeroIntrinsicPadding(outer.style) or hasPhysicalBorder(outer.style) or hasTranslation(outer.style) or
-            outer.style.transform!=null or outer.style.translate!=null or
-            (outer.style.float orelse .none)!=.none or (outer.style.clear orelse .none)!=.none or
+            outer.style.transform != null or outer.style.translate != null or
+            (outer.style.float orelse .none) != .none or (outer.style.clear orelse .none) != .none or
             outer.style.hasColumns() or sizeContainer(outer.style) or stretchFor(outer.style).any() or
-            (outer.style.align_self orelse .auto)!=.auto or
+            (outer.style.align_self orelse .auto) != .auto or
             !cascade.MarginLength.isZero(outer.style.margin_top) or !cascade.MarginLength.isZero(outer.style.margin_bottom))
             return hold;
-        const allowance=try OwnedContainedIntro.cap(outer.style);
-        const authored_outer_inline=layout.measureContainedCenteredInline(offer,owner_row,@as(u32,source)+1,
-            @as(u32,parent)+1,allowance,.{.left=marginIsAuto(outer.style.margin_left),.right=marginIsAuto(outer.style.margin_right)})
-            catch return hold;
-        const pad=try scanChild(doc,source,"div");
-        const pad_cs=try naturalShape(owned,scratch,doc,indexes,sheet,shell,pad,outer);
-        const demo=try scanChild(doc,pad,"div");
-        const demo_cs=try naturalShape(owned,scratch,doc,indexes,sheet,shell,demo,pad_cs);
-        const joined=try scanChild(doc,demo,"div");
-        const joined_cs=try naturalShape(owned,scratch,doc,indexes,sheet,shell,joined,demo_cs);
-        if(joined_cs.style.display!=.flex or joined_cs.style.align_items!=.center or
-            (joined_cs.style.flex_wrap orelse .nowrap)!=.nowrap or
-            ((joined_cs.style.flex_direction orelse .row)!=.row and (joined_cs.style.flex_direction orelse .row)!=.column)) return hold;
-        const pair=try two(doc,joined);
-        const left=try naturalShape(owned,scratch,doc,indexes,sheet,shell,pair[0],joined_cs);
-        if(left.style.display!=.flex or (left.style.flex_direction orelse .row)!=.column or
-            (left.style.position orelse .static)!=.static or !zeroIntrinsicPadding(left.style) or hasPhysicalBorder(left.style)) return hold;
-        const left_children=try two(doc,pair[0]);
-        const header=try naturalShape(owned,scratch,doc,indexes,sheet,shell,left_children[0],left);
-        const title_node=try scanChild(doc,left_children[0],"h3");
-        const title=try naturalShape(owned,scratch,doc,indexes,sheet,shell,title_node,header);
-        const filename=try OwnedContainedIntro.sourceText(doc,@as(usize,title_node)+1,title_node);
-        if(std.mem.indexOfScalar(u8,filename.raw,' ')!=null or
-            isDescendant(doc,@as(usize,filename.node)+1,left_children[0]) or
+        const allowance = try OwnedContainedIntro.cap(outer.style);
+        const authored_outer_inline = layout.measureContainedCenteredInline(offer, owner_row, @as(u32, source) + 1, @as(u32, parent) + 1, allowance, .{ .left = marginIsAuto(outer.style.margin_left), .right = marginIsAuto(outer.style.margin_right) }) catch return hold;
+        const pad = try scanChild(doc, source, "div");
+        const pad_cs = try naturalShape(owned, scratch, doc, indexes, sheet, shell, pad, outer);
+        const demo = try scanChild(doc, pad, "div");
+        const demo_cs = try naturalShape(owned, scratch, doc, indexes, sheet, shell, demo, pad_cs);
+        const joined = try scanChild(doc, demo, "div");
+        const joined_cs = try naturalShape(owned, scratch, doc, indexes, sheet, shell, joined, demo_cs);
+        if (joined_cs.style.display != .flex or joined_cs.style.align_items != .center or
+            (joined_cs.style.flex_wrap orelse .nowrap) != .nowrap or
+            ((joined_cs.style.flex_direction orelse .row) != .row and (joined_cs.style.flex_direction orelse .row) != .column)) return hold;
+        const pair = try two(doc, joined);
+        const left = try naturalShape(owned, scratch, doc, indexes, sheet, shell, pair[0], joined_cs);
+        if (left.style.display != .flex or (left.style.flex_direction orelse .row) != .column or
+            (left.style.position orelse .static) != .static or !zeroIntrinsicPadding(left.style) or hasPhysicalBorder(left.style)) return hold;
+        const left_children = try two(doc, pair[0]);
+        const header = try naturalShape(owned, scratch, doc, indexes, sheet, shell, left_children[0], left);
+        const title_node = try scanChild(doc, left_children[0], "h3");
+        const title = try naturalShape(owned, scratch, doc, indexes, sheet, shell, title_node, header);
+        const filename = try OwnedContainedIntro.sourceText(doc, @as(usize, title_node) + 1, title_node);
+        if (std.mem.indexOfScalar(u8, filename.raw, ' ') != null or
+            isDescendant(doc, @as(usize, filename.node) + 1, left_children[0]) or
             !OwnedContainedIntro.normalBlockStyle(title.style) or !OwnedContainedIntro.normalBlockStyle(header.style) or
             !zeroIntrinsicPadding(title.style) or !zeroIntrinsicPadding(header.style) or
-            !zeroRowMargins(header.style) or !unchangedTextAxis(title.style) or left_children[1]<=filename.node) return hold;
-        const face=try OwnedContainedIntro.shape(provider,title,filename.raw);
-        const label=(try metricsWithLineHeight(title,face.face)).advanceY();
-        if(label!=try authoredStrut(title)) return hold;
-        const edges=header.style.borders orelse return hold;
-        for(edges.edges,0..) |edge,i| {
-            if(i==2) continue;
-            if(edge.width!=0) return hold;
+            !zeroRowMargins(header.style) or !unchangedTextAxis(title.style) or left_children[1] <= filename.node) return hold;
+        const face = try OwnedContainedIntro.shape(provider, title, filename.raw);
+        const label = (try metricsWithLineHeight(title, face.face)).advanceY();
+        if (label != try authoredStrut(title)) return hold;
+        const edges = header.style.borders orelse return hold;
+        for (edges.edges, 0..) |edge, i| {
+            if (i == 2) continue;
+            if (edge.width != 0) return hold;
         }
-        const title_margin_top=try resolveMargin(title.style.margin_top,0,null);
-        const title_margin_bottom=try resolveMargin(title.style.margin_bottom,0,null);
-        if(title_margin_top<0 or title_margin_bottom<0) return hold;
-        var current=left_children[1];
-        var inherited_code=try naturalShape(owned,scratch,doc,indexes,sheet,shell,current,left);
-        const sandpack=indexes[current].element orelse return hold;
-        const containment=inherited_code.style.contain orelse return hold;
-        if(!hasClass(sandpack,"sandpack") or !containment.content()) return hold;
-        for([_][]const u8{"sp-wrapper","sp-stack","sp-code-editor"}) |want| {
-            current=try scanChild(doc,current,"div");
-            const wrap=indexes[current].element orelse return hold;
-            if(!hasClass(wrap,want)) return hold;
-            inherited_code=try naturalShape(owned,scratch,doc,indexes,sheet,shell,current,inherited_code);
+        const title_margin_top = try resolveMargin(title.style.margin_top, 0, null);
+        const title_margin_bottom = try resolveMargin(title.style.margin_bottom, 0, null);
+        if (title_margin_top < 0 or title_margin_bottom < 0) return hold;
+        var current = left_children[1];
+        var inherited_code = try naturalShape(owned, scratch, doc, indexes, sheet, shell, current, left);
+        const sandpack = indexes[current].element orelse return hold;
+        const containment = inherited_code.style.contain orelse return hold;
+        if (!hasClass(sandpack, "sandpack") or !containment.content()) return hold;
+        for ([_][]const u8{ "sp-wrapper", "sp-stack", "sp-code-editor" }) |want| {
+            current = try scanChild(doc, current, "div");
+            const wrap = indexes[current].element orelse return hold;
+            if (!hasClass(wrap, want)) return hold;
+            inherited_code = try naturalShape(owned, scratch, doc, indexes, sheet, shell, current, inherited_code);
         }
-        current=try scanChild(doc,current,"pre");
-        var pre=try naturalShape(owned,scratch,doc,indexes,sheet,shell,current,inherited_code);
-        if((pre.style.white_space orelse .pre)!=.pre) return hold;
-        pre.style.white_space=.pre; // UA PRE default only when no author reset.
-        current=try scanChild(doc,current,"code");
-        const code=try naturalShape(owned,scratch,doc,indexes,sheet,shell,current,pre);
-        const code_el=indexes[current].element orelse return hold;
-        const pad_code=try rowPadding(code.style);
-        const strut=try authoredStrut(code);
-        if(!hasClass(code_el,"sp-pre-placeholder") or !try sameCodeLine(code,code,strut) or
+        current = try scanChild(doc, current, "pre");
+        var pre = try naturalShape(owned, scratch, doc, indexes, sheet, shell, current, inherited_code);
+        if ((pre.style.white_space orelse .pre) != .pre) return hold;
+        pre.style.white_space = .pre; // UA PRE default only when no author reset.
+        current = try scanChild(doc, current, "code");
+        const code = try naturalShape(owned, scratch, doc, indexes, sheet, shell, current, pre);
+        const code_el = indexes[current].element orelse return hold;
+        const pad_code = try rowPadding(code.style);
+        const strut = try authoredStrut(code);
+        if (!hasClass(code_el, "sp-pre-placeholder") or !try sameCodeLine(code, code, strut) or
             !zeroRowMargins(code.style) or percentagePaddingFor(code.style).any() or
-            pad_code.left!=0 or pad_code.right!=0 or code.style.height!=null) return hold;
-        const rows=try owned.alloc(Row,max_rows);
-        var count:usize=0;
-        var block:u32=(pad_code.top+pad_code.bottom)*64;
-        for(doc.nodes[@as(usize,current)+1..],@as(usize,current)+1..) |child,i| {
-            if(!isDescendant(doc,i,current)) break;
-            if(child.parent!=current) continue;
-            if(child.kind!=.element or count==rows.len or (count!=0 and !rows[count-1].has_terminal_break)) return hold;
-            rows[count]=try codeRow(owned,scratch,doc,indexes,sheet,shell,@intCast(i),code,strut);
-            block+=rows[count].strut;
-            count+=1;
+            pad_code.left != 0 or pad_code.right != 0 or code.style.height != null) return hold;
+        const rows = try owned.alloc(Row, max_rows);
+        var count: usize = 0;
+        var block: u32 = (pad_code.top + pad_code.bottom) * 64;
+        for (doc.nodes[@as(usize, current) + 1 ..], @as(usize, current) + 1..) |child, i| {
+            if (!isDescendant(doc, i, current)) break;
+            if (child.parent != current) continue;
+            if (child.kind != .element or count == rows.len or (count != 0 and !rows[count - 1].has_terminal_break)) return hold;
+            rows[count] = try codeRow(owned, scratch, doc, indexes, sheet, shell, @intCast(i), code, strut);
+            block += rows[count].strut;
+            count += 1;
         }
-        if(count==0 or rows[count-1].has_terminal_break) return hold;
-        const own_size=block+label+(@as(u32,@intCast(title_margin_top+title_margin_bottom))+edges.edges[2].width)*64;
-        const before=try resolveMargin(left.style.margin_top,0,null);
-        const after=try resolveMargin(left.style.margin_bottom,0,null);
-        return .{.child=source,.content_layout=joined,.editor=pair[0],.preview=pair[1],.header=left_children[0],.filename=filename,
-            .code=current,.rows=rows[0..count],.code_block=block,.editor_border_block=own_size,
-            .editor_outer_block=@as(i32,@intCast(own_size))+(before+after)*64,
-            .demo_before=(try resolveMargin(demo_cs.style.margin_top,0,null))*64,
-            .demo_after=(try resolveMargin(demo_cs.style.margin_bottom,0,null))*64,
-            .demo_max_inline=allowance,.authored_outer_inline=authored_outer_inline,.row=try mapFlexRow(joined_cs.style)};
+        if (count == 0 or rows[count - 1].has_terminal_break) return hold;
+        const own_size = block + label + (@as(u32, @intCast(title_margin_top + title_margin_bottom)) + edges.edges[2].width) * 64;
+        const before = try resolveMargin(left.style.margin_top, 0, null);
+        const after = try resolveMargin(left.style.margin_bottom, 0, null);
+        return .{ .child = source, .content_layout = joined, .editor = pair[0], .preview = pair[1], .header = left_children[0], .filename = filename, .code = current, .rows = rows[0..count], .code_block = block, .editor_border_block = own_size, .editor_outer_block = @as(i32, @intCast(own_size)) + (before + after) * 64, .demo_before = (try resolveMargin(demo_cs.style.margin_top, 0, null)) * 64, .demo_after = (try resolveMargin(demo_cs.style.margin_bottom, 0, null)) * 64, .demo_max_inline = allowance, .authored_outer_inline = authored_outer_inline, .row = try mapFlexRow(joined_cs.style) };
     }
 };
 
@@ -8551,13 +8530,13 @@ const OwnedContainedColumn = struct {
     source_child: u16,
     outer_isolation_source: u16,
 
-    fn fullInlineAuto(s:cascade.Style) bool {
+    fn fullInlineAuto(s: cascade.Style) bool {
         return s.width != null and s.width.? == .percent and s.width.?.percent == 100 and
             (s.height == null or s.height.? == .auto) and s.min_width == null and s.max_width == null and
             s.min_height == null and s.max_height == null and s.aspect_ratio == null;
     }
 
-    fn ordinaryColumn(s:cascade.Style) bool {
+    fn ordinaryColumn(s: cascade.Style) bool {
         return s.display == .flex and (s.flex_direction orelse .row) == .column and
             (s.flex_wrap orelse .nowrap) == .nowrap and (s.position orelse .static) == .static and
             (s.justify_content orelse .normal) == .normal and (s.opacity orelse 1) == 1 and
@@ -8577,118 +8556,130 @@ const OwnedContainedColumn = struct {
         var seen_class = false;
         var seen_style = false;
         for (el.attributes) |attr| {
-            if (dom.eq(attr.name, "class") and !seen_class) seen_class = true
-            else if (dom.eq(attr.name, "style") and !seen_style) seen_style = true
-            else return false;
+            if (dom.eq(attr.name, "class") and !seen_class) seen_class = true else if (dom.eq(attr.name, "style") and !seen_style) seen_style = true else return false;
         }
         // The winning typed cascade is authoritative. Linked rules
         // and equivalent inline syntax own the same paint boundary.
         return true;
     }
 
-    noinline fn source(doc:dom.Document,indexes:[]const NodeInfo,plans:[]const Plan,hosts:[]const usize,
-        current:usize,owner:usize,s:cascade.Style) ?OwnedContainedColumn
-    {
-        const parent=doc.nodes[current].parent orelse return null;
-        const p=plans[owner];
-        if (p.id!=@as(u32,parent)+1 or p.block or p.generated or p.anonymous_body or p.flex_item or p.flex_row!=null or p.grid_template!=null or
-            !normalBlockTag(doc.nodes[parent].value) or (p.style.display orelse .block)!=.block or
-            (p.style.position orelse .static)!=.static or !stickyViewportVisible(p.style) or p.style.hasCornerPaint() or hasTranslation(p.style) or
-            !ordinaryColumn(s) or !fullInlineAuto(s) or (s.flex_grow orelse 0)!=0 or s.box_sizing!=.border_box or
-            s.isolation != null or (s.align_items orelse .normal)!=.normal or s.contain_intrinsic_height!=null or
-            s.contain_intrinsic_width!=null or s.content_visibility!=null or !hasBackgroundImage(s) or
+    noinline fn source(doc: dom.Document, indexes: []const NodeInfo, plans: []const Plan, hosts: []const usize, current: usize, owner: usize, s: cascade.Style) ?OwnedContainedColumn {
+        const parent = doc.nodes[current].parent orelse return null;
+        const p = plans[owner];
+        if (p.id != @as(u32, parent) + 1 or p.block or p.generated or p.anonymous_body or p.flex_item or p.flex_row != null or p.grid_template != null or
+            !normalBlockTag(doc.nodes[parent].value) or (p.style.display orelse .block) != .block or
+            (p.style.position orelse .static) != .static or !stickyViewportVisible(p.style) or p.style.hasCornerPaint() or hasTranslation(p.style) or
+            !ordinaryColumn(s) or !fullInlineAuto(s) or (s.flex_grow orelse 0) != 0 or s.box_sizing != .border_box or
+            s.isolation != null or (s.align_items orelse .normal) != .normal or s.contain_intrinsic_height != null or
+            s.contain_intrinsic_width != null or s.content_visibility != null or !hasBackgroundImage(s) or
             !cascade.MarginLength.isZero(s.margin_top) or !cascade.MarginLength.isZero(s.margin_bottom)) return null;
-        const hs=s.contain orelse return null;
+        const hs = s.contain orelse return null;
         if (!hs.content()) return null;
         const el = indexes[current].element orelse return null;
         if (!passiveColumnAttributes(el)) return null;
-        const child=soleInlineGraphicChild(doc,current,"div") orelse return null;
-        if (child>std.math.maxInt(u16)) return null;
-        const border=s.borders orelse return null;
-        if (border.edges[0].width!=1 or border.edges[1].width!=0 or border.edges[2].width!=0 or border.edges[3].width!=0)
+        const child = soleInlineGraphicChild(doc, current, "div") orelse return null;
+        if (child > std.math.maxInt(u16)) return null;
+        const border = s.borders orelse return null;
+        if (border.edges[0].width != 1 or border.edges[1].width != 0 or border.edges[2].width != 0 or border.edges[3].width != 0)
             return null;
-        var outer:?u16=null;
+        var outer: ?u16 = null;
         for (hosts) |candidate| {
-            if (candidate<current and candidate<=std.math.maxInt(u16) and isolationAncestry(doc,candidate,current))
-                outer=@intCast(candidate);
+            if (candidate < current and candidate <= std.math.maxInt(u16) and isolationAncestry(doc, candidate, current))
+                outer = @intCast(candidate);
         }
-        return .{.frame_parent=owner,.source_child=@intCast(child),.outer_isolation_source=outer orelse return null};
+        return .{ .frame_parent = owner, .source_child = @intCast(child), .outer_isolation_source = outer orelse return null };
     }
 
-    fn member(s:cascade.Style) bool {
+    fn member(s: cascade.Style) bool {
         if (!ordinaryColumn(s) or !fullInlineAuto(s) or s.contain != null or s.isolation != null or
-            (s.flex_grow orelse 0)!=1 or s.align_items!=.center or s.background_color!=null or hasBackgroundImage(s) or
+            (s.flex_grow orelse 0) != 1 or s.align_items != .center or s.background_color != null or hasBackgroundImage(s) or
             hasPhysicalBorder(s) or
             (!cascade.MarginLength.isZero(s.margin_left) and !marginIsAuto(s.margin_left)) or
             (!cascade.MarginLength.isZero(s.margin_right) and !marginIsAuto(s.margin_right))) return false;
-        const top=fixedInlineMargin(s.margin_top,false) catch return false;
-        const bottom=fixedInlineMargin(s.margin_bottom,false) catch return false;
-        return top==bottom;
+        const top = fixedInlineMargin(s.margin_top, false) catch return false;
+        const bottom = fixedInlineMargin(s.margin_bottom, false) catch return false;
+        return top == bottom;
     }
 
-    fn precise(box:layout.Box) layout.ContainedFlexBoundary.Rect {
-        const h=box.horizontal orelse layout.HorizontalGeometry{.x_px64=box.rect.x*64,.width_px64=box.rect.width*64,.content_px64=0};
-        const v=box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-        return .{.left=h.x_px64,.right=@as(i64,h.x_px64)+h.width_px64,.top=v.y_64,.bottom=@as(i64,v.y_64)+v.height_64};
+    fn precise(box: layout.Box) layout.ContainedFlexBoundary.Rect {
+        const h = box.horizontal orelse layout.HorizontalGeometry{ .x_px64 = box.rect.x * 64, .width_px64 = box.rect.width * 64, .content_px64 = 0 };
+        const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+        return .{ .left = h.x_px64, .right = @as(i64, h.x_px64) + h.width_px64, .top = v.y_64, .bottom = @as(i64, v.y_64) + v.height_64 };
     }
 
     /// Keep boundary explicit until clipping and ordering of each actual
     /// descendant is modeled. No typed glyph/vector is treated as a box.
-    noinline fn certify(doc:dom.Document,plans:[]const Plan,blocks:[]const layout.Block,boxes:[]const layout.Box,
-        options:layout.Options, index:usize, owner:OwnedContainedColumn) !void
-    {
-        const err=error.UnsupportedContainmentScope;
-        if (options.scroll_y!=0 or owner.frame_parent>=index or index+1>=plans.len) return err;
-        const parent=plans[owner.frame_parent];
-        const host=plans[index];
-        const land=plans[index+1];
-        if (host.id==0 or land.id!=@as(u32,owner.source_child)+1 or land.flow_parent!=index or
-            land.owned_contained_member!=host.id or host.flow_parent!=owner.frame_parent or
-            doc.nodes[host.id-1].parent!=@as(u16,@intCast(parent.id-1)) or
-            doc.nodes[land.id-1].parent!=@as(u16,@intCast(host.id-1))) return err;
-        const hbox=precise(boxes[index]);
-        const cbox=precise(boxes[index+1]);
-        const dad=precise(boxes[owner.frame_parent]);
-        const parent_w=if (boxes[owner.frame_parent].horizontal) |h| h.content_px64 else width: {
-            const p=blocks[owner.frame_parent];
-            const inset=p.padding orelse layout.Insets{};
-            const edge=p.border_edges orelse (layout.Insets{ .top = p.border_width, .right = p.border_width, .bottom = p.border_width, .left = p.border_width });
-            const outer = std.math.cast(u32,dad.right-dad.left) orelse return err;
-            const insets = (inset.left+inset.right+edge.left+edge.right)*64;
-            if (outer<=insets) return err;
-            break :width outer-insets;
+    noinline fn certify(doc: dom.Document, plans: []const Plan, blocks: []const layout.Block, boxes: []const layout.Box, options: layout.Options, index: usize, owner: OwnedContainedColumn) !void {
+        const err = error.UnsupportedContainmentScope;
+        if (options.scroll_y != 0 or owner.frame_parent >= index or index + 1 >= plans.len) return err;
+        const parent = plans[owner.frame_parent];
+        const host = plans[index];
+        const land = plans[index + 1];
+        if (host.id == 0 or land.id != @as(u32, owner.source_child) + 1 or land.flow_parent != index or
+            land.owned_contained_member != host.id or host.flow_parent != owner.frame_parent or
+            doc.nodes[host.id - 1].parent != @as(u16, @intCast(parent.id - 1)) or
+            doc.nodes[land.id - 1].parent != @as(u16, @intCast(host.id - 1))) return err;
+        const hbox = precise(boxes[index]);
+        const cbox = precise(boxes[index + 1]);
+        const dad = precise(boxes[owner.frame_parent]);
+        const parent_w = if (boxes[owner.frame_parent].horizontal) |h| h.content_px64 else width: {
+            const p = blocks[owner.frame_parent];
+            const inset = p.padding orelse layout.Insets{};
+            const edge = p.border_edges orelse (layout.Insets{ .top = p.border_width, .right = p.border_width, .bottom = p.border_width, .left = p.border_width });
+            const outer = std.math.cast(u32, dad.right - dad.left) orelse return err;
+            const insets = (inset.left + inset.right + edge.left + edge.right) * 64;
+            if (outer <= insets) return err;
+            break :width outer - insets;
         };
-        if (parent_w==0 or hbox.right-hbox.left!=parent_w or cbox.left!=hbox.left or cbox.right!=hbox.right) return err;
-        const owned_size=layout.ContainedAutoColumn.measure(.{
-            .owner=host.id,.parent=parent.id,.parent_available_inline_64=parent_w,
-            .definite_parent_inline=true,.ordinary_auto_height=true,.host_border=.{.left=0,.top=64,.right=0,.bottom=0},
-        },.{
-            .source=land.id,.parent=host.id,.exact_auto_block_64=@intCast(cbox.bottom-cbox.top),
-            .resolved_inline_64=@intCast(cbox.right-cbox.left),.margin_top_64=try fixedInlineMargin(land.style.margin_top,false),
-            .margin_bottom_64=try fixedInlineMargin(land.style.margin_bottom,false),.ordinary_full_content_inline=true,
+        if (parent_w == 0 or hbox.right - hbox.left != parent_w or cbox.left != hbox.left or cbox.right != hbox.right) return err;
+        const owned_size = layout.ContainedAutoColumn.measure(.{
+            .owner = host.id,
+            .parent = parent.id,
+            .parent_available_inline_64 = parent_w,
+            .definite_parent_inline = true,
+            .ordinary_auto_height = true,
+            .host_border = .{ .left = 0, .top = 64, .right = 0, .bottom = 0 },
+        }, .{
+            .source = land.id,
+            .parent = host.id,
+            .exact_auto_block_64 = @intCast(cbox.bottom - cbox.top),
+            .resolved_inline_64 = @intCast(cbox.right - cbox.left),
+            .margin_top_64 = try fixedInlineMargin(land.style.margin_top, false),
+            .margin_bottom_64 = try fixedInlineMargin(land.style.margin_bottom, false),
+            .ordinary_full_content_inline = true,
         }) catch return err;
-        if (hbox.bottom-hbox.top!=owned_size.outer_block_64 or cbox.top-hbox.top!=owned_size.child_y_64) return err;
-        const caps=host.style.contain orelse return err;
-        const clip=layout.ContainedFlexBoundary.bind(.{
-            .source=host.id,.parent=parent.id,.stack_source=host.id,.parent_stack_source=@as(u32,owner.outer_isolation_source)+1,
-            .layout=caps.layout,.style=caps.style,.paint=caps.paint,.size=caps.size,.inline_size=caps.inline_size,
-            .default_padding_clip=true,.ordinary_unfragmented_column=true,.border_box=hbox,
-            .border=.{.left=0,.top=64,.right=0,.bottom=0},.viewport_clip=.{.left=0,.top=0,.right=@as(i64,options.width)*64,.bottom=@as(i64,options.height)*64},
+        if (hbox.bottom - hbox.top != owned_size.outer_block_64 or cbox.top - hbox.top != owned_size.child_y_64) return err;
+        const caps = host.style.contain orelse return err;
+        const clip = layout.ContainedFlexBoundary.bind(.{
+            .source = host.id,
+            .parent = parent.id,
+            .stack_source = host.id,
+            .parent_stack_source = @as(u32, owner.outer_isolation_source) + 1,
+            .layout = caps.layout,
+            .style = caps.style,
+            .paint = caps.paint,
+            .size = caps.size,
+            .inline_size = caps.inline_size,
+            .default_padding_clip = true,
+            .ordinary_unfragmented_column = true,
+            .border_box = hbox,
+            .border = .{ .left = 0, .top = 64, .right = 0, .bottom = 0 },
+            .viewport_clip = .{ .left = 0, .top = 0, .right = @as(i64, options.width) * 64, .bottom = @as(i64, options.height) * 64 },
         }) catch return err;
-        for (plans[index+1..],index+1..) |descendant,j| {
-            if (descendant.id==0 or descendant.id>doc.nodes.len) return err;
-            if (!isDescendant(doc,descendant.id-1,host.id-1)) break;
-            const s=descendant.style;
-            if (descendant.generated or boxes[j].actionable or boxes[j].line_count!=0 or boxes[j].continuations!=null or
-                descendant.svg_picture!=null or descendant.inline_svg_line!=null or descendant.inline_underline_anchor!=null or
-                (s.position orelse .static)!=.static or s.box_shadow!=null or s.outline_style!=null or hasBackgroundImage(s) or
-                (s.opacity orelse 1)!=1 or s.hasCornerPaint() or hasPhysicalBorder(s) or hasTranslation(s))
+        for (plans[index + 1 ..], index + 1..) |descendant, j| {
+            if (descendant.id == 0 or descendant.id > doc.nodes.len) return err;
+            if (!isDescendant(doc, descendant.id - 1, host.id - 1)) break;
+            const s = descendant.style;
+            if (descendant.generated or boxes[j].actionable or boxes[j].line_count != 0 or boxes[j].continuations != null or
+                descendant.svg_picture != null or descendant.inline_svg_line != null or descendant.inline_underline_anchor != null or
+                (s.position orelse .static) != .static or s.box_shadow != null or s.outline_style != null or hasBackgroundImage(s) or
+                (s.opacity orelse 1) != 1 or s.hasCornerPaint() or hasPhysicalBorder(s) or hasTranslation(s))
                 return err;
             if (s.background_color) |color| {
-                if (color.a==0 or boxes[j].visible==null) continue;
+                if (color.a == 0 or boxes[j].visible == null) continue;
                 // The existing ordinary rectangle path may only emit
                 // already-contained ink; any clipping effect waits.
-                if (color.a!=255 or (layout.ContainedFlexBoundary.classify(clip,host.id,precise(boxes[j])) catch return err)!=.inside)
+                if (color.a != 255 or (layout.ContainedFlexBoundary.classify(clip, host.id, precise(boxes[j])) catch return err) != .inside)
                     return err;
             }
         }
@@ -8830,7 +8821,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and
         try standalonePassiveClipboard(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
-        transferRenderFrame(out,next);
+        transferRenderFrame(out, next);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
@@ -8844,9 +8835,9 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
         fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         !prefs.navigation_links and prefs.text_metrics != null and prefs.text_metrics.?.position_local_ascii != null and
-        try standaloneDesktopLocalLinks(allocator,variable_storage.allocator(),doc,indexes,sheet,options,prefs.text_metrics.?,next))
+        try standaloneDesktopLocalLinks(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
-        transferRenderFrame(out,next);
+        transferRenderFrame(out, next);
         return;
     }
     // Document-owned bounded storage avoids scaling the process stack with the style record.
@@ -9136,14 +9127,14 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     prefs.recovered_static_xhtml and attrs != null and options.scroll_y == 0 and
                     prefs.reference_runtime == .chromium_158_linux_headless_stock and isDirectBodyChild(doc, i, frontier.body_index) and
                     container_stage == null and !flex_item and !grid_item and !generated.active() and
-                    generated.first_letter == null and !node_attrs.hidden and !unproved_direction and dom.eq(tag,"div") and
-                    (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16,@intCast(i))) and
+                    generated.first_letter == null and !node_attrs.hidden and !unproved_direction and dom.eq(tag, "div") and
+                    (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i))) and
                     exactEmptySeparatedTable(computed.style) and (!inline_empty_table or
-                        (state.owner == null and anonymous_body == null and
-                         (state.computed.style.direction orelse .ltr) == .ltr and
-                         (state.computed.style.text_align orelse .start) == .start and
-                         (state.computed.style.white_space orelse .normal) == .normal and
-                         try solitaryRootAtomicInline(doc, indexes, i, sheet, implied_shell, state.computed, allocator)));
+                    (state.owner == null and anonymous_body == null and
+                        (state.computed.style.direction orelse .ltr) == .ltr and
+                        (state.computed.style.text_align orelse .start) == .start and
+                        (state.computed.style.white_space orelse .normal) == .normal and
+                        try solitaryRootAtomicInline(doc, indexes, i, sheet, implied_shell, state.computed, allocator)));
                 if (!empty_css_table) if (computed.style.display) |display| if (display.tableRole()) |role| {
                     if (display == .inline_table or role != .table or !standards_body or receipt == null or !trusted or !loaded_ahem or
                         !prefs.recovered_static_xhtml or attrs == null or options.scroll_y != 0 or
@@ -9159,14 +9150,14 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     local.width = width.px;
                     const picture = try proof_storage.allocator().create(Frame);
                     initRenderFrame(picture);
-                    picture.fallback_text_color = .{ .r=0,.g=0,.b=0 };
-                    if (!try composeStaticTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), local, prefs.text_metrics.?,
-                        true, true, prefs.html_character_reference, true, picture, @intCast(i), computed, 0, 0, 0, 0, null, true))
+                    picture.fallback_text_color = .{ .r = 0, .g = 0, .b = 0 };
+                    if (!try composeStaticTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), local, prefs.text_metrics.?, true, true, prefs.html_character_reference, true, picture, @intCast(i), computed, 0, 0, 0, 0, null, true))
                         return error.UnsupportedTableStyle;
                     if (picture.result.document_height == 0 or picture.result.document_height_64 != null)
                         return error.UnsupportedTablePaintPrecision;
                     const marker = try addPlan(plans, &frontier.count, i, state, false, .{
-                        .width = width, .height = .{ .px = picture.result.document_height },
+                        .width = width,
+                        .height = .{ .px = picture.result.document_height },
                     });
                     frontier.nested_table = .{ .plan = marker, .leading_body_paragraph = 0, .picture = picture, .width_px = width.px };
                     state.paint_clipped = true;
@@ -9333,8 +9324,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         style.hasCornerPaint() or hasPhysicalBorder(style) or style.box_shadow != null or
                         style.outline_style != null or !stickyViewportVisible(style))
                         return error.UnsupportedClipPathGeometry;
-                    for (doc.nodes[i+1..], i+1..) |child, j| {
-                        if (!isDescendant(doc,j,i)) break;
+                    for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
+                        if (!isDescendant(doc, j, i)) break;
                         if (child.kind == .element or (child.kind == .text and dom.trim(child.value).len != 0))
                             return error.UnsupportedClipPathGeometry;
                     }
@@ -9366,8 +9357,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         generated_scope_count != 0 or flex_item or grid_item or state.within_flex_item)
                         break :owned null;
                     const parent_plan = state.owner orelse break :owned null;
-                    break :owned OwnedContainedColumn.source(doc,indexes,plans,frontier.isolation_hosts[0..frontier.isolation_host_count],
-                        i,parent_plan,style);
+                    break :owned OwnedContainedColumn.source(doc, indexes, plans, frontier.isolation_hosts[0..frontier.isolation_host_count], i, parent_plan, style);
                 };
                 if (live_box and (contain_active or auto_visibility) and contained_column == null) {
                     const pad = paddingFor(style, options.padding) orelse layout.Insets{
@@ -10147,7 +10137,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             return error.UnsupportedSignedTabsMember;
                         // Keep a sole actual member. Auto block size is
                         // admitted only after its owned row measures it.
-                        for (doc.nodes[source_parent + 1 ..], source_parent + 1 ..) |child, scan| {
+                        for (doc.nodes[source_parent + 1 ..], source_parent + 1..) |child, scan| {
                             if (!isDescendant(doc, scan, source_parent)) break;
                             if (scan != i and child.parent == source_parent and (child.kind == .element or dom.trim(child.value).len != 0))
                                 return error.UnsupportedSignedTabsMember;
@@ -10196,7 +10186,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 nonPercentMargin(style.margin_bottom) < -128 or !cascade.MarginLength.isZero(style.margin_top) or
                                 !cascade.MarginLength.isZero(style.margin_left) or !cascade.MarginLength.isZero(style.margin_right))
                                 return error.UnsupportedSignedTabsAnchor;
-                            for (doc.nodes[i + 1 ..], i + 1 ..) |child, scan| {
+                            for (doc.nodes[i + 1 ..], i + 1..) |child, scan| {
                                 if (!isDescendant(doc, scan, i)) break;
                                 if (child.kind != .text) return error.UnsupportedSignedTabsAnchor;
                             }
@@ -10281,7 +10271,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         flex_item and !grid_item and !state.within_flex_item and admitted_flex_owner != null and
                         node.parent != null and plans[admitted_flex_owner.?].id == @as(u32, node.parent.?) + 1 and
                         (isDirectBodyChild(doc, node.parent.?, frontier.body_index) or
-                         plans[admitted_flex_owner.?].nested_isolation_svg_host != null) and
+                            plans[admitted_flex_owner.?].nested_isolation_svg_host != null) and
                         style.width != null and style.width.? == .px and computed.width_authored and
                         (style.height == null or style.height.? == .auto))
                     {
@@ -10319,11 +10309,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             return error.UnsupportedSvgViewport;
                         const width = style.width.?.px * layout.subpixels_per_px;
                         const height = try svg_shapes.boundedViewBoxHeight64(view orelse return error.UnsupportedSvgViewport, width);
-                        const pic = try attachSvgPictureToViewport(proof_storage.allocator(), doc, indexes, i,
-                            style, state.color orelse state.ua_text_color, sheet, .{
-                                .x = 0, .y = 0, .width = @as(f64, @floatFromInt(width)) / 64,
-                                .height = @as(f64, @floatFromInt(height)) / 64,
-                            }, null, .inline_owned);
+                        const pic = try attachSvgPictureToViewport(proof_storage.allocator(), doc, indexes, i, style, state.color orelse state.ua_text_color, sheet, .{
+                            .x = 0,
+                            .y = 0,
+                            .width = @as(f64, @floatFromInt(width)) / 64,
+                            .height = @as(f64, @floatFromInt(height)) / 64,
+                        }, null, .inline_owned);
                         // Only the primitive topology independently covered by
                         // this painter: no path, use, or wide-gamut semantics.
                         if (pic.items().len == 0 or pic.items().len > 4) return error.UnsupportedSvgFlexViewport;
@@ -10363,8 +10354,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !isAutoPositionInset(style.left) or !isAutoPositionInset(style.top) or
                             !isAutoPositionInset(style.right) or !isAutoPositionInset(style.bottom) or
                             overflow_x != .hidden or overflow_y != .hidden or !style.hasCornerPaint() or
-                            (if (sticky_svg_anchor) style.width != null or style.height != null
-                                else style.width == null or style.width.? != .px or fixedHeight(style.height) == null) or
+                            (if (sticky_svg_anchor) style.width != null or style.height != null else style.width == null or style.width.? != .px or fixedHeight(style.height) == null) or
                             style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
                             style.box_sizing != .border_box or !zeroRowMargins(style) or hasPhysicalBorder(style) or
                             percentagePaddingFor(style).any() or style.background_color != null or
@@ -10385,7 +10375,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             const ls = label_cs.style;
                             if (ls.display == .none or pseudos.active() or pseudos.first_letter != null) break :clip null;
                             if ((ls.clip == .empty_rect or clipTag(ls.clip_path) == .empty_border_box) and
-                                passiveEmptyClip(ls, "span", true, false, false)) {} else {
+                                passiveEmptyClip(ls, "span", true, false, false))
+                            {} else {
                                 if (!trusted or !roundedSvgTextStyle(ls)) break :clip null;
                                 // The responsive reset may restore normal
                                 // wrapping. This initial scope binds a single
@@ -10487,19 +10478,19 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (contained_column) |contained| {
                         if (frontier.isolation_host_count == frontier.isolation_hosts.len or !is_flex or is_grid or position != .static)
                             return error.UnsupportedContainmentScope;
-                        const owner = try addPlan(plans,&frontier.count,i,state,false,style);
-                        plans[owner].paint_containment=true;
-                        plans[owner].flow_root=true;
-                        plans[owner].flow_parent=contained.frame_parent;
-                        plans[owner].owned_contained_column=contained;
-                        frontier.isolation_hosts[frontier.isolation_host_count]=i;
-                        frontier.isolation_host_count+=1;
-                        state.owner=owner;
-                        state.admitted_flex_parent=null;
-                        state.flex_parent=false;
-                        state.positioned_parent=owner;
-                        states[i]=state;
-                        anonymous_body=null;
+                        const owner = try addPlan(plans, &frontier.count, i, state, false, style);
+                        plans[owner].paint_containment = true;
+                        plans[owner].flow_root = true;
+                        plans[owner].flow_parent = contained.frame_parent;
+                        plans[owner].owned_contained_column = contained;
+                        frontier.isolation_hosts[frontier.isolation_host_count] = i;
+                        frontier.isolation_host_count += 1;
+                        state.owner = owner;
+                        state.admitted_flex_parent = null;
+                        state.flex_parent = false;
+                        state.positioned_parent = owner;
+                        states[i] = state;
+                        anonymous_body = null;
                         continue;
                     }
                     const is_float = (style.float orelse .none) != .none;
@@ -10860,8 +10851,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 plans[owner].ordered_positioned_badge != null or generated.active() or
                                 generated.first_letter != null or generated_scope_count != 0)
                                 return error.UnsupportedOrderedGridColumnMember;
-                            const badge = try measureOrderedBadge(doc, i, element, &style, &computed,
-                                style.color orelse state.color orelse state.ua_text_color, prefs.text_metrics.?);
+                            const badge = try measureOrderedBadge(doc, i, element, &style, &computed, style.color orelse state.color orelse state.ua_text_color, prefs.text_metrics.?);
                             const slot = try variable_storage.allocator().create(OrderedBadge);
                             slot.* = badge;
                             plans[owner].ordered_positioned_badge = slot;
@@ -11066,10 +11056,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             plan.grid_template != null or plan.columns != null or plan.generated or plan.navigation_href != null or
                             !normalBlockTag(doc.nodes[parent].value) or (plan.style.position orelse .static) != .static or
                             (plan.style.display != null and plan.style.display != .block) or
-                            !(if (plan.style.width) |width| width == .px else
-                                (zero_offset_relative_grid or (fixed_stock_interaction and position == .static and
-                                    style.width == null and style.max_width == null and style.min_width == null and
-                                    style.aspect_ratio == null and stickyViewportVisible(style))) and
+                            !(if (plan.style.width) |width| width == .px else (zero_offset_relative_grid or (fixed_stock_interaction and position == .static and
+                                style.width == null and style.max_width == null and style.min_width == null and
+                                style.aspect_ratio == null and stickyViewportVisible(style))) and
                                 staticFlexStackStyle(plan.style) and plan.style.min_width == null and plan.style.max_width == null and
                                 plan.style.aspect_ratio == null and stickyViewportVisible(plan.style)) or
                             (plan.style.opacity orelse 1) != 1 or
@@ -11121,8 +11110,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             position != .static or flex_item or state.within_flex_item or generated.active() or
                             generated.first_letter != null or generated_scope_count != 0 or
                             host.id != parent + 1 or
-                            (if (nested_backdrop_row) !backdropStickyAncestry(doc, frontier.body_index, plans[0..frontier.count], owner) else
-                                !isDirectBodyChild(doc, parent, frontier.body_index) or host.flow_parent != null) or
+                            (if (nested_backdrop_row) !backdropStickyAncestry(doc, frontier.body_index, plans[0..frontier.count], owner) else !isDirectBodyChild(doc, parent, frontier.body_index) or host.flow_parent != null) or
                             (host.style.position orelse .static) != .sticky or
                             host.flex_row != null or host.grid_template != null or host.block or host.generated or
                             (host.style.display orelse .block) != .block or
@@ -11134,12 +11122,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         break :holder owner;
                     };
                     const contained_column_parent: ?usize = owner: {
-                        if (!is_flex or is_grid or flex_item or state.within_flex_item or !dom.eq(tag,"div") or
-                            generated.active() or generated.first_letter!=null or generated_scope_count!=0 or
+                        if (!is_flex or is_grid or flex_item or state.within_flex_item or !dom.eq(tag, "div") or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
                             !OwnedContainedColumn.member(style)) break :owner null;
-                        const parent=state.owner orelse break :owner null;
-                        const contract=plans[parent].owned_contained_column orelse break :owner null;
-                        break :owner if (contract.source_child==i and node.parent==@as(u16,@intCast(plans[parent].id-1))) parent else null;
+                        const parent = state.owner orelse break :owner null;
+                        const contract = plans[parent].owned_contained_column orelse break :owner null;
+                        break :owner if (contract.source_child == i and node.parent == @as(u16, @intCast(plans[parent].id - 1))) parent else null;
                     };
                     const nested_flex_holder: ?usize = contained_column_parent orelse holder: {
                         if (!is_flex or is_grid or style.display != .flex or !standards_body or receipt == null or
@@ -11276,23 +11264,24 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const parent = admitted_flex_owner orelse break :fill false;
                         break :fill plans[parent].sticky_backdrop_row and node.parent != null and plans[parent].id == node.parent.? + 1;
                     };
-                    if (fixed_stock_interaction and trusted and prefs.text_metrics.?.position_command_badge!=null and is_flex and !is_grid and flex_item and
-                        !prefs.navigation_links and options.scroll_y==0 and dom.eq(tag,"div") and !generated.active() and generated.first_letter==null and
-                        generated_scope_count==0 and !unproved_direction) if (admitted_flex_owner) |parent| {
-                        if (plans[parent].sticky_fill_row and node.parent!=null and plans[parent].id==node.parent.?+1) {
-                            if (try OwnedSearchPlate.stage(proof_storage.allocator(),allocator,doc,indexes,sheet,implied_shell,i,&computed,prefs.text_metrics.?)) |plate| {
-                                if(frontier.search_plate!=null) return error.UnprovenOwnedSearch;
+                    if (fixed_stock_interaction and trusted and prefs.text_metrics.?.position_command_badge != null and is_flex and !is_grid and flex_item and
+                        !prefs.navigation_links and options.scroll_y == 0 and dom.eq(tag, "div") and !generated.active() and generated.first_letter == null and
+                        generated_scope_count == 0 and !unproved_direction) if (admitted_flex_owner) |parent|
+                    {
+                        if (plans[parent].sticky_fill_row and node.parent != null and plans[parent].id == node.parent.? + 1) {
+                            if (try OwnedSearchPlate.stage(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, i, &computed, prefs.text_metrics.?)) |plate| {
+                                if (frontier.search_plate != null) return error.UnprovenOwnedSearch;
                                 // The sole complete compound's geometry contributes
                                 // to its actual neutral carrier, not a fake action.
-                                style.display=.block;
-                                style.width=null;
-                                const owner=try addPlan(plans,&frontier.count,i,state,false,style);
-                                plans[owner].flex_item=true;
-                                plans[owner].admitted_flex_owner=parent;
-                                plate.owner=owner;
-                                frontier.search_plate=plate;
-                                state.paint_clipped=true;
-                                states[i]=state;
+                                style.display = .block;
+                                style.width = null;
+                                const owner = try addPlan(plans, &frontier.count, i, state, false, style);
+                                plans[owner].flex_item = true;
+                                plans[owner].admitted_flex_owner = parent;
+                                plate.owner = owner;
+                                frontier.search_plate = plate;
+                                state.paint_clipped = true;
+                                states[i] = state;
                                 continue;
                             }
                         }
@@ -11321,8 +11310,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // walker; never infer site ink or guess a UA value.
                         var adjacent_computed = computed;
                         adjacent_computed.style.color = computed.style.color orelse state.color orelse return error.UnprovedAdjacentDesktopOwner;
-                        const stage = try OwnedAdjacentDesktop.stage(proof_storage.allocator(), allocator, doc, indexes, sheet,
-                            implied_shell, prefs.text_metrics.?, adjacent_source, adjacent_computed);
+                        const stage = try OwnedAdjacentDesktop.stage(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, prefs.text_metrics.?, adjacent_source, adjacent_computed);
                         const basis = try proof_storage.allocator().create(layout.AdjacentNavBasis);
                         basis.* = try stage.layoutBasis(source_parent);
                         var marker_style = style;
@@ -11502,12 +11490,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :scope null;
                         const parent = state.owner orelse break :scope null;
                         if (node.parent == null or plans[parent].id != @as(u32, node.parent.?) + 1) break :scope null;
-                        const iso = nestedIsolationChain(doc, plans[0..frontier.count], parent, frontier.body_index,
-                            frontier.isolation_hosts[0..frontier.isolation_host_count]) orelse break :scope null;
+                        const iso = nestedIsolationChain(doc, plans[0..frontier.count], parent, frontier.body_index, frontier.isolation_hosts[0..frontier.isolation_host_count]) orelse break :scope null;
                         // This specific lane enables the source-owned
                         // replaced viewport, not general nested columns.
                         var graphic = false;
-                        for (doc.nodes[i + 1 ..], i + 1 ..) |child, child_i| {
+                        for (doc.nodes[i + 1 ..], i + 1..) |child, child_i| {
                             if (!isDescendant(doc, child_i, i)) break;
                             if (child.parent != @as(u16, @intCast(i)) or child.kind != .element or !dom.eq(child.value, "svg")) continue;
                             if (graphic or !svgFullPercentViewport(indexes[child_i].element.?.attributes)) break :scope null;
@@ -11517,7 +11504,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         break :scope .{ .parent = parent, .isolation = iso };
                     };
                     cta: {
-                        if (!is_flex or is_grid or !flex_item or !dom.eq(tag,"div") or
+                        if (!is_flex or is_grid or !flex_item or !dom.eq(tag, "div") or
                             !fixed_stock_interaction or !fixed_capture_attributes or !authenticated_archive or
                             !standards_body or receipt == null or prefs.navigation_links or options.scroll_y != 0 or
                             options.width != 1280 or options.height != 800 or !trusted or container_stage != null or
@@ -11528,28 +11515,27 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const source_parent = node.parent orelse break :cta;
                         const host = plans[parent];
                         const parent_row = host.flex_row orelse break :cta;
-                        if (host.id != @as(u32,source_parent)+1 or host.nested_isolation_svg_host == null or
+                        if (host.id != @as(u32, source_parent) + 1 or host.nested_isolation_svg_host == null or
                             parent_row.direction != .column or parent_row.wrap or parent_row.wrap_reverse)
                             break :cta;
-                        const cta_source:u16=@intCast(i);
-                        var anchors:[2]u16=undefined;
-                        OwnedAdjacentDesktop.children(doc,cta_source,&anchors) catch break :cta;
-                        for (anchors) |anchor| if (!dom.eq(doc.nodes[anchor].value,"a")) break :cta;
+                        const cta_source: u16 = @intCast(i);
+                        var anchors: [2]u16 = undefined;
+                        OwnedAdjacentDesktop.children(doc, cta_source, &anchors) catch break :cta;
+                        for (anchors) |anchor| if (!dom.eq(doc.nodes[anchor].value, "a")) break :cta;
                         if (frontier.paired_anchor != null) return error.UnprovedPairedAnchorSources;
-                        const staged=try PairedAnchorIntake.stage(proof_storage.allocator(),allocator,doc,indexes,sheet,implied_shell,
-                            prefs.text_metrics.?,cta_source,source_parent,computed,anchors,parent);
-                        var carrier_style=style;
-                        carrier_style.display=.block;
-                        const marker=try addPlan(plans,&frontier.count,i,state,false,carrier_style);
-                        plans[marker].flex_item=true;
-                        plans[marker].admitted_flex_owner=parent;
-                        staged.marker=marker;
-                        frontier.paired_anchor=staged;
+                        const staged = try PairedAnchorIntake.stage(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, prefs.text_metrics.?, cta_source, source_parent, computed, anchors, parent);
+                        var carrier_style = style;
+                        carrier_style.display = .block;
+                        const marker = try addPlan(plans, &frontier.count, i, state, false, carrier_style);
+                        plans[marker].flex_item = true;
+                        plans[marker].admitted_flex_owner = parent;
+                        staged.marker = marker;
+                        frontier.paired_anchor = staged;
                         // These two direct A/text source records are owned by
                         // the mandatory paired publisher before a frame can
                         // escape; no source is dropped to obtain a frame.
-                        state.paint_clipped=true;
-                        states[i]=state;
+                        state.paint_clipped = true;
+                        states[i] = state;
                         continue;
                     }
                     const owned_column_heading_text = check: {
@@ -11577,7 +11563,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :check false;
                         for (element.attributes) |attr| if (!dom.eq(attr.name, "class")) break :check false;
                         var seen = false;
-                        for (doc.nodes[i + 1 ..], i + 1 ..) |inner, j| {
+                        for (doc.nodes[i + 1 ..], i + 1..) |inner, j| {
                             if (!isDescendant(doc, j, i)) break;
                             if (inner.kind != .text or inner.parent != @as(u16, @intCast(i)) or seen or
                                 inner.value.len == 0 or inner.value.len > 32) break :check false;
@@ -11599,45 +11585,39 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (fixed_stock_interaction and trusted and fixed_capture_attributes and options.scroll_y == 0 and
                             !prefs.navigation_links and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                             flex_item and !is_grid and !unproved_direction and
-                            !generated.active() and generated.first_letter==null and generated_scope_count==0 and dom.eq(tag,"div"))
+                            !generated.active() and generated.first_letter == null and generated_scope_count == 0 and dom.eq(tag, "div"))
                         proof: {
-                            const p=admitted_flex_owner orelse break :proof;
-                            const parent=doc.nodes[i].parent orelse break :proof;
-                            const host=plans[p];
-                            if(host.id!=@as(u32,parent)+1 or host.owned_contained_member==null or
-                                @as(usize,parent)+1!=i) break :proof;
-                            const intro = OwnedContainedIntro.stage(proof_storage.allocator(),allocator,doc,indexes,sheet,implied_shell,
-                                @intCast(i),parent,computed,prefs.text_metrics.?) catch |err| switch(err) {
-                                    error.UnsupportedContainedIntroSource, error.UnprovedMetric => break :proof,
-                                    else => return err,
-                                };
-                            if (intro.owner!=@as(u32,@intCast(i))+1) return error.UnsupportedContainedIntroSource;
-                            const local = intro.bindLocal(doc,plans[0..frontier.count],p,frontier.body_index orelse
-                                return error.UnsupportedContainedIntroPlacement,frontier.body_flow orelse
-                                return error.UnsupportedContainedIntroPlacement) catch |err| switch(err) {
-                                    error.UnsupportedNestedFlex, error.UnsupportedContainedIntroSource, error.UnprovedMetric,
-                                    error.UnprovedContainedIntroCard => return error.UnsupportedContainedIntroPlacement,
-                                    else => return err,
-                                };
-                            if (local.owner!=intro.owner or local.parent!=plans[p].id or local.pieces.geometry.card.height==0)
+                            const p = admitted_flex_owner orelse break :proof;
+                            const parent = doc.nodes[i].parent orelse break :proof;
+                            const host = plans[p];
+                            if (host.id != @as(u32, parent) + 1 or host.owned_contained_member == null or
+                                @as(usize, parent) + 1 != i) break :proof;
+                            const intro = OwnedContainedIntro.stage(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, @intCast(i), parent, computed, prefs.text_metrics.?) catch |err| switch (err) {
+                                error.UnsupportedContainedIntroSource, error.UnprovedMetric => break :proof,
+                                else => return err,
+                            };
+                            if (intro.owner != @as(u32, @intCast(i)) + 1) return error.UnsupportedContainedIntroSource;
+                            const local = intro.bindLocal(doc, plans[0..frontier.count], p, frontier.body_index orelse
+                                return error.UnsupportedContainedIntroPlacement, frontier.body_flow orelse
+                                return error.UnsupportedContainedIntroPlacement) catch |err| switch (err) {
+                                error.UnsupportedNestedFlex, error.UnsupportedContainedIntroSource, error.UnprovedMetric, error.UnprovedContainedIntroCard => return error.UnsupportedContainedIntroPlacement,
+                                else => return err,
+                            };
+                            if (local.owner != intro.owner or local.parent != plans[p].id or local.pieces.geometry.card.height == 0)
                                 return error.UnsupportedContainedIntroPlacement;
-                            const tail = OwnedContainedSiblings.tail(proof_storage.allocator(),allocator,doc,indexes,
-                                sheet,implied_shell,parent,local.source_children[2],states[parent].computed,prefs.text_metrics.?,
-                                local.offer.content_inline_64) catch |err| switch(err) {
-                                    error.UnsupportedContainedSiblingSource, error.UnsupportedContainedIntroSource => return error.UnsupportedContainedIntroRoster,
-                                    else => return err,
-                                };
-                            if(tail.source!=local.source_children[2] or tail.block==0) return error.UnsupportedContainedIntroRoster;
-                            const editor = OwnedContainedSiblings.editor(proof_storage.allocator(),allocator,doc,indexes,
-                                sheet,implied_shell,parent,local.source_children[1],states[parent].computed,prefs.text_metrics.?,local.offer,
-                                host.flex_row orelse return error.UnsupportedContainedDemoEditor) catch |err| switch(err) {
-                                    error.UnsupportedContainedSiblingSource, error.UnsupportedContainedIntroSource => return error.UnsupportedContainedDemoEditor,
-                                    else => return err,
-                                };
-                            if(editor.child!=local.source_children[1] or editor.preview<=editor.editor or editor.rows.len==0 or
-                                editor.code_block==0 or editor.editor_border_block==0 or
-                                editor.authored_outer_inline.source!=@as(u32,editor.child)+1 or editor.authored_outer_inline.parent!=local.offer.source or
-                                editor.authored_outer_inline.border_inline_64+editor.authored_outer_inline.start_64+editor.authored_outer_inline.end_64!=local.offer.content_inline_64)
+                            const tail = OwnedContainedSiblings.tail(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, parent, local.source_children[2], states[parent].computed, prefs.text_metrics.?, local.offer.content_inline_64) catch |err| switch (err) {
+                                error.UnsupportedContainedSiblingSource, error.UnsupportedContainedIntroSource => return error.UnsupportedContainedIntroRoster,
+                                else => return err,
+                            };
+                            if (tail.source != local.source_children[2] or tail.block == 0) return error.UnsupportedContainedIntroRoster;
+                            const editor = OwnedContainedSiblings.editor(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, parent, local.source_children[1], states[parent].computed, prefs.text_metrics.?, local.offer, host.flex_row orelse return error.UnsupportedContainedDemoEditor) catch |err| switch (err) {
+                                error.UnsupportedContainedSiblingSource, error.UnsupportedContainedIntroSource => return error.UnsupportedContainedDemoEditor,
+                                else => return err,
+                            };
+                            if (editor.child != local.source_children[1] or editor.preview <= editor.editor or editor.rows.len == 0 or
+                                editor.code_block == 0 or editor.editor_border_block == 0 or
+                                editor.authored_outer_inline.source != @as(u32, editor.child) + 1 or editor.authored_outer_inline.parent != local.offer.source or
+                                editor.authored_outer_inline.border_inline_64 + editor.authored_outer_inline.start_64 + editor.authored_outer_inline.end_64 != local.offer.content_inline_64)
                                 return error.UnsupportedContainedDemoEditor;
                             // The preview is a real sibling with signed cross/main contribution and active ink.
                             // No guessed height, skipped child, or raster publication.
@@ -11679,7 +11659,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :capped false;
                         var paragraph = false;
                         var heading_before = false;
-                        for (doc.nodes[i + 1 ..], i + 1 ..) |child, ix| {
+                        for (doc.nodes[i + 1 ..], i + 1..) |child, ix| {
                             if (!isDescendant(doc, ix, i)) break;
                             if (child.parent != @as(u16, @intCast(i))) continue;
                             if (child.kind == .text and dom.trim(child.value).len != 0) break :capped false;
@@ -11763,7 +11743,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const parent = node.parent orelse break :child false;
                         const host = plans[owner];
                         break :child position == .absolute and host.grid_owner != null and
-                            host.id == parent+1 and host.style.position == .relative and flatFlexStackPosition(host.style) and
+                            host.id == parent + 1 and host.style.position == .relative and flatFlexStackPosition(host.style) and
                             fixed_stock_interaction and !prefs.navigation_links and !button and !is_flex;
                     };
                     const responsive_candidate: ?responsive_image_sizes.Result = chosen: {
@@ -11780,7 +11760,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (owner.style.position orelse .static) != .static or owner.style.display != .grid or
                             !ordinaryGridHolderPaint(owner.style) or owner.style.clip != null or owner.style.clip_path != null or
                             owner.grid_template.?.columns.len != 12 or node.parent != @as(u16, @intCast(owner.id - 1)) or
-                            generated.active() or generated.first_letter != null or !dom.eq(tag,"p") or
+                            generated.active() or generated.first_letter != null or !dom.eq(tag, "p") or
                             !rowStyleBase(style) or !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
                             style.clip != null or style.clip_path != null or hasBackgroundImage(style) or style.background_color != null or
                             style.outline_style != null or style.text_decoration_line == .underline or
@@ -11806,10 +11786,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             const owner_plan = &plans[grid];
                             if (owner_plan.flow_parent == null or owner_plan.grid_template == null or
                                 (owner_plan.style.position orelse .static) != .static or prefs.navigation_links or
-                                owner == 0 or !plans[owner-1].grid_direct_decimal_label or plans[owner-1].grid_owner != grid)
+                                owner == 0 or !plans[owner - 1].grid_direct_decimal_label or plans[owner - 1].grid_owner != grid)
                                 break :label null;
                             const pair = decimalBandRoster(doc, owner_plan.id - 1) orelse break :label null;
-                            if (pair.carrier != parent or plans[owner-1].id != pair.label + 1) break :label null;
+                            if (pair.carrier != parent or plans[owner - 1].id != pair.label + 1) break :label null;
                             break :label owner - 1;
                         };
                         if (host.id != parent + 1 or !dom.eq(doc.nodes[parent].value, "p") or
@@ -11986,24 +11966,25 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 var painted_style = computed;
                                 painted_style.style = style;
                                 const viewport: svg_shapes.Band = .{
-                                    .x=0,.y=0,.width=@as(f64,@floatFromInt(width_64))/unit,.height=@floatFromInt(height),
+                                    .x = 0,
+                                    .y = 0,
+                                    .width = @as(f64, @floatFromInt(width_64)) / unit,
+                                    .height = @floatFromInt(height),
                                 };
-                                const own_color = style.color orelse cascade.Color{.r=0,.g=0,.b=0};
-                                const primary = try attachBlockSvgPictureWithFill(proof_storage.allocator(), allocator,
-                                    doc,indexes,i,painted_style,own_color,sheet,viewport);
+                                const own_color = style.color orelse cascade.Color{ .r = 0, .g = 0, .b = 0 };
+                                const primary = try attachBlockSvgPictureWithFill(proof_storage.allocator(), allocator, doc, indexes, i, painted_style, own_color, sheet, viewport);
                                 if (style.color == null) {
                                     // A primitive currentColor only copies the
                                     // provided inherited color; there is no SVG
                                     // paint expression blending it. Two distinct
                                     // sentinel colors must produce identical inks
                                     // before we can omit ancestor color binding.
-                                    const white: cascade.Color = .{.r=255,.g=255,.b=255};
-                                    const check = try attachBlockSvgPictureWithFill(proof_storage.allocator(), allocator,
-                                        doc,indexes,i,painted_style,white,sheet,viewport);
+                                    const white: cascade.Color = .{ .r = 255, .g = 255, .b = 255 };
+                                    const check = try attachBlockSvgPictureWithFill(proof_storage.allocator(), allocator, doc, indexes, i, painted_style, white, sheet, viewport);
                                     if (primary.items().len != check.items().len) return error.UnprovenSvgPrimitiveStyle;
-                                    for (primary.items(),check.items()) |known,other| {
-                                        if (!std.meta.eql(known.paint,other.paint) or !std.meta.eql(known.stroke,other.stroke) or
-                                            !std.meta.eql(known.vector_lab,other.vector_lab))
+                                    for (primary.items(), check.items()) |known, other| {
+                                        if (!std.meta.eql(known.paint, other.paint) or !std.meta.eql(known.stroke, other.stroke) or
+                                            !std.meta.eql(known.vector_lab, other.vector_lab))
                                             return error.UnprovenSvgPrimitiveStyle;
                                     }
                                 }
@@ -12342,7 +12323,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
                         (if (admitted_flex_owner) |owner|
                             plans[owner].flex_row != null and box_parent != null and plans[owner].id == box_parent.? + 1
-                        else false) and
+                        else
+                            false) and
                         inertLegacyFlexLeaf(doc, i, indexes[i].element.?.attributes, style);
                     const direct_grid_heading_margin: ?u32 = heading_scope: {
                         const owner = grid_parent orelse break :heading_scope null;
@@ -12437,9 +12419,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         generated.first_letter == null and generated_scope_count == 0 and !unproved_direction)
                     {
                         if (prefs.offline_images) |images| {
-                            if (try attachCheckedRasterFigure(plans, &frontier.count, doc, indexes, sheet, i, &state, &style,
-                                variable_storage.allocator(), allocator, implied_shell, images, prefs.text_metrics.?, loaded_ahem))
-                            {
+                            if (try attachCheckedRasterFigure(plans, &frontier.count, doc, indexes, sheet, i, &state, &style, variable_storage.allocator(), allocator, implied_shell, images, prefs.text_metrics.?, loaded_ahem)) {
                                 states[i] = state;
                                 continue;
                             }
@@ -12509,8 +12489,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                                 if (!isDescendant(doc, j, i)) break;
                                 if (child.kind == .element and child.parent == @as(u16, @intCast(i)) and dom.eq(child.value, "picture"))
-                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed,
-                                        variable_storage.allocator(), allocator, implied_shell, images);
+                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed, variable_storage.allocator(), allocator, implied_shell, images);
                             }
                             break :picture null;
                         };
@@ -12637,7 +12616,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             }
                             if (nested_flex_holder) |parent| {
                                 if (contained_column_parent != null)
-                                    plans[owner].owned_contained_member=plans[parent].id;
+                                    plans[owner].owned_contained_member = plans[parent].id;
                                 plans[owner].flow_parent = parent;
                                 plans[owner].fit_auto_scroll = fit_auto_scroll;
                                 state.owner = null;
@@ -12712,7 +12691,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         !is_multicol and !is_float and !clear and position == .static and
                         (style.display orelse .block) == .block and !generated.active() and generated.first_letter == null and
                         fixedSubtreeStyle(style) and (if (state.owner) |owner|
-                            plans[owner].owned_marker_free_list and node.parent != null and plans[owner].id == node.parent.? + 1 else false);
+                        plans[owner].owned_marker_free_list and node.parent != null and plans[owner].id == node.parent.? + 1
+                    else
+                        false);
                     if (owned_plain_list or owned_plain_item) {
                         // UL/OL use UA block display; a marker-free LI
                         // has the same ordinary principal block content.
@@ -13525,9 +13506,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const shape = provider.position_decimal_label orelse return error.UnsupportedInlineBandScope;
                 const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
                 const face = shape(provider.ctx, .{
-                    .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
-                    .text = text, .ligatures = strut.style.font_variant_ligatures orelse .normal,
-                    .features = usedFontFeatures(strut), .measure_outline_run_ink = true,
+                    .family = strut.style.font_family,
+                    .font_px = strut.font_px,
+                    .weight = weightFor(strut),
+                    .text = text,
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .features = usedFontFeatures(strut),
+                    .measure_outline_run_ink = true,
                 }, positions) orelse return error.UnsupportedInlineBandScope;
                 stored.* = try metricsWithLineHeight(strut, face);
                 if (stored.advanceY() != (if (strut.font_px == 32) @as(u32, 40 * 64) else 60 * 64))
@@ -13541,7 +13526,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     return error.UnsupportedInlineBandScope;
                 stored.face.positioned_inline_ink = .{
                     .above = @intCast(@max(@as(i64, 0), -@as(i64, ink.top_64))),
-                    .below = @intCast(@max(0, ink.bottom_64)), .right = @intCast(ink.right_64),
+                    .below = @intCast(@max(0, ink.bottom_64)),
+                    .right = @intCast(ink.right_64),
                 };
                 stored.calibrated_baseline_64 = calibrated.above;
                 positioned_runs[plan_index] = positions;
@@ -13557,9 +13543,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const position = provider.position_ascii orelse return error.UnsupportedOrdinaryBolderText;
                 const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
                 const face = position(provider.ctx, .{
-                    .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
-                    .ligatures = strut.style.font_variant_ligatures orelse .normal, .features = usedFontFeatures(strut),
-                    .text = text, .measure_outline_run_ink = true,
+                    .family = strut.style.font_family,
+                    .font_px = strut.font_px,
+                    .weight = weightFor(strut),
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .features = usedFontFeatures(strut),
+                    .text = text,
+                    .measure_outline_run_ink = true,
                 }, positions) orelse return error.UnsupportedOrdinaryBolderText;
                 if (face.capture_inline_band_role != .bolder_24_authentic_700)
                     return error.UnsupportedOrdinaryBolderText;
@@ -13578,7 +13568,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     return error.UnsupportedOrdinaryBolderText;
                 stored.face.positioned_inline_ink = .{
                     .above = @intCast(@max(@as(i64, 0), -@as(i64, ink.top_64))),
-                    .below = @intCast(@max(0, ink.bottom_64)), .right = @intCast(ink.right_64),
+                    .below = @intCast(@max(0, ink.bottom_64)),
+                    .right = @intCast(ink.right_64),
                 };
                 stored.calibrated_baseline_64 = calibrated.above;
                 positioned_runs[plan_index] = positions;
@@ -13946,7 +13937,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .columns = plan.columns,
             .flow_root = plan.flow_root,
             .clip_contained_child_overflow = plan.paint_containment,
-            .owned_contained_child = if (plan.owned_contained_column) |contract| @as(u32,contract.source_child)+1 else null,
+            .owned_contained_child = if (plan.owned_contained_column) |contract| @as(u32, contract.source_child) + 1 else null,
             .owned_contained_parent = plan.owned_contained_member,
             .floating = switch (plan.style.float orelse .none) {
                 .none => null,
@@ -13997,7 +13988,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .flex_item = plan.flex_item,
             .owned_column_flex_text = if (plan.owned_column_heading_text)
                 .{ .source = plan.id, .parent = plans[plan.admitted_flex_owner.?].id }
-            else null,
+            else
+                null,
             .precise_ordinary_row = plan.primary_flex_row,
             .precise_ordinary_text = if (plan.sticky_row_action_text) true else if (plan.flow_parent) |parent|
                 fixed_stock_interaction and metrics != null and text.len != 0 and !plan.block and !plan.flex_item and
@@ -14140,7 +14132,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             blocks[group.owner].replaced_line = .{ .width_64 = group.measured.width_64, .height_64 = group.measured.height_64 };
         }
     }
-    if (frontier.search_plate) |plate| blocks[plate.owner].sticky_centered_control=&plate.basis;
+    if (frontier.search_plate) |plate| blocks[plate.owner].sticky_centered_control = &plate.basis;
     if (frontier.adjacent_desktop) |stage| blocks[stage.marker].sticky_adjacent_nav = stage.basis;
     if (frontier.paired_anchor) |stage| blocks[stage.marker].owned_paired_cta_row = &stage.row;
     if (frontier.icon_control) |staged| {
@@ -14323,10 +14315,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                         return error.UnsupportedStickyFlexScope;
                     sticky_flex_owners[i] = parent;
                 } else if (block.sticky_centered_control != null) {
-                    if (!plans[parent].sticky_fill_row or block.text.len!=0 or block.content_width!=null or block.content_height!=null or
-                        plan.navigation_href!=null or placement.position!=.static or placement.level!=null)
+                    if (!plans[parent].sticky_fill_row or block.text.len != 0 or block.content_width != null or block.content_height != null or
+                        plan.navigation_href != null or placement.position != .static or placement.level != null)
                         return error.UnprovenOwnedSearch;
-                    sticky_flex_owners[i]=parent;
+                    sticky_flex_owners[i] = parent;
                 } else if (block.sticky_adjacent_nav) |basis| {
                     const stage = frontier.adjacent_desktop orelse return error.UnprovedAdjacentDesktopOwner;
                     if (stage.marker != i or stage.basis != basis or basis.parent != plans[parent].id or basis.owner != plan.id or
@@ -14337,8 +14329,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 } else if (plan.sticky_single_text_child != null or plan.sticky_row_action_text) {
                     if (placement.position != .static or placement.level != null or plan.generated or
                         (if (plan.sticky_row_action_text) plans[parent].sticky_single_text_child != @as(u16, @intCast(plan.id - 1)) or
-                            block.text.len == 0 or block.font == null or block.flex_row != null
-                        else !plans[parent].sticky_intrinsic_member or block.text.len != 0 or block.flex_row == null))
+                            block.text.len == 0 or block.font == null or block.flex_row != null else !plans[parent].sticky_intrinsic_member or block.text.len != 0 or block.flex_row == null))
                         return error.UnprovenStickyActionRow;
                     sticky_flex_owners[i] = parent;
                 } else if (plans[parent].sticky_nested_row or plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) {
@@ -14349,8 +14340,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                             plan.navigation_href != null or plan.svg_picture != null or plan.inline_svg_line != null or
                             block.grid_template != null or placement.position != .static or placement.level != null or
                             (block.flex_sizing orelse layout.FlexSizing{}).order != 0 or
-                            (if (nested) block.flex_row == null or block.content_width != null or block.content_height != null
-                            else block.flex_row != null or block.content_width == null or block.content_height == null))
+                            (if (nested) block.flex_row == null or block.content_width != null or block.content_height != null else block.flex_row != null or block.content_width == null or block.content_height == null))
                             return error.UnsupportedStickyFlexScope;
                     }
                     sticky_flex_owners[i] = parent;
@@ -14483,7 +14473,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 blocks[child].margin.top < 0 or blocks[child].margin.bottom < 0 or p.flow_root or
                 p.floating != null or p.clear_float != .none or p.grid_template != null or p.flex_row != null)
                 return error.UnsupportedIsolationScope;
-            for (blocks[parent+1 .. child]) |sibling|
+            for (blocks[parent + 1 .. child]) |sibling|
                 if (sibling.flow_parent == parent) return error.UnsupportedIsolationScope;
             blocks[parent].allow_nested_leading_margin = true;
             child = parent;
@@ -14663,8 +14653,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         var final_flow = flow;
         final_flow.svg_origins = &next.positioned_svg_origins;
         break :positioned_layout try final_flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic);
-    } else
-        try layout.layout(blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines);
+    } else try layout.layout(blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines);
     // The current square color emitter needs an integral horizontal
     // edge; precise transparent text can still use the native px64 track.
     for (plans[0..frontier.count], geometry[0..frontier.count]) |plan, box| {
@@ -14741,7 +14730,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 used.max.y > @as(i64, options.height) * unit)
                 return error.UnsupportedTranslationPrecision;
             box.rect = .{
-                .x = @intCast(@divExact(used.min.x, unit)), .y = @intCast(@divExact(used.min.y, unit)),
+                .x = @intCast(@divExact(used.min.x, unit)),
+                .y = @intCast(@divExact(used.min.y, unit)),
                 .width = @intCast(@divExact(used.max.x - used.min.x, unit)),
                 .height = @intCast(@divExact(used.max.y - used.min.y, unit)),
             };
@@ -14774,8 +14764,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
     }
     for (plans[0..frontier.count], 0..) |host_plan, host_index| if (host_plan.owned_contained_column) |contained| {
-        try OwnedContainedColumn.certify(doc,plans[0..frontier.count],blocks[0..frontier.count],geometry[0..frontier.count],
-            options,host_index,contained);
+        try OwnedContainedColumn.certify(doc, plans[0..frontier.count], blocks[0..frontier.count], geometry[0..frontier.count], options, host_index, contained);
     };
     for (plans[0..frontier.count], 0..) |host_plan, host_index| {
         if (!host_plan.paint_containment) continue;
@@ -14846,7 +14835,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (row.precise != null or !(if (version_row) containsVersionRect(wrapper, row) else containmentRect(wrapper.rect, row.rect))) return error.UnsupportedStickyFlexScope;
         for (sticky_flex_owners[0..frontier.count], geometry[0..frontier.count], plans[0..frontier.count]) |parent, item, member| {
             if (parent != i) continue;
-            const exact_version_width = (if(frontier.search_plate) |plate| member.id==plans[plate.owner].id else false) or
+            const exact_version_width = (if (frontier.search_plate) |plate| member.id == plans[plate.owner].id else false) or
                 (if (frontier.adjacent_desktop) |stage| member.id == plans[stage.marker].id else false) or member.sticky_single_text_child != null or (member.sticky_intrinsic_member and
                 for (plans[0..frontier.count], sticky_flex_owners[0..frontier.count]) |child, member_parent| {
                     if (member_parent != null and plans[member_parent.?].id == member.id and child.sticky_single_text_child != null) break true;
@@ -14909,8 +14898,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 box.actionable or inline_w != inline_content or
                 badge.source >= doc.nodes.len or doc.nodes[badge.source].parent != @as(u16, @intCast(plan.id - 1)))
                 return error.UnsupportedOrderedBadgeGeometry;
-            const used = try badge.geometry.resolve(.{ .x = inline_x, .y = block_axis.y_64,
-                .w = inline_w, .h = block_axis.height_64 });
+            const used = try badge.geometry.resolve(.{ .x = inline_x, .y = block_axis.y_64, .w = inline_w, .h = block_axis.height_64 });
             if (used.border.y < options.height * layout.subpixels_per_px)
                 return error.UnprovedOrderedBadgePaint;
         }
@@ -15014,8 +15002,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             const strut = ownerComputed(plan, states, body_strut);
             const exact_inline = if (box.horizontal) |exact| exact.content_px64 else box.rect.width * layout.subpixels_per_px;
             paragraph_positions = try proveCappedParagraphLines(variable_storage.allocator(), provider, .{
-                .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
-                .features = usedFontFeatures(strut), .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                .family = strut.style.font_family,
+                .font_px = strut.font_px,
+                .weight = weightFor(strut),
+                .features = usedFontFeatures(strut),
+                .ligatures = strut.style.font_variant_ligatures orelse .normal,
                 .text = block.text,
             }, next.lines[box.first_line..][0..box.line_count], exact_inline);
         };
@@ -15052,9 +15043,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const strut = ownerComputed(plan, states, body_strut);
                 const face = if (block.font) |f| f.face.face_id else return error.UnsupportedCapturedAsciiWrapping;
                 try proveCapturedAsciiWrapInScope(provider, .{
-                    .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
+                    .family = strut.style.font_family,
+                    .font_px = strut.font_px,
+                    .weight = weightFor(strut),
                     .letter_spacing_px = plan.style.letter_spacing orelse 0,
-                    .ligatures = strut.style.font_variant_ligatures orelse .normal, .features = usedFontFeatures(strut),
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .features = usedFontFeatures(strut),
                     .text = block.text,
                 }, positions, next.lines[box.first_line..][0..box.line_count], face, summary_wrap);
                 // Keep the measured line box and text origins intact. A
@@ -15155,8 +15149,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     bytes.len == 0 or bytes.len > next.rgb8_background_source.len or next.rgb8_background_size != 0)
                     return error.UnprovedOwnedRgb8Background;
                 const source_size = try cascade.StaticBackground.IndexedPng.rgb8Dimensions(bytes);
-                const placement = (try static_svg_background.positionOpaqueRgb8(plan.style, box.rect, source_size,
-                    plan.paint_font_px, plan.paint_root_font_px)) orelse break :bg null;
+                const placement = (try static_svg_background.positionOpaqueRgb8(plan.style, box.rect, source_size, plan.paint_font_px, plan.paint_root_font_px)) orelse break :bg null;
                 @memcpy(next.rgb8_background_source[0..bytes.len], bytes);
                 next.rgb8_background_size = @intCast(bytes.len);
                 next.background_svgs[i] = .{ .owned_rgb8 = .{ .owner = id, .rect = box.rect, .placement = placement } };
@@ -15306,7 +15299,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
 
                 // Do not reorder overlapping child effects. A generated
                 // image is only projectable onto a disjoint lane here.
-                for (plans[i + 1 .. frontier.count], i + 1 ..) |child, child_i| {
+                for (plans[i + 1 .. frontier.count], i + 1..) |child, child_i| {
                     if (child.grid_owner != i) continue;
                     const child_box = geometry[child_i];
                     if (child.generated or child_box.actionable or child.style.background_color != null or hasBackgroundImage(child.style) or
@@ -15330,13 +15323,16 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     defer tile.free(allocator);
                     if (tile.pixels.len > 4096 or next.card_raster_count >= next.card_rasters.len or tile.pixels.len > next.card_pixels.len - next.card_pixels_used)
                         return error.UnsupportedIndexedPngPaint;
-                    const dst = try static_svg_background.positionIndexed(piece.style, target, tile.width, tile.height,
-                        plan.paint_font_px, plan.paint_root_font_px);
+                    const dst = try static_svg_background.positionIndexed(piece.style, target, tile.width, tile.height, plan.paint_font_px, plan.paint_root_font_px);
                     const start = next.card_pixels_used;
                     @memcpy(next.card_pixels[start..][0..tile.pixels.len], tile.pixels);
                     next.card_pixels_used += tile.pixels.len;
                     next.card_rasters[next.card_raster_count] = .{
-                        .owner = @intCast(i), .start = @intCast(start), .width = tile.width, .height = tile.height, .dest = dst,
+                        .owner = @intCast(i),
+                        .start = @intCast(start),
+                        .width = tile.width,
+                        .height = tile.height,
+                        .dest = dst,
                     };
                     next.card_raster_count += 1;
                     continue;
@@ -15545,11 +15541,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             const height = if (box.precise) |v| v.height_64 else box.rect.height * layout.subpixels_per_px;
             if (box.actionable or height == 0 or css_len == 0) return error.UnsupportedSvgFlexViewport;
             const measured = states[svg.source].computed;
-            const picture = try attachBlockSvgPictureWithFill(proof_storage.allocator(), allocator,
-                doc, indexes, svg.source, measured, measured.style.color, sheet, .{
-                    .x = 0, .y = 0, .width = @as(f64, @floatFromInt(horizontal.width_px64)) / layout.subpixels_per_px,
-                    .height = @as(f64, @floatFromInt(height)) / layout.subpixels_per_px,
-                });
+            const picture = try attachBlockSvgPictureWithFill(proof_storage.allocator(), allocator, doc, indexes, svg.source, measured, measured.style.color, sheet, .{
+                .x = 0,
+                .y = 0,
+                .width = @as(f64, @floatFromInt(horizontal.width_px64)) / layout.subpixels_per_px,
+                .height = @as(f64, @floatFromInt(height)) / layout.subpixels_per_px,
+            });
             try next.appendSvg(i, picture, false);
             next.svg_graphics[i].?.exact_block_viewport = true;
         }
@@ -15628,8 +15625,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 if (owner >= i or plans[owner].rounded_svg_child != plan.id - 1 or !plan.flex_item or
                     plan.inline_svg_line != null or !std.meta.eql(geometry[owner].rect, next.boxes[owner].geometry.rect) or
                     (if (geometry[owner].horizontal) |axis| !plans[owner].sticky_svg_anchor or
-                        axis.x_px64 != geometry[owner].rect.x * 64 or axis.width_px64 != geometry[owner].rect.width * 64
-                    else false) or geometry[owner].precise != null or
+                        axis.x_px64 != geometry[owner].rect.x * 64 or axis.width_px64 != geometry[owner].rect.width * 64 else false) or geometry[owner].precise != null or
                     geometry[owner].visible == null or !std.meta.eql(geometry[owner].visible.?, geometry[owner].rect) or
                     geometry[owner].rect.x + geometry[owner].rect.width > options.width or
                     box.rect.x < geometry[owner].rect.x or box.rect.y < geometry[owner].rect.y or
@@ -15671,7 +15667,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     const slot = next.clipped_svg_label_count;
                     next.clipped_svg_labels[slot] = .{
                         .source_node = @as(u32, @intCast(label)) + 1,
-                        .x_64 = start_px64, .y_64 = center_px64,
+                        .x_64 = start_px64,
+                        .y_64 = center_px64,
                     };
                     next.clipped_svg_label_count += 1;
                     next.svg_graphics[i].?.clipped_label_index = slot;
@@ -15713,7 +15710,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         try table.publish(next, geometry[0..frontier.count], blocks[0..frontier.count], options);
     }
     if (frontier.control_group) |group| try group.publish(next, geometry[group.owner], options);
-    if (frontier.search_plate) |plate| try plate.publish(next,geometry[plate.owner],options,prefs.text_metrics.?);
+    if (frontier.search_plate) |plate| try plate.publish(next, geometry[plate.owner], options, prefs.text_metrics.?);
     if (frontier.adjacent_desktop) |stage| try stage.stage.publishPaint(next, doc, stage.marker, options);
     // The existing complete isolation/source ledger must still assert
     // every published piece. No exception for this group or Search.
@@ -15754,7 +15751,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const iso = plan.nested_isolation_svg_host orelse continue;
         if (plan.flex_row == null) continue;
         var seen: usize = 0;
-        for (plans[owner+1..frontier.count]) |child| {
+        for (plans[owner + 1 .. frontier.count]) |child| {
             if (child.admitted_flex_owner != owner or child.svg_replaced_column_height_64 == null) continue;
             if (child.nested_isolation_svg_host != iso) return error.UnsupportedIsolationScope;
             seen += 1;
@@ -15762,15 +15759,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (seen != 1) return error.UnsupportedIsolationScope;
     }
     if (frontier.paired_anchor) |stage| {
-        fixed_owned_count += try stage.publish(next,doc,plans[0..frontier.count],options,fixed_stock_interaction,
-            prefs.navigation_links,fixed_owned_paints[fixed_owned_count..]);
+        fixed_owned_count += try stage.publish(next, doc, plans[0..frontier.count], options, fixed_stock_interaction, prefs.navigation_links, fixed_owned_paints[fixed_owned_count..]);
     }
     // No later ad-hoc suffix may describe paint inside a separately
     // certified containment context without its own scoped material proof.
     for (plans[0..frontier.count]) |host| if (host.owned_contained_column != null) {
         for (next.boxes[frontier.count..next.result.boxes_written]) |late| {
-            if (late.source_node==0 or late.source_node>doc.nodes.len or
-                isDescendant(doc,late.source_node-1,host.id-1))
+            if (late.source_node == 0 or late.source_node > doc.nodes.len or
+                isDescendant(doc, late.source_node - 1, host.id - 1))
                 return error.UnsupportedContainmentScope;
         }
     };
@@ -15815,9 +15811,7 @@ const MaskAttrs = struct {
     user_contents: bool = false,
 
     fn boxValue(v: MaskAttrs) !SvgIntegralMask.Box {
-        return .{ .x = v.box[0] orelse return error.UnprovedIntegralSvgMask, .y = v.box[1] orelse return error.UnprovedIntegralSvgMask,
-            .width = std.math.cast(u16, v.box[2] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask,
-            .height = std.math.cast(u16, v.box[3] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask };
+        return .{ .x = v.box[0] orelse return error.UnprovedIntegralSvgMask, .y = v.box[1] orelse return error.UnprovedIntegralSvgMask, .width = std.math.cast(u16, v.box[2] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask, .height = std.math.cast(u16, v.box[3] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask };
     }
 };
 fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, owned_style: ?[]const u8) !MaskAttrs {
@@ -15854,7 +15848,7 @@ fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, o
             out.ink = .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = rgb[3] };
         } else if (is_target and dom.eq(attribute.name, "mask") and out.link == null) {
             if (!std.mem.startsWith(u8, attribute.value, "url(#") or !std.mem.endsWith(u8, attribute.value, ")")) return error.UnprovedIntegralSvgMask;
-            out.link = attribute.value[5..attribute.value.len - 1];
+            out.link = attribute.value[5 .. attribute.value.len - 1];
         } else return error.UnprovedIntegralSvgMask;
     }
     if ((owned_style != null) != saw_owned_style) return error.UnprovedIntegralSvgMask;
@@ -15896,7 +15890,8 @@ fn integralMaskTopology(doc: dom.Document) ?IntegralMaskTopology {
         } else {
             if (!dom.eq(node.value, "rect") or target != null) return null;
             if (node.parent == tree[4] and count < shapes.len) {
-                shapes[count] = @intCast(i); count += 1;
+                shapes[count] = @intCast(i);
+                count += 1;
             } else if (node.parent == tree[2]) {
                 target = @intCast(i);
             } else return null;
@@ -15917,9 +15912,7 @@ fn maskInlineOwner(doc: dom.Document, indexes: []const NodeInfo) ?svg_mask_inlin
     return .{ .node = owner, .raw = raw, .mode = mode };
 }
 
-noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-    sheet: *const cascade.Program, opt: layout.Options, out: *Frame, owned_inline: ?svg_mask_inline.Witness) !bool
-{
+noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, out: *Frame, owned_inline: ?svg_mask_inline.Witness) !bool {
     if (opt.scroll_y != 0 or @as(u64, opt.width) * opt.height > 100_000) return false;
     const topology = integralMaskTopology(doc) orelse return false;
     const tree = topology.tree;
@@ -15949,29 +15942,31 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
                 } else return false;
             }
         } else resource = try maskAttrs(e.attributes, true, false, if (owned_inline) |w| w.raw else null);
-        states[i] = try proveMaskComputed(alloc, arena, sheet, indexes, idx, ancestors[0..i], if (i == 0) .{} else states[i-1],
-            i == 4 and owned_inline != null);
+        states[i] = try proveMaskComputed(alloc, arena, sheet, indexes, idx, ancestors[0..i], if (i == 0) .{} else states[i - 1], i == 4 and owned_inline != null);
         var clean = states[i].style;
         try checkTableTypography(&clean);
         if (i == 0) root = states[0];
         if (i == 1) {
             for ([_]@TypeOf(clean.margin_left){ clean.margin_left, clean.margin_right, clean.margin_top, clean.margin_bottom }) |m|
                 if (m == null or try tableMargin(m) != 0) return false;
-            clean.margin_left=null; clean.margin_right=null; clean.margin_top=null; clean.margin_bottom=null;
+            clean.margin_left = null;
+            clean.margin_right = null;
+            clean.margin_top = null;
+            clean.margin_bottom = null;
             canvas = clean.background_color orelse return false;
             if (canvas.a != 255) return false;
             clean.background_color = null;
         }
         if (i == 2) {
             if (!(peelOverflow(&clean, .hidden) orelse return false)) return false;
-            host = try peelRect(&clean, .{ .x=0,.y=0,.width=opt.width*64,.height=opt.height*64 }, opt);
+            host = try peelRect(&clean, .{ .x = 0, .y = 0, .width = opt.width * 64, .height = opt.height * 64 }, opt);
         }
         if (!std.meta.eql(clean, cascade.Style{})) return false;
-        var j=i;
-        while(j>0):(j-=1) ancestors[j]=ancestors[j-1];
-        ancestors[0]=e;
+        var j = i;
+        while (j > 0) : (j -= 1) ancestors[j] = ancestors[j - 1];
+        ancestors[0] = e;
     }
-    if (!host_view or host.width != 24*64 or host.height != 24*64 or !resource.user_mask or !resource.user_contents) return false;
+    if (!host_view or host.width != 24 * 64 or host.height != 24 * 64 or !resource.user_mask or !resource.user_contents) return false;
     const head_node = topology.head;
     if (!integralMaskHeadIsInert(doc, indexes, head_node)) return false;
     try peelMetadata(alloc, arena, doc, indexes, sheet, tree[0], head_node, root);
@@ -15986,9 +15981,15 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
     const dst_node = topology.target;
     const dest = try rectMaskSubject(alloc, arena, sheet, indexes, dst_node, dst_parent, states[2], true);
     if (!std.mem.eql(u8, dest.link orelse return false, id) or (dest.ink orelse return false).r != 255) return false;
-    var paint: SvgIntegralMaskPaint = .{ .host_node=tree[2],.resource_node=tree[4],.consumer_node=dst_node, .mode = if (owned_inline) |w| w.mode else resource.mode orelse return false,
-        .host_origin = .{ .x = std.math.cast(u16,@divExact(host.x,64)) orelse return false, .y = std.math.cast(u16,@divExact(host.y,64)) orelse return false },
-        .mask_region = try resource.boxValue(), .target = try dest.boxValue(), .count = count,
+    var paint: SvgIntegralMaskPaint = .{
+        .host_node = tree[2],
+        .resource_node = tree[4],
+        .consumer_node = dst_node,
+        .mode = if (owned_inline) |w| w.mode else resource.mode orelse return false,
+        .host_origin = .{ .x = std.math.cast(u16, @divExact(host.x, 64)) orelse return false, .y = std.math.cast(u16, @divExact(host.y, 64)) orelse return false },
+        .mask_region = try resource.boxValue(),
+        .target = try dest.boxValue(),
+        .count = count,
     };
     for (topology.shapes[0..count], 0..) |idx, i| {
         const p = try rectMaskSubject(alloc, arena, sheet, indexes, idx, src_parent, states[4], false);
@@ -15997,13 +15998,12 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
         paint.shapes[i] = .{ .box = try p.boxValue(), .gray = ink.r, .alpha = ink.a };
     }
     if (!paint.ownsOrderedSources()) return false;
-    out.canvas_color=canvas;
-    out.body_geometry=.{.x=0,.y=0,.width=opt.width,.height=0};
-    out.result.document_height=opt.height;
-    out.svg_integral_mask=paint;
+    out.canvas_color = canvas;
+    out.body_geometry = .{ .x = 0, .y = 0, .width = opt.width, .height = 0 };
+    out.result.document_height = opt.height;
+    out.svg_integral_mask = paint;
     return true;
 }
-
 
 // Do not ignore arbitrary document/head metadata. This initial standalone
 // lane admits plain inline style/title and an optional UTF-8 declaration,
@@ -16026,35 +16026,29 @@ fn integralMaskHeadIsInert(doc: dom.Document, indexes: []const NodeInfo, head: u
     return true;
 }
 
-noinline fn rectMaskSubject(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program,
-    indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, target: bool) !MaskAttrs
-{
-    const e=indexes[idx].element orelse return error.UnprovedIntegralSvgMask;
-    const computed=try proveMaskComputed(alloc,arena,sheet,indexes,idx,parents,state,false);
-    var clean=computed.style;
+noinline fn rectMaskSubject(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program, indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, target: bool) !MaskAttrs {
+    const e = indexes[idx].element orelse return error.UnprovedIntegralSvgMask;
+    const computed = try proveMaskComputed(alloc, arena, sheet, indexes, idx, parents, state, false);
+    var clean = computed.style;
     try checkTableTypography(&clean);
-    if (!std.meta.eql(clean,cascade.Style{})) return error.UnprovedIntegralSvgMask;
-    return maskAttrs(e.attributes,false,target,null);
+    if (!std.meta.eql(clean, cascade.Style{})) return error.UnprovedIntegralSvgMask;
+    return maskAttrs(e.attributes, false, target, null);
 }
 
-noinline fn proveMaskComputed(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program,
-    indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, entire_inline_is_owned: bool) !cascade.Computed
-{
-    const item=indexes[idx];
+noinline fn proveMaskComputed(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program, indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, entire_inline_is_owned: bool) !cascade.Computed {
+    const item = indexes[idx];
     if (item.attrs.hidden) return error.UnprovedIntegralSvgMask;
-    const e=item.element orelse return error.UnprovedIntegralSvgMask;
+    const e = item.element orelse return error.UnprovedIntegralSvgMask;
     // Precisely the parsed owned family was consumed by the native mask mode.
     // Keep the actual e.attributes, including style, visible to selectors.
     const inline_for_generic = if (entire_inline_is_owned) null else item.attrs.style;
-    const computed=try sheet.computeResolvedWithScratchForRender(e,parents,inline_for_generic,state,arena,alloc);
-    const generated=try observeGenerated(sheet,e,parents,computed,alloc);
+    const computed = try sheet.computeResolvedWithScratchForRender(e, parents, inline_for_generic, state, arena, alloc);
+    const generated = try observeGenerated(sheet, e, parents, computed, alloc);
     if (computed.background_color_paint != null or generated.active() or generated.first_letter != null) return error.UnprovedIntegralSvgMask;
     return computed;
 }
 
-noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-    sheet: *const cascade.Program, opt: layout.Options, out: *Frame) !bool
-{
+noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, out: *Frame) !bool {
     if (opt.scroll_y != 0 or @as(u64, opt.width) * opt.height > 100_000) return false;
     var head: ?u16 = null;
     var tree: [5]u16 = undefined;
@@ -16128,7 +16122,10 @@ noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator
     for (0..values.len) |i| try checkTableTypography(&values[i]);
     for ([_]@TypeOf(values[1].margin_left){ values[1].margin_left, values[1].margin_right, values[1].margin_top, values[1].margin_bottom }) |margin|
         if (margin == null or try tableMargin(margin) != 0) return false;
-    values[1].margin_left = null; values[1].margin_right = null; values[1].margin_top = null; values[1].margin_bottom = null;
+    values[1].margin_left = null;
+    values[1].margin_right = null;
+    values[1].margin_top = null;
+    values[1].margin_bottom = null;
     const bg = values[1].background_color orelse return false;
     if (bg.a != 255 or !white) return false;
     values[1].background_color = null;
@@ -16139,7 +16136,10 @@ noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator
     const scope: SvgRectSource.Scope = .{
         .host = .{ .x = @as(f64, @floatFromInt(host.x)) / 64, .y = @as(f64, @floatFromInt(host.y)) / 64, .width = @as(f64, @floatFromInt(host.width)) / 64, .height = @as(f64, @floatFromInt(host.height)) / 64 },
         .view_box = .{ .x = band.x, .y = band.y, .width = band.width, .height = band.height },
-        .clip = .overflow_hidden_rectangle, .unit_identity_axes = true, .sole_flat_unstroked_group_primitive = true, .unmasked = true,
+        .clip = .overflow_hidden_rectangle,
+        .unit_identity_axes = true,
+        .sole_flat_unstroked_group_primitive = true,
+        .unmasked = true,
         .shape = .{ .opaque_white_rect = .{ .x = attrs[0] orelse return false, .y = attrs[1] orelse return false, .width = attrs[2] orelse return false, .height = attrs[3] orelse return false } },
         .filter = .black_0_1_sigma2_opacity_04,
     };
@@ -16507,7 +16507,7 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
                 token.* = .{ .id = id, .text = bytes };
             }
         } else tokens[0] = .{ .id = text[s].?.source, .text = text[s].?.bytes };
-        line.* = .{ .id = ids[s], .parent = ids[15], .tokens = tokens[0 .. if (token_code) row.count else 1], .min_block_64 = 20 * step_p };
+        line.* = .{ .id = ids[s], .parent = ids[15], .tokens = tokens[0..if (token_code) row.count else 1], .min_block_64 = 20 * step_p };
     }
     const tx = StepMeasure{ .fonts = &fonts, .d = .{ .item = ids[7], .heading = ids[8], .paragraph = ids[9], .anchor = ids[10], .width = 0, .heading_block = 24 * step_p, .heading_after = 8 * step_p, .line_strut = 28 * step_p, .underline = true, .underline_offset = 3 * step_p, .underline_thickness = step_p, .authored_href = step_href.? }, .runs = &runs, .code = .{ .item = ids[11], .shell = ids[12], .header = ids[13], .port = ids[14], .code = ids[15], .used_inline = 0, .shell_inline_pad = 4 * step_p, .shell_block_pad = 4 * step_p, .measured_header_block = (20 + 2 + 6) * step_p, .port_inline_pad = 20 * step_p, .port_block_pad = 20 * step_p, .line_strut = 20 * step_p, .no_soft_wrap = true, .true_overflow_auto = true }, .code_lines = &code_lines, .token_code = token_code, .badge_h = 28 * step_p };
     const items = [3]step_grid.Source{
@@ -16570,8 +16570,7 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
         return error.UnprovedStepsTypography;
     try stepWriteLeaf(out, 9, boxset[9], computed[13], text[13].?.bytes, &fonts, 12 * step_p, 2 * step_p);
     for (12..14, 16..18, 0..2) |slot, source, i| {
-        if (token_code) try stepWriteSyntaxLine(out, slot, boxset[slot], &token_rows[i], &fonts, code_pos[i].text_width)
-        else try stepWriteLeaf(out, slot, boxset[slot], computed[source], text[source].?.bytes, &fonts, 0, 0);
+        if (token_code) try stepWriteSyntaxLine(out, slot, boxset[slot], &token_rows[i], &fonts, code_pos[i].text_width) else try stepWriteLeaf(out, slot, boxset[slot], computed[source], text[source].?.bytes, &fonts, 0, 0);
         if (clip_glyphs) {
             const r = boxset[10];
             out.boxes[slot].line_scroll_clip = .{ .port_slot = 10, .viewport = .{ .x = r[0], .y = r[1], .w = r[2], .h = r[3] } };
@@ -16837,7 +16836,7 @@ noinline fn standalonePassiveClipboard(alloc: std.mem.Allocator, arena: std.mem.
     const w = head.width orelse return reject;
     const top = head.margin_top orelse return reject;
     if (head.position != .relative or w != .px or w.px <= 56 or w.px > opt.width or
-        top != .px or top.px < 4 or top.px > layout.max_viewport_axis or @as(u32,@intCast(top.px)) + 28 > opt.height) return reject;
+        top != .px or top.px < 4 or top.px > layout.max_viewport_axis or @as(u32, @intCast(top.px)) + 28 > opt.height) return reject;
     const plate = head.background_color orelse return reject;
     head.position = null;
     head.width = null;
@@ -16918,16 +16917,15 @@ noinline fn standalonePassiveClipboard(alloc: std.mem.Allocator, arena: std.mem.
         svg.opacity = null;
         try badgeNeutralStyle(svg);
         // Both paths (even the nonpainting one) must be fully admitted.
-        picture.* = try attachBlockSvgPictureWithFill(arena, alloc, doc, indexes, ids[i], css[i],
-            css[6].style.color, sheet, .{ .x = 0, .y = 0, .width = 16, .height = 16 });
-        if (!std.meta.eql(picture.*.view_box, svg_shapes.Band{ .x=0,.y=0,.width=16,.height=16 }) or picture.*.count != 1)
+        picture.* = try attachBlockSvgPictureWithFill(arena, alloc, doc, indexes, ids[i], css[i], css[6].style.color, sheet, .{ .x = 0, .y = 0, .width = 16, .height = 16 });
+        if (!std.meta.eql(picture.*.view_box, svg_shapes.Band{ .x = 0, .y = 0, .width = 16, .height = 16 }) or picture.*.count != 1)
             return reject;
         const path = picture.*.items()[0];
         if (path.oval != null or path.paint.a != 0 or path.stroke == null or path.stroke.?.width != 1 or path.stroke.?.ink.a == 0) return reject;
     }
     const shown = visible orelse return reject;
 
-    const y: u32 = @as(u32,@intCast(top.px)) * 64;
+    const y: u32 = @as(u32, @intCast(top.px)) * 64;
     const right = w.px * 64;
     const button_box: StepRect = .{ right - 32 * 64, y - 4 * 64, 32 * 64, 32 * 64 };
     const icon: StepRect = .{ button_box[0] + 8 * 64, button_box[1] + 8 * 64, 16 * 64, 16 * 64 };
@@ -17155,161 +17153,163 @@ fn badgeMargin64(v: ?cascade.MarginLength) ?u32 {
         else => null,
     };
 }
-noinline fn bindCalibratedPeel(alloc:std.mem.Allocator, arena:std.mem.Allocator, doc:dom.Document, indexes:[]const NodeInfo,
-    sheet:*const cascade.Program, opt:layout.Options, out:*Frame) !bool
-{
-    if (opt.scroll_y != 0 or @as(u64,opt.width)*opt.height>100_000) return false;
-    var root:?u16=null;
-    var body:?u16=null;
-    var head:?u16=null;
-    var divs:[3]u16=undefined;
-    var len:usize=0;
-    for(doc.nodes,0..) |node,i| {
+noinline fn bindCalibratedPeel(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, out: *Frame) !bool {
+    if (opt.scroll_y != 0 or @as(u64, opt.width) * opt.height > 100_000) return false;
+    var root: ?u16 = null;
+    var body: ?u16 = null;
+    var head: ?u16 = null;
+    var divs: [3]u16 = undefined;
+    var len: usize = 0;
+    for (doc.nodes, 0..) |node, i| {
         if (node.kind == .text) {
-            if (dom.trim(node.value).len!=0 and
-                (if (node.parent) |n| !isAny(doc.nodes[n].value,&.{"style","title"}) else true))
+            if (dom.trim(node.value).len != 0 and
+                (if (node.parent) |n| !isAny(doc.nodes[n].value, &.{ "style", "title" }) else true))
                 return false;
             continue;
         }
         if (node.kind != .element) continue;
-        if (dom.eq(node.value,"html")) {
-            if(root!=null or node.parent!=null)return false;
-            root=@intCast(i);
-        } else if(dom.eq(node.value,"head")) {
-            if(head!=null or node.parent!=root or root==null)return false;
-            head=@intCast(i);
-        } else if(dom.eq(node.value,"body")) {
-            if(body!=null or node.parent!=root or root==null)return false;
-            body=@intCast(i);
-        } else if(dom.eq(node.value,"div")){
-            const wanted=if(len==0) body else @as(?u16,divs[len-1]);
-            if(len==divs.len or wanted==null or node.parent!=wanted)return false;
-            divs[len]=@intCast(i);
-            len+=1;
-        } else if(isAny(node.value,&.{"style","link","meta","title"})){
-            if(head==null or node.parent!=head)return false;
+        if (dom.eq(node.value, "html")) {
+            if (root != null or node.parent != null) return false;
+            root = @intCast(i);
+        } else if (dom.eq(node.value, "head")) {
+            if (head != null or node.parent != root or root == null) return false;
+            head = @intCast(i);
+        } else if (dom.eq(node.value, "body")) {
+            if (body != null or node.parent != root or root == null) return false;
+            body = @intCast(i);
+        } else if (dom.eq(node.value, "div")) {
+            const wanted = if (len == 0) body else @as(?u16, divs[len - 1]);
+            if (len == divs.len or wanted == null or node.parent != wanted) return false;
+            divs[len] = @intCast(i);
+            len += 1;
+        } else if (isAny(node.value, &.{ "style", "link", "meta", "title" })) {
+            if (head == null or node.parent != head) return false;
         } else return false;
     }
-    const r=root orelse return false;
-    const b=body orelse return false;
-    if(len!=3)return false;
-    const tree=[_]u16{r,b,divs[0],divs[1],divs[2]};
-    var parents:[5]cascade.Element=undefined;
-    var state:cascade.Computed=.{};
-    var root_computed:cascade.Computed=.{};
-    var values:[5]cascade.Style=undefined;
-    for(tree,0..) |node,i|{
-        const item=indexes[node];
-        if(item.attrs.hidden)return false;
-        const e=item.element orelse return false;
-        for(e.attributes) |attr| if(!isAny(attr.name,&.{"id","class","style"})) return false;
-        state=try sheet.computeResolvedWithScratchForRender(e,parents[0..i],item.attrs.style,state,arena,alloc);
-        if(state.background_color_paint != null)return error.UnprovedCalibratedPeelScope;
-        if(i==0)root_computed=state;
-        const generated=try observeGenerated(sheet,e,parents[0..i],state,alloc);
-        if(generated.active() or generated.first_letter!=null)return false;
-        values[i]=state.style;
-        var j=i;
-        while(j>0):(j-=1)parents[j]=parents[j-1];
-        parents[0]=e;
+    const r = root orelse return false;
+    const b = body orelse return false;
+    if (len != 3) return false;
+    const tree = [_]u16{ r, b, divs[0], divs[1], divs[2] };
+    var parents: [5]cascade.Element = undefined;
+    var state: cascade.Computed = .{};
+    var root_computed: cascade.Computed = .{};
+    var values: [5]cascade.Style = undefined;
+    for (tree, 0..) |node, i| {
+        const item = indexes[node];
+        if (item.attrs.hidden) return false;
+        const e = item.element orelse return false;
+        for (e.attributes) |attr| if (!isAny(attr.name, &.{ "id", "class", "style" })) return false;
+        state = try sheet.computeResolvedWithScratchForRender(e, parents[0..i], item.attrs.style, state, arena, alloc);
+        if (state.background_color_paint != null) return error.UnprovedCalibratedPeelScope;
+        if (i == 0) root_computed = state;
+        const generated = try observeGenerated(sheet, e, parents[0..i], state, alloc);
+        if (generated.active() or generated.first_letter != null) return false;
+        values[i] = state.style;
+        var j = i;
+        while (j > 0) : (j -= 1) parents[j] = parents[j - 1];
+        parents[0] = e;
     }
-    if(values[3].filter!=.calibrated_peel10)return false;
-    try peelMetadata(alloc,arena,doc,indexes,sheet,r,head orelse return false,root_computed);
-    for(0..2) |i| {
+    if (values[3].filter != .calibrated_peel10) return false;
+    try peelMetadata(alloc, arena, doc, indexes, sheet, r, head orelse return false, root_computed);
+    for (0..2) |i| {
         try checkTableTypography(&values[i]);
-        if(i==1){
-            if(try tableMargin(values[i].margin_left)!=0 or try tableMargin(values[i].margin_right)!=0 or
-                try tableMargin(values[i].margin_top)!=0 or try tableMargin(values[i].margin_bottom)!=0)return error.UnprovedCalibratedPeelScope;
-            values[i].margin_left=null;values[i].margin_right=null;values[i].margin_top=null;values[i].margin_bottom=null;
+        if (i == 1) {
+            if (try tableMargin(values[i].margin_left) != 0 or try tableMargin(values[i].margin_right) != 0 or
+                try tableMargin(values[i].margin_top) != 0 or try tableMargin(values[i].margin_bottom) != 0) return error.UnprovedCalibratedPeelScope;
+            values[i].margin_left = null;
+            values[i].margin_right = null;
+            values[i].margin_top = null;
+            values[i].margin_bottom = null;
         }
     }
-    const bg=values[1].background_color orelse return error.UnprovedCalibratedPeelScope;
-    if(bg.a!=255)return error.UnprovedCalibratedPeelScope;
-    values[1].background_color=null;
-    if(!std.meta.eql(values[0],cascade.Style{}) or !std.meta.eql(values[1],cascade.Style{}))return error.UnprovedCalibratedPeelScope;
-    const outer_on=peelOverflow(&values[2],.hidden) orelse return error.UnprovedCalibratedPeelScope;
-    const source_on=peelOverflow(&values[3],.clip) orelse return error.UnprovedCalibratedPeelScope;
-    values[3].filter=null;
-    const ink=values[4].background_color orelse return error.UnprovedCalibratedPeelScope;
-    if(ink.a!=255)return error.UnprovedCalibratedPeelScope;
-    values[4].background_color=null;
-    const raw=values[4].clip_path orelse return error.UnprovedCalibratedPeelScope;
-    values[4].clip_path=null;
-    if(raw!=.local_polygon)return error.UnprovedCalibratedPeelScope;
-    const pivot=values[4].transform_origin;
-    values[4].transform_origin=null;
-    const transf=values[4].transform orelse return error.UnprovedCalibratedPeelScope;
-    values[4].transform=null;
-    const axis=cascade.AxisExchange.Transform.fromTyped(transf) catch return error.UnprovedCalibratedPeelScope;
-    const viewport:cascade.PeelComposition.Rect64=.{.x=0,.y=0,.width=opt.width*64,.height=opt.height*64};
-    const outer=try peelRect(&values[2],viewport,opt);
-    const owner=try peelRect(&values[3],outer,opt);
-    const leaf=try peelRect(&values[4],owner,opt);
-    const shape=cascade.GroupPolygon.Shape.parse(raw.local_polygon) catch return error.UnprovedCalibratedPeelScope;
+    const bg = values[1].background_color orelse return error.UnprovedCalibratedPeelScope;
+    if (bg.a != 255) return error.UnprovedCalibratedPeelScope;
+    values[1].background_color = null;
+    if (!std.meta.eql(values[0], cascade.Style{}) or !std.meta.eql(values[1], cascade.Style{})) return error.UnprovedCalibratedPeelScope;
+    const outer_on = peelOverflow(&values[2], .hidden) orelse return error.UnprovedCalibratedPeelScope;
+    const source_on = peelOverflow(&values[3], .clip) orelse return error.UnprovedCalibratedPeelScope;
+    values[3].filter = null;
+    const ink = values[4].background_color orelse return error.UnprovedCalibratedPeelScope;
+    if (ink.a != 255) return error.UnprovedCalibratedPeelScope;
+    values[4].background_color = null;
+    const raw = values[4].clip_path orelse return error.UnprovedCalibratedPeelScope;
+    values[4].clip_path = null;
+    if (raw != .local_polygon) return error.UnprovedCalibratedPeelScope;
+    const pivot = values[4].transform_origin;
+    values[4].transform_origin = null;
+    const transf = values[4].transform orelse return error.UnprovedCalibratedPeelScope;
+    values[4].transform = null;
+    const axis = cascade.AxisExchange.Transform.fromTyped(transf) catch return error.UnprovedCalibratedPeelScope;
+    const viewport: cascade.PeelComposition.Rect64 = .{ .x = 0, .y = 0, .width = opt.width * 64, .height = opt.height * 64 };
+    const outer = try peelRect(&values[2], viewport, opt);
+    const owner = try peelRect(&values[3], outer, opt);
+    const leaf = try peelRect(&values[4], owner, opt);
+    const shape = cascade.GroupPolygon.Shape.parse(raw.local_polygon) catch return error.UnprovedCalibratedPeelScope;
     // One shape belongs solely to this source. No sibling is fabricated.
-    const plan=cascade.PeelComposition.bind(shape,leaf,shape,leaf,axis,pivot,
-        if(source_on) owner else viewport,
-        .{.x_64=4*64,.y_64=6*64,.blur_64=10*64,.rgb=.{0,0,0},.alpha=0.16},
-        if(outer_on) outer else null) catch return error.UnprovedCalibratedPeelScope;
-    out.canvas_color=bg;
-    out.body_geometry=.{.x=0,.y=0,.width=opt.width,.height=0};
-    out.result.document_height=opt.height;
-    out.calibrated_peel=.{.plan=plan,.ink=ink};
+    const plan = cascade.PeelComposition.bind(shape, leaf, shape, leaf, axis, pivot, if (source_on) owner else viewport, .{ .x_64 = 4 * 64, .y_64 = 6 * 64, .blur_64 = 10 * 64, .rgb = .{ 0, 0, 0 }, .alpha = 0.16 }, if (outer_on) outer else null) catch return error.UnprovedCalibratedPeelScope;
+    out.canvas_color = bg;
+    out.body_geometry = .{ .x = 0, .y = 0, .width = opt.width, .height = 0 };
+    out.result.document_height = opt.height;
+    out.calibrated_peel = .{ .plan = plan, .ink = ink };
     return true;
 }
 
 // Keep this bounded direct cascade separate from the large generic
 // computed subject dispatcher; the existing launcher stack cannot grow.
-noinline fn peelMetadata(alloc:std.mem.Allocator,arena:std.mem.Allocator,doc:dom.Document,indexes:[]const NodeInfo,
-    sheet:*const cascade.Program,root:u16,head:u16,root_computed:cascade.Computed) !void
-{
-    const rt=indexes[root].element orelse return error.UnprovedCalibratedPeelScope;
-    const hd=indexes[head].element orelse return error.UnprovedCalibratedPeelScope;
-    const head_computed=try sheet.computeResolvedWithScratchForRender(hd,&.{rt},indexes[head].attrs.style,root_computed,arena,alloc);
-    try provePeelMetadataStyle(alloc,sheet,hd,&.{rt},head_computed);
-    for(doc.nodes,0..) |node,i| {
-        if(node.kind!=.element or node.parent!=head)continue;
-        const e=indexes[i].element orelse return error.UnprovedCalibratedPeelScope;
-        const st=try sheet.computeResolvedWithScratchForRender(e,&.{hd,rt},indexes[i].attrs.style,head_computed,arena,alloc);
-        try provePeelMetadataStyle(alloc,sheet,e,&.{hd,rt},st);
+noinline fn peelMetadata(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, root: u16, head: u16, root_computed: cascade.Computed) !void {
+    const rt = indexes[root].element orelse return error.UnprovedCalibratedPeelScope;
+    const hd = indexes[head].element orelse return error.UnprovedCalibratedPeelScope;
+    const head_computed = try sheet.computeResolvedWithScratchForRender(hd, &.{rt}, indexes[head].attrs.style, root_computed, arena, alloc);
+    try provePeelMetadataStyle(alloc, sheet, hd, &.{rt}, head_computed);
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind != .element or node.parent != head) continue;
+        const e = indexes[i].element orelse return error.UnprovedCalibratedPeelScope;
+        const st = try sheet.computeResolvedWithScratchForRender(e, &.{ hd, rt }, indexes[i].attrs.style, head_computed, arena, alloc);
+        try provePeelMetadataStyle(alloc, sheet, e, &.{ hd, rt }, st);
     }
 }
 
-fn provePeelMetadataStyle(alloc:std.mem.Allocator,sheet:*const cascade.Program,e:cascade.Element,parents:[]const cascade.Element,st:cascade.Computed) !void {
-    const generated=try observeGenerated(sheet,e,parents,st,alloc);
-    if(st.background_color_paint!=null or generated.active() or generated.first_letter!=null)
+fn provePeelMetadataStyle(alloc: std.mem.Allocator, sheet: *const cascade.Program, e: cascade.Element, parents: []const cascade.Element, st: cascade.Computed) !void {
+    const generated = try observeGenerated(sheet, e, parents, st, alloc);
+    if (st.background_color_paint != null or generated.active() or generated.first_letter != null)
         return error.UnprovedCalibratedPeelScope;
-    var clean=st.style;
+    var clean = st.style;
     try checkTableTypography(&clean);
-    if(clean.display != null and clean.display != .none)return error.UnprovedCalibratedPeelScope;
-    clean.display=null;
-    if(!std.meta.eql(clean,cascade.Style{}))return error.UnprovedCalibratedPeelScope;
+    if (clean.display != null and clean.display != .none) return error.UnprovedCalibratedPeelScope;
+    clean.display = null;
+    if (!std.meta.eql(clean, cascade.Style{})) return error.UnprovedCalibratedPeelScope;
 }
 
-fn peelOverflow(s:*cascade.Style, expected:cascade.Overflow) ?bool {
-    const x=s.overflow_x orelse .visible;
-    const y=s.overflow_y orelse .visible;
-    if (x!=y or (x!=expected and x!=.visible)) return null;
-    s.overflow_x=null;s.overflow_y=null;
-    return x==expected;
+fn peelOverflow(s: *cascade.Style, expected: cascade.Overflow) ?bool {
+    const x = s.overflow_x orelse .visible;
+    const y = s.overflow_y orelse .visible;
+    if (x != y or (x != expected and x != .visible)) return null;
+    s.overflow_x = null;
+    s.overflow_y = null;
+    return x == expected;
 }
 
-fn peelRect(s:*cascade.Style, parent:cascade.PeelComposition.Rect64, opt:layout.Options) !cascade.PeelComposition.Rect64 {
+fn peelRect(s: *cascade.Style, parent: cascade.PeelComposition.Rect64, opt: layout.Options) !cascade.PeelComposition.Rect64 {
     try checkTableTypography(s);
-    if(s.position!=.absolute or (s.display orelse .block)!=.block)return error.UnprovedCalibratedPeelScope;
-    const x=s.left orelse return error.UnprovedCalibratedPeelScope;
-    const y=s.top orelse return error.UnprovedCalibratedPeelScope;
-    const w=s.width orelse return error.UnprovedCalibratedPeelScope;
-    const h=s.height orelse return error.UnprovedCalibratedPeelScope;
-    if(x!=.px or y!=.px or w!=.px or h!=.px or w.px==0 or h.px==0 or
-        w.px>opt.width or h.px>opt.height)return error.UnprovedCalibratedPeelScope;
-    const left=parent.x+@as(i64,x.px)*64;
-    const top=parent.y+@as(i64,y.px)*64;
-    if(left<0 or top<0 or left+@as(i64,w.px)*64>@as(i64,opt.width)*64 or
-        top+@as(i64,h.px)*64>@as(i64,opt.height)*64)return error.UnprovedCalibratedPeelScope;
-    s.position=null;s.display=null;s.left=null;s.top=null;s.width=null;s.height=null;
-    if(!std.meta.eql(s.*,cascade.Style{}))return error.UnprovedCalibratedPeelScope;
-    return .{.x=left,.y=top,.width=w.px*64,.height=h.px*64};
+    if (s.position != .absolute or (s.display orelse .block) != .block) return error.UnprovedCalibratedPeelScope;
+    const x = s.left orelse return error.UnprovedCalibratedPeelScope;
+    const y = s.top orelse return error.UnprovedCalibratedPeelScope;
+    const w = s.width orelse return error.UnprovedCalibratedPeelScope;
+    const h = s.height orelse return error.UnprovedCalibratedPeelScope;
+    if (x != .px or y != .px or w != .px or h != .px or w.px == 0 or h.px == 0 or
+        w.px > opt.width or h.px > opt.height) return error.UnprovedCalibratedPeelScope;
+    const left = parent.x + @as(i64, x.px) * 64;
+    const top = parent.y + @as(i64, y.px) * 64;
+    if (left < 0 or top < 0 or left + @as(i64, w.px) * 64 > @as(i64, opt.width) * 64 or
+        top + @as(i64, h.px) * 64 > @as(i64, opt.height) * 64) return error.UnprovedCalibratedPeelScope;
+    s.position = null;
+    s.display = null;
+    s.left = null;
+    s.top = null;
+    s.width = null;
+    s.height = null;
+    if (!std.meta.eql(s.*, cascade.Style{})) return error.UnprovedCalibratedPeelScope;
+    return .{ .x = left, .y = top, .width = w.px * 64, .height = h.px * 64 };
 }
 
 fn bindLocalPolygon(doc: dom.Document, states: []const State, next: *Frame, plans: []const Plan, node: usize, options: layout.Options) !void {
@@ -17319,8 +17319,8 @@ fn bindLocalPolygon(doc: dom.Document, states: []const State, next: *Frame, plan
         next.backdrops.count != 0 or options.scroll_y != 0 or next.body_paint != null)
         return error.UnsupportedClipPathGeometry;
     var parent = doc.nodes[node].parent;
-    while (parent) |n| : (parent=doc.nodes[n].parent) {
-        const s=states[n].computed.style;
+    while (parent) |n| : (parent = doc.nodes[n].parent) {
+        const s = states[n].computed.style;
         if (hasTranslation(s) or s.filter != null or s.backdrop_filter != null or
             (s.opacity orelse 1) != 1 or s.clip != null or
             (s.clip_path != null and clipTag(s.clip_path) != .none) or
@@ -17330,30 +17330,30 @@ fn bindLocalPolygon(doc: dom.Document, states: []const State, next: *Frame, plan
     const item = next.boxes[0];
     const b = item.geometry;
     const r = b.rect;
-    if (item.source_node != node+1 or b.actionable or b.line_count != 0 or item.opacity != 1 or
+    if (item.source_node != node + 1 or b.actionable or b.line_count != 0 or item.opacity != 1 or
         b.precise != null or b.horizontal != null or b.continuations != null or item.control or
         item.border_width != 0 or item.border_edges != null or item.border_image != null or
         item.outline != null or item.exterior_shadow != null or item.inset_shadow != null or
         item.background_clip != .border_box or item.hidden_box_paint or
         next.background_svgs[0] != null or next.svg_graphics[0] != null or
-        r.width == 0 or r.height == 0 or @as(u64,r.width)*r.height > 80_000 or
-        @as(u64,r.x)+r.width > options.width or @as(u64,r.y)+r.height > options.height)
+        r.width == 0 or r.height == 0 or @as(u64, r.width) * r.height > 80_000 or
+        @as(u64, r.x) + r.width > options.width or @as(u64, r.y) + r.height > options.height)
         return error.UnsupportedClipPathGeometry;
     const clip = plans[0].style.clip_path orelse return error.UnsupportedClipPathGeometry;
     if (clip != .local_polygon) return error.UnsupportedClipPathGeometry;
     const shape = cascade.GroupPolygon.Shape.parse(clip.local_polygon) catch return error.UnsupportedClipPathGeometry;
-    const g = shape.resolve(.{.x=0,.y=0,.width=r.width*64,.height=r.height*64}) catch return error.UnsupportedClipPathGeometry;
-    for (g.points[0..g.count],0..) |pt,i| {
-        const q=g.points[(i+1)%g.count];
-        if (@mod(pt.x_640000,640000)!=0 or @mod(pt.y_640000,640000)!=0)
+    const g = shape.resolve(.{ .x = 0, .y = 0, .width = r.width * 64, .height = r.height * 64 }) catch return error.UnsupportedClipPathGeometry;
+    for (g.points[0..g.count], 0..) |pt, i| {
+        const q = g.points[(i + 1) % g.count];
+        if (@mod(pt.x_640000, 640000) != 0 or @mod(pt.y_640000, 640000) != 0)
             return error.UnsupportedClipPathGeometry;
-        const dx=@abs(q.x_640000-pt.x_640000);
-        const dy=@abs(q.y_640000-pt.y_640000);
-        if (dx!=0 and dy!=0 and dx!=dy) return error.UnsupportedClipPathGeometry;
+        const dx = @abs(q.x_640000 - pt.x_640000);
+        const dy = @abs(q.y_640000 - pt.y_640000);
+        if (dx != 0 and dy != 0 and dx != dy) return error.UnsupportedClipPathGeometry;
     }
-    const ink=item.background_color orelse return error.UnsupportedClipPathGeometry;
-    if (ink.a!=255) return error.UnsupportedClipPathGeometry;
-    next.local_polygon=.{.owner=0,.geometry=g,.rect=r,.ink=ink};
+    const ink = item.background_color orelse return error.UnsupportedClipPathGeometry;
+    if (ink.a != 255) return error.UnsupportedClipPathGeometry;
+    next.local_polygon = .{ .owner = 0, .geometry = g, .rect = r, .ink = ink };
 }
 
 fn inFixedGroup(group: anytype, i: usize) bool {
@@ -17361,9 +17361,8 @@ fn inFixedGroup(group: anytype, i: usize) bool {
     return i >= bounds.first and i < bounds.end;
 }
 
-
 fn zeroIntrinsicPadding(style: cascade.Style) bool {
-    for ([_]?cascade.PaddingLength{style.padding_top,style.padding_right,style.padding_bottom,style.padding_left}) |part| {
+    for ([_]?cascade.PaddingLength{ style.padding_top, style.padding_right, style.padding_bottom, style.padding_left }) |part| {
         if (part) |value| switch (value) {
             .px => |pixels| if (pixels != 0) return false,
             else => return false,
@@ -17517,7 +17516,9 @@ fn publishSubgridPanelOrder(doc: dom.Document, page: *Frame, plans: []const Plan
         const g = page.boxes[j].geometry;
         if (g.actionable or g.visible_text_overflow or g.continuations != null) return error.UnsupportedPanelPaint;
         const positioned_inline = g.horizontal orelse layout.HorizontalGeometry{
-            .x_px64 = g.rect.x * 64, .width_px64 = g.rect.width * 64, .content_px64 = 0,
+            .x_px64 = g.rect.x * 64,
+            .width_px64 = g.rect.width * 64,
+            .content_px64 = 0,
         };
         const block = g.precise orelse layout.VerticalGeometry.fromRect(g.rect);
         nodes[used] = .{
@@ -17549,113 +17550,114 @@ const PairedAnchorPaintStage = struct {
     parent: usize,
     row: layout.PairedCtaLayout.Row,
     labels: [2]StaticControlGroup.Member,
-    insets: [2]?@FieldType(cascade.BoxShadow,"inset"),
+    insets: [2]?@FieldType(cascade.BoxShadow, "inset"),
 
     fn precise(b: layout.Box) layout.PairedCtaLayout.Rect {
         const v = b.precise orelse layout.VerticalGeometry.fromRect(b.rect);
-        const h = b.horizontal orelse layout.HorizontalGeometry{ .x_px64=b.rect.x*64,.width_px64=b.rect.width*64,.content_px64=b.rect.width*64 };
-        return .{ .x=h.x_px64, .y=v.y_64, .w=h.width_px64, .h=v.height_64 };
+        const h = b.horizontal orelse layout.HorizontalGeometry{ .x_px64 = b.rect.x * 64, .width_px64 = b.rect.width * 64, .content_px64 = b.rect.width * 64 };
+        return .{ .x = h.x_px64, .y = v.y_64, .w = h.width_px64, .h = v.height_64 };
     }
 
-    fn publish(self: *const PairedAnchorPaintStage, frame: *Frame, doc: dom.Document, plans: []const Plan,
-        options: layout.Options, fixed: bool, links: bool, ledger: []FixedOwnedPaint) !usize
-    {
+    fn publish(self: *const PairedAnchorPaintStage, frame: *Frame, doc: dom.Document, plans: []const Plan, options: layout.Options, fixed: bool, links: bool, ledger: []FixedOwnedPaint) !usize {
         const rejected = error.UnsupportedInsetShadowScope;
-        if (!fixed or links or options.scroll_y!=0 or options.width!=1280 or options.height!=800 or
-            self.parent>=self.marker or self.marker>=plans.len or ledger.len<2 or frame.result.boxes_written+2>frame.boxes.len)
+        if (!fixed or links or options.scroll_y != 0 or options.width != 1280 or options.height != 800 or
+            self.parent >= self.marker or self.marker >= plans.len or ledger.len < 2 or frame.result.boxes_written + 2 > frame.boxes.len)
             return rejected;
-        const marker=frame.boxes[self.marker];
-        const parent=frame.boxes[self.parent];
-        const mp=plans[self.marker];
-        const pp=plans[self.parent];
-        if (mp.admitted_flex_owner!=self.parent or pp.nested_isolation_svg_host==null or
-            mp.id!=marker.source_node or pp.id!=parent.source_node or mp.id==0 or mp.id>doc.nodes.len or pp.id==0 or pp.id>doc.nodes.len or
-            doc.nodes[mp.id-1].parent!=@as(u16,@intCast(pp.id-1)) or !dom.eq(doc.nodes[mp.id-1].value,"div") or
+        const marker = frame.boxes[self.marker];
+        const parent = frame.boxes[self.parent];
+        const mp = plans[self.marker];
+        const pp = plans[self.parent];
+        if (mp.admitted_flex_owner != self.parent or pp.nested_isolation_svg_host == null or
+            mp.id != marker.source_node or pp.id != parent.source_node or mp.id == 0 or mp.id > doc.nodes.len or pp.id == 0 or pp.id > doc.nodes.len or
+            doc.nodes[mp.id - 1].parent != @as(u16, @intCast(pp.id - 1)) or !dom.eq(doc.nodes[mp.id - 1].value, "div") or
             marker.geometry.actionable or marker.control or marker.intrinsic_overlay or marker.hidden_box_paint or
-            marker.geometry.line_count!=0 or marker.geometry.continuations!=null or
-            marker.geometry.visible==null or !std.meta.eql(marker.geometry.visible.?,marker.geometry.rect) or
-            parent.geometry.visible==null or !containmentRect(parent.geometry.visible.?,marker.geometry.rect) or
-            marker.opacity!=1 or parent.opacity!=1 or marker.paint_order!=parent.paint_order or
-            marker.background_color!=null or marker.outline!=null or marker.border_width!=0 or marker.border_image!=null or
-            marker.exterior_shadow!=null or marker.inset_shadow!=null or
-            (mp.style.position orelse .static)!=.static or mp.style.z_index!=null or
-            (pp.style.position orelse .static)!=.static or pp.style.z_index!=null or !fixedSubtreeStyle(mp.style))
+            marker.geometry.line_count != 0 or marker.geometry.continuations != null or
+            marker.geometry.visible == null or !std.meta.eql(marker.geometry.visible.?, marker.geometry.rect) or
+            parent.geometry.visible == null or !containmentRect(parent.geometry.visible.?, marker.geometry.rect) or
+            marker.opacity != 1 or parent.opacity != 1 or marker.paint_order != parent.paint_order or
+            marker.background_color != null or marker.outline != null or marker.border_width != 0 or marker.border_image != null or
+            marker.exterior_shadow != null or marker.inset_shadow != null or
+            (mp.style.position orelse .static) != .static or mp.style.z_index != null or
+            (pp.style.position orelse .static) != .static or pp.style.z_index != null or !fixedSubtreeStyle(mp.style))
             return rejected;
-        const settled=try layout.PairedCtaLayout.settle(self.row,pp.id,mp.id,precise(parent.geometry),precise(marker.geometry),
-            .{.x=0,.y=0,.w=options.width*64,.h=options.height*64});
+        const settled = try layout.PairedCtaLayout.settle(self.row, pp.id, mp.id, precise(parent.geometry), precise(marker.geometry), .{ .x = 0, .y = 0, .w = options.width * 64, .h = options.height * 64 });
         // Both direct source anchors, in exactly the recorded author order.
         // No remaining nodes may be omitted by substituting this row.
-        var seen:usize=0;
-        for (doc.nodes[mp.id..],mp.id..) |n,at| {
-            if (!isDescendant(doc,at,mp.id-1)) break;
-            if (n.parent!=@as(u16,@intCast(mp.id-1))) continue;
-            if (n.kind==.text and dom.trim(n.value).len==0) continue;
-            if (seen==settled.anchors.len or n.kind!=.element or !dom.eq(n.value,"a") or settled.anchors[seen].owner.id!=at+1) return rejected;
-            seen+=1;
+        var seen: usize = 0;
+        for (doc.nodes[mp.id..], mp.id..) |n, at| {
+            if (!isDescendant(doc, at, mp.id - 1)) break;
+            if (n.parent != @as(u16, @intCast(mp.id - 1))) continue;
+            if (n.kind == .text and dom.trim(n.value).len == 0) continue;
+            if (seen == settled.anchors.len or n.kind != .element or !dom.eq(n.value, "a") or settled.anchors[seen].owner.id != at + 1) return rejected;
+            seen += 1;
         }
-        if (seen!=2 or self.insets[0]!=null or self.insets[1]==null) return rejected;
-        const inset=self.insets[1].?;
-        if (inset.x!=0 or inset.y!=0 or inset.spread!=1 or inset.color.a!=255) return rejected;
-        for (settled.anchors,self.labels,0..) |leaf,member,ordinal| {
-            const source=leaf.owner.id;
-            const text=leaf.text.id;
-            if (source==0 or source>doc.nodes.len or text==0 or text>doc.nodes.len or
-                doc.nodes[source-1].parent!=@as(u16,@intCast(mp.id-1)) or
-                doc.nodes[text-1].kind!=.text or doc.nodes[text-1].parent!=@as(u16,@intCast(source-1)) or
-                source!=@as(u32,member.node)+1 or !std.mem.eql(u8,member.label,doc.nodes[text-1].value) or
-                member.metrics.font_px!=17 or member.metrics.advanceY()!=leaf.line.h or member.foreground.a!=255 or
-                member.edges.top.width!=0 or member.edges.right.width!=0 or member.edges.bottom.width!=0 or member.edges.left.width!=0 or
+        if (seen != 2 or self.insets[0] != null or self.insets[1] == null) return rejected;
+        const inset = self.insets[1].?;
+        if (inset.x != 0 or inset.y != 0 or inset.spread != 1 or inset.color.a != 255) return rejected;
+        for (settled.anchors, self.labels, 0..) |leaf, member, ordinal| {
+            const source = leaf.owner.id;
+            const text = leaf.text.id;
+            if (source == 0 or source > doc.nodes.len or text == 0 or text > doc.nodes.len or
+                doc.nodes[source - 1].parent != @as(u16, @intCast(mp.id - 1)) or
+                doc.nodes[text - 1].kind != .text or doc.nodes[text - 1].parent != @as(u16, @intCast(source - 1)) or
+                source != @as(u32, member.node) + 1 or !std.mem.eql(u8, member.label, doc.nodes[text - 1].value) or
+                member.metrics.font_px != 17 or member.metrics.advanceY() != leaf.line.h or member.foreground.a != 255 or
+                member.edges.top.width != 0 or member.edges.right.width != 0 or member.edges.bottom.width != 0 or member.edges.left.width != 0 or
                 cascade.PaintRadius.squareAll(member.radii) or
-                (if (ordinal==0) member.background==null or member.background.?.a!=255 else member.background!=null and member.background.?.a!=0))
+                (if (ordinal == 0) member.background == null or member.background.?.a != 255 else member.background != null and member.background.?.a != 0))
                 return rejected;
-            var count:usize=0;
-            for (doc.nodes[source..],source..) |child,at| {
-                if (!isDescendant(doc,at,source-1)) break;
-                if (child.kind!=.text or at+1!=text) return rejected;
-                count+=1;
+            var count: usize = 0;
+            for (doc.nodes[source..], source..) |child, at| {
+                if (!isDescendant(doc, at, source - 1)) break;
+                if (child.kind != .text or at + 1 != text) return rejected;
+                count += 1;
             }
-            if (count!=1) return rejected;
-            const shaped_ink=member.metrics.face.positioned_inline_ink orelse return rejected;
-            const strut=try measuredAtomicStrut(member.metrics);
-            if (shaped_ink.above>strut.above or shaped_ink.below>strut.below or shaped_ink.right>leaf.line.w or
-                member.pads.left*64!=self.row.anchors[ordinal].padding.left or
-                member.pads.right*64!=self.row.anchors[ordinal].padding.right or
-                member.pads.top*64!=self.row.anchors[ordinal].padding.top or
-                member.pads.bottom*64!=self.row.anchors[ordinal].padding.bottom) return rejected;
-            const h:layout.HorizontalGeometry=.{.x_px64=leaf.rect.x,.width_px64=leaf.rect.w,.content_px64=leaf.rect.w};
-            const v:layout.VerticalGeometry=.{.y_64=leaf.rect.y,.height_64=leaf.rect.h};
-            const rect=h.project(v);
+            if (count != 1) return rejected;
+            const shaped_ink = member.metrics.face.positioned_inline_ink orelse return rejected;
+            const strut = try measuredAtomicStrut(member.metrics);
+            if (shaped_ink.above > strut.above or shaped_ink.below > strut.below or shaped_ink.right > leaf.line.w or
+                member.pads.left * 64 != self.row.anchors[ordinal].padding.left or
+                member.pads.right * 64 != self.row.anchors[ordinal].padding.right or
+                member.pads.top * 64 != self.row.anchors[ordinal].padding.top or
+                member.pads.bottom * 64 != self.row.anchors[ordinal].padding.bottom) return rejected;
+            const h: layout.HorizontalGeometry = .{ .x_px64 = leaf.rect.x, .width_px64 = leaf.rect.w, .content_px64 = leaf.rect.w };
+            const v: layout.VerticalGeometry = .{ .y_64 = leaf.rect.y, .height_64 = leaf.rect.h };
+            const rect = h.project(v);
             // Appended slots keep the marker's rank. No later same-rank
             // source can cross either box/ink envelope, even if owner-local.
-            for (frame.boxes[0..frame.result.boxes_written],0..) |other,other_slot| {
-                if (other.source_node==source or other.source_node==text) return rejected;
-                if (other_slot==self.marker or other_slot==self.parent or !intersects(rect,other.geometry.rect)) continue;
-                if (other.geometry.actionable or (other.paint_order==marker.paint_order and
-                    (other_slot>self.marker or other.source_node>source))) return rejected;
+            for (frame.boxes[0..frame.result.boxes_written], 0..) |other, other_slot| {
+                if (other.source_node == source or other.source_node == text) return rejected;
+                if (other_slot == self.marker or other_slot == self.parent or !intersects(rect, other.geometry.rect)) continue;
+                if (other.geometry.actionable or (other.paint_order == marker.paint_order and
+                    (other_slot > self.marker or other.source_node > source))) return rejected;
             }
         }
-        const first=frame.result.boxes_written;
-        for (settled.anchors,self.labels,0..) |leaf,member,ordinal| {
-            const at=first+ordinal;
-            const h:layout.HorizontalGeometry=.{.x_px64=leaf.rect.x,.width_px64=leaf.rect.w,.content_px64=leaf.rect.w};
-            const v:layout.VerticalGeometry=.{.y_64=leaf.rect.y,.height_64=leaf.rect.h};
-            const rect=h.project(v);
-            const baseline=leaf.line.y+(try measuredAtomicStrut(member.metrics)).above;
-            if (baseline<leaf.line.y or baseline>leaf.line.y+leaf.line.h) return rejected;
-            frame.boxes[at]=.{
-                .source_node=leaf.owner.id,.control=false,.disabled=false,.color=member.foreground,
-                .geometry=.{.id=leaf.owner.id,.rect=rect,.visible=rect,.horizontal=h,.precise=v.optional(),.visible_precise=v.optional(),
-                    .actionable=false,.first_line=frame.result.lines_written,.line_count=0},
-                .paint_order=marker.paint_order,.background_color=if (ordinal==0) member.background else null,
-                .inset_shadow=self.insets[ordinal],.radii=member.radii,.used_padding=member.pads,
-                .same_owner_rounded_inset=.{.source=leaf.owner.id,.parent_source=mp.id,.owner_slot=at,.parent_slot=self.marker,
-                    .rank=marker.paint_order,.effect=if (ordinal==0) .primary_fill else .secondary_inset},
+        const first = frame.result.boxes_written;
+        for (settled.anchors, self.labels, 0..) |leaf, member, ordinal| {
+            const at = first + ordinal;
+            const h: layout.HorizontalGeometry = .{ .x_px64 = leaf.rect.x, .width_px64 = leaf.rect.w, .content_px64 = leaf.rect.w };
+            const v: layout.VerticalGeometry = .{ .y_64 = leaf.rect.y, .height_64 = leaf.rect.h };
+            const rect = h.project(v);
+            const baseline = leaf.line.y + (try measuredAtomicStrut(member.metrics)).above;
+            if (baseline < leaf.line.y or baseline > leaf.line.y + leaf.line.h) return rejected;
+            frame.boxes[at] = .{
+                .source_node = leaf.owner.id,
+                .control = false,
+                .disabled = false,
+                .color = member.foreground,
+                .geometry = .{ .id = leaf.owner.id, .rect = rect, .visible = rect, .horizontal = h, .precise = v.optional(), .visible_precise = v.optional(), .actionable = false, .first_line = frame.result.lines_written, .line_count = 0 },
+                .paint_order = marker.paint_order,
+                .background_color = if (ordinal == 0) member.background else null,
+                .inset_shadow = self.insets[ordinal],
+                .radii = member.radii,
+                .used_padding = member.pads,
+                .same_owner_rounded_inset = .{ .source = leaf.owner.id, .parent_source = mp.id, .owner_slot = at, .parent_slot = self.marker, .rank = marker.paint_order, .effect = if (ordinal == 0) .primary_fill else .secondary_inset },
             };
-            try appendControlLabel(frame,at,leaf.owner.id,member,leaf.line.x,leaf.line.y,baseline);
-            if (frame.lines[frame.boxes[at].geometry.first_line].font.?.advance_64!=leaf.line.w) return rejected;
-            ledger[ordinal]=.{.owner=self.marker,.icon=at,.paired_cta=true};
+            try appendControlLabel(frame, at, leaf.owner.id, member, leaf.line.x, leaf.line.y, baseline);
+            if (frame.lines[frame.boxes[at].geometry.first_line].font.?.advance_64 != leaf.line.w) return rejected;
+            ledger[ordinal] = .{ .owner = self.marker, .icon = at, .paired_cta = true };
         }
-        frame.result.boxes_written+=2;
+        frame.result.boxes_written += 2;
         return 2;
     }
 };
@@ -17665,28 +17667,28 @@ const FixedOwnedPaint = struct { owner: usize, icon: usize, bounded_absolute: bo
 fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []const Plan, hosts: []const usize, fixed_owned: []const FixedOwnedPaint) !void {
     const boxes = page.boxes[0..page.result.boxes_written];
     if (plans.len + fixed_owned.len != boxes.len or boxes.len > layout.max_blocks) return error.UnsupportedIsolationScope;
-    for (fixed_owned,0..) |entry,j| {
+    for (fixed_owned, 0..) |entry, j| {
         if (entry.owner >= plans.len or entry.icon != plans.len + j or
             boxes[entry.owner].geometry.actionable or boxes[entry.icon].geometry.actionable or
             boxes[entry.icon].paint_order != boxes[entry.owner].paint_order)
             return error.UnsupportedIsolationScope;
         if (entry.paired_cta) {
-            const item=boxes[entry.icon];
-            const token=item.same_owner_rounded_inset orelse return error.UnsupportedIsolationScope;
-            if (entry.bounded_absolute or item.intrinsic_overlay or token.owner_slot!=entry.icon or token.parent_slot!=entry.owner or
-                token.source!=item.source_node or token.parent_source!=boxes[entry.owner].source_node or token.rank!=item.paint_order or
-                item.geometry.line_count!=1 or item.opacity!=1 or
-                !containmentRect(boxes[entry.owner].geometry.rect,item.geometry.rect) or
-                page.svg_graphics[entry.icon]!=null or page.background_svgs[entry.icon]!=null)
+            const item = boxes[entry.icon];
+            const token = item.same_owner_rounded_inset orelse return error.UnsupportedIsolationScope;
+            if (entry.bounded_absolute or item.intrinsic_overlay or token.owner_slot != entry.icon or token.parent_slot != entry.owner or
+                token.source != item.source_node or token.parent_source != boxes[entry.owner].source_node or token.rank != item.paint_order or
+                item.geometry.line_count != 1 or item.opacity != 1 or
+                !containmentRect(boxes[entry.owner].geometry.rect, item.geometry.rect) or
+                page.svg_graphics[entry.icon] != null or page.background_svgs[entry.icon] != null)
                 return error.UnsupportedIsolationScope;
         } else if (!boxes[entry.owner].intrinsic_overlay or !boxes[entry.icon].intrinsic_overlay or
-            (!entry.bounded_absolute and (!containmentRect(boxes[entry.owner].geometry.rect,boxes[entry.icon].geometry.rect) or
-             page.svg_graphics[entry.icon] == null or !page.svg_graphics[entry.icon].?.exact_block_viewport)))
+            (!entry.bounded_absolute and (!containmentRect(boxes[entry.owner].geometry.rect, boxes[entry.icon].geometry.rect) or
+                page.svg_graphics[entry.icon] == null or !page.svg_graphics[entry.icon].?.exact_block_viewport)))
             return error.UnsupportedIsolationScope;
         const parent_source = boxes[entry.owner].source_node;
         const child_source = boxes[entry.icon].source_node;
         if (parent_source == 0 or parent_source > doc.nodes.len or child_source == 0 or child_source > doc.nodes.len or
-            doc.nodes[child_source-1].parent != @as(u16,@intCast(parent_source-1)))
+            doc.nodes[child_source - 1].parent != @as(u16, @intCast(parent_source - 1)))
             return error.UnsupportedIsolationScope;
     }
     var budget: usize = 4 * 4096;
@@ -20005,7 +20007,9 @@ const TableScope = struct {
         const self: *const TableScope = @ptrCast(@alignCast(ctx));
         const display = self.computed.?[node].style.display orelse return null;
         return switch (display.tableRole() orelse return null) {
-            .table=>.table, .row=>.row, .data_cell=>.data_cell,
+            .table => .table,
+            .row => .row,
+            .data_cell => .data_cell,
         };
     }
 
@@ -20335,7 +20339,10 @@ const MeasuredPositionedLabel = struct {
         if (foreground.a != 255) return null;
         const pads = rowPadding(s) catch return null;
         var measured: MeasuredPositionedLabel = .{
-            .member = undefined, .width_64 = undefined, .height_64 = undefined, .label_baseline_64 = undefined,
+            .member = undefined,
+            .width_64 = undefined,
+            .height_64 = undefined,
+            .label_baseline_64 = undefined,
         };
         var text_bytes: [64]u8 = undefined;
         var len: usize = 0;
@@ -20350,11 +20357,11 @@ const MeasuredPositionedLabel = struct {
             }
             if (node.kind != .element or measured.len == measured.decoration.len) return null;
             var pseudo: GeneratedBoxes = .{};
-            const scope: cascade.Program.NativeInkScope = if (dom.eq(node.value,"svg")) .svg_viewport else if (dom.eq(node.value,"span")) .absolute_plate else return null;
+            const scope: cascade.Program.NativeInkScope = if (dom.eq(node.value, "svg")) .svg_viewport else if (dom.eq(node.value, "span")) .absolute_plate else return null;
             var plate: cascade.Program.NativePlateInk = .{};
             const resolved = try computeScoped(sheet, doc, indexes, j, cs, alloc, scratch, shell, &pseudo, null, scope, if (scope == .absolute_plate) &plate else null);
             const d = resolved.style;
-            if (!quietCompoundAttributes(indexes[j].element.?.attributes, if (dom.eq(node.value,"svg")) .svg else .container) or
+            if (!quietCompoundAttributes(indexes[j].element.?.attributes, if (dom.eq(node.value, "svg")) .svg else .container) or
                 pseudo.active() or pseudo.first_letter != null or !fixedSubtreeStyle(d) or d.position != .absolute or
                 (d.z_index != null and d.z_index.? != .auto) or d.isolation == .isolate or
                 (d.display != null and d.display != .block and d.display != .inline_box) or
@@ -20368,7 +20375,7 @@ const MeasuredPositionedLabel = struct {
                 .ink = undefined,
             };
             if (dom.eq(node.value, "span")) {
-                if (j + 1 < doc.nodes.len and doc.nodes[j+1].parent == @as(u16,@intCast(j))) return null;
+                if (j + 1 < doc.nodes.len and doc.nodes[j + 1].parent == @as(u16, @intCast(j))) return null;
                 // This branch shares the actual 1px dashed border painter;
                 // its no-corner border box and background are both retained.
                 if (d.width != null or d.height != null or
@@ -20376,20 +20383,20 @@ const MeasuredPositionedLabel = struct {
                     layer.x.near == null or layer.x.far == null or layer.y.near == null or layer.y.far == null) return null;
                 const borders = d.borders orelse return null;
                 for (borders.edges) |edge| {
-                    if (edge.width != 1 or edge.style != .dashed or !std.meta.eql(edge.color,borders.edges[0].color))
+                    if (edge.width != 1 or edge.style != .dashed or !std.meta.eql(edge.color, borders.edges[0].color))
                         return null;
                 }
                 const extended_edge = plate.borders[0];
                 const native = if (extended_edge != null or plate.background != null) recipe: {
                     if (d.background_color != null or extended_edge == null or plate.background == null)
                         return error.UnprovedNativePlate;
-                    for (plate.borders) |value| if (!std.meta.eql(value,extended_edge))
+                    for (plate.borders) |value| if (!std.meta.eql(value, extended_edge))
                         return error.UnprovedNativePlate;
                     break :recipe NativeOrderedPlate{ .background = plate.background.?, .border = extended_edge.? };
                 } else null;
                 layer.ink = .{ .plate = .{
                     .color = d.background_color,
-                    .border = if (native == null) resolveBorderEdges(borders,d.color orelse foreground) else null,
+                    .border = if (native == null) resolveBorderEdges(borders, d.color orelse foreground) else null,
                     .typed = native,
                 } };
             } else if (dom.eq(node.value, "svg")) {
@@ -20402,8 +20409,11 @@ const MeasuredPositionedLabel = struct {
                 if (used_width == 0 or used_width > 16 or used_height == 0 or used_height > 16) return null;
                 layer.x.extent = used_width * 64;
                 layer.y.extent = used_height * 64;
-                layer.ink = .{ .picture = try attachBlockSvgPictureWithFill(alloc,scratch,doc,indexes,j,resolved,foreground,sheet,.{
-                    .x = 0, .y = 0, .width = @floatFromInt(used_width), .height = @floatFromInt(used_height),
+                layer.ink = .{ .picture = try attachBlockSvgPictureWithFill(alloc, scratch, doc, indexes, j, resolved, foreground, sheet, .{
+                    .x = 0,
+                    .y = 0,
+                    .width = @floatFromInt(used_width),
+                    .height = @floatFromInt(used_height),
                 }) };
             } else return null;
             measured.decoration[measured.len] = layer;
@@ -20417,14 +20427,13 @@ const MeasuredPositionedLabel = struct {
         const line = run.metrics.advanceY();
         const asc = ((run.metrics.face.ascent_64 + 32) / 64) * 64;
         const desc = ((run.metrics.face.descent_64 + 32) / 64) * 64;
-        const baseline = @divFloor(@as(i32, @intCast(asc)) + @divFloor(@as(i32, @intCast(line)) - @as(i32, @intCast(asc + desc)), 2),64)*64;
+        const baseline = @divFloor(@as(i32, @intCast(asc)) + @divFloor(@as(i32, @intCast(line)) - @as(i32, @intCast(asc + desc)), 2), 64) * 64;
         if (baseline < 0 or baseline > line) return null;
-        measured.member = .{ .node = @intCast(source), .label = label, .metrics = run.metrics, .positions = run.positions,
-            .edges = .{}, .pads = pads, .radii = @splat(.{}), .foreground = foreground, .background = null };
-        measured.width_64 = run.width + (pads.left + pads.right)*64;
-        measured.height_64 = line + (pads.top + pads.bottom)*64;
-        measured.label_baseline_64 = pads.top*64 + @as(u32,@intCast(baseline));
-        if (measured.width_64 == 0 or measured.width_64 > 256*64 or measured.height_64 > 128*64) return null;
+        measured.member = .{ .node = @intCast(source), .label = label, .metrics = run.metrics, .positions = run.positions, .edges = .{}, .pads = pads, .radii = @splat(.{}), .foreground = foreground, .background = null };
+        measured.width_64 = run.width + (pads.left + pads.right) * 64;
+        measured.height_64 = line + (pads.top + pads.bottom) * 64;
+        measured.label_baseline_64 = pads.top * 64 + @as(u32, @intCast(baseline));
+        if (measured.width_64 == 0 or measured.width_64 > 256 * 64 or measured.height_64 > 128 * 64) return null;
         return measured;
     }
 
@@ -20432,7 +20441,7 @@ const MeasuredPositionedLabel = struct {
         const ix = frame.result.boxes_written;
         if (ownership.len < self.len or self.len > frame.boxes.len - ix or marker.actionable or marker.line_count != 0 or marker.continuations != null)
             return error.UnsupportedPositionedLabel;
-        const h = marker.horizontal orelse layout.HorizontalGeometry{ .x_px64 = marker.rect.x*64, .width_px64 = marker.rect.width*64, .content_px64 = marker.rect.width*64 };
+        const h = marker.horizontal orelse layout.HorizontalGeometry{ .x_px64 = marker.rect.x * 64, .width_px64 = marker.rect.width * 64, .content_px64 = marker.rect.width * 64 };
         const v = marker.precise orelse layout.VerticalGeometry.fromRect(marker.rect);
         if (h.width_px64 != self.width_64 or v.height_64 != self.height_64 or marker.visible == null)
             return error.UnsupportedPositionedLabel;
@@ -20443,28 +20452,24 @@ const MeasuredPositionedLabel = struct {
         for (self.decoration[0..self.len], layers[1..][0..self.len]) |decor, *layer|
             layer.* = .{ .decor = .{ .x = decor.x, .y = decor.y } };
         var positions: [8]geometry_recipe.Positioned = undefined;
-        try geometry_recipe.solve(.{ .x = @intCast(h.x_px64), .y = @intCast(v.y_64), .width = h.width_px64, .height = v.height_64 },
-            layers[0..self.len+1], positions[0..self.len+1]);
+        try geometry_recipe.solve(.{ .x = @intCast(h.x_px64), .y = @intCast(v.y_64), .width = h.width_px64, .height = v.height_64 }, layers[0 .. self.len + 1], positions[0 .. self.len + 1]);
         const host = &frame.boxes[self.owner];
         var children: [7]layout.Box = undefined;
         for (positions[1..][0..self.len], self.decoration[0..self.len], children[0..self.len]) |position, d, *child| {
             const box = position.decor;
-            if (box.x < 0 or box.y < 0 or box.x + @as(i64,box.width) > @as(i64,opt.width)*64 or
-                box.y + @as(i64,box.height) > @as(i64,opt.height)*64)
+            if (box.x < 0 or box.y < 0 or box.x + @as(i64, box.width) > @as(i64, opt.width) * 64 or
+                box.y + @as(i64, box.height) > @as(i64, opt.height) * 64)
                 return error.UnsupportedPositionedLabel;
-            child.* = try RowStage.geometry(.{ .x = @intCast(box.x), .y = @intCast(box.y), .width = box.width, .height = box.height },
-                @as(u32,d.source)+1, false, opt, frame.result.lines_written);
-            if (@mod(box.x,64) != 0 or @mod(box.y,64) != 0 or box.width % 64 != 0 or box.height % 64 != 0)
+            child.* = try RowStage.geometry(.{ .x = @intCast(box.x), .y = @intCast(box.y), .width = box.width, .height = box.height }, @as(u32, d.source) + 1, false, opt, frame.result.lines_written);
+            if (@mod(box.x, 64) != 0 or @mod(box.y, 64) != 0 or box.width % 64 != 0 or box.height % 64 != 0)
                 return error.UnsupportedPositionedLabel;
         }
         host.geometry.horizontal = h;
         host.intrinsic_overlay = true;
         host.color = self.member.foreground;
-        try appendControlLabel(frame, self.owner, marker.id, self.member, h.x_px64 + self.member.pads.left*64,
-            v.y_64 + self.member.pads.top*64, v.y_64 + self.label_baseline_64);
+        try appendControlLabel(frame, self.owner, marker.id, self.member, h.x_px64 + self.member.pads.left * 64, v.y_64 + self.member.pads.top * 64, v.y_64 + self.label_baseline_64);
         for (self.decoration[0..self.len], children[0..self.len], ix..) |d, child, j| {
-            frame.boxes[j] = .{ .geometry = child, .source_node = child.id, .color = null, .control = false, .disabled = false,
-                .paint_order = host.paint_order, .intrinsic_overlay = true };
+            frame.boxes[j] = .{ .geometry = child, .source_node = child.id, .color = null, .control = false, .disabled = false, .paint_order = host.paint_order, .intrinsic_overlay = true };
             frame.spans[j] = .{};
             switch (d.ink) {
                 .plate => |ink| {
@@ -20477,7 +20482,7 @@ const MeasuredPositionedLabel = struct {
                     frame.svg_graphics[j].?.exact_block_viewport = true;
                 },
             }
-            ownership[j-ix] = .{ .owner = self.owner, .icon = j, .bounded_absolute = true };
+            ownership[j - ix] = .{ .owner = self.owner, .icon = j, .bounded_absolute = true };
         }
         frame.result.boxes_written += self.len;
         return self.len;
@@ -20493,9 +20498,7 @@ const MeasuredPositionedLabel = struct {
 // An authored max-content shell pins the independently formatted local
 // desktop group to its own exact auto minima. This is not DOM137 admission:
 // no sibling tree, page feature, icon or action may enter the document scope.
-noinline fn standaloneDesktopLocalLinks(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document,
-    indexes: []const NodeInfo, sheet: *const cascade.Program, options: layout.Options, provider: TextMetricsProvider, out: *Frame) !bool
-{
+noinline fn standaloneDesktopLocalLinks(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, options: layout.Options, provider: TextMetricsProvider, out: *Frame) !bool {
     if (doc.nodes.len > 28 or options.scroll_y != 0 or options.width > layout.max_viewport_axis or
         options.height > layout.max_viewport_axis)
         return false;
@@ -20505,23 +20508,17 @@ noinline fn standaloneDesktopLocalLinks(alloc: std.mem.Allocator, arena: std.mem
     var body: ?u16 = null;
     var host: ?u16 = null;
     var group: ?u16 = null;
-    for (doc.nodes, 0..) |node,i| {
+    for (doc.nodes, 0..) |node, i| {
         if (node.kind == .text) {
             if (dom.trim(node.value).len == 0 or (stylesheet != null and node.parent == stylesheet)) continue;
-            if (group == null or !isDescendant(doc,i,group.?)) return false;
+            if (group == null or !isDescendant(doc, i, group.?)) return false;
             continue;
         }
-        if (group != null and isDescendant(doc,i,group.?)) continue;
+        if (group != null and isDescendant(doc, i, group.?)) continue;
         const element = indexes[i].element orelse return false;
         if (indexes[i].attrs.hidden) return false;
-        for (element.attributes) |attr| if (!isAny(attr.name,&.{"class","id","style","lang"})) return false;
-        if (dom.eq(node.value,"html") and root == null and node.parent == null) root = @intCast(i)
-        else if (dom.eq(node.value,"head") and root != null and head == null and node.parent == root) head=@intCast(i)
-        else if (dom.eq(node.value,"style") and head != null and stylesheet == null and node.parent == head) stylesheet=@intCast(i)
-        else if (dom.eq(node.value,"body") and root != null and body == null and node.parent == root) body=@intCast(i)
-        else if (dom.eq(node.value,"div") and body != null and host == null and node.parent == body) host=@intCast(i)
-        else if (dom.eq(node.value,"div") and host != null and group == null and node.parent == host) group=@intCast(i)
-        else return false;
+        for (element.attributes) |attr| if (!isAny(attr.name, &.{ "class", "id", "style", "lang" })) return false;
+        if (dom.eq(node.value, "html") and root == null and node.parent == null) root = @intCast(i) else if (dom.eq(node.value, "head") and root != null and head == null and node.parent == root) head = @intCast(i) else if (dom.eq(node.value, "style") and head != null and stylesheet == null and node.parent == head) stylesheet = @intCast(i) else if (dom.eq(node.value, "body") and root != null and body == null and node.parent == root) body = @intCast(i) else if (dom.eq(node.value, "div") and body != null and host == null and node.parent == body) host = @intCast(i) else if (dom.eq(node.value, "div") and host != null and group == null and node.parent == host) group = @intCast(i) else return false;
     }
     const top = root orelse return false;
     const page_body = body orelse return false;
@@ -20530,96 +20527,105 @@ noinline fn standaloneDesktopLocalLinks(alloc: std.mem.Allocator, arena: std.mem
     if (stylesheet == null or OwnedDesktopLocalLinks.sourceWrapperCount(doc, group_id) != 4) return false;
 
     var generated: GeneratedBoxes = .{};
-    const html_cs=try compute(sheet,doc,indexes,top,.{},arena,alloc,.none,&generated,null);
-    if(generated.active() or generated.first_letter!=null) return false;
-    generated=.{};
-    const body_cs=try compute(sheet,doc,indexes,page_body,html_cs,arena,alloc,.none,&generated,null);
-    if(generated.active() or generated.first_letter!=null) return false;
-    generated=.{};
-    const shell_cs=try compute(sheet,doc,indexes,shell,body_cs,arena,alloc,.none,&generated,null);
-    if(generated.active() or generated.first_letter!=null) return false;
-    generated=.{};
-    const group_cs=try compute(sheet,doc,indexes,group_id,shell_cs,arena,alloc,.none,&generated,null);
-    if(generated.active() or generated.first_letter!=null) return false;
-    const shell_width=shell_cs.style.width orelse return false;
-    if(shell_width!=.max_content or shell_cs.style.display!=.block or group_cs.style.display!=.flex) return false;
+    const html_cs = try compute(sheet, doc, indexes, top, .{}, arena, alloc, .none, &generated, null);
+    if (generated.active() or generated.first_letter != null) return false;
+    generated = .{};
+    const body_cs = try compute(sheet, doc, indexes, page_body, html_cs, arena, alloc, .none, &generated, null);
+    if (generated.active() or generated.first_letter != null) return false;
+    generated = .{};
+    const shell_cs = try compute(sheet, doc, indexes, shell, body_cs, arena, alloc, .none, &generated, null);
+    if (generated.active() or generated.first_letter != null) return false;
+    generated = .{};
+    const group_cs = try compute(sheet, doc, indexes, group_id, shell_cs, arena, alloc, .none, &generated, null);
+    if (generated.active() or generated.first_letter != null) return false;
+    const shell_width = shell_cs.style.width orelse return false;
+    if (shell_width != .max_content or shell_cs.style.display != .block or group_cs.style.display != .flex) return false;
     // This whole-document lane cannot silently discard painted head metadata.
-    for ([_]u16{head.?,stylesheet.?}) |id| {
-        generated=.{};
-        const metadata=try compute(sheet,doc,indexes,id,html_cs,arena,alloc,.none,&generated,null);
-        if(generated.active() or generated.first_letter!=null or
-            (metadata.style.display!=null and metadata.style.display!=.none)) return error.UnprovedDesktopLinkTransfer;
+    for ([_]u16{ head.?, stylesheet.? }) |id| {
+        generated = .{};
+        const metadata = try compute(sheet, doc, indexes, id, html_cs, arena, alloc, .none, &generated, null);
+        if (generated.active() or generated.first_letter != null or
+            (metadata.style.display != null and metadata.style.display != .none)) return error.UnprovedDesktopLinkTransfer;
     }
-    for ([_]cascade.Computed{html_cs,body_cs,shell_cs,group_cs}) |computed|
-        if (computed.background_color_paint!=null) return error.UnprovedDesktopLinkTransfer;
-    var root_style=html_cs.style;
-    if(root_style.display==.block) root_style.display=null;
+    for ([_]cascade.Computed{ html_cs, body_cs, shell_cs, group_cs }) |computed|
+        if (computed.background_color_paint != null) return error.UnprovedDesktopLinkTransfer;
+    var root_style = html_cs.style;
+    if (root_style.display == .block) root_style.display = null;
     try badgeNeutralStyle(root_style);
-    var body_style=body_cs.style;
-    if(body_style.display==.block) body_style.display=null;
-    if(!zeroRowMargins(body_style) or body_style.margin_top==null or body_style.margin_right==null or
-        body_style.margin_bottom==null or body_style.margin_left==null) return error.UnprovedDesktopLinkTransfer;
-    body_style.margin_top=null; body_style.margin_right=null; body_style.margin_bottom=null; body_style.margin_left=null;
-    const color=body_style.background_color orelse return error.UnprovedDesktopLinkTransfer;
-    if(color.a!=255) return error.UnprovedDesktopLinkTransfer;
-    body_style.background_color=null;
+    var body_style = body_cs.style;
+    if (body_style.display == .block) body_style.display = null;
+    if (!zeroRowMargins(body_style) or body_style.margin_top == null or body_style.margin_right == null or
+        body_style.margin_bottom == null or body_style.margin_left == null) return error.UnprovedDesktopLinkTransfer;
+    body_style.margin_top = null;
+    body_style.margin_right = null;
+    body_style.margin_bottom = null;
+    body_style.margin_left = null;
+    const color = body_style.background_color orelse return error.UnprovedDesktopLinkTransfer;
+    if (color.a != 255) return error.UnprovedDesktopLinkTransfer;
+    body_style.background_color = null;
     try badgeNeutralStyle(body_style);
-    var shell_style=shell_cs.style;
-    const x=badgeMargin64(shell_style.margin_left) orelse return error.UnprovedDesktopLinkTransfer;
-    const y=badgeMargin64(shell_style.margin_top) orelse return error.UnprovedDesktopLinkTransfer;
-    if(y%64!=0 or !cascade.MarginLength.isZero(shell_style.margin_right) or !cascade.MarginLength.isZero(shell_style.margin_bottom))
+    var shell_style = shell_cs.style;
+    const x = badgeMargin64(shell_style.margin_left) orelse return error.UnprovedDesktopLinkTransfer;
+    const y = badgeMargin64(shell_style.margin_top) orelse return error.UnprovedDesktopLinkTransfer;
+    if (y % 64 != 0 or !cascade.MarginLength.isZero(shell_style.margin_right) or !cascade.MarginLength.isZero(shell_style.margin_bottom))
         return error.UnprovedDesktopLinkTransfer;
-    shell_style.display=null; shell_style.width=null;
-    shell_style.margin_top=null; shell_style.margin_right=null; shell_style.margin_bottom=null; shell_style.margin_left=null;
+    shell_style.display = null;
+    shell_style.width = null;
+    shell_style.margin_top = null;
+    shell_style.margin_right = null;
+    shell_style.margin_bottom = null;
+    shell_style.margin_left = null;
     try badgeNeutralStyle(shell_style);
 
-    const measured=(try OwnedDesktopLocalLinks.stage(arena,alloc,doc,indexes,sheet,.none,group_id,shell,&group_cs,provider,.pinned_local_noto)) orelse
+    const measured = (try OwnedDesktopLocalLinks.stage(arena, alloc, doc, indexes, sheet, .none, group_id, shell, &group_cs, provider, .pinned_local_noto)) orelse
         return error.UnprovedDesktopLinkTransfer;
-    const width=measured.geometry.intrinsic_inline_64;
-    const height=measured.geometry.intrinsic_block_64;
+    const width = measured.geometry.intrinsic_inline_64;
+    const height = measured.geometry.intrinsic_block_64;
     // The actual CSS max-content shell encloses the child's intrinsic
     // margin-box exactly; its automatic block width feeds back that value,
     // minus the two real inline margins, to the nowrap group.
-    const shell_span=measured.margin_start_64+width+measured.margin_end_64;
-    try measured.geometry.validateAssignedInline(shell_span-measured.margin_start_64-measured.margin_end_64);
-    if(@as(u64,x)+shell_span>@as(u64,options.width)*64 or @as(u64,y)+height>@as(u64,options.height)*64)
+    const shell_span = measured.margin_start_64 + width + measured.margin_end_64;
+    try measured.geometry.validateAssignedInline(shell_span - measured.margin_start_64 - measured.margin_end_64);
+    if (@as(u64, x) + shell_span > @as(u64, options.width) * 64 or @as(u64, y) + height > @as(u64, options.height) * 64)
         return error.UnprovedDesktopLinkTransfer;
-    out.canvas_color=color;
-    const body_extent=y+height;
-    out.body_geometry=.{.x=0,.y=0,.width=options.width,.height=layout.ceilPx(body_extent)};
-    out.body_geometry_precision=(layout.VerticalGeometry{.y_64=0,.height_64=body_extent}).optional();
-    out.result.document_height=layout.ceilPx(body_extent);
-    _=try placeDesktopLinkBox(out,shell,x,y,shell_span,height,options);
-    const at=x+measured.margin_start_64;
-    _=try placeDesktopLinkBox(out,group_id,at,y,width,height,options);
-    for(measured.geometry.members,measured.labels) |m,label| {
-        const left=at+m.inline_offset_64;
-        _=try placeDesktopLinkBox(out,m.wrapper,left,y,m.border_inline_64,m.border_block_64,options);
-        const slot=try placeDesktopLinkBox(out,m.anchor,left,y,m.border_inline_64,m.border_block_64,options);
-        out.boxes[slot].color=label.foreground;
-        out.boxes[slot].used_padding=label.pads;
-        const line_y=y+m.label_block_64;
-        const baseline=line_y+(try measuredAtomicStrut(label.metrics)).above;
-        try appendControlLabel(out,slot,@as(u32,m.anchor)+1,label,at+m.label_inline_64,line_y,baseline);
+    out.canvas_color = color;
+    const body_extent = y + height;
+    out.body_geometry = .{ .x = 0, .y = 0, .width = options.width, .height = layout.ceilPx(body_extent) };
+    out.body_geometry_precision = (layout.VerticalGeometry{ .y_64 = 0, .height_64 = body_extent }).optional();
+    out.result.document_height = layout.ceilPx(body_extent);
+    _ = try placeDesktopLinkBox(out, shell, x, y, shell_span, height, options);
+    const at = x + measured.margin_start_64;
+    _ = try placeDesktopLinkBox(out, group_id, at, y, width, height, options);
+    for (measured.geometry.members, measured.labels) |m, label| {
+        const left = at + m.inline_offset_64;
+        _ = try placeDesktopLinkBox(out, m.wrapper, left, y, m.border_inline_64, m.border_block_64, options);
+        const slot = try placeDesktopLinkBox(out, m.anchor, left, y, m.border_inline_64, m.border_block_64, options);
+        out.boxes[slot].color = label.foreground;
+        out.boxes[slot].used_padding = label.pads;
+        const line_y = y + m.label_block_64;
+        const baseline = line_y + (try measuredAtomicStrut(label.metrics)).above;
+        try appendControlLabel(out, slot, @as(u32, m.anchor) + 1, label, at + m.label_inline_64, line_y, baseline);
     }
     return true;
 }
 
-fn placeDesktopLinkBox(out: *Frame, source: u16, x:u32,y:u32,w:u32,h:u32,opt:layout.Options) !usize {
-    const slot=out.result.boxes_written;
-    if(slot>=out.boxes.len) return error.InputLimit;
-    const horizontal: layout.HorizontalGeometry=.{.x_px64=x,.width_px64=w,.content_px64=w};
-    const vertical: layout.VerticalGeometry=.{.y_64=y,.height_64=h};
-    const box=horizontal.project(vertical);
-    const clip=layout.clipVertical(box,vertical.optional(),opt.height,opt.scroll_y) orelse return error.UnprovedDesktopLinkTransfer;
-    const id=@as(u32,source)+1;
-    out.boxes[slot]=.{
-        .geometry=.{.id=id,.rect=box,.visible=clip.rect,.visible_precise=clip.precise,.precise=vertical.optional(),.horizontal=horizontal,
-            .first_line=out.result.lines_written,.line_count=0,.actionable=false},
-        .source_node=id,.color=null,.control=false,.disabled=false,
+fn placeDesktopLinkBox(out: *Frame, source: u16, x: u32, y: u32, w: u32, h: u32, opt: layout.Options) !usize {
+    const slot = out.result.boxes_written;
+    if (slot >= out.boxes.len) return error.InputLimit;
+    const horizontal: layout.HorizontalGeometry = .{ .x_px64 = x, .width_px64 = w, .content_px64 = w };
+    const vertical: layout.VerticalGeometry = .{ .y_64 = y, .height_64 = h };
+    const box = horizontal.project(vertical);
+    const clip = layout.clipVertical(box, vertical.optional(), opt.height, opt.scroll_y) orelse return error.UnprovedDesktopLinkTransfer;
+    const id = @as(u32, source) + 1;
+    out.boxes[slot] = .{
+        .geometry = .{ .id = id, .rect = box, .visible = clip.rect, .visible_precise = clip.precise, .precise = vertical.optional(), .horizontal = horizontal, .first_line = out.result.lines_written, .line_count = 0, .actionable = false },
+        .source_node = id,
+        .color = null,
+        .control = false,
+        .disabled = false,
     };
-    out.spans[slot]=.{};
-    out.result.boxes_written+=1;
+    out.spans[slot] = .{};
+    out.result.boxes_written += 1;
     return slot;
 }
 
@@ -20655,7 +20661,7 @@ const PairedAnchorIntake = struct {
             if (maybe == null) return false;
         }
         if (radii[0].x != .px or radii[0].y != .px or radii[0].x.px != radii[0].y.px) return false;
-        for (radii[1..]) |r| if (!std.meta.eql(r,radii[0])) return false;
+        for (radii[1..]) |r| if (!std.meta.eql(r, radii[0])) return false;
         return true;
     }
 
@@ -20681,31 +20687,27 @@ const PairedAnchorIntake = struct {
         return std.mem.indexOfScalar(u8, chars, byte) != null;
     }
 
-    fn shape(alloc:std.mem.Allocator,provider:TextMetricsProvider,c:cascade.Computed,text:[]const u8) !StockControlMetrics {
-        const position=provider.position_ascii orelse return fault;
-        const slots=try alloc.alloc(PositionedAsciiGlyph,text.len);
+    fn shape(alloc: std.mem.Allocator, provider: TextMetricsProvider, c: cascade.Computed, text: []const u8) !StockControlMetrics {
+        const position = provider.position_ascii orelse return fault;
+        const slots = try alloc.alloc(PositionedAsciiGlyph, text.len);
         if (!usedFontFeatures(c).isNormal() or (c.style.font_variant_ligatures orelse .normal) != .normal) return fault;
-        const face=position(provider.ctx,.{.family=c.style.font_family,.font_px=c.font_px,.weight=weightFor(c),
-            .text=text,.measure_positioned_inline_ink=true},slots) orelse return fault;
-        const measured=face.positioned_inline_ink orelse return fault;
-        const metrics=try measuredControlLine(c,face);
-        var width:u32=0;
+        const face = position(provider.ctx, .{ .family = c.style.font_family, .font_px = c.font_px, .weight = weightFor(c), .text = text, .measure_positioned_inline_ink = true }, slots) orelse return fault;
+        const measured = face.positioned_inline_ink orelse return fault;
+        const metrics = try measuredControlLine(c, face);
+        var width: u32 = 0;
         for (slots) |slot| {
-            if (slot.layout_advance_64==0) return fault;
-            width=std.math.add(u32,width,slot.layout_advance_64) catch return fault;
+            if (slot.layout_advance_64 == 0) return fault;
+            width = std.math.add(u32, width, slot.layout_advance_64) catch return fault;
         }
-        if (measured.right>width) return fault;
-        return .{.metrics=metrics,.positions=slots,.width=width};
+        if (measured.right > width) return fault;
+        return .{ .metrics = metrics, .positions = slots, .width = width };
     }
 
-    noinline fn stage(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-        sheet: *const cascade.Program, shell: ImpliedShell, provider: TextMetricsProvider, source: u16, source_parent:u16,
-        w: cascade.Computed, anchors: [2]u16, parent_plan: usize) !*PairedAnchorPaintStage
-    {
+    noinline fn stage(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, provider: TextMetricsProvider, source: u16, source_parent: u16, w: cascade.Computed, anchors: [2]u16, parent_plan: usize) !*PairedAnchorPaintStage {
         const host = w.style;
         const owner = indexes[source].element orelse return fault;
-        if (!dom.eq(owner.tag,"div") or doc.nodes[source].parent != source_parent or owner.attributes.len != 1 or
-            !dom.eq(owner.attributes[0].name,"class") or !neutralPhysicalBox(host) or host.display != .flex or
+        if (!dom.eq(owner.tag, "div") or doc.nodes[source].parent != source_parent or owner.attributes.len != 1 or
+            !dom.eq(owner.attributes[0].name, "class") or !neutralPhysicalBox(host) or host.display != .flex or
             host.align_self != .center or (host.justify_content orelse .normal) != .normal or
             (host.align_items orelse .normal) != .normal or
             host.background_color != null or host.box_shadow != null or host.outline_style != null or host.hasCornerPaint() or
@@ -20714,58 +20716,54 @@ const PairedAnchorIntake = struct {
             return fault;
         var geometry: [2]layout.PairedCtaLayout.Anchor = undefined;
         var labels: [2]StaticControlGroup.Member = undefined;
-        var insets: [2]?@FieldType(cascade.BoxShadow,"inset") = @splat(null);
-        for (anchors,&geometry,&labels,&insets,0..) |anchor,*g,*label,*inset,ordinal| {
-            if (doc.nodes[anchor].parent != source or anchor+1 >= doc.nodes.len) return fault;
-            const at = @as(usize,anchor)+1;
+        var insets: [2]?@FieldType(cascade.BoxShadow, "inset") = @splat(null);
+        for (anchors, &geometry, &labels, &insets, 0..) |anchor, *g, *label, *inset, ordinal| {
+            if (doc.nodes[anchor].parent != source or anchor + 1 >= doc.nodes.len) return fault;
+            const at = @as(usize, anchor) + 1;
             const text = doc.nodes[at];
-            if (text.parent != anchor or text.kind != .text or (at+1<doc.nodes.len and doc.nodes[at+1].parent==anchor)) return fault;
+            if (text.parent != anchor or text.kind != .text or (at + 1 < doc.nodes.len and doc.nodes[at + 1].parent == anchor)) return fault;
             const el = indexes[anchor].element orelse return fault;
             try sourceLabel(el, text.value);
-            const c = try OwnedAdjacentDesktop.resolve(alloc,scratch,doc,indexes,sheet,shell,anchor,w);
+            const c = try OwnedAdjacentDesktop.resolve(alloc, scratch, doc, indexes, sheet, shell, anchor, w);
             const style = c.style;
             if (!neutralPhysicalBox(style) or (style.display != .flex and style.display != .inline_flex) or
                 style.justify_content != .center or style.align_items != .center or (style.align_self orelse .auto) != .auto or
-                !zeroRowMargins(style) or style.flexGridColumnGap()!=0 or
+                !zeroRowMargins(style) or style.flexGridColumnGap() != 0 or
                 !literalOutlineIsInert(style) or !canonicalPill(style) or
-                c.font_px != 17 or !c.font_weight_authored or weightFor(c)!=700 or
-                (style.text_transform orelse .none) != .none or (style.letter_spacing orelse 0)!=0 or
+                c.font_px != 17 or !c.font_weight_authored or weightFor(c) != 700 or
+                (style.text_transform orelse .none) != .none or (style.letter_spacing orelse 0) != 0 or
                 (style.white_space orelse .normal) != .normal)
                 return fault;
-            const fg=style.color orelse return fault;
-            if (fg.a!=255 or try mapOutline(style,fg)!=null) return fault;
+            const fg = style.color orelse return fault;
+            if (fg.a != 255 or try mapOutline(style, fg) != null) return fault;
             switch (ordinal) {
                 0 => {
-                    const bg=style.background_color orelse return fault;
-                    if (bg.a!=255 or (style.box_shadow orelse .none)!=.none) return fault;
+                    const bg = style.background_color orelse return fault;
+                    if (bg.a != 255 or (style.box_shadow orelse .none) != .none) return fault;
                 },
                 1 => {
                     if (style.background_color) |bg| {
-                        if (bg.a!=0 or !c.background_color_literal_transparent) return fault;
+                        if (bg.a != 0 or !c.background_color_literal_transparent) return fault;
                     }
-                    const shadow=style.box_shadow orelse return fault;
-                    if (shadow!=.inset or shadow.inset.x!=0 or shadow.inset.y!=0 or shadow.inset.spread!=1 or shadow.inset.color.a!=255)
+                    const shadow = style.box_shadow orelse return fault;
+                    if (shadow != .inset or shadow.inset.x != 0 or shadow.inset.y != 0 or shadow.inset.spread != 1 or shadow.inset.color.a != 255)
                         return fault;
-                    inset.*=shadow.inset;
+                    inset.* = shadow.inset;
                 },
                 else => unreachable,
             }
-            const pad=try rowPadding(style);
-            const text_owned=try alloc.dupe(u8,text.value);
-            const run=try shape(alloc,provider,c,text_owned);
-            if (run.metrics.advanceY()!=1496 or run.metrics.font_px!=17 or
-                style.paintRadii()[0].x.px*128 < @as(f64,@floatFromInt(run.metrics.advanceY()+(pad.top+pad.bottom)*64)))
+            const pad = try rowPadding(style);
+            const text_owned = try alloc.dupe(u8, text.value);
+            const run = try shape(alloc, provider, c, text_owned);
+            if (run.metrics.advanceY() != 1496 or run.metrics.font_px != 17 or
+                style.paintRadii()[0].x.px * 128 < @as(f64, @floatFromInt(run.metrics.advanceY() + (pad.top + pad.bottom) * 64)))
                 return fault;
-            g.*=.{.owner=.{.id=@as(u32,anchor)+1,.parent=@as(u32,source)+1},.text=.{.id=@as(u32,@intCast(at))+1,.parent=@as(u32,anchor)+1},
-                .advance_64=run.width,.line_height_64=run.metrics.advanceY(),.padding=.{.left=pad.left*64,.right=pad.right*64,.top=pad.top*64,.bottom=pad.bottom*64},
-                .one_passive_inline_flex_line=true,.no_actions=true};
-            label.*=.{.node=anchor,.label=text_owned,.positions=run.positions,.metrics=run.metrics,.pads=pad,.edges=.{},
-                .foreground=fg,.background=if (ordinal==0) style.background_color else null,.radii=style.paintRadii()};
+            g.* = .{ .owner = .{ .id = @as(u32, anchor) + 1, .parent = @as(u32, source) + 1 }, .text = .{ .id = @as(u32, @intCast(at)) + 1, .parent = @as(u32, anchor) + 1 }, .advance_64 = run.width, .line_height_64 = run.metrics.advanceY(), .padding = .{ .left = pad.left * 64, .right = pad.right * 64, .top = pad.top * 64, .bottom = pad.bottom * 64 }, .one_passive_inline_flex_line = true, .no_actions = true };
+            label.* = .{ .node = anchor, .label = text_owned, .positions = run.positions, .metrics = run.metrics, .pads = pad, .edges = .{}, .foreground = fg, .background = if (ordinal == 0) style.background_color else null, .radii = style.paintRadii() };
         }
-        const row=try layout.PairedCtaLayout.measure(.{.id=@as(u32,source)+1,.parent=@as(u32,source_parent)+1},geometry,
-            @as(u32,host.flexGridColumnGap())*64,try fixedInlineMargin(host.margin_top,false));
-        const out=try alloc.create(PairedAnchorPaintStage);
-        out.*=.{.marker=0,.parent=parent_plan,.row=row,.labels=labels,.insets=insets};
+        const row = try layout.PairedCtaLayout.measure(.{ .id = @as(u32, source) + 1, .parent = @as(u32, source_parent) + 1 }, geometry, @as(u32, host.flexGridColumnGap()) * 64, try fixedInlineMargin(host.margin_top, false));
+        const out = try alloc.create(PairedAnchorPaintStage);
+        out.* = .{ .marker = 0, .parent = parent_plan, .row = row, .labels = labels, .insets = insets };
         return out;
     }
 };
@@ -20780,20 +20778,17 @@ const OwnedDesktopLocalLinks = struct {
     const FontProof = enum { unproved, authenticated_stock, pinned_local_noto };
 
     fn sourceWrapperCount(doc: dom.Document, owner: u16) usize {
-        var result:usize=0;
-        for(doc.nodes[owner+1..],owner+1..) |node,i| {
-            if(!isDescendant(doc,i,owner)) break;
-            if(node.parent!=owner) continue;
-            if(node.kind!=.element or !dom.eq(node.value,"div")) return 0;
-            result+=1;
+        var result: usize = 0;
+        for (doc.nodes[owner + 1 ..], owner + 1..) |node, i| {
+            if (!isDescendant(doc, i, owner)) break;
+            if (node.parent != owner) continue;
+            if (node.kind != .element or !dom.eq(node.value, "div")) return 0;
+            result += 1;
         }
         return result;
     }
 
-    noinline fn stage(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-        sheet: *const cascade.Program, shell: ImpliedShell, owner: usize, parent: usize, cs: *const cascade.Computed,
-        provider: TextMetricsProvider, font_proof: FontProof) !?*OwnedDesktopLocalLinks
-    {
+    noinline fn stage(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, owner: usize, parent: usize, cs: *const cascade.Computed, provider: TextMetricsProvider, font_proof: FontProof) !?*OwnedDesktopLocalLinks {
         if (font_proof == .unproved or owner >= doc.nodes.len or parent >= owner or
             doc.nodes[owner].parent != @as(u16, @intCast(parent)) or
             !dom.eq(doc.nodes[owner].value, "div") or !dom.eq(doc.nodes[parent].value, "div"))
@@ -20874,23 +20869,38 @@ const OwnedDesktopLocalLinks = struct {
             };
             const pad = try rowPadding(k);
             bit.* = .{
-                .wrapper = wrapper, .anchor = @intCast(anchor_source), .parent = doc.nodes[anchor_source].parent.?,
-                .wrapper_parent = doc.nodes[wrapper].parent.?, .visual_text = visible, .shaped_advance = run.width,
-                .pads = .{ .start = pad.left*64, .end = pad.right*64, .before = pad.top*64, .after = pad.bottom*64 },
-                .line_height = run.metrics.advanceY(), .local_source_href = true, .passive_auto_min_wrapper = true, .cyclic_fill_link = true,
+                .wrapper = wrapper,
+                .anchor = @intCast(anchor_source),
+                .parent = doc.nodes[anchor_source].parent.?,
+                .wrapper_parent = doc.nodes[wrapper].parent.?,
+                .visual_text = visible,
+                .shaped_advance = run.width,
+                .pads = .{ .start = pad.left * 64, .end = pad.right * 64, .before = pad.top * 64, .after = pad.bottom * 64 },
+                .line_height = run.metrics.advanceY(),
+                .local_source_href = true,
+                .passive_auto_min_wrapper = true,
+                .cyclic_fill_link = true,
             };
             href.* = local;
             label.* = .{
-                .node = @intCast(anchor_source), .label = visible, .positions = run.positions, .metrics = run.metrics,
-                .radii = k.paintRadii(), .pads = pad, .edges = .{}, .foreground = fg, .background = null,
+                .node = @intCast(anchor_source),
+                .label = visible,
+                .positions = run.positions,
+                .metrics = run.metrics,
+                .radii = k.paintRadii(),
+                .pads = pad,
+                .edges = .{},
+                .foreground = fg,
+                .background = null,
             };
         }
         const output = try owned.create(OwnedDesktopLocalLinks);
         output.* = .{
-            .geometry = try @import("desktop_link_intrinsic.zig").measure(@intCast(owner), @as(u32,s.flexGridColumnGap())*64, bits),
+            .geometry = try @import("desktop_link_intrinsic.zig").measure(@intCast(owner), @as(u32, s.flexGridColumnGap()) * 64, bits),
             .margin_start_64 = try fixedInlineMargin(s.margin_left, false),
             .margin_end_64 = try fixedInlineMargin(s.margin_right, false),
-            .hrefs = hrefs, .labels = labels,
+            .hrefs = hrefs,
+            .labels = labels,
         };
         return output;
     }
@@ -20909,20 +20919,19 @@ const OwnedDesktopLocalLinks = struct {
         if (weight < 1 or weight > 500 or !usedFontFeatures(cs).isNormal() or
             (cs.style.font_variant_ligatures orelse .normal) != .normal) return error.UnprovedDesktopLinkRoster;
         const position = provider.position_local_ascii orelse return error.UnprovedDesktopLinkRoster;
-        const positions = try owned.alloc(PositionedAsciiGlyph,visual.len);
-        const face = position(provider.ctx,.{.family=family,.font_px=cs.font_px,.weight=weight,.text=visual,
-            .measure_positioned_inline_ink=true},positions) orelse return error.UnprovedDesktopLinkRoster;
+        const positions = try owned.alloc(PositionedAsciiGlyph, visual.len);
+        const face = position(provider.ctx, .{ .family = family, .font_px = cs.font_px, .weight = weight, .text = visual, .measure_positioned_inline_ink = true }, positions) orelse return error.UnprovedDesktopLinkRoster;
         if (face.face_id != 1) return error.UnprovedDesktopLinkRoster;
         const ink = face.positioned_inline_ink orelse return error.UnprovedDesktopLinkRoster;
-        const metrics = try measuredControlLine(cs,face);
+        const metrics = try measuredControlLine(cs, face);
         const strut = try measuredAtomicStrut(metrics);
-        var sum:u32 = 0;
-        for(positions) |glyph| {
-            if(glyph.substitute_glyph!=0 or glyph.layout_advance_64==0) return error.UnprovedDesktopLinkRoster;
-            sum=std.math.add(u32,sum,glyph.layout_advance_64) catch return error.UnprovedDesktopLinkRoster;
+        var sum: u32 = 0;
+        for (positions) |glyph| {
+            if (glyph.substitute_glyph != 0 or glyph.layout_advance_64 == 0) return error.UnprovedDesktopLinkRoster;
+            sum = std.math.add(u32, sum, glyph.layout_advance_64) catch return error.UnprovedDesktopLinkRoster;
         }
-        if(ink.above>strut.above or ink.below>strut.below or ink.right>sum) return error.UnprovedDesktopLinkRoster;
-        return .{.metrics=metrics,.positions=positions,.width=sum};
+        if (ink.above > strut.above or ink.below > strut.below or ink.right > sum) return error.UnprovedDesktopLinkRoster;
+        return .{ .metrics = metrics, .positions = positions, .width = sum };
     }
 
     fn neutralOneLineBox(s: cascade.Style) bool {
@@ -20975,252 +20984,245 @@ const OwnedSearchPlate = struct {
         label: ?StaticControlGroup.Member,
     };
     const Roster = struct {
-        button: u16, icon: u16, text: u16, shortcut: u16, keys: [3]u16,
+        button: u16,
+        icon: u16,
+        text: u16,
+        shortcut: u16,
+        keys: [3]u16,
     };
 
     noinline fn roster(doc: dom.Document, owner: usize) ?Roster {
         const button = soleInlineGraphicChild(doc, owner, "button") orelse return null;
         var direct: [3]u16 = undefined;
         var count: usize = 0;
-        for (doc.nodes[button+1..],button+1..) |n,i| {
-            if (!isDescendant(doc,i,button)) break;
-            if (n.parent != @as(u16,@intCast(button))) continue;
+        for (doc.nodes[button + 1 ..], button + 1..) |n, i| {
+            if (!isDescendant(doc, i, button)) break;
+            if (n.parent != @as(u16, @intCast(button))) continue;
             if (count == direct.len) return null;
-            direct[count]=@intCast(i);
-            count+=1;
+            direct[count] = @intCast(i);
+            count += 1;
         }
-        if (count!=3 or doc.nodes[direct[0]].kind!=.element or !dom.eq(doc.nodes[direct[0]].value,"svg") or
-            doc.nodes[direct[1]].kind!=.text or doc.nodes[direct[2]].kind!=.element or !dom.eq(doc.nodes[direct[2]].value,"span")) return null;
-        var keys:[3]u16=undefined;
-        count=0;
-        for (doc.nodes[direct[2]+1..],direct[2]+1..) |n,i| {
-            if (!isDescendant(doc,i,direct[2])) break;
+        if (count != 3 or doc.nodes[direct[0]].kind != .element or !dom.eq(doc.nodes[direct[0]].value, "svg") or
+            doc.nodes[direct[1]].kind != .text or doc.nodes[direct[2]].kind != .element or !dom.eq(doc.nodes[direct[2]].value, "span")) return null;
+        var keys: [3]u16 = undefined;
+        count = 0;
+        for (doc.nodes[direct[2] + 1 ..], direct[2] + 1..) |n, i| {
+            if (!isDescendant(doc, i, direct[2])) break;
             if (n.parent != direct[2]) continue;
-            if (count==keys.len or n.kind!=.element or !dom.eq(n.value,"kbd") or
-                i+1>=doc.nodes.len or doc.nodes[i+1].kind!=.text or doc.nodes[i+1].parent!=@as(u16,@intCast(i)) or
-                (i+2<doc.nodes.len and doc.nodes[i+2].parent==@as(u16,@intCast(i)))) return null;
-            keys[count]=@intCast(i);
-            count+=1;
+            if (count == keys.len or n.kind != .element or !dom.eq(n.value, "kbd") or
+                i + 1 >= doc.nodes.len or doc.nodes[i + 1].kind != .text or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or
+                (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i)))) return null;
+            keys[count] = @intCast(i);
+            count += 1;
         }
-        if (count!=3) return null;
-        return .{.button=@intCast(button),.icon=direct[0],.text=direct[1],.shortcut=direct[2],.keys=keys};
+        if (count != 3) return null;
+        return .{ .button = @intCast(button), .icon = direct[0], .text = direct[1], .shortcut = direct[2], .keys = keys };
     }
 
     fn findWidth(style: cascade.Style) !u32 {
-        const w=style.width orelse return error.UnprovenOwnedSearch;
-        if (w!=.px or w.px==0 or w.px>layout.max_viewport_axis) return error.UnprovenOwnedSearch;
+        const w = style.width orelse return error.UnprovenOwnedSearch;
+        if (w != .px or w.px == 0 or w.px > layout.max_viewport_axis) return error.UnprovenOwnedSearch;
         return w.px;
     }
     fn neutralStyle(style: cascade.Style) bool {
         return rowStyleBase(style) and stickyViewportVisible(style) and !hasBackgroundImage(style) and
-            style.box_shadow==null and style.clip==null and style.clip_path==null and style.z_index==null and
-            style.backdrop_filter==null and style.contain==null and style.isolation==null and
-            (style.background_clip orelse .border_box)==.border_box and
-            (style.text_transform orelse .none)==.none and (style.text_decoration_line orelse .none)==.none and
-            (style.flex_direction orelse .row)==.row and (style.flex_wrap orelse .nowrap)==.nowrap and
-            (style.row_gap orelse 0)==0 and style.flexGridColumnGap()==0 and style.align_self==null and (style.order orelse 0)==0;
+            style.box_shadow == null and style.clip == null and style.clip_path == null and style.z_index == null and
+            style.backdrop_filter == null and style.contain == null and style.isolation == null and
+            (style.background_clip orelse .border_box) == .border_box and
+            (style.text_transform orelse .none) == .none and (style.text_decoration_line orelse .none) == .none and
+            (style.flex_direction orelse .row) == .row and (style.flex_wrap orelse .nowrap) == .nowrap and
+            (style.row_gap orelse 0) == 0 and style.flexGridColumnGap() == 0 and style.align_self == null and (style.order orelse 0) == 0;
     }
     fn measureLabel(alloc: std.mem.Allocator, provider: TextMetricsProvider, cs: cascade.Computed, text: []const u8) !StockControlMetrics {
-        if (text.len != 1) return stockControlRun(alloc,provider,cs,text);
+        if (text.len != 1) return stockControlRun(alloc, provider, cs, text);
         if (!std.ascii.isAlphanumeric(text[0]) or !usedFontFeatures(cs).isNormal()) return error.UnprovenOwnedSearch;
-        const face=provider.resolve(provider.ctx,.{.family=cs.style.font_family,.font_px=cs.font_px,.weight=weightFor(cs),.text=text}) orelse
+        const face = provider.resolve(provider.ctx, .{ .family = cs.style.font_family, .font_px = cs.font_px, .weight = weightFor(cs), .text = text }) orelse
             return error.UnprovenOwnedSearch;
-        const width=face.advances_64[text[0]-' '];
-        if(width==0) return error.UnprovenOwnedSearch;
-        const positions=try alloc.alloc(PositionedAsciiGlyph,1);
-        positions[0]=.{.layout_advance_64=width,.draw_pen_65536=0};
-        return .{.metrics=try measuredControlLine(cs,face),.positions=positions,.width=width};
+        const width = face.advances_64[text[0] - ' '];
+        if (width == 0) return error.UnprovenOwnedSearch;
+        const positions = try alloc.alloc(PositionedAsciiGlyph, 1);
+        positions[0] = .{ .layout_advance_64 = width, .draw_pen_65536 = 0 };
+        return .{ .metrics = try measuredControlLine(cs, face), .positions = positions, .width = width };
     }
     fn member(source: u16, text: []const u8, run: StockControlMetrics, cs: cascade.Computed, pads: layout.Insets, edges: BorderEdges) !StaticControlGroup.Member {
-        const fg=cs.style.color orelse return error.UnprovenOwnedSearch;
-        if(fg.a!=255 or run.width==0) return error.UnprovenOwnedSearch;
-        return .{.node=source,.label=text,.metrics=run.metrics,.positions=run.positions,
-            .edges=edges,.pads=pads,.radii=cs.style.paintRadii(),.foreground=fg,.background=cs.style.background_color};
+        const fg = cs.style.color orelse return error.UnprovenOwnedSearch;
+        if (fg.a != 255 or run.width == 0) return error.UnprovenOwnedSearch;
+        return .{ .node = source, .label = text, .metrics = run.metrics, .positions = run.positions, .edges = edges, .pads = pads, .radii = cs.style.paintRadii(), .foreground = fg, .background = cs.style.background_color };
     }
-    fn resolved(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program,
-        shell: ImpliedShell, source: u16, parent: *const cascade.Computed) !cascade.Computed
-    {
-        var generated: GeneratedBoxes=.{};
-        const cs=try compute(sheet,doc,indexes,source,parent.*,alloc,scratch,shell,&generated,null);
-        if (generated.active() or generated.first_letter!=null or indexes[source].attrs.hidden) return error.UnprovenOwnedSearch;
+    fn resolved(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: u16, parent: *const cascade.Computed) !cascade.Computed {
+        var generated: GeneratedBoxes = .{};
+        const cs = try compute(sheet, doc, indexes, source, parent.*, alloc, scratch, shell, &generated, null);
+        if (generated.active() or generated.first_letter != null or indexes[source].attrs.hidden) return error.UnprovenOwnedSearch;
         return cs;
     }
 
-    noinline fn stage(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-        sheet: *const cascade.Program, shell: ImpliedShell, owner: usize, cs: *const cascade.Computed, provider: TextMetricsProvider) !?*OwnedSearchPlate
-    {
-        const fields=roster(doc,owner) orelse return null;
-        const style=cs.style;
-        const width_fill=if(style.width) |w| w==.percent and w.percent==100 else false;
-        if (style.display!=.flex or (style.position orelse .static)!=.static or !neutralStyle(style) or
-            style.justify_content!=.center or style.align_items!=.center or style.background_color!=null or
-            style.min_width!=null or style.max_width!=null or style.height!=null or style.min_height!=null or style.max_height!=null or
+    noinline fn stage(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, owner: usize, cs: *const cascade.Computed, provider: TextMetricsProvider) !?*OwnedSearchPlate {
+        const fields = roster(doc, owner) orelse return null;
+        const style = cs.style;
+        const width_fill = if (style.width) |w| w == .percent and w.percent == 100 else false;
+        if (style.display != .flex or (style.position orelse .static) != .static or !neutralStyle(style) or
+            style.justify_content != .center or style.align_items != .center or style.background_color != null or
+            style.min_width != null or style.max_width != null or style.height != null or style.min_height != null or style.max_height != null or
             !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
-            (style.flex_grow orelse 0)!=1 or style.flex_basis==null or style.flex_basis.?!=.percent or style.flex_basis.?.percent!=0 or
-            (style.flex_shrink orelse 1)!=(if(width_fill) @as(f64,1) else 0) or (!width_fill and style.width!=null))
+            (style.flex_grow orelse 0) != 1 or style.flex_basis == null or style.flex_basis.? != .percent or style.flex_basis.?.percent != 0 or
+            (style.flex_shrink orelse 1) != (if (width_fill) @as(f64, 1) else 0) or (!width_fill and style.width != null))
             return null;
-        const button=try resolved(alloc,scratch,doc,indexes,sheet,shell,fields.button,cs);
-        const bs=button.style;
-        const el=indexes[fields.button].element.?;
+        const button = try resolved(alloc, scratch, doc, indexes, sheet, shell, fields.button, cs);
+        const bs = button.style;
+        const el = indexes[fields.button].element.?;
         if (el.disabled or !fixedPassiveButtonType(el.attributes)) return error.UnprovenOwnedSearch;
-        for(el.attributes) |attr| if (!isAny(attr.name,&.{"type","class","id"})) return error.UnprovenOwnedSearch;
-        const background=bs.background_color orelse return error.UnprovenOwnedSearch;
-        if (background.a==0 or !neutralStyle(bs) or bs.display!=.flex or bs.box_sizing!=.border_box or
-            bs.position!=.relative or !isAutoPositionInset(bs.left) or !isAutoPositionInset(bs.top) or
-            !isAutoPositionInset(bs.right) or !isAutoPositionInset(bs.bottom) or bs.align_items!=.center or
-            (bs.justify_content orelse .normal)!=.normal or !zeroRowMargins(bs) or hasPhysicalBorder(bs) or
-            bs.min_width!=null or bs.max_width!=null or bs.min_height!=null or bs.max_height!=null or
-            (bs.flex_grow orelse 0)!=0 or (bs.flex_basis orelse .auto)!=.auto or
-            (bs.text_align orelse .start)!=.start or (bs.white_space orelse .normal)!=.normal or
-            (try mapOutline(bs,bs.color))!=null)
+        for (el.attributes) |attr| if (!isAny(attr.name, &.{ "type", "class", "id" })) return error.UnprovenOwnedSearch;
+        const background = bs.background_color orelse return error.UnprovenOwnedSearch;
+        if (background.a == 0 or !neutralStyle(bs) or bs.display != .flex or bs.box_sizing != .border_box or
+            bs.position != .relative or !isAutoPositionInset(bs.left) or !isAutoPositionInset(bs.top) or
+            !isAutoPositionInset(bs.right) or !isAutoPositionInset(bs.bottom) or bs.align_items != .center or
+            (bs.justify_content orelse .normal) != .normal or !zeroRowMargins(bs) or hasPhysicalBorder(bs) or
+            bs.min_width != null or bs.max_width != null or bs.min_height != null or bs.max_height != null or
+            (bs.flex_grow orelse 0) != 0 or (bs.flex_basis orelse .auto) != .auto or
+            (bs.text_align orelse .start) != .start or (bs.white_space orelse .normal) != .normal or
+            (try mapOutline(bs, bs.color)) != null)
             return error.UnprovenOwnedSearch;
-        const height=fixedHeight(bs.height) orelse return error.UnprovenOwnedSearch;
-        const pads=try rowPadding(bs);
-        const content_width: @FieldType(layout.CenteredControlBasis,"child_inline")=if(width_fill) fill: {
-            const w=bs.width orelse return error.UnprovenOwnedSearch;
-            if(w!=.percent or w.percent!=100) return error.UnprovenOwnedSearch;
+        const height = fixedHeight(bs.height) orelse return error.UnprovenOwnedSearch;
+        const pads = try rowPadding(bs);
+        const content_width: @FieldType(layout.CenteredControlBasis, "child_inline") = if (width_fill) fill: {
+            const w = bs.width orelse return error.UnprovenOwnedSearch;
+            if (w != .percent or w.percent != 100) return error.UnprovenOwnedSearch;
             break :fill .fill;
-        } else .{.definite_px64=(try findWidth(bs))*64};
-        const g=try resolved(alloc,scratch,doc,indexes,sheet,shell,fields.icon,&button);
-        const gs=g.style;
-        if(gs.display==.none or !neutralStyle(gs) or (gs.position orelse .static)!=.static or hasPhysicalBorder(gs) or gs.background_color!=null or
-            gs.hasCornerPaint() or gs.min_width!=null or gs.max_width!=null or gs.min_height!=null or gs.max_height!=null or
-            !zeroIntrinsicPadding(gs) or !zeroFixedMarginsExceptRight(gs) or (gs.flex_shrink orelse 1)!=0)
+        } else .{ .definite_px64 = (try findWidth(bs)) * 64 };
+        const g = try resolved(alloc, scratch, doc, indexes, sheet, shell, fields.icon, &button);
+        const gs = g.style;
+        if (gs.display == .none or !neutralStyle(gs) or (gs.position orelse .static) != .static or hasPhysicalBorder(gs) or gs.background_color != null or
+            gs.hasCornerPaint() or gs.min_width != null or gs.max_width != null or gs.min_height != null or gs.max_height != null or
+            !zeroIntrinsicPadding(gs) or !zeroFixedMarginsExceptRight(gs) or (gs.flex_shrink orelse 1) != 0)
             return error.UnprovenOwnedSearch;
-        const iw=if(gs.width!=null) try findWidth(gs) else try ownedSvgEmAttribute(indexes[fields.icon], "width", g.font_px);
-        const ih=if(gs.height!=null) fixedHeight(gs.height) orelse return error.UnprovenOwnedSearch else try ownedSvgEmAttribute(indexes[fields.icon], "height",g.font_px);
-        if(iw==0 or iw!=ih or iw>64) return error.UnprovenOwnedSearch;
-        const shape=try attachSvgPictureToViewport(alloc,doc,indexes,fields.icon,gs,bs.color,sheet,
-            .{.x=0,.y=0,.width=@floatFromInt(iw),.height=@floatFromInt(ih)},null,.inline_owned);
-        const raw=doc.nodes[fields.text].value;
-        if(raw.len==0 or raw.len>64) return error.UnprovenOwnedSearch;
-        for(raw) |c| if(!std.ascii.isAlphanumeric(c)) return error.UnprovenOwnedSearch;
-        const run=try measureLabel(alloc,provider,button,raw);
-        const shortcut=try resolved(alloc,scratch,doc,indexes,sheet,shell,fields.shortcut,&button);
-        const ss=shortcut.style;
-        if(!neutralStyle(ss) or ss.display!=.flex or (ss.position orelse .static)!=.static or !noUsedSize(ss) or
-            ss.background_color!=null or ss.hasCornerPaint() or hasPhysicalBorder(ss) or !zeroIntrinsicPadding(ss) or
-            ss.margin_left==null or ss.margin_left.?!=.auto or !cascade.MarginLength.isZero(ss.margin_top) or !cascade.MarginLength.isZero(ss.margin_bottom) or
-            (ss.justify_content orelse .normal)!=.normal or (ss.align_items orelse .normal)!=.normal)
+        const iw = if (gs.width != null) try findWidth(gs) else try ownedSvgEmAttribute(indexes[fields.icon], "width", g.font_px);
+        const ih = if (gs.height != null) fixedHeight(gs.height) orelse return error.UnprovenOwnedSearch else try ownedSvgEmAttribute(indexes[fields.icon], "height", g.font_px);
+        if (iw == 0 or iw != ih or iw > 64) return error.UnprovenOwnedSearch;
+        const shape = try attachSvgPictureToViewport(alloc, doc, indexes, fields.icon, gs, bs.color, sheet, .{ .x = 0, .y = 0, .width = @floatFromInt(iw), .height = @floatFromInt(ih) }, null, .inline_owned);
+        const raw = doc.nodes[fields.text].value;
+        if (raw.len == 0 or raw.len > 64) return error.UnprovenOwnedSearch;
+        for (raw) |c| if (!std.ascii.isAlphanumeric(c)) return error.UnprovenOwnedSearch;
+        const run = try measureLabel(alloc, provider, button, raw);
+        const shortcut = try resolved(alloc, scratch, doc, indexes, sheet, shell, fields.shortcut, &button);
+        const ss = shortcut.style;
+        if (!neutralStyle(ss) or ss.display != .flex or (ss.position orelse .static) != .static or !noUsedSize(ss) or
+            ss.background_color != null or ss.hasCornerPaint() or hasPhysicalBorder(ss) or !zeroIntrinsicPadding(ss) or
+            ss.margin_left == null or ss.margin_left.? != .auto or !cascade.MarginLength.isZero(ss.margin_top) or !cascade.MarginLength.isZero(ss.margin_bottom) or
+            (ss.justify_content orelse .normal) != .normal or (ss.align_items orelse .normal) != .normal)
             return error.UnprovenOwnedSearch;
-        const fixed_after=try fixedInlineMargin(ss.margin_right,false);
-        const icon_after=try fixedInlineMargin(gs.margin_right,false);
-        var needed=((pads.left+pads.right)+iw)*64+icon_after+fixed_after+run.width;
-        var keys:[3]Key=undefined;
-        for(fields.keys,&keys,0..) |k,*key,j| {
-            const kc=try alloc.create(cascade.Computed);
-            kc.*=try resolved(alloc,scratch,doc,indexes,sheet,shell,k,&shortcut);
-            var ks=kc.style;
-            if(!neutralStyle(ks) or (ks.display!=.flex and ks.display!=.inline_flex) or ks.box_sizing!=.border_box or
-                (ks.position orelse .static)!=.static or !zeroIntrinsicPadding(ks) or !zeroFixedMarginsExceptRight(ks) or
-                ks.justify_content!=.center or ks.align_items!=.center or ks.min_width!=null or ks.max_width!=null or
-                ks.min_height!=null or ks.max_height!=null or (try mapOutline(ks,ks.color))!=null)
+        const fixed_after = try fixedInlineMargin(ss.margin_right, false);
+        const icon_after = try fixedInlineMargin(gs.margin_right, false);
+        var needed = ((pads.left + pads.right) + iw) * 64 + icon_after + fixed_after + run.width;
+        var keys: [3]Key = undefined;
+        for (fields.keys, &keys, 0..) |k, *key, j| {
+            const kc = try alloc.create(cascade.Computed);
+            kc.* = try resolved(alloc, scratch, doc, indexes, sheet, shell, k, &shortcut);
+            var ks = kc.style;
+            if (!neutralStyle(ks) or (ks.display != .flex and ks.display != .inline_flex) or ks.box_sizing != .border_box or
+                (ks.position orelse .static) != .static or !zeroIntrinsicPadding(ks) or !zeroFixedMarginsExceptRight(ks) or
+                ks.justify_content != .center or ks.align_items != .center or ks.min_width != null or ks.max_width != null or
+                ks.min_height != null or ks.max_height != null or (try mapOutline(ks, ks.color)) != null)
                 return error.UnprovenOwnedSearch;
-            const kw=try findWidth(ks);
-            const kh=fixedHeight(ks.height) orelse return error.UnprovenOwnedSearch;
-            const after=try fixedInlineMargin(ks.margin_right,false);
-            const text=doc.nodes[k+1].value;
-            if (!std.mem.eql(u8,text,([_] []const u8{"⌘","Ctrl","K"})[j])) return error.UnprovenOwnedSearch;
-            if(j==0) {
-                const position=provider.position_command_badge orelse return error.UnprovenOwnedSearch;
-                _=position(provider.ctx,.{.family=ks.font_family,.font_px=kc.font_px,.weight=weightFor(kc.*),.text=text}) orelse return error.UnprovenOwnedSearch;
+            const kw = try findWidth(ks);
+            const kh = fixedHeight(ks.height) orelse return error.UnprovenOwnedSearch;
+            const after = try fixedInlineMargin(ks.margin_right, false);
+            const text = doc.nodes[k + 1].value;
+            if (!std.mem.eql(u8, text, ([_][]const u8{ "⌘", "Ctrl", "K" })[j])) return error.UnprovenOwnedSearch;
+            if (j == 0) {
+                const position = provider.position_command_badge orelse return error.UnprovenOwnedSearch;
+                _ = position(provider.ctx, .{ .family = ks.font_family, .font_px = kc.font_px, .weight = weightFor(kc.*), .text = text }) orelse return error.UnprovenOwnedSearch;
             }
-            const edges=resolveBorderEdges(ks.borders orelse return error.UnprovenOwnedSearch,ks.color orelse return error.UnprovenOwnedSearch);
-            const fill=ks.background_color orelse return error.UnprovenOwnedSearch;
-            if(fill.a!=255 or kw>64 or kh>64 or kw==0 or kh==0 or (kw*64+after)>layout.max_viewport_axis*64) return error.UnprovenOwnedSearch;
-            for ([_]@TypeOf(edges.top){edges.top,edges.right,edges.bottom,edges.left}) |edge| {
-                if (edge.style != .solid or edge.width!=edges.top.width or (if(edge.color) |c| c.a!=0 else false)) return error.UnprovenOwnedSearch;
+            const edges = resolveBorderEdges(ks.borders orelse return error.UnprovenOwnedSearch, ks.color orelse return error.UnprovenOwnedSearch);
+            const fill = ks.background_color orelse return error.UnprovenOwnedSearch;
+            if (fill.a != 255 or kw > 64 or kh > 64 or kw == 0 or kh == 0 or (kw * 64 + after) > layout.max_viewport_axis * 64) return error.UnprovenOwnedSearch;
+            for ([_]@TypeOf(edges.top){ edges.top, edges.right, edges.bottom, edges.left }) |edge| {
+                if (edge.style != .solid or edge.width != edges.top.width or (if (edge.color) |c| c.a != 0 else false)) return error.UnprovenOwnedSearch;
             }
-            ks.margin_right=null;
-            kc.style=ks;
-            key.*=.{.source=k,.text=text,.style=kc,.size=.{.x=0,.y=0,.width=kw,.height=kh},.border=edges,.after=after,
-                .label=if(j==0) null else try member(k,text,try measureLabel(alloc,provider,kc.*,text),kc.*, .{},edges)};
-            needed+=kw*64+after;
+            ks.margin_right = null;
+            kc.style = ks;
+            key.* = .{ .source = k, .text = text, .style = kc, .size = .{ .x = 0, .y = 0, .width = kw, .height = kh }, .border = edges, .after = after, .label = if (j == 0) null else try member(k, text, try measureLabel(alloc, provider, kc.*, text), kc.*, .{}, edges) };
+            needed += kw * 64 + after;
         }
-        if(keys[0].size.height!=keys[1].size.height or keys[1].size.height!=keys[2].size.height or
-            height < (pads.top+pads.bottom)+@max(iw,keys[0].size.height) or (height-(pads.top+pads.bottom))*64<run.metrics.advanceY())
+        if (keys[0].size.height != keys[1].size.height or keys[1].size.height != keys[2].size.height or
+            height < (pads.top + pads.bottom) + @max(iw, keys[0].size.height) or (height - (pads.top + pads.bottom)) * 64 < run.metrics.advanceY())
             return error.UnprovenOwnedSearch;
-        const measured=try alloc.create(OwnedSearchPlate);
-        measured.*=.{.basis=.{.child=@as(u32,fields.button)+1,.intrinsic_minimum_64=needed,.block_height_64=height*64,.child_inline=content_width},
-            .button=fields.button,.icon=fields.icon,.shortcut=fields.shortcut,.svg=shape,.icon_w=iw,.icon_after=icon_after,.shortcut_after=fixed_after,
-            .pads=pads,.label=try member(fields.button,raw,run,button,pads,.{}),.keys=keys};
+        const measured = try alloc.create(OwnedSearchPlate);
+        measured.* = .{ .basis = .{ .child = @as(u32, fields.button) + 1, .intrinsic_minimum_64 = needed, .block_height_64 = height * 64, .child_inline = content_width }, .button = fields.button, .icon = fields.icon, .shortcut = fields.shortcut, .svg = shape, .icon_w = iw, .icon_after = icon_after, .shortcut_after = fixed_after, .pads = pads, .label = try member(fields.button, raw, run, button, pads, .{}), .keys = keys };
         return measured;
     }
 
     noinline fn publish(self: *const OwnedSearchPlate, out: *Frame, marker: layout.Box, options: layout.Options, provider: TextMetricsProvider) !void {
-        if (marker.actionable or marker.line_count!=0 or marker.visible==null or options.scroll_y!=0) return error.UnprovenOwnedSearch;
-        const h=marker.horizontal orelse layout.HorizontalGeometry{.x_px64=marker.rect.x*64,.width_px64=marker.rect.width*64,.content_px64=marker.rect.width*64};
-        const y=marker.precise orelse layout.VerticalGeometry.fromRect(marker.rect);
-        const local=try self.basis.localButton(h.width_px64,y.height_64);
-        const bx=h.x_px64+local.x_64;
-        const by=y.y_64+local.y_64;
-        const ci=(local.height_64-(self.pads.top+self.pads.bottom)*64);
-        const begin=bx+self.pads.left*64;
-        const top=by+self.pads.top*64;
-        const paint=out.boxes[self.owner].paint_order;
-        const exact=layout.HorizontalGeometry{.x_px64=bx,.width_px64=local.width_64,.content_px64=local.width_64};
-        const bounds=exact.project(.{.y_64=by,.height_64=local.height_64});
-        for(out.boxes[0..out.result.boxes_written],0..) |other,j| {
-            if(j<=self.owner or !intersects(other.geometry.rect,bounds)) continue;
-            if(other.geometry.actionable or other.geometry.line_count!=0 or other.background_color!=null or other.border_edges!=null or
-                out.svg_graphics[j]!=null) return error.UnprovenOwnedSearch;
+        if (marker.actionable or marker.line_count != 0 or marker.visible == null or options.scroll_y != 0) return error.UnprovenOwnedSearch;
+        const h = marker.horizontal orelse layout.HorizontalGeometry{ .x_px64 = marker.rect.x * 64, .width_px64 = marker.rect.width * 64, .content_px64 = marker.rect.width * 64 };
+        const y = marker.precise orelse layout.VerticalGeometry.fromRect(marker.rect);
+        const local = try self.basis.localButton(h.width_px64, y.height_64);
+        const bx = h.x_px64 + local.x_64;
+        const by = y.y_64 + local.y_64;
+        const ci = (local.height_64 - (self.pads.top + self.pads.bottom) * 64);
+        const begin = bx + self.pads.left * 64;
+        const top = by + self.pads.top * 64;
+        const paint = out.boxes[self.owner].paint_order;
+        const exact = layout.HorizontalGeometry{ .x_px64 = bx, .width_px64 = local.width_64, .content_px64 = local.width_64 };
+        const bounds = exact.project(.{ .y_64 = by, .height_64 = local.height_64 });
+        for (out.boxes[0..out.result.boxes_written], 0..) |other, j| {
+            if (j <= self.owner or !intersects(other.geometry.rect, bounds)) continue;
+            if (other.geometry.actionable or other.geometry.line_count != 0 or other.background_color != null or other.border_edges != null or
+                out.svg_graphics[j] != null) return error.UnprovenOwnedSearch;
         }
-        const button=try appendBox(out,self.button,bx,by,local.width_64,local.height_64,paint,options);
-        out.boxes[button].background_color=self.label.background;
-        out.boxes[button].radii=self.label.radii;
-        out.boxes[button].used_padding=self.pads;
-        out.boxes[button].color=self.label.foreground;
-        const ico=try appendBox(out,self.icon,begin,top+(ci-self.icon_w*64)/2,self.icon_w*64,self.icon_w*64,paint,options);
-        try out.appendSvg(ico,self.svg,false);
-        out.svg_graphics[ico].?.exact_block_viewport=true;
-        const label_x=begin+self.icon_w*64+self.icon_after;
-        const label_y=top+(ci-self.label.metrics.advanceY())/2;
-        const baseline=label_y+(try measuredAtomicStrut(self.label.metrics)).above;
-        try appendControlLabel(out,button,@as(u32,self.button)+1,self.label,label_x,label_y,baseline);
-        var key_x=bx+local.width_64-self.pads.right*64-self.shortcut_after;
-        for(self.keys) |key| key_x-=key.size.width*64+key.after;
-        const key_y=top+(ci-self.keys[0].size.height*64)/2;
-        const key_width=bx+local.width_64-self.pads.right*64-self.shortcut_after-key_x;
-        _=try appendBox(out,self.shortcut,key_x,key_y,key_width,self.keys[0].size.height*64,paint,options);
-        for(self.keys) |key| {
-            const w=key.size.width*64;
-            const vh:layout.VerticalGeometry=.{.y_64=key_y,.height_64=key.size.height*64};
-            if(key.label) |label| {
-                const slot=try appendBox(out,key.source,key_x,key_y,w,vh.height_64,paint,options);
-                out.boxes[slot].background_color=label.background;
-                out.boxes[slot].border_edges=label.edges;
-                out.boxes[slot].radii=label.radii;
-                out.boxes[slot].color=label.foreground;
-                var advance:u32=0;
-                for(label.positions) |glyph| advance+=glyph.layout_advance_64;
-                if (advance>w-key.border.left.width*128) return error.UnprovenOwnedSearch;
-                const line_height=label.metrics.advanceY();
+        const button = try appendBox(out, self.button, bx, by, local.width_64, local.height_64, paint, options);
+        out.boxes[button].background_color = self.label.background;
+        out.boxes[button].radii = self.label.radii;
+        out.boxes[button].used_padding = self.pads;
+        out.boxes[button].color = self.label.foreground;
+        const ico = try appendBox(out, self.icon, begin, top + (ci - self.icon_w * 64) / 2, self.icon_w * 64, self.icon_w * 64, paint, options);
+        try out.appendSvg(ico, self.svg, false);
+        out.svg_graphics[ico].?.exact_block_viewport = true;
+        const label_x = begin + self.icon_w * 64 + self.icon_after;
+        const label_y = top + (ci - self.label.metrics.advanceY()) / 2;
+        const baseline = label_y + (try measuredAtomicStrut(self.label.metrics)).above;
+        try appendControlLabel(out, button, @as(u32, self.button) + 1, self.label, label_x, label_y, baseline);
+        var key_x = bx + local.width_64 - self.pads.right * 64 - self.shortcut_after;
+        for (self.keys) |key| key_x -= key.size.width * 64 + key.after;
+        const key_y = top + (ci - self.keys[0].size.height * 64) / 2;
+        const key_width = bx + local.width_64 - self.pads.right * 64 - self.shortcut_after - key_x;
+        _ = try appendBox(out, self.shortcut, key_x, key_y, key_width, self.keys[0].size.height * 64, paint, options);
+        for (self.keys) |key| {
+            const w = key.size.width * 64;
+            const vh: layout.VerticalGeometry = .{ .y_64 = key_y, .height_64 = key.size.height * 64 };
+            if (key.label) |label| {
+                const slot = try appendBox(out, key.source, key_x, key_y, w, vh.height_64, paint, options);
+                out.boxes[slot].background_color = label.background;
+                out.boxes[slot].border_edges = label.edges;
+                out.boxes[slot].radii = label.radii;
+                out.boxes[slot].color = label.foreground;
+                var advance: u32 = 0;
+                for (label.positions) |glyph| advance += glyph.layout_advance_64;
+                if (advance > w - key.border.left.width * 128) return error.UnprovenOwnedSearch;
+                const line_height = label.metrics.advanceY();
                 // The two exact stock ASCII keyboard tokens have an
                 // established terminal face and must fit its full strut ink.
-                if (label.metrics.face.ascent_64+label.metrics.face.descent_64>vh.height_64-key.border.top.width*128)
+                if (label.metrics.face.ascent_64 + label.metrics.face.descent_64 > vh.height_64 - key.border.top.width * 128)
                     return error.UnprovenOwnedSearch;
-                const line_y=@as(i64,key_y)+@divFloor(@as(i64,vh.height_64)-line_height,2);
-                if (line_y<0) return error.UnprovenOwnedSearch;
-                try appendControlLabel(out,slot,@as(u32,key.source)+1,label,key_x+(w-advance)/2,@intCast(line_y),
-                    @intCast(line_y+(try measuredAtomicStrut(label.metrics)).above));
+                const line_y = @as(i64, key_y) + @divFloor(@as(i64, vh.height_64) - line_height, 2);
+                if (line_y < 0) return error.UnprovenOwnedSearch;
+                try appendControlLabel(out, slot, @as(u32, key.source) + 1, label, key_x + (w - advance) / 2, @intCast(line_y), @intCast(line_y + (try measuredAtomicStrut(label.metrics)).above));
             } else {
-                const slot=out.result.boxes_written;
-                try appendOwnedCommandBadge(out,@as(u32,key.source)+1,"kbd",key.text,key.style,
-                    .{.x_px64=key_x,.width_px64=w,.content_px64=w-key.border.left.width*128},vh,options,provider);
-                out.boxes[slot].paint_order=paint;
+                const slot = out.result.boxes_written;
+                try appendOwnedCommandBadge(out, @as(u32, key.source) + 1, "kbd", key.text, key.style, .{ .x_px64 = key_x, .width_px64 = w, .content_px64 = w - key.border.left.width * 128 }, vh, options, provider);
+                out.boxes[slot].paint_order = paint;
             }
-            key_x+=w+key.after;
+            key_x += w + key.after;
         }
     }
 
-    fn appendBox(out: *Frame, source: u16, x: u32,y:u32,w:u32,h:u32,paint:i64,options:layout.Options) !usize {
-        const j=out.result.boxes_written;
-        if(j>=out.boxes.len) return error.InputLimit;
-        const box=try RowStage.geometry(.{.x=x,.y=y,.width=w,.height=h},@as(u32,source)+1,false,options,out.result.lines_written);
-        if(@as(u64,x)+w>@as(u64,options.width)*64 or @as(u64,y)+h>@as(u64,options.height)*64) return error.UnprovenOwnedSearch;
-        out.boxes[j]=.{.geometry=box,.source_node=box.id,.color=null,.control=false,.disabled=false,.paint_order=paint,.intrinsic_overlay=true};
-        out.spans[j]=.{};
-        out.result.boxes_written+=1;
+    fn appendBox(out: *Frame, source: u16, x: u32, y: u32, w: u32, h: u32, paint: i64, options: layout.Options) !usize {
+        const j = out.result.boxes_written;
+        if (j >= out.boxes.len) return error.InputLimit;
+        const box = try RowStage.geometry(.{ .x = x, .y = y, .width = w, .height = h }, @as(u32, source) + 1, false, options, out.result.lines_written);
+        if (@as(u64, x) + w > @as(u64, options.width) * 64 or @as(u64, y) + h > @as(u64, options.height) * 64) return error.UnprovenOwnedSearch;
+        out.boxes[j] = .{ .geometry = box, .source_node = box.id, .color = null, .control = false, .disabled = false, .paint_order = paint, .intrinsic_overlay = true };
+        out.spans[j] = .{};
+        out.result.boxes_written += 1;
         return j;
     }
 };
@@ -21230,12 +21232,12 @@ fn zeroFixedMarginsExceptRight(s: cascade.Style) bool {
 }
 
 fn ownedSvgEmAttribute(info: NodeInfo, name: []const u8, em: f64) !u32 {
-    for (info.element.?.attributes) |attr| if(dom.eq(attr.name,name)) {
-        const raw=dom.trim(attr.value);
-        if(!std.mem.endsWith(u8,raw,"em")) return error.UnprovenOwnedSearch;
-        const n=std.fmt.parseFloat(f64,raw[0..raw.len-2]) catch return error.UnprovenOwnedSearch;
-        const px=n*em;
-        if(!std.math.isFinite(px) or px<1 or px>64 or px!=@trunc(px)) return error.UnprovenOwnedSearch;
+    for (info.element.?.attributes) |attr| if (dom.eq(attr.name, name)) {
+        const raw = dom.trim(attr.value);
+        if (!std.mem.endsWith(u8, raw, "em")) return error.UnprovenOwnedSearch;
+        const n = std.fmt.parseFloat(f64, raw[0 .. raw.len - 2]) catch return error.UnprovenOwnedSearch;
+        const px = n * em;
+        if (!std.math.isFinite(px) or px < 1 or px > 64 or px != @trunc(px)) return error.UnprovenOwnedSearch;
         return @intFromFloat(px);
     };
     return error.UnprovenOwnedSearch;
@@ -21254,7 +21256,7 @@ const CompoundIconControl = struct {
     svg: *const svg_shapes.Picture,
     caret: ?struct { rect: fixed_row.Rect, edges: BorderEdges } = null,
     passive_visual: bool = false,
-    inset: ?@FieldType(cascade.BoxShadow,"inset") = null,
+    inset: ?@FieldType(cascade.BoxShadow, "inset") = null,
 
     fn stage(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: usize, cs: cascade.Computed, generated: GeneratedBoxes, provider: TextMetricsProvider) !?CompoundIconControl {
         const style = cs.style;
@@ -21374,7 +21376,6 @@ const CompoundIconControl = struct {
         };
     }
 
-
     /// Scoped Chromium desktop authored plate. CSS keeps computed appearance;
     /// the paint stage accounts for the effective non-native surface only
     /// after the live author background/border winners and topology prove it.
@@ -21400,10 +21401,10 @@ const CompoundIconControl = struct {
                 @memcpy(buf[used..][0..node.value.len], node.value);
                 used += node.value.len;
             } else {
-                if (dom.eq(node.value,"svg") and icon == null) {
+                if (dom.eq(node.value, "svg") and icon == null) {
                     icon = index;
-                } else if (icon != null and dom.trim(buf[0..used]).len == 0 and dom.eq(node.value,"kbd")) {
-                    if (try fixedChildDisplay(sheet,doc,indexes,index,shell,cs,scratch) == .none) continue;
+                } else if (icon != null and dom.trim(buf[0..used]).len == 0 and dom.eq(node.value, "kbd")) {
+                    if (try fixedChildDisplay(sheet, doc, indexes, index, shell, cs, scratch) == .none) continue;
                     if (label_node != null) return null;
                     label_node = index;
                 } else return null;
@@ -21414,17 +21415,17 @@ const CompoundIconControl = struct {
         var raw = dom.trim(buf[0..used]);
         if (label_node) |kid| {
             var label_pseudo: GeneratedBoxes = .{};
-            label_cs = try compute(sheet, doc,indexes,kid,cs,alloc,scratch,shell,&label_pseudo,null);
+            label_cs = try compute(sheet, doc, indexes, kid, cs, alloc, scratch, shell, &label_pseudo, null);
             const ls = label_cs.style;
             if (!fixedSubtreeStyle(ls) or label_pseudo.active() or label_pseudo.first_letter != null or
                 (ls.display != null and ls.display != .block and ls.display != .inline_box) or
                 (ls.position orelse .static) != .static or hasFixedReplacedAnchorBox(ls) or
                 (ls.order orelse 0) != 0 or (ls.flex_grow orelse 0) != 0 or (ls.flex_basis orelse .auto) != .auto)
                 return null;
-            if (kid + 1 >= doc.nodes.len or doc.nodes[kid+1].parent != @as(u16,@intCast(kid)) or doc.nodes[kid+1].kind != .text or
-                (kid + 2 < doc.nodes.len and doc.nodes[kid+2].parent == @as(u16,@intCast(kid))))
+            if (kid + 1 >= doc.nodes.len or doc.nodes[kid + 1].parent != @as(u16, @intCast(kid)) or doc.nodes[kid + 1].kind != .text or
+                (kid + 2 < doc.nodes.len and doc.nodes[kid + 2].parent == @as(u16, @intCast(kid))))
                 return null;
-            raw = dom.trim(doc.nodes[kid+1].value);
+            raw = dom.trim(doc.nodes[kid + 1].value);
         }
         if (label_cs.style.font_size == null or raw.len == 0 or raw.len > 64) return null;
         var utfpos: usize = 0;
@@ -21433,7 +21434,7 @@ const CompoundIconControl = struct {
             if (ch < 0x80) {
                 if (!std.ascii.isAlphanumeric(ch) and ch != '.' and ch != ' ') return null;
                 utfpos += 1;
-            } else if (label_node != null and std.mem.startsWith(u8,raw[utfpos..],"\xc2\xa0")) {
+            } else if (label_node != null and std.mem.startsWith(u8, raw[utfpos..], "\xc2\xa0")) {
                 utfpos += 2;
             } else return null;
         }
@@ -21456,9 +21457,12 @@ const CompoundIconControl = struct {
         const foreground = label_cs.style.color orelse return null;
         if (foreground.a != 255) return null;
         const picture = try attachBlockSvgPictureWithFill(alloc, scratch, doc, indexes, i, icon_style, style.color, sheet, .{
-            .x = 0, .y = 0, .width = @floatFromInt(width.px), .height = @floatFromInt(height),
+            .x = 0,
+            .y = 0,
+            .width = @floatFromInt(width.px),
+            .height = @floatFromInt(height),
         });
-        const label = try alloc.dupe(u8,raw);
+        const label = try alloc.dupe(u8, raw);
         const run = try stockControlRunImpl(alloc, provider, label_cs, label, true);
         const line = run.metrics.advanceY();
         const asc = ((run.metrics.face.ascent_64 + 32) / 64) * 64;
@@ -21473,25 +21477,27 @@ const CompoundIconControl = struct {
         const svg_height = height * 64;
         const content_height = @max(line, svg_height);
         const text_y = top + (content_height - line) / 2;
-        const margin_left = switch(svg_style.margin_left orelse cascade.MarginLength{.px=0}) {
-            .px => |v| @as(i32,v) * 64,
+        const margin_left = switch (svg_style.margin_left orelse cascade.MarginLength{ .px = 0 }) {
+            .px => |v| @as(i32, v) * 64,
             .px64 => |v| v,
             else => return null,
         };
-        if (margin_left < -@as(i32,@intCast(left)) or margin_left > 8*64 or (label_node == null and margin_left != 0))
+        if (margin_left < -@as(i32, @intCast(left)) or margin_left > 8 * 64 or (label_node == null and margin_left != 0))
             return null;
-        const icon_x = if (label_node != null) @as(u32,@intCast(@as(i32,@intCast(left))+margin_left)) else left + run.width + gap;
+        const icon_x = if (label_node != null) @as(u32, @intCast(@as(i32, @intCast(left)) + margin_left)) else left + run.width + gap;
         const text_x = if (label_node != null) icon_x + svg_width + gap else left;
         const total_width = if (label_node != null) text_x + run.width + pad.right * 64 else icon_x + svg_width + pad.right * 64;
         const total_height = top + content_height + pad.bottom * 64;
         if (total_width > layout.max_viewport_axis * 64 or total_height > 128 * 64) return null;
         return .{
-            .member = .{ .node = @intCast(source), .label = label, .metrics = run.metrics, .positions = run.positions,
-                .edges = resolveBorderEdges(style.borders.?, foreground), .pads = pad, .radii = style.paintRadii(),
-                .foreground = foreground, .background = style.background_color },
-            .width_64 = total_width, .height_64 = total_height, .label_x_64 = text_x,
-            .label_y_64 = text_y, .label_baseline_64 = text_y + @as(u32, @intCast(baseline)),
-            .svg_node = @intCast(i), .svg = picture,
+            .member = .{ .node = @intCast(source), .label = label, .metrics = run.metrics, .positions = run.positions, .edges = resolveBorderEdges(style.borders.?, foreground), .pads = pad, .radii = style.paintRadii(), .foreground = foreground, .background = style.background_color },
+            .width_64 = total_width,
+            .height_64 = total_height,
+            .label_x_64 = text_x,
+            .label_y_64 = text_y,
+            .label_baseline_64 = text_y + @as(u32, @intCast(baseline)),
+            .svg_node = @intCast(i),
+            .svg = picture,
             .svg_rect = .{ .x = icon_x, .y = top + (content_height - svg_height) / 2, .width = svg_width, .height = svg_height },
             .passive_visual = true,
             .inset = if (style.box_shadow) |shadow| shadow.inset else null,
@@ -21551,11 +21557,9 @@ const CompoundIconControl = struct {
 /// Passive source badge compositor. Its caller must establish the actual
 /// monospace KBD source, owner slot and computed style; this function binds
 /// the authored plate to authentic source glyph data before modifying Frame.
-pub noinline fn appendOwnedCommandBadge(out: *Frame, source_id: u32, source_tag: []const u8, source: []const u8, cs: *const cascade.Computed,
-    h: layout.HorizontalGeometry, v: layout.VerticalGeometry, opt: layout.Options, provider: TextMetricsProvider) !void
-{
+pub noinline fn appendOwnedCommandBadge(out: *Frame, source_id: u32, source_tag: []const u8, source: []const u8, cs: *const cascade.Computed, h: layout.HorizontalGeometry, v: layout.VerticalGeometry, opt: layout.Options, provider: TextMetricsProvider) !void {
     const style = cs.style;
-    if (source_id == 0 or !dom.eq(source_tag,"kbd") or !std.mem.eql(u8, source, "⌘") or style.display != .inline_flex and style.display != .flex or
+    if (source_id == 0 or !dom.eq(source_tag, "kbd") or !std.mem.eql(u8, source, "⌘") or style.display != .inline_flex and style.display != .flex or
         style.align_items != .center or style.justify_content != .center or (style.flex_direction orelse .row) != .row or
         (style.flex_wrap orelse .nowrap) != .nowrap or (style.position orelse .static) != .static or
         !rowStyleBase(style) or !zeroIntrinsicPadding(style) or hasBackgroundImage(style) or style.box_shadow != null or
@@ -21578,69 +21582,75 @@ pub noinline fn appendOwnedCommandBadge(out: *Frame, source_id: u32, source_tag:
         @as(u64, v.y_64) + v.height_64 > (@as(u64, opt.scroll_y) + opt.height) * 64)
         return error.UnprovedCommandBadgePlate;
     const edges = resolveBorderEdges(style.borders orelse return error.UnprovedCommandBadgePlate, foreground);
-    for ([_]@TypeOf(edges.top){edges.top,edges.right,edges.bottom,edges.left}) |edge| {
+    for ([_]@TypeOf(edges.top){ edges.top, edges.right, edges.bottom, edges.left }) |edge| {
         if (edge.style != .solid or edge.width != edges.top.width or
             (if (edge.color) |ink| ink.a != 0 else false)) return error.UnprovedCommandBadgePlate;
     }
     const border_64 = edges.top.width * 64;
-    if (border_64 * 2 >= h.width_px64 or border_64 * 2 >= v.height_64 or h.content_px64 != h.width_px64 - 2*border_64)
+    if (border_64 * 2 >= h.width_px64 or border_64 * 2 >= v.height_64 or h.content_px64 != h.width_px64 - 2 * border_64)
         return error.UnprovedCommandBadgePlate;
     const shape = provider.position_command_badge orelse return error.UnprovedCommandBadgeGlyph;
-    const command = shape(provider.ctx, .{ .family = style.font_family, .font_px = cs.font_px, .weight=weightFor(cs.*), .text=source }) orelse
+    const command = shape(provider.ctx, .{ .family = style.font_family, .font_px = cs.font_px, .weight = weightFor(cs.*), .text = source }) orelse
         return error.UnprovedCommandBadgeGlyph;
     const font = try measuredControlLine(cs.*, command.face);
-    if (command.glyph_id == 0 or command.advance_64 == 0 or command.advance_64 > h.width_px64 - 2*border_64)
+    if (command.glyph_id == 0 or command.advance_64 == 0 or command.advance_64 > h.width_px64 - 2 * border_64)
         return error.UnprovedCommandBadgeGlyph;
     const strut = try measuredAtomicStrut(font);
-    const pen = h.x_px64 + (h.width_px64 - command.advance_64)/2;
-    const line_top = @as(i64, v.y_64) + @divFloor(@as(i64, v.height_64) - font.advanceY(),2);
+    const pen = h.x_px64 + (h.width_px64 - command.advance_64) / 2;
+    const line_top = @as(i64, v.y_64) + @divFloor(@as(i64, v.height_64) - font.advanceY(), 2);
     const baseline = line_top + strut.above;
     const ink = command.ink_64;
-    if (line_top < 0 or @as(i64, pen)+ink[0] < @as(i64, h.x_px64)+border_64 or
-        @as(i64, pen)+ink[2] > @as(i64, h.x_px64)+h.width_px64-border_64 or
-        baseline+ink[1] < @as(i64, v.y_64)+border_64 or baseline+ink[3] > @as(i64, v.y_64)+v.height_64-border_64)
+    if (line_top < 0 or @as(i64, pen) + ink[0] < @as(i64, h.x_px64) + border_64 or
+        @as(i64, pen) + ink[2] > @as(i64, h.x_px64) + h.width_px64 - border_64 or
+        baseline + ink[1] < @as(i64, v.y_64) + border_64 or baseline + ink[3] > @as(i64, v.y_64) + v.height_64 - border_64)
         return error.UnprovedCommandBadgeGlyph;
     const radii = style.paintRadii();
     const used_radii = try cascade.PaintRadius.resolve(radii, @floatFromInt(width.px), @floatFromInt(height));
     for (used_radii) |corner| {
         // Keep ink out of potentially clipped rounded corners. Existing
         // badge glyph ink must fit the full rectangular strip between arcs.
-        const vertical_safe = baseline+ink[1] >= @as(i64,v.y_64)+@as(i64,@intFromFloat(@ceil(corner.y*64))) and
-            baseline+ink[3] <= @as(i64,v.y_64)+v.height_64-@as(i64,@intFromFloat(@ceil(corner.y*64)));
-        const horizontal_safe = @as(i64,pen)+ink[0] >= @as(i64,h.x_px64)+@as(i64,@intFromFloat(@ceil(corner.x*64))) and
-            @as(i64,pen)+ink[2] <= @as(i64,h.x_px64)+h.width_px64-@as(i64,@intFromFloat(@ceil(corner.x*64)));
+        const vertical_safe = baseline + ink[1] >= @as(i64, v.y_64) + @as(i64, @intFromFloat(@ceil(corner.y * 64))) and
+            baseline + ink[3] <= @as(i64, v.y_64) + v.height_64 - @as(i64, @intFromFloat(@ceil(corner.y * 64)));
+        const horizontal_safe = @as(i64, pen) + ink[0] >= @as(i64, h.x_px64) + @as(i64, @intFromFloat(@ceil(corner.x * 64))) and
+            @as(i64, pen) + ink[2] <= @as(i64, h.x_px64) + h.width_px64 - @as(i64, @intFromFloat(@ceil(corner.x * 64)));
         if (!vertical_safe and !horizontal_safe) return error.UnprovedCommandBadgeGlyph;
     }
     const box = out.result.boxes_written;
     const ln = out.result.lines_written;
     const start = out.used;
-    if (box >= out.boxes.len or ln >= out.lines.len or start > out.labels.len or source.len > out.labels.len-start or
+    if (box >= out.boxes.len or ln >= out.lines.len or start > out.labels.len or source.len > out.labels.len - start or
         out.unicode_glyph_count >= out.unicode_glyphs.len)
         return error.InputLimit;
     for (out.boxes[0..box]) |entry| if (entry.source_node == source_id)
         return error.UnprovedCommandBadgePlate;
     const rect = h.project(v);
     out.boxes[box] = .{
-        .geometry = .{ .id=source_id,.rect=rect,.visible=rect,.horizontal=h,.precise=v.optional(),.visible_precise=v.optional(),
-            .first_line=ln,.line_count=1,.actionable=false },
-        .source_node=source_id,.color=foreground,.control=false,.disabled=false,.background_color=background,.radii=radii,.border_edges=edges,
+        .geometry = .{ .id = source_id, .rect = rect, .visible = rect, .horizontal = h, .precise = v.optional(), .visible_precise = v.optional(), .first_line = ln, .line_count = 1, .actionable = false },
+        .source_node = source_id,
+        .color = foreground,
+        .control = false,
+        .disabled = false,
+        .background_color = background,
+        .radii = radii,
+        .border_edges = edges,
     };
-    const line: layout.VerticalGeometry=.{.y_64=@intCast(line_top),.height_64=font.advanceY()};
-    out.lines[ln]=.{
-        .node_id=source_id,.byte_start=0,.byte_end=source.len,
-        .rect=line.toRect(pen/64,layout.ceilPx(command.advance_64+pen%64)),
-        .font=.{.face_id=font.face.face_id,.font_px=font.font_px,.baseline_64=baseline,.x_64=pen,
-            .advance_64=command.advance_64,.top_64=line.y_64,.line_height_64=line.height_64},
+    const line: layout.VerticalGeometry = .{ .y_64 = @intCast(line_top), .height_64 = font.advanceY() };
+    out.lines[ln] = .{
+        .node_id = source_id,
+        .byte_start = 0,
+        .byte_end = source.len,
+        .rect = line.toRect(pen / 64, layout.ceilPx(command.advance_64 + pen % 64)),
+        .font = .{ .face_id = font.face.face_id, .font_px = font.font_px, .baseline_64 = baseline, .x_64 = pen, .advance_64 = command.advance_64, .top_64 = line.y_64, .line_height_64 = line.height_64 },
     };
-    @memcpy(out.labels[start..][0..source.len],source);
-    out.spans[box]=.{.start=start,.len=source.len};
-    out.glyph_origins_64[start]=pen;
-    out.glyph_draw_sub64[start]=0;
-    out.unicode_glyphs[out.unicode_glyph_count]=.{.byte_start=start,.byte_len=3,.glyph_id=command.glyph_id,.advance_64=command.advance_64};
-    out.unicode_glyph_count+=1;
-    out.used+=source.len;
-    out.result.lines_written+=1;
-    out.result.boxes_written+=1;
+    @memcpy(out.labels[start..][0..source.len], source);
+    out.spans[box] = .{ .start = start, .len = source.len };
+    out.glyph_origins_64[start] = pen;
+    out.glyph_draw_sub64[start] = 0;
+    out.unicode_glyphs[out.unicode_glyph_count] = .{ .byte_start = start, .byte_len = 3, .glyph_id = command.glyph_id, .advance_64 = command.advance_64 };
+    out.unicode_glyph_count += 1;
+    out.used += source.len;
+    out.result.lines_written += 1;
+    out.result.boxes_written += 1;
 }
 
 fn appendControlLabel(out: *Frame, box: usize, source_id: u32, member: StaticControlGroup.Member, x: u32, y: u32, baseline: u32) !void {
@@ -21658,15 +21668,15 @@ fn appendControlLabel(out: *Frame, box: usize, source_id: u32, member: StaticCon
         out.glyph_origins_64[absolute] = pen;
         out.glyph_draw_sub64[absolute] = @intCast(position.draw_pen_65536 % 1024);
         if (member.label[byte_at] >= 128) {
-            if (!std.mem.startsWith(u8,member.label[byte_at..],"\xc2\xa0") or position.substitute_glyph == 0 or
+            if (!std.mem.startsWith(u8, member.label[byte_at..], "\xc2\xa0") or position.substitute_glyph == 0 or
                 out.unicode_glyph_count == out.unicode_glyphs.len or
-                (out.unicode_glyph_count != 0 and out.unicode_glyphs[out.unicode_glyph_count-1].byte_start >= absolute))
+                (out.unicode_glyph_count != 0 and out.unicode_glyphs[out.unicode_glyph_count - 1].byte_start >= absolute))
                 return error.UnsupportedControlGroupShaping;
             out.unicode_glyphs[out.unicode_glyph_count] = .{ .byte_start = absolute, .byte_len = 2, .glyph_id = position.substitute_glyph, .advance_64 = position.layout_advance_64 };
             out.unicode_glyph_count += 1;
             byte_at += 2;
         } else {
-            if (position.substitute_glyph != 0) try out.appendAsciiSubstitution(absolute,position.substitute_glyph);
+            if (position.substitute_glyph != 0) try out.appendAsciiSubstitution(absolute, position.substitute_glyph);
             byte_at += 1;
         }
         pen += position.layout_advance_64;
@@ -21729,7 +21739,7 @@ fn hiddenGridControlExtent(alloc: std.mem.Allocator, scratch: std.mem.Allocator,
     var wrappers: usize = 0;
     for (doc.nodes[source + 1 ..], source + 1..) |part, i| {
         if (!isDescendant(doc, i, source)) break;
-        if (part.parent != @as(u16,@intCast(source))) continue;
+        if (part.parent != @as(u16, @intCast(source))) continue;
         if (part.kind == .text and dom.trim(part.value).len == 0) continue;
         if (part.kind != .element or !dom.eq(part.value, "span") or wrappers == 4 or
             !quietCompoundAttributes(indexes[i].element.?.attributes, .container)) return null;
@@ -21751,10 +21761,10 @@ fn hiddenGridControlExtent(alloc: std.mem.Allocator, scratch: std.mem.Allocator,
     var text_metrics: ?[2]u32 = null;
     for (doc.nodes[own + 1 ..], own + 1..) |part, i| {
         if (!isDescendant(doc, i, own)) break;
-        if (part.parent != @as(u16,@intCast(own))) continue;
+        if (part.parent != @as(u16, @intCast(own))) continue;
         if (part.kind == .text and dom.trim(part.value).len == 0) continue;
         if (part.kind != .element or !isAny(part.value, &.{ "svg", "span" }) or
-            !quietCompoundAttributes(indexes[i].element.?.attributes, if (dom.eq(part.value,"svg")) .svg else .container)) return null;
+            !quietCompoundAttributes(indexes[i].element.?.attributes, if (dom.eq(part.value, "svg")) .svg else .container)) return null;
         var generated: GeneratedBoxes = .{};
         const child = try compute(sheet, doc, indexes, i, wrapper_cs, alloc, scratch, shell, &generated, null);
         if (generated.active() or generated.first_letter != null or child.style.visibility != .hidden or
@@ -21771,9 +21781,9 @@ fn hiddenGridControlExtent(alloc: std.mem.Allocator, scratch: std.mem.Allocator,
             if (size[0] == null or size[1] == null or size[0].? == 0 or size[1].? == 0 or size[0].? > 128 or size[1].? > 128) return null;
             // The accepted leaf shape is one direct path of no authored
             // paint override; explicit visible paths would break the witness.
-            if (i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16,@intCast(i)) or
+            if (i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or
                 doc.nodes[i + 1].kind != .element or !dom.eq(doc.nodes[i + 1].value, "path") or
-                !quietCompoundAttributes(indexes[i+1].element.?.attributes, .path) or
+                !quietCompoundAttributes(indexes[i + 1].element.?.attributes, .path) or
                 (i + 2 < doc.nodes.len and isDescendant(doc, i + 2, i)))
                 return null;
             var generated_path: GeneratedBoxes = .{};
@@ -21783,10 +21793,10 @@ fn hiddenGridControlExtent(alloc: std.mem.Allocator, scratch: std.mem.Allocator,
             icon = .{ size[0].? * 64, size[1].? * 64 };
         } else {
             if (text_metrics != null or icon == null or ((child.style.position orelse .static) != .static and child.style.position != .relative) or
-                i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16,@intCast(i)) or doc.nodes[i + 1].kind != .text or
+                i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or doc.nodes[i + 1].kind != .text or
                 (i + 2 < doc.nodes.len and isDescendant(doc, i + 2, i))) return null;
             const label = dom.trim(doc.nodes[i + 1].value);
-            if (label.len == 0 or label.len > 64 or std.mem.indexOf(u8,label,"  ") != null) return null;
+            if (label.len == 0 or label.len > 64 or std.mem.indexOf(u8, label, "  ") != null) return null;
             for (label) |c| if (c != ' ' and !std.ascii.isAlphanumeric(c)) return null;
             const run = stockControlRun(alloc, provider, child, label) catch return null;
             text_metrics = .{ run.width, run.metrics.advanceY() };
@@ -21795,7 +21805,7 @@ fn hiddenGridControlExtent(alloc: std.mem.Allocator, scratch: std.mem.Allocator,
     const icon_wh = icon orelse return null;
     const text_wh = text_metrics orelse return null;
     const w = @as(u64, icon_wh[0]) + text_wh[0] + @as(u64, wrapper_cs.style.flexGridColumnGap() + pads.left + pads.right + edges.left.width + edges.right.width) * 64;
-    const h = @as(u64,@max(icon_wh[1],text_wh[1])) + @as(u64,pads.top + pads.bottom + edges.top.width + edges.bottom.width) * 64;
+    const h = @as(u64, @max(icon_wh[1], text_wh[1])) + @as(u64, pads.top + pads.bottom + edges.top.width + edges.bottom.width) * 64;
     if (w == 0 or h == 0 or w % 64 != 0 or h % 64 != 0 or w / 64 > layout.max_viewport_axis or h / 64 > 128)
         return null;
     return .{ @intCast(w / 64), @intCast(h / 64) };
@@ -21811,8 +21821,8 @@ fn quietCompoundAttributes(attrs: []const cascade.Attribute, part: QuietCompound
             .container => return false,
             .svg => {
                 if (isAny(attr.name, &.{ "width", "height", "viewbox", "xmlns" })) continue;
-                if ((dom.eq(attr.name,"aria-hidden") and dom.eq(attr.value,"true")) or
-                    (dom.eq(attr.name,"focusable") and dom.eq(attr.value,"false"))) continue;
+                if ((dom.eq(attr.name, "aria-hidden") and dom.eq(attr.value, "true")) or
+                    (dom.eq(attr.name, "focusable") and dom.eq(attr.value, "false"))) continue;
                 return false;
             },
             .path => if (!isAny(attr.name, &.{ "d", "fill", "stroke-width" })) return false,
@@ -21839,7 +21849,7 @@ fn stockControlRunImpl(alloc: std.mem.Allocator, provider: TextMetricsProvider, 
     while (at < label.len) {
         if (label[at] < 128) {
             at += 1;
-        } else if (allow_features and std.mem.startsWith(u8,label[at..],"\xc2\xa0")) {
+        } else if (allow_features and std.mem.startsWith(u8, label[at..], "\xc2\xa0")) {
             glyph_count -= 1;
             at += 2;
         } else return error.UnsupportedControlGroupShaping;
@@ -21854,8 +21864,7 @@ fn stockControlRunImpl(alloc: std.mem.Allocator, provider: TextMetricsProvider, 
         .features = features,
         .text = label,
     };
-    const position = if (glyph_count != label.len) provider.position_single_nbsp orelse return error.UnsupportedControlGroupShaping
-        else provider.position_local_ascii orelse provider.position_ascii orelse return error.UnsupportedControlGroupShaping;
+    const position = if (glyph_count != label.len) provider.position_single_nbsp orelse return error.UnsupportedControlGroupShaping else provider.position_local_ascii orelse provider.position_ascii orelse return error.UnsupportedControlGroupShaping;
     const face = position(provider.ctx, req, positions) orelse return error.UnsupportedControlGroupShaping;
     const metrics = try measuredControlLine(computed, face);
     var width: u32 = 0;
@@ -22420,7 +22429,7 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
                         if (r == 0 or winners.top.style != .solid or winners.top.color == null or
                             (try tableOpaque(winners.top.color)) == null) return error.UnsupportedTableStyle;
                         for (bounds) |candidate| if (candidate != null) return error.UnsupportedTableStyle;
-                        bounds[r-1] = .{ .edge=winners.top,.node=@intCast(i) };
+                        bounds[r - 1] = .{ .edge = winners.top, .node = @intCast(i) };
                     }
                 }
                 unmodeled.borders = null;
@@ -22746,8 +22755,7 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
     }
     for (0..shape.row_count) |r| if (g.bottomEdge(r)) |rect| {
         const boundary = if (row_boundary) |bounds| bounds[r] else null;
-        try tableBackground(next, rect, left, top, if (boundary) |b| @as(u32,b.node)+1 else 0,
-            if (boundary) |b| b.edge.color else cells[r * shape.columns].edge.color, opt, snap_pinned, location);
+        try tableBackground(next, rect, left, top, if (boundary) |b| @as(u32, b.node) + 1 else 0, if (boundary) |b| b.edge.color else cells[r * shape.columns].edge.color, opt, snap_pinned, location);
     };
     return true;
 }
@@ -24144,23 +24152,26 @@ test "stock absolute SVG fractional vertical owner retains actual phase before p
     const frame = try a.create(Frame);
     defer a.destroy(frame);
     frame.* = .{};
-    for ([_]u32{639,640,641,642},[_]u32{3193,3194,3195,3196}) |width,parent_y| {
+    for ([_]u32{ 639, 640, 641, 642 }, [_]u32{ 3193, 3194, 3195, 3196 }) |width, parent_y| {
         var opt = body_fixture_options;
         opt.width = width;
         opt.height = 100;
         var receipt: Certification = .{};
         try buildWithPreferences(a, source, opt, prefs, null, &receipt, frame);
-        try std.testing.expectEqual(@as(usize,3), frame.result.boxes_written);
+        try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
         const used = frame.usedPositionedSvg(2) orelse return error.MissingRealSvgOrigin;
-        try std.testing.expectEqual([2]u32{parent_y,1536},used.parent_vertical_64.?);
-        try std.testing.expectEqual(parent_y,used.padding_y_64.?);
-        try std.testing.expectEqual([2]i32{37,21},used.used_inset);
+        try std.testing.expectEqual([2]u32{ parent_y, 1536 }, used.parent_vertical_64.?);
+        try std.testing.expectEqual(parent_y, used.padding_y_64.?);
+        try std.testing.expectEqual([2]i32{ 37, 21 }, used.used_inset);
         try std.testing.expectEqual(positioned_svg_origin.Rect64{
-            .x=3008,.y=@as(i64,parent_y)+1344,.width=320,.height=320,
-        },used.aperture64(0).?);
+            .x = 3008,
+            .y = @as(i64, parent_y) + 1344,
+            .width = 320,
+            .height = 320,
+        }, used.aperture64(0).?);
         const live = frame.boxes[2].geometry.precise orelse return error.MissingLiveSvgPhase;
-        try std.testing.expectEqual(parent_y+1344,live.y_64);
-        try std.testing.expectEqual(@as(u32,320),live.height_64);
+        try std.testing.expectEqual(parent_y + 1344, live.y_64);
+        try std.testing.expectEqual(@as(u32, 320), live.height_64);
         try std.testing.expect(used.aperture(0) == null);
         try std.testing.expect(frame.svg_graphics[2] != null);
         frame.boxes[1].geometry.precise.?.y_64 += 1;
@@ -24172,8 +24183,7 @@ test "stock absolute SVG fractional vertical owner retains actual phase before p
     opt.height = 100;
     var receipt: Certification = .{};
     const ordinary_html = "<!doctype html><style>html,body{margin:0}h1{margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;width:5px;height:5px;background:#7dd3fc}</style><h1>Wi</h1><div id=owner><div id=ornament></div></div>";
-    try std.testing.expectError(error.UnsupportedPositionContainingBlock,
-        buildWithPreferences(a,ordinary_html,opt,prefs,null,&receipt,frame));
+    try std.testing.expectError(error.UnsupportedPositionContainingBlock, buildWithPreferences(a, ordinary_html, opt, prefs, null, &receipt, frame));
 }
 
 test "wrapped capture full percentage uses measured body width rather than viewport width" {
@@ -24195,37 +24205,42 @@ test "wrapped capture full percentage uses measured body width rather than viewp
     };
     var altered = false;
     const prefs: Preferences = .{
-        .body_geometry = .standards_block_fixture, .reference_runtime = .chromium_158_linux_headless_stock,
-        .initial_pointer_outside = true, .initial_focus = .fresh_scripts_off, .scroll_behavior = .static_fixed_offset,
-        .capture_sheet_budget = true, .text_metrics = .{ .ctx = &altered, .resolve = Fixture.unavailable, .position_ascii = Fixture.position },
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .scroll_behavior = .static_fixed_offset,
+        .capture_sheet_budget = true,
+        .text_metrics = .{ .ctx = &altered, .resolve = Fixture.unavailable, .position_ascii = Fixture.position },
     };
     const loader: StylesheetLoader = .{ .ctx = &altered, .load = Fixture.load };
     const html = "<!doctype html><html lang=en><head><link rel=stylesheet href=local.css></head><body><p>About us</p><div id=after></div></body></html>";
-    const frame = try a.create(Frame); defer a.destroy(frame); frame.* = .{};
+    const frame = try a.create(Frame);
+    defer a.destroy(frame);
+    frame.* = .{};
     var receipt: Certification = .{};
     try buildWithPreferences(a, html, body_fixture_options, prefs, loader, &receipt, frame);
     try std.testing.expectEqual(@as(u32, 53), frame.boxes[0].geometry.rect.width);
     try std.testing.expectEqual(@as(usize, 2), frame.result.lines_written);
     try std.testing.expectEqual(@as(u32, 40), frame.boxes[1].geometry.rect.y);
     const before = frame.lines[1];
-    altered = true; receipt = .{};
+    altered = true;
+    receipt = .{};
     if (buildWithPreferences(a, html, body_fixture_options, prefs, loader, &receipt, frame))
         return error.TestUnexpectedResult
     else |_| {}
     try std.testing.expectEqualDeep(before, frame.lines[1]);
 }
 
-
 test "quiet linked transition projection is length-preserving and does not hide live timeline metadata" {
     const source = "div{transition:color .15s ease-in-out;transition-delay:1s;animation-timeline:scroll();transition-duration:var(--clock);color:red}";
     var css = source[0..].*;
-    try std.testing.expectEqual(@as(usize,2),(try projectQuietPaintMetadataSheet(&css)).transitions);
+    try std.testing.expectEqual(@as(usize, 2), (try projectQuietPaintMetadataSheet(&css)).transitions);
     for ([_][]const u8{ "animation-timeline:scroll()", "transition-duration:var(--clock)", "color:red" }) |kept| {
-        const at = std.mem.indexOf(u8,source,kept).?;
-        try std.testing.expectEqualStrings(kept,css[at..][0..kept.len]);
+        const at = std.mem.indexOf(u8, source, kept).?;
+        try std.testing.expectEqualStrings(kept, css[at..][0..kept.len]);
     }
 }
-
 
 test "positive definite float inline spans blockify into the native shared exclusions" {
     const start = "<!doctype html><html><head><style>html,body{margin:0}main{width:100px;height:60px;padding:2px;border:3px solid black}" ++
@@ -24247,7 +24262,6 @@ test "positive definite float inline spans blockify into the native shared exclu
     try std.testing.expectEqualDeep(prior, frame.result);
 }
 
-
 test "quiet pinned CSS drops only the invalid legacy sticky token" {
     const source = "div{position:sticky;position:-webkit-sticky!important;top:0;position:var(--dynamic)}";
     var css = source[0..].*;
@@ -24260,7 +24274,6 @@ test "quiet pinned CSS drops only the invalid legacy sticky token" {
     }
 }
 
-
 test "stock metadata projection retains real table-responsive overflow and unproved grammar" {
     const original = ".responsive{overflow-x:auto;-webkit-overflow-scrolling:touch;-webkit-overflow-scrolling:var(--mode);scroll-behavior:auto}";
     var candidate = original[0..].*;
@@ -24271,7 +24284,6 @@ test "stock metadata projection retains real table-responsive overflow and unpro
         try std.testing.expectEqualStrings(kept, candidate[at..][0..kept.len]);
     }
 }
-
 
 test "quiet form projection only ignores the audited Gecko literal" {
     const source = "input{-webkit-appearance:none;-moz-appearance:none;appearance:none;background-clip:padding-box}" ++
@@ -24288,7 +24300,6 @@ test "quiet form projection only ignores the audited Gecko literal" {
     for (candidate[start..end]) |byte| try std.testing.expectEqual(@as(u8, ' '), byte);
     try std.testing.expectEqualStrings(source[end..], candidate[end..]);
 }
-
 
 test "quiet projection keeps live selection and aliases without assuming absent selection" {
     const source = "p{-webkit-user-select:none;-moz-user-select:none;user-select:none}" ++
@@ -24359,7 +24370,7 @@ test "quiet linked placeholder scope keeps its live generated paint refusal" {
     frame.* = .{};
     var receipt: Certification = .{};
     try buildWithPreferences(a, hidden, body_fixture_options, prefs, loader, &receipt, frame);
-    try std.testing.expectEqual(@as(usize,1),frame.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
     const old = frame.result;
     prefs.programmatic_document.?.focus = .unknown;
     receipt = .{};
@@ -24463,12 +24474,12 @@ test "inert legacy flex leaf retains its real node and rejects interactive or pa
 test "fixed replaced anchor box admits only absolute zero reset, not a typed percentage or paint" {
     const empty: cascade.Style = .{};
     try std.testing.expect(!hasFixedReplacedAnchorBox(empty));
-    const zero: cascade.Style = .{.margin_left=.{.px=0},.margin_right=.{.px64=0},.padding_top=.{.px=0},.border_width=0};
+    const zero: cascade.Style = .{ .margin_left = .{ .px = 0 }, .margin_right = .{ .px64 = 0 }, .padding_top = .{ .px = 0 }, .border_width = 0 };
     try std.testing.expect(!hasFixedReplacedAnchorBox(zero));
-    try std.testing.expect(hasFixedReplacedAnchorBox(.{.margin_left=.{.percent=0}}));
-    try std.testing.expect(hasFixedReplacedAnchorBox(.{.padding_left=.{.percent=0}}));
-    try std.testing.expect(hasFixedReplacedAnchorBox(.{.padding_left=.{.px=1}}));
-    try std.testing.expect(hasFixedReplacedAnchorBox(.{.background_color=.{.r=255,.g=255,.b=255}}));
+    try std.testing.expect(hasFixedReplacedAnchorBox(.{ .margin_left = .{ .percent = 0 } }));
+    try std.testing.expect(hasFixedReplacedAnchorBox(.{ .padding_left = .{ .percent = 0 } }));
+    try std.testing.expect(hasFixedReplacedAnchorBox(.{ .padding_left = .{ .px = 1 } }));
+    try std.testing.expect(hasFixedReplacedAnchorBox(.{ .background_color = .{ .r = 255, .g = 255, .b = 255 } }));
 }
 
 test "absolute rectangle resolves actual displaced sticky padding box and inherits its paint phase" {
@@ -24528,7 +24539,6 @@ test "nested static row keeps actual sticky wrapper displacement and leaf paint 
     }
 }
 
-
 test "ordered heading only projects empty no-ink overlay in fixed links-disabled initial interaction" {
     try std.testing.expect(columnHeadingInteractionProfile(true, false, 0));
     try std.testing.expect(!columnHeadingInteractionProfile(false, false, 0));
@@ -24541,8 +24551,13 @@ test "ordered heading only projects empty no-ink overlay in fixed links-disabled
     title.text_decoration_color = .current_color;
     try std.testing.expect(!inklessColumnHeadingDecoration(title));
     var overlay = cascade.Style{
-        .display = .block, .position = .absolute, .content = .empty,
-        .left = .{ .px = 0 }, .right = .{ .px = 0 }, .top = .{ .px = 0 }, .bottom = .{ .px = 0 },
+        .display = .block,
+        .position = .absolute,
+        .content = .empty,
+        .left = .{ .px = 0 },
+        .right = .{ .px = 0 },
+        .top = .{ .px = 0 },
+        .bottom = .{ .px = 0 },
     };
     try std.testing.expect(inklessColumnHeadingOverlay(overlay));
     overlay.left = .{ .px = -1 };
@@ -24557,7 +24572,9 @@ test "ordered heading only projects empty no-ink overlay in fixed links-disabled
 
 test "authenticated Tailwind expands only owned plan storage, not materialization" {
     const T = struct {
-        fn enroll(_: *anyopaque, _: []const u8) bool { return true; }
+        fn enroll(_: *anyopaque, _: []const u8) bool {
+            return true;
+        }
         fn attest(raw: *anyopaque) bool {
             const verified: *const bool = @ptrCast(@alignCast(raw));
             return verified.*;
@@ -24608,8 +24625,7 @@ test "authenticated Tailwind expands only owned plan storage, not materializatio
     try std.testing.expectEqual(@as(usize, 768), count);
     try std.testing.expectEqual(@as(u32, 768), plans[count - 1].id);
     try std.testing.expectError(error.UnsupportedExpandedPlanLayout, requirePlanMaterialization(count));
-    std.debug.print("plan slots default={d} exact={d}; record={d} bytes; exact allocation={d} bytes\n",
-        .{ layout.max_blocks, exact_tailwind_plan_limit, @sizeOf(Plan), exact_tailwind_plan_limit * @sizeOf(Plan) });
+    std.debug.print("plan slots default={d} exact={d}; record={d} bytes; exact allocation={d} bytes\n", .{ layout.max_blocks, exact_tailwind_plan_limit, @sizeOf(Plan), exact_tailwind_plan_limit * @sizeOf(Plan) });
 }
 
 test "desktop link subgroup binds computed authored width and title case without a navigation route" {
@@ -24623,37 +24639,37 @@ test "desktop link subgroup binds computed authored width and title case without
             defer arena.deinit();
             const alloc = arena.allocator();
             const doc = try dom.parse(alloc, html, .{});
-            const indexes = try alloc.alloc(NodeInfo,doc.nodes.len);
-            const prev = try alloc.alloc(?usize,doc.nodes.len);
-            var attr: AttributeBuffer = .{.storage=try alloc.alloc(cascade.Attribute,32),.decoded=try alloc.alloc(u8,html.len)};
-            try indexElements(html,null,doc,indexes,&attr,prev,.none,false,null,false,false);
+            const indexes = try alloc.alloc(NodeInfo, doc.nodes.len);
+            const prev = try alloc.alloc(?usize, doc.nodes.len);
+            var attr: AttributeBuffer = .{ .storage = try alloc.alloc(cascade.Attribute, 32), .decoded = try alloc.alloc(u8, html.len) };
+            try indexElements(html, null, doc, indexes, &attr, prev, .none, false, null, false, false);
             const sheet = try alloc.create(cascade.Program);
-            try cascade.parseCompactInto(stylesheet,.inline_only,sheet,alloc);
+            try cascade.parseCompactInto(stylesheet, .inline_only, sheet, alloc);
             var generated: GeneratedBoxes = .{};
-            const parent = try compute(sheet,doc,indexes,0,.{},alloc,alloc,.none,&generated,null);
+            const parent = try compute(sheet, doc, indexes, 0, .{}, alloc, alloc, .none, &generated, null);
             generated = .{};
-            const group = try compute(sheet,doc,indexes,1,parent,alloc,alloc,.none,&generated,null);
+            const group = try compute(sheet, doc, indexes, 1, parent, alloc, alloc, .none, &generated, null);
             const altered = false;
-            const provider: TextMetricsProvider = .{.ctx=&altered,.resolve=WrappedCaptureCanary.resolve,.position_ascii=WrappedCaptureCanary.position};
-            const measured = try OwnedDesktopLocalLinks.stage(alloc,alloc,doc,indexes,sheet,.none,1,0,&group,provider,if(authenticated_passive) .authenticated_stock else .unproved);
+            const provider: TextMetricsProvider = .{ .ctx = &altered, .resolve = WrappedCaptureCanary.resolve, .position_ascii = WrappedCaptureCanary.position };
+            const measured = try OwnedDesktopLocalLinks.stage(alloc, alloc, doc, indexes, sheet, .none, 1, 0, &group, provider, if (authenticated_passive) .authenticated_stock else .unproved);
             if (measured) |proof| {
-                try std.testing.expectEqualStrings("Learn",proof.labels[0].label);
-                try std.testing.expectEqualStrings("/reference/react",proof.hrefs[1]);
-                try std.testing.expectEqual(@as(u32,640),proof.margin_start_64);
-                try std.testing.expectEqual(@as(u32,42*64),proof.geometry.intrinsic_block_64);
-                try std.testing.expectEqual(@as(u32,(5+9+9+4)*7*64+4*24*64+3*6*64),proof.geometry.intrinsic_inline_64);
+                try std.testing.expectEqualStrings("Learn", proof.labels[0].label);
+                try std.testing.expectEqualStrings("/reference/react", proof.hrefs[1]);
+                try std.testing.expectEqual(@as(u32, 640), proof.margin_start_64);
+                try std.testing.expectEqual(@as(u32, 42 * 64), proof.geometry.intrinsic_block_64);
+                try std.testing.expectEqual(@as(u32, (5 + 9 + 9 + 4) * 7 * 64 + 4 * 24 * 64 + 3 * 6 * 64), proof.geometry.intrinsic_inline_64);
                 return true;
             }
             return false;
         }
     };
-    try std.testing.expect(try Fixture.measure(source,css,true));
-    try std.testing.expect(!try Fixture.measure(source,css,false));
-    try std.testing.expect(try Fixture.measure(source,css++"#links{color:#404756}a{color:inherit}",true));
-    try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{color:inherit}",true));
-    try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{outline:1px solid blue}",true));
-    try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{width:99%}",true));
-    try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{box-sizing:content-box}",true));
+    try std.testing.expect(try Fixture.measure(source, css, true));
+    try std.testing.expect(!try Fixture.measure(source, css, false));
+    try std.testing.expect(try Fixture.measure(source, css ++ "#links{color:#404756}a{color:inherit}", true));
+    try std.testing.expectError(error.UnprovedDesktopLinkRoster, Fixture.measure(source, css ++ "a{color:inherit}", true));
+    try std.testing.expectError(error.UnprovedDesktopLinkRoster, Fixture.measure(source, css ++ "a{outline:1px solid blue}", true));
+    try std.testing.expectError(error.UnprovedDesktopLinkRoster, Fixture.measure(source, css ++ "a{width:99%}", true));
+    try std.testing.expectError(error.UnprovedDesktopLinkRoster, Fixture.measure(source, css ++ "a{box-sizing:content-box}", true));
     try std.testing.expectError(error.InvalidAnchorHref, Fixture.measure(prefix ++ "https://example.com/blog" ++ suffix, css, true));
 }
 
@@ -24695,9 +24711,7 @@ const OwnedAdjacentDesktop = struct {
         const measured: layout.AdjacentNavBasis = .{
             .owner = @as(u32, self.owner) + 1,
             .parent = @as(u32, actual_parent) + 1,
-            .links = .{ .source = @as(u32, self.links.geometry.source) + 1,
-                .min_inline_64 = self.links.geometry.intrinsic_inline_64, .block_64 = self.links.geometry.intrinsic_block_64,
-                .before_64 = self.links.margin_start_64, .after_64 = self.links.margin_end_64 },
+            .links = .{ .source = @as(u32, self.links.geometry.source) + 1, .min_inline_64 = self.links.geometry.intrinsic_inline_64, .block_64 = self.links.geometry.intrinsic_block_64, .before_64 = self.links.margin_start_64, .after_64 = self.links.margin_end_64 },
             .icons = .{ .source = @as(u32, self.icons_source) + 1, .min_inline_64 = icon_w, .block_64 = icon_h },
             .gap_64 = self.gap_64,
         };
@@ -24708,7 +24722,7 @@ const OwnedAdjacentDesktop = struct {
 
     fn children(doc: dom.Document, parent: u16, target: []u16) !void {
         var count: usize = 0;
-        for (doc.nodes[parent + 1 ..], parent + 1 ..) |node, n| {
+        for (doc.nodes[parent + 1 ..], parent + 1..) |node, n| {
             if (!isDescendant(doc, n, parent)) break;
             if (node.parent != parent) continue;
             if (node.kind == .text and dom.trim(node.value).len == 0) continue;
@@ -24719,9 +24733,7 @@ const OwnedAdjacentDesktop = struct {
         if (count != target.len) return fault;
     }
 
-    fn resolve(proof_alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-        sheet: *const cascade.Program, shell: ImpliedShell, at: u16, parent: cascade.Computed) !cascade.Computed
-    {
+    fn resolve(proof_alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, at: u16, parent: cascade.Computed) !cascade.Computed {
         var gen: GeneratedBoxes = .{};
         var cs = try compute(sheet, doc, indexes, at, parent, proof_alloc, scratch, shell, &gen, null);
         if (gen.active() or gen.first_letter != null or indexes[at].attrs.hidden) return fault;
@@ -24764,8 +24776,7 @@ const OwnedAdjacentDesktop = struct {
             !hasTranslation(s) and s.transform == null and s.translate == null and
             (s.outline_style orelse .none) == .none and s.min_width == null and s.max_width == null and
             s.min_height == null and s.max_height == null and s.aspect_ratio == null and
-            (if (center) s.justify_content == .center and s.align_items == .center
-             else (s.justify_content orelse .normal) == .normal);
+            (if (center) s.justify_content == .center and s.align_items == .center else (s.justify_content orelse .normal) == .normal);
     }
 
     fn passiveIconControlPaint(control: cascade.Computed, element: cascade.Element, roster_slot: usize) bool {
@@ -24824,9 +24835,7 @@ const OwnedAdjacentDesktop = struct {
 
     /// Only called from a certified inert linked stock capture in the real
     /// sticky fill slot, navigation disabled and pointer/focus fixed.
-    noinline fn stage(proof_alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-        sheet: *const cascade.Program, shell: ImpliedShell, provider: TextMetricsProvider, root: u16, cs: cascade.Computed) !*OwnedAdjacentDesktop
-    {
+    noinline fn stage(proof_alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, provider: TextMetricsProvider, root: u16, cs: cascade.Computed) !*OwnedAdjacentDesktop {
         const s = cs.style;
         if (!dom.eq(doc.nodes[root].value, "div") or !passiveFlex(s, true) or !noUsedSize(s)) return fault;
         var direct: [3]u16 = undefined;
@@ -24841,8 +24850,7 @@ const OwnedAdjacentDesktop = struct {
             !noUsedSize(icons_cs.style) or icons_cs.style.align_items != .center or
             icons_cs.style.flexGridColumnGap() != 0) return fault;
         try children(doc, direct[1], &.{});
-        const local = (try OwnedDesktopLocalLinks.stage(proof_alloc, scratch, doc, indexes, sheet, shell,
-            direct[0], root, &local_cs, provider, .authenticated_stock)) orelse return fault;
+        const local = (try OwnedDesktopLocalLinks.stage(proof_alloc, scratch, doc, indexes, sheet, shell, direct[0], root, &local_cs, provider, .authenticated_stock)) orelse return fault;
         var roster: [5]u16 = undefined;
         try children(doc, direct[2], &roster);
         var rows: [3]Icon = undefined;
@@ -24892,16 +24900,14 @@ const OwnedAdjacentDesktop = struct {
             vg.height = .{ .px = art.h };
             const picture = try attachSvgPictureScoped(proof_alloc, doc, indexes, graphic_node, vg, control.style.color, sheet, .block_closed_fill);
             if (picture.count == 0) return fault;
-            rows[count] = .{ .carrier = at, .control = control_node, .graphic = graphic_node, .w = act.w * 64, .h = act.h * 64,
-                .iw = art.w * 64, .ih = art.h * 64, .picture = picture, .label = metadata.label, .href = metadata.href };
+            rows[count] = .{ .carrier = at, .control = control_node, .graphic = graphic_node, .w = act.w * 64, .h = act.h * 64, .iw = art.w * 64, .ih = art.h * 64, .picture = picture, .label = metadata.label, .href = metadata.href };
             count += 1;
             width_64 = try std.math.add(u32, width_64, act.w * 64);
             height_64 = @max(height_64, act.h * 64);
         }
         if (count != rows.len or !seen_theme) return fault;
         const out = try proof_alloc.create(OwnedAdjacentDesktop);
-        out.* = .{ .owner = root, .links = local, .icons_source = direct[2], .icons = rows, .gap_64 = gap,
-            .minimum_64 = width_64, .height_64 = height_64 };
+        out.* = .{ .owner = root, .links = local, .icons_source = direct[2], .icons = rows, .gap_64 = gap, .minimum_64 = width_64, .height_64 = height_64 };
         return out;
     }
     /// Run after the coupled sticky row has emitted the real source box.
@@ -24912,7 +24918,7 @@ const OwnedAdjacentDesktop = struct {
         if (marker_slot >= existing or self.owner >= doc.nodes.len or options.scroll_y != 0) return fault;
         const frame_owner = out.boxes[marker_slot];
         const marker = frame_owner.geometry;
-        const id = @as(u32,self.owner) + 1;
+        const id = @as(u32, self.owner) + 1;
         if (frame_owner.source_node != id or marker.id != id or marker.actionable or frame_owner.control or marker.line_count != 0 or
             marker.continuations != null or marker.visible == null or frame_owner.hidden_box_paint or
             frame_owner.opacity != 1 or frame_owner.line_scroll_clip != null or
@@ -24920,29 +24926,29 @@ const OwnedAdjacentDesktop = struct {
         const h = marker.horizontal orelse return fault;
         const v = marker.precise orelse layout.VerticalGeometry.fromRect(marker.rect);
         if (h.width_px64 != self.minimum_64 or v.height_64 != self.height_64 or
-            @as(u64,h.x_px64) + h.width_px64 > @as(u64,options.width)*64 or
-            @as(u64,v.y_64) + v.height_64 > @as(u64,options.height)*64) return fault;
+            @as(u64, h.x_px64) + h.width_px64 > @as(u64, options.width) * 64 or
+            @as(u64, v.y_64) + v.height_64 > @as(u64, options.height) * 64) return fault;
         // Unclipped scope: preserve any effective clip on the source marker
         // rather than assuming that an overlay at the same x/y inherits it.
         const viewport_clip = layout.clipVertical(marker.rect, marker.precise, options.height, options.scroll_y) orelse return fault;
-        if (!std.meta.eql(marker.visible.?,viewport_clip.rect) or !std.meta.eql(marker.visible_precise,viewport_clip.precise)) return fault;
+        if (!std.meta.eql(marker.visible.?, viewport_clip.rect) or !std.meta.eql(marker.visible_precise, viewport_clip.precise)) return fault;
 
-        const parent_id = @as(u32,doc.nodes[self.owner].parent orelse return fault) + 1;
+        const parent_id = @as(u32, doc.nodes[self.owner].parent orelse return fault) + 1;
         const rank = frame_owner.paint_order;
         var parent_seen = false;
-        for (out.boxes[0..existing],0..) |other,j| {
+        for (out.boxes[0..existing], 0..) |other, j| {
             if (j == marker_slot) continue;
             if (other.source_node == parent_id) {
-                if (parent_seen or j >= marker_slot or other.paint_order != rank or !containmentRect(other.geometry.rect,marker.rect))
+                if (parent_seen or j >= marker_slot or other.paint_order != rank or !containmentRect(other.geometry.rect, marker.rect))
                     return fault;
                 parent_seen = true;
             }
-            if (!intersects(other.geometry.rect,marker.rect)) continue;
+            if (!intersects(other.geometry.rect, marker.rect)) continue;
             if (other.source_node > id and other.source_node <= doc.nodes.len and
-                isDescendant(doc,other.source_node-1,self.owner)) return fault; // duplicate publication or a real dangling child
+                isDescendant(doc, other.source_node - 1, self.owner)) return fault; // duplicate publication or a real dangling child
             // Sorting is stable for equal ranks; tail-appended descendants
             // would leapfrog a later peer's ink. Never silently reorder it.
-            if (other.paint_order == rank and (j > marker_slot or other.source_node > id) and adjacentHasInk(out,other,j)) return fault;
+            if (other.paint_order == rank and (j > marker_slot or other.source_node > id) and adjacentHasInk(out, other, j)) return fault;
         }
         if (!parent_seen) return fault;
 
@@ -24951,44 +24957,44 @@ const OwnedAdjacentDesktop = struct {
             self.icons_source <= links.source or self.icons_source >= doc.nodes.len or doc.nodes[self.icons_source].parent != self.owner or
             links.intrinsic_block_64 > v.height_64) return fault;
         const x = h.x_px64 + self.links.margin_start_64;
-        const link_y = v.y_64 + (v.height_64 - links.intrinsic_block_64)/2;
+        const link_y = v.y_64 + (v.height_64 - links.intrinsic_block_64) / 2;
         const icons_x = x + links.intrinsic_inline_64 + self.links.margin_end_64 + self.gap_64;
         if (icons_x > h.x_px64 + h.width_px64) return fault;
         try links.validateAssignedInline(icons_x - x - self.links.margin_end_64 - self.gap_64);
 
-        _ = try appendPassive(out,links.source,x,link_y,links.intrinsic_inline_64,links.intrinsic_block_64,rank,options);
-        for (links.members,self.links.labels) |member,label| {
+        _ = try appendPassive(out, links.source, x, link_y, links.intrinsic_inline_64, links.intrinsic_block_64, rank, options);
+        for (links.members, self.links.labels) |member, label| {
             if (member.wrapper >= doc.nodes.len or member.anchor >= doc.nodes.len or member.anchor != label.node or
                 doc.nodes[member.wrapper].parent != links.source or doc.nodes[member.anchor].parent != member.wrapper or
                 member.border_block_64 != links.intrinsic_block_64) return fault;
             const left = x + member.inline_offset_64;
-            _ = try appendPassive(out,member.wrapper,left,link_y,member.border_inline_64,member.border_block_64,rank,options);
-            const slot = try appendPassive(out,member.anchor,left,link_y,member.border_inline_64,member.border_block_64,rank,options);
+            _ = try appendPassive(out, member.wrapper, left, link_y, member.border_inline_64, member.border_block_64, rank, options);
+            const slot = try appendPassive(out, member.anchor, left, link_y, member.border_inline_64, member.border_block_64, rank, options);
             out.boxes[slot].color = label.foreground;
             out.boxes[slot].used_padding = label.pads;
             const line_y = link_y + member.label_block_64;
             const baseline = line_y + (try measuredAtomicStrut(label.metrics)).above;
-            try appendControlLabel(out,slot,@as(u32,member.anchor)+1,label,x+member.label_inline_64,line_y,baseline);
+            try appendControlLabel(out, slot, @as(u32, member.anchor) + 1, label, x + member.label_inline_64, line_y, baseline);
         }
 
         var icons_h: u32 = 0;
-        for (self.icons) |ico| icons_h = @max(icons_h,ico.h);
+        for (self.icons) |ico| icons_h = @max(icons_h, ico.h);
         if (icons_h == 0 or icons_h > v.height_64) return fault;
-        const icons_y = v.y_64 + (v.height_64-icons_h)/2;
-        _ = try appendPassive(out,self.icons_source,icons_x,icons_y,h.x_px64+h.width_px64-icons_x,icons_h,rank,options);
+        const icons_y = v.y_64 + (v.height_64 - icons_h) / 2;
+        _ = try appendPassive(out, self.icons_source, icons_x, icons_y, h.x_px64 + h.width_px64 - icons_x, icons_h, rank, options);
         var left = icons_x;
         var previous = self.icons_source;
         for (self.icons) |ico| {
             if (ico.carrier <= previous or ico.carrier >= doc.nodes.len or ico.control >= doc.nodes.len or ico.graphic >= doc.nodes.len or
                 doc.nodes[ico.carrier].parent != self.icons_source or doc.nodes[ico.control].parent != ico.carrier or
                 doc.nodes[ico.graphic].parent != ico.control or ico.iw == 0 or ico.ih == 0 or
-                ico.iw > ico.w or ico.ih > ico.h or ico.picture.count == 0 or left+ico.w > h.x_px64+h.width_px64)
+                ico.iw > ico.w or ico.ih > ico.h or ico.picture.count == 0 or left + ico.w > h.x_px64 + h.width_px64)
                 return fault;
-            const top = icons_y + (icons_h-ico.h)/2;
-            _ = try appendPassive(out,ico.carrier,left,top,ico.w,ico.h,rank,options);
-            _ = try appendPassive(out,ico.control,left,top,ico.w,ico.h,rank,options);
-            const slot = try appendPassive(out,ico.graphic,left+(ico.w-ico.iw)/2,top+(ico.h-ico.ih)/2,ico.iw,ico.ih,rank,options);
-            try out.appendSvg(slot,ico.picture,false);
+            const top = icons_y + (icons_h - ico.h) / 2;
+            _ = try appendPassive(out, ico.carrier, left, top, ico.w, ico.h, rank, options);
+            _ = try appendPassive(out, ico.control, left, top, ico.w, ico.h, rank, options);
+            const slot = try appendPassive(out, ico.graphic, left + (ico.w - ico.iw) / 2, top + (ico.h - ico.ih) / 2, ico.iw, ico.ih, rank, options);
+            try out.appendSvg(slot, ico.picture, false);
             // The real nested SVG replaced viewport clips its own artwork
             // to the box. Do not promote HTML control radii to an SVG clip.
             out.svg_graphics[slot].?.exact_block_viewport = true;
@@ -25000,7 +25006,7 @@ const OwnedAdjacentDesktop = struct {
 
     fn appendPassive(out: *Frame, source: u16, x: u32, y: u32, w: u32, h: u32, rank: i64, options: layout.Options) !usize {
         if (w == 0 or h == 0) return fault;
-        const slot = try placeDesktopLinkBox(out,source,x,y,w,h,options);
+        const slot = try placeDesktopLinkBox(out, source, x, y, w, h, options);
         out.boxes[slot].paint_order = rank;
         out.boxes[slot].intrinsic_overlay = true;
         return slot;
@@ -25014,7 +25020,6 @@ const OwnedAdjacentDesktop = struct {
             box.inline_bands != null or box.orthogonal_overlay != null or box.native_plate != null;
     }
 };
-
 
 test "managed fixed linked rules measure storage without granting archive semantics" {
     const Fixture = struct {
@@ -25099,7 +25104,6 @@ test "contained column accepts passive source attributes but not extra ownership
     try std.testing.expect(!OwnedContainedColumn.passiveColumnAttributes(.{ .tag = "div", .attributes = &.{ linked[0], .{ .name = "id", .value = "unproved" } } }));
     try std.testing.expect(!OwnedContainedColumn.passiveColumnAttributes(.{ .tag = "button", .attributes = linked }));
 }
-
 
 test "contained column reads equivalent linked and inline cascade authority" {
     var arena = std.heap.ArenaAllocator.init(a);

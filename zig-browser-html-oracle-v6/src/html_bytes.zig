@@ -443,7 +443,6 @@ test "Big5 paired scalars, supplementary mappings, ASCII reconsideration and lim
     try std.testing.expectEqualStrings("<meta charset=Big5-HKSCS>中文", doc.utf8);
 }
 
-
 test "legacy XML-shaped encoding hint is bounded and does not outrank HTTP, BOM or valid HTML meta" {
     const hint = "<?xml version='1.0' encoding='windows-1251'?>";
     try std.testing.expectEqual(Encoding.@"windows-1251", choose(hint, .{}).encoding);
@@ -469,5 +468,5 @@ test "BOMless UTF-16 signature at byte zero selects only complete recognized pre
     try std.testing.expectEqual(Encoding.@"utf-16be", choose(big, .{}).encoding);
     try std.testing.expectEqual(Provenance.xml_prescan, choose(little, .{}).provenance);
     try std.testing.expectEqual(Provenance.fallback, choose(little[0..5], .{}).provenance);
-    try std.testing.expectEqual(Encoding.@"utf-8", choose(big, .{.transport_label = "UTF-8"}).encoding);
+    try std.testing.expectEqual(Encoding.@"utf-8", choose(big, .{ .transport_label = "UTF-8" }).encoding);
 }

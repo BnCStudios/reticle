@@ -80,8 +80,8 @@ pub fn parse(raw: []const u8) Error!Bands {
         return error.UnsupportedBands;
     var recipe: Bands = .{ .first_end = points[1].p, .second_end = points[3].p, .color = undefined };
     for (&recipe.color, 0..) |*target, i| {
-        if (!std.mem.eql(u8, &points[2*i].ink, &points[2*i+1].ink)) return error.UnsupportedBands;
-        target.* = points[2*i].ink;
+        if (!std.mem.eql(u8, &points[2 * i].ink, &points[2 * i + 1].ink)) return error.UnsupportedBands;
+        target.* = points[2 * i].ink;
     }
     return recipe;
 }
@@ -103,11 +103,11 @@ pub fn place(recipe: Bands, pos: Position, area: Rect, width_scale: f64, height:
     var out: PaintList = .{};
     if (top >= bottom) return out;
     const edges = [_]f64{ 0, recipe.first_end, recipe.second_end, 1 };
-    for (recipe.color,0..) |ink,i| {
+    for (recipe.color, 0..) |ink, i| {
         if (ink[3] == 0) continue;
         if (ink[3] != 255) return error.UnsupportedBands;
         const x1 = @max(area.x, tx + edges[i] * width);
-        const x2 = @min(area.x + area.w, tx + edges[i+1] * width);
+        const x2 = @min(area.x + area.w, tx + edges[i + 1] * width);
         if (x1 < x2) {
             out.items[out.count] = .{ .rect = .{ .x = x1, .y = top, .w = x2 - x1, .h = bottom - top }, .color = ink };
             out.count += 1;
@@ -119,18 +119,18 @@ pub fn place(recipe: Bands, pos: Position, area: Rect, width_scale: f64, height:
 test "actual unequal-width fragment placements preserve ordering and transparent middle" {
     const baseline = try parse("linear-gradient(to right,#168a45 0,#168a45 33%,transparent 33%,transparent 66%,#a32537 66%,#a32537 100%)");
     const swapped = try parse("linear-gradient(to right,#a32537 0,#a32537 33%,transparent 33%,transparent 66%,#168a45 66%,#168a45 100%)");
-    for ([_]f64{ 130.046875, 101.15625, 115.59375 },0..) |width,i| {
-        const area: Rect = .{ .x=10, .y=12+32*@as(f64,@floatFromInt(i)), .w=width, .h=28 };
-        const left = try place(baseline, try parsePosition("0% 100%"),area,4,2);
-        const mid = try place(baseline, try parsePosition("50% 100%"),area,4,2);
-        const right = try place(baseline, try parsePosition("left 100% top 100%"),area,4,2);
-        try std.testing.expectEqual(@as(u8,0),mid.count);
-        try std.testing.expectEqual(@as(u8,1),left.count);
-        try std.testing.expectEqual(@as(u8,1),right.count);
-        try std.testing.expectEqual(Color{22,138,69,255},left.items[0].color);
-        try std.testing.expectEqual(Color{163,37,55,255},right.items[0].color);
-        try std.testing.expectEqualDeep(Rect{ .x=10,.y=area.y+26,.w=width,.h=2 },right.items[0].rect);
-        try std.testing.expectEqual(right.items[0].color,(try place(swapped,try parsePosition("0% 100%"),area,4,2)).items[0].color);
+    for ([_]f64{ 130.046875, 101.15625, 115.59375 }, 0..) |width, i| {
+        const area: Rect = .{ .x = 10, .y = 12 + 32 * @as(f64, @floatFromInt(i)), .w = width, .h = 28 };
+        const left = try place(baseline, try parsePosition("0% 100%"), area, 4, 2);
+        const mid = try place(baseline, try parsePosition("50% 100%"), area, 4, 2);
+        const right = try place(baseline, try parsePosition("left 100% top 100%"), area, 4, 2);
+        try std.testing.expectEqual(@as(u8, 0), mid.count);
+        try std.testing.expectEqual(@as(u8, 1), left.count);
+        try std.testing.expectEqual(@as(u8, 1), right.count);
+        try std.testing.expectEqual(Color{ 22, 138, 69, 255 }, left.items[0].color);
+        try std.testing.expectEqual(Color{ 163, 37, 55, 255 }, right.items[0].color);
+        try std.testing.expectEqualDeep(Rect{ .x = 10, .y = area.y + 26, .w = width, .h = 2 }, right.items[0].rect);
+        try std.testing.expectEqual(right.items[0].color, (try place(swapped, try parsePosition("0% 100%"), area, 4, 2)).items[0].color);
     }
 }
 
@@ -140,5 +140,5 @@ test "omitted interpolation and decreasing positions stay explicitly unproved" {
         "linear-gradient(to right,#168a45 0,#168a45 60%,#a32537 20%,#a32537 100%)",
         "linear-gradient(to right,#168a45 0,#168a45 33%,red 33%,transparent 66%,#a32537 66%,#a32537 100%)",
         "linear-gradient(to left,#168a45 0,#168a45 33%,transparent 33%,transparent 66%,#a32537 66%,#a32537 100%)",
-    }) |raw| try std.testing.expectError(error.UnsupportedBands,parse(raw));
+    }) |raw| try std.testing.expectError(error.UnsupportedBands, parse(raw));
 }

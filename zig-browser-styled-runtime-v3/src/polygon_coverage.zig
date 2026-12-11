@@ -66,9 +66,9 @@ pub fn opaqueHalf(source: u8, destination: u8) u8 {
 }
 
 test "opaque half coverage preserves separate source and destination byte rounding" {
-    try std.testing.expectEqual(@as(u8,227),opaqueHalf(213,241));
-    try std.testing.expectEqual(@as(u8,140),opaqueHalf(49,233));
-    try std.testing.expectEqual(@as(u8,167),opaqueHalf(115,220));
-    try std.testing.expectEqual(@as(u8,128),opaqueHalf(255,0));
-    try std.testing.expectEqual(@as(u8,127),opaqueHalf(0,255));
+    try std.testing.expectEqual(@as(u8, 227), opaqueHalf(213, 241));
+    try std.testing.expectEqual(@as(u8, 140), opaqueHalf(49, 233));
+    try std.testing.expectEqual(@as(u8, 167), opaqueHalf(115, 220));
+    try std.testing.expectEqual(@as(u8, 128), opaqueHalf(255, 0));
+    try std.testing.expectEqual(@as(u8, 127), opaqueHalf(0, 255));
 }

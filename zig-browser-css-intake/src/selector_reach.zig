@@ -61,7 +61,6 @@ pub const Index = struct {
     pub fn terminalHoverAbsent(self: Index) bool {
         return self.initial_pointer_outside or self.programmatic_positive_terminal_hover_absent;
     }
-
 };
 
 /// Static HTML type absence is allowed only for local names that are never
@@ -455,7 +454,8 @@ pub fn projectInitialInteractionListFor(
                 if (hover and terminalHover(branch, supports_prefix, allow_descendant)) {
                     state.hover += 1;
                 } else if (press and (terminalPressed(branch, supports_prefix, focus, allow_descendant) or
-                    (focus and allow_descendant and ancestorPressed(branch, supports_prefix)))) {
+                    (focus and allow_descendant and ancestorPressed(branch, supports_prefix))))
+                {
                     state.press += 1;
                 } else {
                     if (retained != 0) {
@@ -1316,8 +1316,8 @@ const Parser = struct {
                     (self.focus_anchors and self.subject_focus_positive) or
                     (self.pointer_anchors and self.focus_anchors and self.index.initial_press_absent and self.subject_anchor_press) or
                     (self.pointer_anchors and (self.subject_form_hover_positive or self.subject_anchor_hover or
-                    ((single_compound or self.index.stock_archived_interaction_attachment) and
-                        self.simplePositiveHover(self.source[compound_start..self.pos])))),
+                        ((single_compound or self.index.stock_archived_interaction_attachment) and
+                            self.simplePositiveHover(self.source[compound_start..self.pos])))),
                 '>', '+', '~' => {
                     self.pos += 1;
                     self.skipSpace();
@@ -1827,9 +1827,8 @@ test "terminal anchor interaction exclusion never guesses history or negation" {
         ".footer a:link:active::before",
     }) |sel| try std.testing.expect(definitelyAbsent(sel, state));
     for ([_][]const u8{
-        ".footer a:visited", ".footer a:not(:hover)::after",
-        ".footer a:visited:hover::after,.footer a",
-        ".footer a:focus-visible::part(thumb)",
+        ".footer a:visited",                        ".footer a:not(:hover)::after",
+        ".footer a:visited:hover::after,.footer a", ".footer a:focus-visible::part(thumb)",
     }) |sel| try std.testing.expect(!definitelyAbsent(sel, state));
     state.initial_focus_absent = false;
     try std.testing.expect(!definitelyAbsent(".footer a:link:active::before", state));
@@ -1871,7 +1870,7 @@ test "bounded relative positive state excludes only unambiguous captured has bra
     try std.testing.expect(!definitelyAbsentWithoutPointer(group, idx));
     for ([_][]const u8{
         ".menu:has(.choice:hover,.other)::before", ".menu:not(:has(.choice:hover))::before",
-        ".menu:has(.choice:not(:hover))::before", ".menu:has(.choice:hover .child)::before",
+        ".menu:has(.choice:not(:hover))::before",  ".menu:has(.choice:hover .child)::before",
     }) |sel| try std.testing.expect(!definitelyAbsent(sel, idx));
     idx.stock_archived_interaction_attachment = false;
     try std.testing.expect(!definitelyAbsent(group, idx));
@@ -2017,7 +2016,6 @@ test "outer spin list requires archive policy and the same verified absent host"
     try std.testing.expect(!definitelyAbsent(pair, witness));
 }
 
-
 test "positive scrollbar thumb states never remove a possible originating class" {
     const Oracle = struct {
         fn contains(raw: *const anyopaque, kind: Kind, value: []const u8) bool {
@@ -2026,8 +2024,7 @@ test "positive scrollbar thumb states never remove a possible originating class"
         }
     };
     var live = false;
-    const proof: Index = .{ .ctx = &live, .contains = Oracle.contains,
-        .stock_fixed_capture_terminal_ua_parts = true };
+    const proof: Index = .{ .ctx = &live, .contains = Oracle.contains, .stock_fixed_capture_terminal_ua_parts = true };
     const grouped = "html .scroll:active::-webkit-scrollbar-thumb,html .scroll:focus-within::-webkit-scrollbar-thumb,html .scroll:focus::-webkit-scrollbar-thumb,html .scroll:hover::-webkit-scrollbar-thumb";
     const after = "html.dark .scroll::-webkit-scrollbar-thumb:active,html.dark .scroll::-webkit-scrollbar-thumb:hover";
     try std.testing.expect(definitelyAbsent(grouped, proof));
@@ -2083,7 +2080,6 @@ test "fresh idle ordinary linked and generated state requires the enabled witnes
     try std.testing.expect(!definitelyAbsent(generated, index));
 }
 
-
 test "source-bound quiet terminal hover proof keeps all live and negative selector branches" {
     const Check = struct {
         fn prefix(raw: []const u8) bool {
@@ -2105,10 +2101,11 @@ test "source-bound quiet terminal hover proof keeps all live and negative select
         try std.testing.expect(projectInitialInteractionListFor(hold, &out, 8, Check.prefix, true, false, false, false) == null);
 }
 
-
 test "quiet focus proof prunes only selectors whose entire list requires ultimate positive focus" {
     const C = struct {
-        fn yes(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+        fn yes(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
     };
     const ctx: u8 = 0;
     var index: Index = .{ .ctx = &ctx, .contains = C.yes, .programmatic_positive_focus_absent = true };
@@ -2120,11 +2117,11 @@ test "quiet focus proof prunes only selectors whose entire list requires ultimat
     try std.testing.expect(!quietPositiveFocusAbsent("button:focus", index));
 }
 
-
-
 test "quiet press proof does not grant focus, hover, or negated active" {
     const C = struct {
-        fn yes(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+        fn yes(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
         fn prefix(raw: []const u8) bool {
             return std.mem.eql(u8, raw, "a") or std.mem.eql(u8, raw, "button");
         }
@@ -2133,13 +2130,12 @@ test "quiet press proof does not grant focus, hover, or negated active" {
     const index: Index = .{ .ctx = &marker, .contains = C.yes, .programmatic_positive_press_absent = true };
     var out: [100]u8 = undefined;
     const list = "a:active,button:active,a:not(:active),a:hover,a:focus";
-    const r = projectInitialInteractionListFor(list,&out,8,C.prefix,false,index.programmatic_positive_press_absent,false,false).?;
-    try std.testing.expectEqualStrings("a:not(:active),a:hover,a:focus",out[0..r.written]);
-    try std.testing.expectEqual(@as(usize,2),r.press);
+    const r = projectInitialInteractionListFor(list, &out, 8, C.prefix, false, index.programmatic_positive_press_absent, false, false).?;
+    try std.testing.expectEqualStrings("a:not(:active),a:hover,a:focus", out[0..r.written]);
+    try std.testing.expectEqual(@as(usize, 2), r.press);
     try std.testing.expect(!index.initial_pointer_outside and !index.initial_focus_absent and !index.initial_press_absent);
-    try std.testing.expect(projectInitialInteractionListFor("a:has(:active),a:not(:active)",&out,8,C.prefix,false,true,false,false)==null);
+    try std.testing.expect(projectInitialInteractionListFor("a:has(:active),a:not(:active)", &out, 8, C.prefix, false, true, false, false) == null);
 }
-
 
 test "quiet immutable type inventory distinguishes absent control openers from fallback types" {
     const source = "<!doctype html><main><button><svg><path></path></svg></button></main>";
@@ -2153,7 +2149,6 @@ test "quiet immutable type inventory distinguishes absent control openers from f
     const damaged = TypeAnchors.fromStaticHtmlWithExplicitControls(source ++ "\x00", true);
     try std.testing.expect(damaged.couldContain("summary"));
 }
-
 
 test "after certified metadata projection only physically empty declarations can disappear" {
     for ([_][]const u8{ "", " ", "  ;  ;\n\t" }) |body| try std.testing.expect(paintOnlyEmptyDeclarations(body));
@@ -2176,10 +2171,10 @@ test "absent exact direction makes every positive where arm unreachable and no o
     try std.testing.expect(definitelyAbsent(exact, idx));
     try std.testing.expect(definitelyAbsent("body:is([DiR='RtL'], [dir=rtl] *)", idx));
     for ([_][]const u8{
-        "body:where([dir=rtl],body)", "body:where([dir=rtl], :dir(rtl))",
+        "body:where([dir=rtl],body)",              "body:where([dir=rtl], :dir(rtl))",
         "body:not(:where([dir=rtl],[dir=rtl] *))", "body:where([dir=rtl i])",
-        "body:where([dir=rtl] > *)", "body:where([dir=rtl],)",
-        "body:where([dir=rtl]* )", "body:where([|dir=rtl])",
+        "body:where([dir=rtl] > *)",               "body:where([dir=rtl],)",
+        "body:where([dir=rtl]* )",                 "body:where([|dir=rtl])",
         "body:where([dir=rtl],[dir=rtl] *), body",
     }) |selector| try std.testing.expect(!definitelyAbsent(selector, idx));
     idx.stock_html_rtl_attr_absent = false;
@@ -2200,9 +2195,7 @@ test "quiet bounded branches distinguish literal active from independent state" 
         }
     };
     const ctx: u8 = 0;
-    var owner: Index = .{ .ctx = &ctx, .contains = fixture.contains, .matchesQuietBoundedClasses = fixture.matches,
-        .programmatic_positive_terminal_hover_absent = true, .programmatic_positive_focus_absent = true,
-        .programmatic_positive_press_absent = true };
+    var owner: Index = .{ .ctx = &ctx, .contains = fixture.contains, .matchesQuietBoundedClasses = fixture.matches, .programmatic_positive_terminal_hover_absent = true, .programmatic_positive_focus_absent = true, .programmatic_positive_press_absent = true };
     const valid = ".g>.b.no-cooccurrence,.g>.b:active,.g>.b:hover,.g>.check:focus+.b,.g>.no-cooccurrence:checked+.b";
     try std.testing.expect(quietBoundedListAbsent(valid, owner));
     for ([_][]const u8{ ".g>.b.active", ".g>.check:checked+.b", ".g>.b:not(:active)", ".g>.b:hover:focus", ".g>.b:active,", ".g>.b:active,.g .b", ".g/**/>.b:active" }) |raw|

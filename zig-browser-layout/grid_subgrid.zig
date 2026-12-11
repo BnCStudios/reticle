@@ -298,7 +298,7 @@ pub fn resolveIndefiniteSingleFlexRows(
     gap: u32,
     contributions: []const RowContribution,
 ) Error!ResolvedRows {
-    return resolveIndefiniteSingleFlexRowsWithMinimum(rows,gap,contributions,0);
+    return resolveIndefiniteSingleFlexRowsWithMinimum(rows, gap, contributions, 0);
 }
 
 /// A used minimum block size provides a lower bound on the same grid
@@ -357,11 +357,11 @@ pub fn resolveIndefiniteSingleFlexRowsWithMinimum(
         const needed = @as(u64, item.maximum.?) -| known;
         sizes[flex_index] = @max(sizes[flex_index], @as(u32, @intCast(needed)));
     }
-    var other: u64 = @as(u64,gap)*(rows.len-1);
-    for (sizes[0..rows.len],0..) |size, i| if (i != flex_index) {
+    var other: u64 = @as(u64, gap) * (rows.len - 1);
+    for (sizes[0..rows.len], 0..) |size, i| if (i != flex_index) {
         other += size;
     };
-    sizes[flex_index] = @max(sizes[flex_index],@as(u32,@intCast(minimum_block -| other)));
+    sizes[flex_index] = @max(sizes[flex_index], @as(u32, @intCast(minimum_block -| other)));
     var out: ResolvedRows = .{ .len = rows.len };
     for (sizes[0..rows.len], out.tracks[0..rows.len]) |size, *track|
         track.* = .{ .fixed = .{ .px_64 = size } };

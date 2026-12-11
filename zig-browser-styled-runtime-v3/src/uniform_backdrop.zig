@@ -51,7 +51,6 @@ test "unverified profile and fractional step held" {
     try std.testing.expectError(error.UnprovedBackdropKernel, filteredConstant(.{ 5, 10, 15 }, 16, std.math.nan(f32)));
 }
 
-
 test "half-way quantization is held rather than assuming Skia precision" {
     try std.testing.expectError(error.UnprovedBackdropQuantization, filteredConstant(.{ 0, 0, 125 }, 16, 0.5));
 }
