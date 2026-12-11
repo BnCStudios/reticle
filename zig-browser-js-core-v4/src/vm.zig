@@ -8287,6 +8287,7 @@ const Parser = struct {
 
     fn objectLiteral(self: *Parser, active: bool) Error!Value {
         const ref = if (active) try self.state.objects.create(.ordinary) else undefined;
+        var saw_proto_setter = false;
         while (self.tok.kind != .rbrace) {
             try self.charge(active);
             const accessor_offset = self.tokenOffset();
@@ -8332,8 +8333,23 @@ const Parser = struct {
                 continue;
             }
             const value = if (try self.eat(.colon)) blk: {
-                if (!computed and key == .name and std.mem.eql(u8, key.name.slice(), "__proto__"))
-                    return error.UnsupportedSyntax;
+                if (!computed and key == .name and std.mem.eql(u8, key.name.slice(), "__proto__")) {
+                    // A literal PrototypeSetter is syntax, not an ordinary
+                    // own definition or a call to the legacy inherited setter.
+                    if (saw_proto_setter) return error.InvalidSyntax;
+                    saw_proto_setter = true;
+                    const proto = try self.expression(1, active);
+                    if (active) switch (proto) {
+                        .object => try self.state.objects.setPrototype(ref, .{ .object = proto.object }),
+                        .null => try self.state.objects.setPrototype(ref, .none),
+                        // A callable is an object, but its stable identity
+                        // cannot yet be represented as a prototype edge.
+                        .callable => return error.UnsupportedSyntax,
+                        else => {},
+                    };
+                    if (!try self.eat(.comma)) break;
+                    continue;
+                }
                 break :blk try self.expression(1, active);
             } else if (!computed and identifierName(token) and self.tok.kind == .lparen) blk: {
                 // HomeObject/super, generators and computed data methods
@@ -11746,7 +11762,6 @@ test "heap limits are explicit and no object capability reaches either host call
 
 test "blocked object coercions, method dispatch and magic proto writes cannot become host effects" {
     var vm: State = .{};
-    try std.testing.expectError(error.UnsupportedSyntax, vm.run("let a={__proto__:null};", null));
     try std.testing.expectError(error.UnsupportedSyntax, vm.run("let a={};a.__proto__=null;", null));
     try std.testing.expectError(error.UnsupportedSyntax, vm.run("let a=[];Number(a);", null));
     try std.testing.expectError(error.UnsupportedSyntax, vm.run("let a=[];a.toLocaleString();", null));
@@ -13657,4 +13672,30 @@ test "Iterator zip strict unequal tail checks done without value" {
         null,
     );
     try std.testing.expectEqualStrings("TypeError:1:true", result.string.slice());
+}
+
+test "object literal prototype setter defines only a fresh prototype edge" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let n=0;let r={x:7};let o={['__proto__']:4,__proto__:r};let p={__proto__:(n++,2)};let q={__proto__:null};" ++
+            "o.x===7&&o.__proto__===4&&Object.getPrototypeOf(o)===r&&n===1&&Object.getPrototypeOf(p)===Object.prototype&&" ++
+            "!Object.hasOwn(p,'__proto__')&&Object.getPrototypeOf(q)===null&&!Object.hasOwn(q,'__proto__')",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "object literal duplicate prototype setter fails initial validation in dead code" {
+    var vm: State = .{};
+    var phase: ?FailurePhase = null;
+    var sink: TestSink = .{};
+    const host: Host = .{ .ctx = &sink, .call = TestSink.callback };
+    try std.testing.expectError(error.InvalidSyntax, vm.runBudgetWithPhase(
+        "fixture.join('never',true);if(false){({__proto__:null,'__proto__':null})}",
+        host,
+        default_steps,
+        &phase,
+    ));
+    try std.testing.expectEqual(@as(?FailurePhase, .parse), phase);
+    try std.testing.expectEqual(0, sink.calls);
 }
