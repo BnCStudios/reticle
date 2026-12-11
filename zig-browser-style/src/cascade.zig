@@ -588,6 +588,8 @@ pub const FormRequirement = enum { required, optional, not_applicable };
 
 pub const Element = struct {
     tag: []const u8,
+    /// Capture-owned node identity, not selector matching state.
+    background_consumer: ?u16 = null,
     xml_names: bool = false,
     /// HTML's enumerated dir value folding requires a known HTML namespace
     /// in an HTML document, not merely an ASCII-insensitive element name.
@@ -1207,6 +1209,10 @@ pub const FontZeroMeasure = struct {
     advance_64: *const fn (*const anyopaque, ?FontFamily.Computed, f64, f64) ?u32,
 };
 
+pub const PendingBackgroundSink = struct {
+    ctx: *anyopaque,
+    enroll: *const fn (*anyopaque, u16, []const u8) bool,
+};
 pub const Program = struct {
     certify_values: bool = false,
     border_device_snap_1x: bool = false,
@@ -1229,6 +1235,7 @@ pub const Program = struct {
     sparse_invalid_registration_defaults: bool = false,
     registrations: []const RegisteredProperties.Registration = &.{},
     offline_images: ?StaticBackground.OfflineImages = null,
+    pending_background_sink: ?PendingBackgroundSink = null,
     initial_keyframes: ?InitialKeyframeSampler = null,
     layer_aware: bool = false,
     checked_capture_values: bool = false,
@@ -1845,15 +1852,27 @@ pub const Program = struct {
             out.overflow_y = y.computeAgainst(x);
         }
         if (out.background_image) |*image| if (image.external_root) |path| {
-            const offline = self.offline_images orelse return error.UnprovedBackgroundImageRoute;
-            image.unavailable = offline.read(offline.ctx, path);
+            image.pending_placement = false;
+            if (self.offline_images) |offline| {
+                image.unavailable = offline.read(offline.ctx, path);
+                if (image.unavailable == null) {
+                    image.hosted_svg = if (offline.svg) |lookup| lookup(offline.ctx, path) else null;
+                    image.hosted_png = if (offline.png) |lookup| lookup(offline.ctx, path) else null;
+                    image.hosted_rgb8_png = if (offline.rgb8_png) |lookup| lookup(offline.ctx, path) else null;
+                }
+            }
             if (image.unavailable == null) {
-                image.hosted_svg = if (offline.svg) |lookup| lookup(offline.ctx, path) else null;
-                image.hosted_png = if (offline.png) |lookup| lookup(offline.ctx, path) else null;
-                image.hosted_rgb8_png = if (offline.rgb8_png) |lookup| lookup(offline.ctx, path) else null;
                 const available: u2 = @as(u2, @intFromBool(image.hosted_svg != null)) +
                     @as(u2, @intFromBool(image.hosted_png != null)) + @as(u2, @intFromBool(image.hosted_rgb8_png != null));
-                if (available != 1) return error.UnprovedBackgroundImageRoute;
+                if (available > 1) return error.UnprovedBackgroundImageRoute;
+                if (available == 0) {
+                    const sink = self.pending_background_sink orelse return error.UnprovedBackgroundImageRoute;
+                    const consumer = element.background_consumer orelse return error.UnprovedBackgroundImageRoute;
+                    if (target != null or native_ink != .ordinary or element.root or
+                        std.ascii.eqlIgnoreCase(element.tag, "html") or std.ascii.eqlIgnoreCase(element.tag, "body") or
+                        !sink.enroll(sink.ctx, consumer, path)) return error.UnprovedBackgroundImageRoute;
+                    image.pending_placement = true;
+                }
             }
         };
         if (local) {
@@ -7466,6 +7485,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.registrations = &.{};
     program.initial_keyframes = null;
     program.offline_images = null;
+    program.pending_background_sink = null;
     var mark_index: usize = 0;
     program.count = 0;
     program.selectors_count = 0;
@@ -10849,4 +10869,27 @@ test "stock computed foreground functions retain bounded partial SDR RGBA" {
     try std.testing.expectEqual(@as(?Color, .{ .r = 255, .g = 255, .b = 255 }), opaque_color.style.color);
     const clear = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"clear"} }, &.{}, null, .{}, mem);
     try std.testing.expectEqual(@as(?Color, .{ .r = 0, .g = 0, .b = 255, .a = 0 }), clear.style.color);
+}
+
+test "pending archived background stays a URL and requires an enrolled ordinary source" {
+    const Proof = struct {
+        observed: bool = false,
+        fn enroll(raw: *anyopaque, source: u16, path: []const u8) bool {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.observed = source == 19 and std.mem.eql(u8, path, "/unproved.png");
+            return self.observed;
+        }
+    };
+    var p = try parse("div{background-image:url(/unproved.png)}html{background-image:url(/unproved.png)}body{background-image:url(/unproved.png)}");
+    const el: Element = .{ .tag = "div", .background_consumer = 19 };
+    try std.testing.expectError(error.UnprovedBackgroundImageRoute, p.compute(el));
+    var proof: Proof = .{};
+    p.pending_background_sink = .{ .ctx = &proof, .enroll = Proof.enroll };
+    const computed = (try p.compute(el)).background_image.?;
+    try std.testing.expect(proof.observed and computed.pending_placement and computed.unavailable == null);
+    try std.testing.expect(StaticBackground.paints(computed));
+    try std.testing.expectEqualStrings("/unproved.png", computed.external_root.?);
+    try std.testing.expectError(error.UnprovedBackgroundImageRoute, p.compute(.{ .tag = "div" }));
+    try std.testing.expectError(error.UnprovedBackgroundImageRoute, p.compute(.{ .tag = "html", .background_consumer = 19, .root = true }));
+    try std.testing.expectError(error.UnprovedBackgroundImageRoute, p.compute(.{ .tag = "body", .background_consumer = 19 }));
 }

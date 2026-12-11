@@ -10,6 +10,7 @@ const viewport_media = @import("media.zig");
 const integrity = @import("integrity.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
+const pending_background = @import("pending_background_capture.zig");
 const positioned_svg_origin = @import("positioned_svg_origin.zig");
 const panel_order = @import("panel_order.zig");
 const svg_shapes = @import("svg_symbols.zig");
@@ -1171,6 +1172,7 @@ fn indexElements(
             .folded;
         info.element = .{
             .tag = node.value,
+            .background_consumer = std.math.cast(u16, i),
             .xml_names = xml_names,
             .html_dir_values = dir_values,
             .relational_tree_complete = implied_shell == .none,
@@ -8681,6 +8683,7 @@ const RenderOwnerContext = struct {
     variable_storage: *std.heap.ArenaAllocator,
     plans: []Plan,
     states: []State,
+    pending_backgrounds: ?*pending_background.Census,
 };
 
 // Keep complete-frame aggregate temporaries out of the small driver.
@@ -8798,6 +8801,18 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     frontier.isolation_host_count = 0;
     frontier.fixed_subtree_node = null;
     frontier.local_polygon_host = null;
+    // Scope enrollment to the full ordinary planner, never the special
+    // early-return renderers nor a script/layout/scroll session.
+    var pending_backgrounds: pending_background.Census = .{};
+    const prove_backgrounds = authenticated_archive and fixed_stock_interaction and loader != null and
+        receipt != null and container_stage == null and options.scroll_y == 0 and
+        prefs.fragmentless_initial_snapshot and !prefs.navigation_links and !prefs.plain_root_wheel and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
+        prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null;
+    if (prove_backgrounds) sheet.pending_background_sink = pending_backgrounds.sink();
+    defer if (prove_backgrounds) {
+        sheet.pending_background_sink = null;
+    };
     const owner_context: RenderOwnerContext = .{
         .allocator = allocator,
         .source = source,
@@ -8813,6 +8828,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         .variable_storage = &variable_storage,
         .plans = plans,
         .states = states,
+        .pending_backgrounds = if (prove_backgrounds) &pending_backgrounds else null,
     };
     try collectRenderOwners(&owner_context, frontier);
     try finishRenderOwners(&owner_context, frontier);
@@ -13063,6 +13079,55 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
     try requirePlanMaterialization(frontier.count);
 }
 
+noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: dom.Document, states: []const State, plans: []const Plan, geometry: []const layout.Box, options: layout.Options) !void {
+    for (plans, geometry) |plan, box| {
+        const bg = plan.style.background_image orelse continue;
+        if (!bg.pending_placement) continue;
+        if (plan.generated or plan.anonymous_body or plan.id == 0 or plan.id > doc.nodes.len or box.id != plan.id or
+            (plan.style.background_attachment orelse .scroll) != .scroll or
+            (plan.style.background_clip orelse .border_box) != .border_box or
+            box.continuations != null or !pending_background.safeChainStyle(plan.style))
+            return error.UnprovedBackgroundImageRoute;
+        const source = std.math.cast(u16, plan.id - 1) orelse return error.UnprovedBackgroundImageRoute;
+        if (doc.nodes[source].kind != .element or
+            !isAny(doc.nodes[source].value, &.{ "div", "section", "main", "article", "aside", "header", "footer", "nav" }))
+            return error.UnprovedBackgroundImageRoute;
+        var ancestor: ?u16 = source;
+        while (ancestor) |n| : (ancestor = doc.nodes[n].parent) {
+            if (doc.nodes[n].kind != .element) break;
+            const owner = states[n];
+            if (owner.hidden or !pending_background.safeChainStyle(owner.computed.style)) return error.UnprovedBackgroundImageRoute;
+        }
+        const h = box.horizontal;
+        const v = box.precise;
+        const x: i64 = if (h) |axis| axis.x_px64 else @as(i64, box.rect.x) * 64;
+        const y: i64 = if (v) |axis| axis.y_64 else @as(i64, box.rect.y) * 64;
+        const w: i64 = if (h) |axis| axis.width_px64 else @as(i64, box.rect.width) * 64;
+        const height: i64 = if (v) |axis| axis.height_64 else @as(i64, box.rect.height) * 64;
+        // The writer mixes integral and precise rectangles by paint lane.
+        // Widen to both final representations; do not bound by content or
+        // visible rectangles (which may already have been clipped away).
+        const rect_x = @as(i64, box.rect.x) * 64;
+        const rect_y = @as(i64, box.rect.y) * 64;
+        const rect_right = rect_x + @as(i64, box.rect.width) * 64;
+        const rect_bottom = rect_y + @as(i64, box.rect.height) * 64;
+        const bound: pending_background.Bound = .{
+            .left = std.math.cast(i32, @min(x, rect_x)) orelse return error.UnprovedBackgroundImageRoute,
+            .top = std.math.cast(i32, @min(y, rect_y)) orelse return error.UnprovedBackgroundImageRoute,
+            .right = std.math.cast(i32, @max(x + w, rect_right)) orelse return error.UnprovedBackgroundImageRoute,
+            .bottom = std.math.cast(i32, @max(y + height, rect_bottom)) orelse return error.UnprovedBackgroundImageRoute,
+        };
+        if (!census.place(source, bg.external_root orelse return error.UnprovedBackgroundImageRoute, bound))
+            return error.UnprovedBackgroundImageRoute;
+    }
+    if (!census.certify(.{
+        .left = 0,
+        .top = 0,
+        .right = std.math.cast(i32, @as(u64, options.width) * 64) orelse return error.UnprovedBackgroundImageRoute,
+        .bottom = std.math.cast(i32, @as(u64, options.height) * 64) orelse return error.UnprovedBackgroundImageRoute,
+    })) return error.UnprovedBackgroundImageRoute;
+}
+
 noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier) !void {
     const allocator = ctx.allocator;
     const doc = ctx.doc;
@@ -14807,6 +14872,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     if (next.backdrops.count != 0) {
         try bindBackdropBoxes(&next.backdrops, doc, frontier.body_index, plans[0..frontier.count], geometry[0..frontier.count], blocks[0..frontier.count]);
     }
+    if (ctx.pending_backgrounds) |census| try finishPendingBackgrounds(census, doc, states, plans[0..frontier.count], geometry[0..frontier.count], options);
     const has_measured_nested_row = for (blocks[0..frontier.count]) |block| {
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
@@ -15053,6 +15119,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         var bg_svg_bytes: [4096]u8 = undefined;
         const resolved_background = bg: {
             if (!hasBackgroundImage(plan.style) or hiddenVisibility(plan.style)) break :bg null;
+            if (plan.style.background_image.?.pending_placement) {
+                const census = ctx.pending_backgrounds orelse return error.UnprovedBackgroundImageRoute;
+                if (!census.certified) return error.UnprovedBackgroundImageRoute;
+                break :bg null;
+            }
             if (plan.style.background_image.?.hosted_png != null) return error.UnsupportedIndexedPngPaint;
             const hosted = plan.style.background_image.?.hosted_svg;
             const light_hosted_control = plan.clipped_control_label and placements[i].position == .absolute and
@@ -25076,4 +25147,73 @@ test "contained column reads equivalent linked and inline cascade authority" {
     const no_clip = try sheet.compute(.{ .tag = "div", .classes = &.{"without"} });
     const sized = try sheet.compute(.{ .tag = "div", .classes = &.{"sized"} });
     try std.testing.expect(!no_clip.contain.?.content() and !sized.contain.?.content());
+}
+
+test "pending captured background uses all final placements and no stale warm resize proof" {
+    const page = "<!doctype html><html><head><link rel=stylesheet href=/witness.css></head><body><div class=lead></div><div class=resource></div><div class=resource></div></body></html>";
+    const Fixture = struct {
+        const base = "html,body{margin:0}.lead{height:100px;background-color:#f10}.resource{height:30px;width:40px;background-image:url(/unproved.png);background-color:#030}";
+        const responses = [4][]const u8{
+            base,
+            base ++ "html{background-image:url(/unproved.png)}",
+            base ++ "body{background-image:url(/unproved.png)}",
+            base ++ ".lead{background-image:url(/unproved.png)}",
+        };
+        fn load(raw: *anyopaque, key: []const u8, room: usize) anyerror![]const u8 {
+            const selected: *const usize = @ptrCast(@alignCast(raw));
+            if (!std.mem.eql(u8, key, "/witness.css")) return error.UnlistedFixture;
+            if (responses[selected.*].len > room) return error.StylesheetLimit;
+            return responses[selected.*];
+        }
+        fn prepare(raw: *anyopaque, html: []const u8, sheets: []const []const u8) bool {
+            const selected: *const usize = @ptrCast(@alignCast(raw));
+            return std.mem.eql(u8, html, page) and sheets.len == 1 and std.mem.eql(u8, sheets[0], responses[selected.*]);
+        }
+        fn enroll(_: *anyopaque, _: []const u8) bool {
+            return false;
+        }
+        fn complete(_: *anyopaque) bool {
+            return true;
+        }
+    };
+
+    const alloc = std.testing.allocator;
+    var branch: usize = 0;
+    const loader: StylesheetLoader = .{ .ctx = &branch, .load = Fixture.load };
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .fragmentless_initial_snapshot = true,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .capture_sheet_budget = true,
+        .capture_faces = .{ .ctx = &branch, .prepare = Fixture.prepare, .enroll = Fixture.enroll, .complete = Fixture.complete },
+    };
+    const f = try alloc.create(Frame);
+    defer alloc.destroy(f);
+    initRenderFrame(f);
+    var receipt: Certification = .{};
+    var options = body_fixture_options;
+    options.height = 80;
+    try buildWithPreferences(alloc, page, options, prefs, loader, &receipt, f);
+    const initial = f.result;
+    try std.testing.expect(initial.boxes_written > 0);
+
+    options.height = 110;
+    receipt = .{};
+    try std.testing.expectError(error.UnprovedBackgroundImageRoute, buildWithPreferences(alloc, page, options, prefs, loader, &receipt, f));
+    try std.testing.expectEqualDeep(initial, f.result);
+
+    options.height = 80;
+    receipt = .{};
+    try buildWithPreferences(alloc, page, options, prefs, loader, &receipt, f);
+    try std.testing.expectEqualDeep(initial, f.result);
+
+    for (1..Fixture.responses.len) |i| {
+        branch = i;
+        receipt = .{};
+        try std.testing.expectError(error.UnprovedBackgroundImageRoute, buildWithPreferences(alloc, page, options, prefs, loader, &receipt, f));
+        try std.testing.expectEqualDeep(initial, f.result);
+    }
 }

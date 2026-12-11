@@ -23,6 +23,8 @@ pub const Decl = struct {
     raw: []const u8,
     external_root: ?[]const u8 = null,
     unavailable: ?MissingStatus = null,
+    /// Computed URL retained; no archive response or nonpaint proof yet.
+    pending_placement: bool = false,
     hosted_svg: ?[]const u8 = null,
     hosted_rgb8_png: ?[]const u8 = null,
     hosted_png: ?[]const u8 = null,
