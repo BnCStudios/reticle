@@ -1,0 +1,142 @@
+[
+  {
+    "path": "test/built-ins/Error/isError/error-subclass.js",
+    "blob": "5024b70bc7b3833022fd6a5672f5c9810203ab74",
+    "source_sha256": "a0c061bf0db346353dd03456a4f7dd895757f0833bdd229b9c4ab8ca1a0566a2",
+    "scope": "hold cumulative fixed ObjectLimit",
+    "strict": false,
+    "includes": [],
+    "chromium": "pass",
+    "native_v235": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": "ObjectLimit",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "accepted_mode": false
+  },
+  {
+    "path": "test/built-ins/Error/isError/error-subclass.js",
+    "blob": "5024b70bc7b3833022fd6a5672f5c9810203ab74",
+    "source_sha256": "a0c061bf0db346353dd03456a4f7dd895757f0833bdd229b9c4ab8ca1a0566a2",
+    "scope": "hold cumulative fixed ObjectLimit",
+    "strict": true,
+    "includes": [],
+    "chromium": "pass",
+    "native_v235": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": "ObjectLimit",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "accepted_mode": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "blob": "948006fbe2bcaec99534ce9b2d59445dfb96c992",
+    "source_sha256": "55066328223ff9e9cedd49e0bcaf058b96b8418c689290e5830fac503e2c1fbd",
+    "scope": "secondary positive if full original and no capacity hold",
+    "strict": false,
+    "includes": [
+      "compareArray.js"
+    ],
+    "chromium": "pass",
+    "native_v235": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": "ObjectLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "accepted_mode": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "blob": "948006fbe2bcaec99534ce9b2d59445dfb96c992",
+    "source_sha256": "55066328223ff9e9cedd49e0bcaf058b96b8418c689290e5830fac503e2c1fbd",
+    "scope": "secondary positive if full original and no capacity hold",
+    "strict": true,
+    "includes": [
+      "compareArray.js"
+    ],
+    "chromium": "pass",
+    "native_v235": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": "ObjectLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "accepted_mode": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zipKeyed/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "blob": "5c6448ca3b2e98ceaf495d566bf87c7bd8aa1490",
+    "source_sha256": "bf9fe30ea90b8b5ec5bfbe7cfeec342477e9abbf48f84d60edcf710bfef2d128",
+    "scope": "secondary positive if full original and no capacity hold",
+    "strict": false,
+    "includes": [
+      "compareArray.js"
+    ],
+    "chromium": "pass",
+    "native_v235": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": "ObjectLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "accepted_mode": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zipKeyed/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "blob": "5c6448ca3b2e98ceaf495d566bf87c7bd8aa1490",
+    "source_sha256": "bf9fe30ea90b8b5ec5bfbe7cfeec342477e9abbf48f84d60edcf710bfef2d128",
+    "scope": "secondary positive if full original and no capacity hold",
+    "strict": true,
+    "includes": [
+      "compareArray.js"
+    ],
+    "chromium": "pass",
+    "native_v235": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": "ObjectLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "accepted_mode": false
+  }
+]

@@ -1,4 +1,4 @@
-//! Bounded 8-bit indexed, noninterlaced PNG decode for source-pinned images.
+//! Bounded 8-bit indexed or opaque RGB PNG decode for source-pinned images.
 //! No permissive profile conversion, palette fallback, or partial output.
 const std = @import("std");
 
@@ -18,6 +18,19 @@ pub const Error = error{ UnsupportedPng, InvalidPng } || std.mem.Allocator.Error
 const signature = &[_]u8{ 137, 80, 78, 71, 13, 10, 26, 10 };
 
 pub fn decode(input: []const u8, allocator: std.mem.Allocator) Error!Image {
+    return decodeBounded(input, allocator, .indexed);
+}
+
+/// This entry point accepts only opaque RGB and never changes the indexed route.
+pub fn decodeRgb8(input: []const u8, allocator: std.mem.Allocator) Error!Image {
+    return decodeBounded(input, allocator, .rgb);
+}
+
+const Profile = enum { indexed, rgb };
+
+fn decodeBounded(input: []const u8, allocator: std.mem.Allocator, comptime profile: Profile) Error!Image {
+    const channels = if (profile == .rgb) 3 else 1;
+    const color_type: u8 = if (profile == .rgb) 2 else 3;
     if (input.len > max_input_bytes or input.len < signature.len or
         !std.mem.eql(u8, input[0..signature.len], signature)) return error.InvalidPng;
     var chunks = input[signature.len..];
@@ -43,23 +56,25 @@ pub fn decode(input: []const u8, allocator: std.mem.Allocator) Error!Image {
             const w = std.mem.readInt(u32, data[0..4], .big);
             const h = std.mem.readInt(u32, data[4..8], .big);
             if (w == 0 or h == 0 or w > max_axis or h > max_axis or
-                !std.mem.eql(u8, data[8..13], &.{ 8, 3, 0, 0, 0 })) return error.UnsupportedPng;
+                !std.mem.eql(u8, data[8..13], &.{ 8, color_type, 0, 0, 0 })) return error.UnsupportedPng;
             width = @intCast(w);
             height = @intCast(h);
         } else if (width == 0) return error.InvalidPng else if (std.mem.eql(u8, kind, "PLTE")) {
+            if (profile == .rgb) return error.UnsupportedPng;
             if (palette_len != 0 or used != 0 or len < 3 or len > 768 or len % 3 != 0) return error.InvalidPng;
             palette_len = len / 3;
             for (palette[0..palette_len], 0..) |*color, i| color.* = .{ data[i * 3], data[i * 3 + 1], data[i * 3 + 2], 255 };
         } else if (std.mem.eql(u8, kind, "tRNS")) {
+            if (profile == .rgb) return error.UnsupportedPng;
             if (palette_len == 0 or saw_alpha or used != 0 or len == 0 or len > palette_len) return error.InvalidPng;
             saw_alpha = true;
             for (data, palette[0..len]) |alpha, *color| color[3] = alpha;
         } else if (std.mem.eql(u8, kind, "IDAT")) {
-            if (palette_len == 0 or len == 0 or len > compressed.len - used) return error.InvalidPng;
+            if ((profile == .indexed and palette_len == 0) or len == 0 or len > compressed.len - used) return error.InvalidPng;
             @memcpy(compressed[used..][0..len], data);
             used += len;
         } else if (std.mem.eql(u8, kind, "IEND")) {
-            if (len != 0 or palette_len == 0 or used == 0) return error.InvalidPng;
+            if (len != 0 or (profile == .indexed and palette_len == 0) or used == 0) return error.InvalidPng;
             saw_finish = true;
         } else {
             // Headers that imply different gamut, transfer or background
@@ -68,7 +83,7 @@ pub fn decode(input: []const u8, allocator: std.mem.Allocator) Error!Image {
         }
     }
     if (!saw_finish) return error.InvalidPng;
-    const stride: usize = @as(usize, width) + 1;
+    const stride: usize = @as(usize, width) * channels + 1;
     const filtered = try allocator.alloc(u8, stride * height);
     defer allocator.free(filtered);
     const history = try allocator.alloc(u8, std.compress.flate.max_window_len);
@@ -90,9 +105,9 @@ pub fn decode(input: []const u8, allocator: std.mem.Allocator) Error!Image {
         if (filter > 4) return error.InvalidPng;
         const row = scan[1..];
         for (row, 0..) |*value, x| {
-            const left = if (x == 0) 0 else row[x - 1];
+            const left = if (x < channels) 0 else row[x - channels];
             const above = if (prior) |prev| prev[x] else 0;
-            const corner = if (prior) |prev| if (x == 0) 0 else prev[x - 1] else 0;
+            const corner = if (prior) |prev| if (x < channels) 0 else prev[x - channels] else 0;
             value.* +%= switch (filter) {
                 0 => 0,
                 1 => left,
@@ -101,8 +116,16 @@ pub fn decode(input: []const u8, allocator: std.mem.Allocator) Error!Image {
                 4 => paeth(left, above, corner),
                 else => unreachable,
             };
-            if (value.* >= palette_len) return error.InvalidPng;
-            pixels[y * width + x] = palette[value.*];
+            if (profile == .indexed) {
+                if (value.* >= palette_len) return error.InvalidPng;
+                pixels[y * width + x] = palette[value.*];
+            }
+        }
+        if (profile == .rgb) {
+            for (0..width) |x| {
+                const offset = x * channels;
+                pixels[y * width + x] = .{ row[offset], row[offset + 1], row[offset + 2], 255 };
+            }
         }
         prior = row;
     }
@@ -142,4 +165,23 @@ const bad_palette = [_]u8{ 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72,
 
 test "a CRC-valid source with an invalid palette index cannot publish a partial image" {
     try std.testing.expectError(error.InvalidPng, decode(&bad_palette, std.testing.allocator));
+}
+
+const rgb_example = [_]u8{ 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 5, 8, 2, 0, 0, 0, 224, 209, 170, 203, 0, 0, 0, 8, 73, 68, 65, 84, 120, 156, 99, 224, 18, 145, 75, 9, 115, 177, 18, 120, 0, 0, 0, 36, 73, 68, 65, 84, 112, 99, 84, 206, 59, 97, 62, 221, 156, 105, 213, 202, 15, 107, 216, 167, 51, 47, 249, 154, 253, 146, 183, 143, 69, 88, 41, 193, 251, 179, 46, 0, 202, 249, 12, 180, 219, 4, 184, 129, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130 };
+
+test "opaque RGB uses three-byte neighbors for all five filters without changing indexed admission" {
+    const allocator = std.testing.allocator;
+    try std.testing.expectError(error.UnsupportedPng, decode(&rgb_example, allocator));
+    try std.testing.expectError(error.UnsupportedPng, decodeRgb8(&synthetic, allocator));
+    const image = try decodeRgb8(&rgb_example, allocator);
+    defer image.free(allocator);
+    try std.testing.expectEqual(@as(u16, 2), image.width);
+    try std.testing.expectEqual(@as(u16, 5), image.height);
+    try std.testing.expectEqualSlices(Rgba, &.{
+        .{ 10, 20, 30, 255 },   .{ 100, 80, 70, 255 },
+        .{ 35, 110, 200, 255 }, .{ 90, 5, 255, 255 },
+        .{ 205, 23, 184, 255 }, .{ 6, 12, 150, 255 },
+        .{ 10, 0, 199, 255 },   .{ 241, 19, 60, 255 },
+        .{ 29, 34, 39, 255 },   .{ 60, 21, 84, 255 },
+    }, image.pixels);
 }

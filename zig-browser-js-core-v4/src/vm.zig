@@ -2406,6 +2406,11 @@ const Parser = struct {
         return value;
     }
 
+    fn classNativeErrorParent(ref: CallableRef) ?heap.ErrorClass {
+        const class = ref.errorClass() orelse return null;
+        return if (class == .Test262Error) null else class;
+    }
+
     fn classDefinition(self: *Parser, name: []const u8, active: bool) Error!Value {
         try self.enter();
         defer self.depth -= 1;
@@ -2431,6 +2436,16 @@ const Parser = struct {
                 if (heritage.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) {
                     parent = heritage.callable;
                     break :blk try self.iteratorPrototype();
+                }
+                if (classNativeErrorParent(heritage.callable)) |class| {
+                    if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+                    parent = heritage.callable;
+                    break :blk try self.errorPrototype(class);
+                }
+                if (heritage.callable.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor) {
+                    if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+                    parent = heritage.callable;
+                    break :blk try self.disposalPrototype();
                 }
                 if (!isClassCallable(heritage.callable)) return error.UnsupportedSyntax;
                 parent = heritage.callable;
@@ -2522,6 +2537,8 @@ const Parser = struct {
                 if (found.getter == .undefined) return @as(Value, .undefined);
                 return try self.callFunction(found.getter.callable, &.{}, receiver);
             }
+            if (classNativeErrorParent(current) != null or current.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor)
+                return self.classNativeStaticMember(current, key, receiver);
             const record = try self.classRecord(current);
             if (try self.locateProperty(.{ .object = record.properties, .key = key }, true)) |found| {
                 if (!found.accessor) return found.value;
@@ -2531,6 +2548,24 @@ const Parser = struct {
             current = record.parent orelse return null;
         }
         return error.DepthLimit;
+    }
+
+    // A missing static member, including an absent Symbol, does not force
+    // the lazy native function descriptor owner to be allocated.
+    noinline fn classNativeStaticMember(self: *Parser, root: CallableRef, key: heap.Key, receiver: Value) Error!?Value {
+        if (try self.concatCallableOwn(root, key)) |found|
+            return try self.concatReadCallableSpreadDescriptor(found, receiver);
+        if (classNativeErrorParent(root)) |class| {
+            const base = CallableRef.errorConstructor(.Error);
+            if (class != .Error) {
+                if (try self.concatCallableOwn(base, key)) |found|
+                    return try self.concatReadCallableSpreadDescriptor(found, receiver);
+            }
+            if (self.state.error_functions[@backingInt(heap.ErrorClass.Error)] == null and
+                key == .name and std.mem.eql(u8, key.name.slice(), "isError"))
+                return intrinsicObject(.isError);
+        }
+        return null;
     }
 
     fn weakCollectionKind(name: []const u8) ?CollectionKind {
@@ -2604,6 +2639,13 @@ const Parser = struct {
                 try self.state.objects.setPrototype(ref, .{ .object = prototype });
                 return .{ .object = ref };
             }
+            // The default derived constructor forwards all arguments and
+            // uses the most-derived ordinary class's instance prototype.
+            // The native allocator must install its own internal data.
+            if (classNativeErrorParent(current)) |class|
+                return self.makeErrorWithPrototype(class, args, prototype);
+            if (current.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor)
+                return self.makeDisposableStackWithPrototype(prototype);
             const record = try self.classRecord(current);
             if (record.parent) |parent| {
                 current = parent;
@@ -4474,8 +4516,12 @@ const Parser = struct {
     }
 
     fn makeDisposableStack(self: *Parser) Error!Value {
+        return self.makeDisposableStackWithPrototype(null);
+    }
+
+    fn makeDisposableStackWithPrototype(self: *Parser, prototype: ?heap.Ref) Error!Value {
         if (self.parser_dom_syntax) return error.UnsupportedSyntax;
-        const proto = try self.disposalPrototype();
+        const proto = prototype orelse try self.disposalPrototype();
         const ref = try self.state.objects.create(.ordinary);
         try self.state.objects.setPrototype(ref, .{ .object = proto });
         self.state.disposal_cursors[ref.slot] = .{};
@@ -4525,7 +4571,7 @@ const Parser = struct {
                     error.BigIntTypeError, error.SymbolTypeError => try self.makeError(.TypeError, &.{}),
                     else => return err,
                 };
-                thrown = if (thrown) |previous| try self.makeSuppressedError(&.{ next, previous }) else next;
+                thrown = if (thrown) |previous| try self.makeSuppressedError(&.{ next, previous }, null) else next;
                 continue;
             };
         }
@@ -4585,14 +4631,14 @@ const Parser = struct {
         }
     }
 
-    noinline fn makeSuppressedError(self: *Parser, args: []const Value) Error!Value {
+    noinline fn makeSuppressedError(self: *Parser, args: []const Value, prototype: ?heap.Ref) Error!Value {
         if (self.parser_dom_syntax) return error.UnsupportedSyntax;
         if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
         defer self.native_dispatch_depth.leave();
         const primary: Value = if (args.len > 0) args[0] else .undefined;
         const previous: Value = if (args.len > 1) args[1] else .undefined;
         const msg: Value = if (args.len > 2) args[2] else .undefined;
-        const ref = try self.state.objects.createError(.SuppressedError);
+        const ref = try self.allocateError(.SuppressedError, prototype);
         if (msg != .undefined) try self.initializeErrorFields(ref, msg, .undefined);
         try self.defineErrorField(ref, "error", primary);
         try self.defineErrorField(ref, "suppressed", previous);
@@ -5919,13 +5965,23 @@ const Parser = struct {
         return if (self.host) |host| host.test262_errors else false;
     }
 
+    fn allocateError(self: *Parser, class: heap.ErrorClass, prototype: ?heap.Ref) Error!heap.Ref {
+        const ref = try self.state.objects.createError(class);
+        if (prototype) |actual| try self.state.objects.setPrototype(ref, .{ .object = actual });
+        return ref;
+    }
+
     fn makeError(self: *Parser, class: heap.ErrorClass, args: []const Value) Error!Value {
-        if (class == .AggregateError) return self.makeAggregateError(args);
-        if (class == .SuppressedError) return self.makeSuppressedError(args);
+        return self.makeErrorWithPrototype(class, args, null);
+    }
+
+    noinline fn makeErrorWithPrototype(self: *Parser, class: heap.ErrorClass, args: []const Value, prototype: ?heap.Ref) Error!Value {
+        if (class == .AggregateError) return self.makeAggregateError(args, prototype);
+        if (class == .SuppressedError) return self.makeSuppressedError(args, prototype);
         if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
         const msg: Value = if (args.len == 0) .undefined else args[0];
         const objects = &self.state.objects;
-        const ref = try objects.createError(class);
+        const ref = try self.allocateError(class, prototype);
         const message_key = try heap.Key.fromAscii("message");
         if (class == .Test262Error) {
             try objects.put(ref, message_key, if (msg.truthy()) msg else .{ .string = .{} });
@@ -5976,14 +6032,14 @@ const Parser = struct {
         }
     }
 
-    noinline fn makeAggregateError(self: *Parser, args: []const Value) Error!Value {
+    noinline fn makeAggregateError(self: *Parser, args: []const Value, prototype: ?heap.Ref) Error!Value {
         if (self.parser_dom_syntax) return error.UnsupportedSyntax;
         if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
         defer self.native_dispatch_depth.leave();
         const errors = if (args.len > 0) args[0] else .undefined;
         const message = if (args.len > 1) args[1] else .undefined;
         const options = if (args.len > 2) args[2] else .undefined;
-        const owner = try self.state.objects.createError(.AggregateError);
+        const owner = try self.allocateError(.AggregateError, prototype);
         try self.initializeErrorFields(owner, message, options);
 
         const iterator = switch (errors) {

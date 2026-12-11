@@ -1,0 +1,290 @@
+[
+  {
+    "name": "multilevel actual ErrorData, inherited static, prototype and constructor",
+    "strict": false,
+    "source": "\nclass Base extends TypeError {} class Leaf extends Base {}\nconst err=new Leaf('broken',{cause:42});\nassert.sameValue(err instanceof Leaf&&err instanceof Base&&err instanceof TypeError&&err instanceof Error,true);\nassert.sameValue(Object.getPrototypeOf(err),Leaf.prototype);\nassert.sameValue(Object.getPrototypeOf(Leaf),Base);\nassert.sameValue(err.constructor,Leaf);\nassert.sameValue(err.name,'TypeError');\nassert.sameValue(err.message,'broken');\nassert.sameValue(err.cause,42);\nassert.sameValue(Leaf.isError(err),true);\nassert.sameValue(Error.isError(Object.create(Leaf.prototype)),false);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "multilevel actual ErrorData, inherited static, prototype and constructor",
+    "strict": true,
+    "source": "\"use strict\";\n\nclass Base extends TypeError {} class Leaf extends Base {}\nconst err=new Leaf('broken',{cause:42});\nassert.sameValue(err instanceof Leaf&&err instanceof Base&&err instanceof TypeError&&err instanceof Error,true);\nassert.sameValue(Object.getPrototypeOf(err),Leaf.prototype);\nassert.sameValue(Object.getPrototypeOf(Leaf),Base);\nassert.sameValue(err.constructor,Leaf);\nassert.sameValue(err.name,'TypeError');\nassert.sameValue(err.message,'broken');\nassert.sameValue(err.cause,42);\nassert.sameValue(Leaf.isError(err),true);\nassert.sameValue(Error.isError(Object.create(Leaf.prototype)),false);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "actual message coercion then cause access with correct receiver",
+    "strict": false,
+    "source": "\nlet log='';\nconst options={get cause(){if(this===options)log+='c';return 42;}};\nconst message={toString(){if(this===message)log+='m';return 'x';}};\nclass E extends Error {}\nconst err=new E(message,options);\nassert.sameValue(log,'mc');\nassert.sameValue(err.message,'x');\nassert.sameValue(err.cause,42);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "actual message coercion then cause access with correct receiver",
+    "strict": true,
+    "source": "\"use strict\";\n\nlet log='';\nconst options={get cause(){if(this===options)log+='c';return 42;}};\nconst message={toString(){if(this===message)log+='m';return 'x';}};\nclass E extends Error {}\nconst err=new E(message,options);\nassert.sameValue(log,'mc');\nassert.sameValue(err.message,'x');\nassert.sameValue(err.cause,42);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "AggregateError owns authentic errors and same leaf prototype",
+    "strict": false,
+    "source": "\nconst Parent=AggregateError; const A=class extends Parent {};\nconst err=new A([3,4],'message',{cause:5});\nassert.sameValue(err instanceof AggregateError,true);\nassert.sameValue(err.errors.length,2);\nassert.sameValue(err.errors[0],3);\nassert.sameValue(err.errors[1],4);\nassert.sameValue(err.message,'message');\nassert.sameValue(err.cause,5);\nassert.sameValue(Object.getPrototypeOf(err),A.prototype);\nassert.sameValue(Error.isError(err),true);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "AggregateError owns authentic errors and same leaf prototype",
+    "strict": true,
+    "source": "\"use strict\";\n\nconst Parent=AggregateError; const A=class extends Parent {};\nconst err=new A([3,4],'message',{cause:5});\nassert.sameValue(err instanceof AggregateError,true);\nassert.sameValue(err.errors.length,2);\nassert.sameValue(err.errors[0],3);\nassert.sameValue(err.errors[1],4);\nassert.sameValue(err.message,'message');\nassert.sameValue(err.cause,5);\nassert.sameValue(Object.getPrototypeOf(err),A.prototype);\nassert.sameValue(Error.isError(err),true);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "SuppressedError owns genuine separate payload and inherited native identity",
+    "strict": false,
+    "source": "\nclass S extends SuppressedError {}\nconst err=new S(1,2,'s',{cause:3});\nassert.sameValue(err.error,1);\nassert.sameValue(err.suppressed,2);\nassert.sameValue(err.message,'s');\nassert.sameValue(Object.hasOwn(err,'cause'),false);\nassert.sameValue(err instanceof SuppressedError&&err instanceof S&&Error.isError(err),true);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "SuppressedError owns genuine separate payload and inherited native identity",
+    "strict": true,
+    "source": "\"use strict\";\n\nclass S extends SuppressedError {}\nconst err=new S(1,2,'s',{cause:3});\nassert.sameValue(err.error,1);\nassert.sameValue(err.suppressed,2);\nassert.sameValue(err.message,'s');\nassert.sameValue(Object.hasOwn(err,'cause'),false);\nassert.sameValue(err instanceof SuppressedError&&err instanceof S&&Error.isError(err),true);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "native static inheritance uses real subclass receiver and live native descriptor",
+    "strict": false,
+    "source": "\nclass Test extends TypeError {}\nObject.defineProperty(Error,'sentinel',{get(){return this===Test;}});\nassert.sameValue(Test.sentinel,true);\nObject.defineProperty(TypeError,'sentinel',{value:'override'});\nassert.sameValue(Test.sentinel,'override');\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "native static inheritance uses real subclass receiver and live native descriptor",
+    "strict": true,
+    "source": "\"use strict\";\n\nclass Test extends TypeError {}\nObject.defineProperty(Error,'sentinel',{get(){return this===Test;}});\nassert.sameValue(Test.sentinel,true);\nObject.defineProperty(TypeError,'sentinel',{value:'override'});\nassert.sameValue(Test.sentinel,'override');\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "DisposableStack multilevel actual brand survives method and move is base",
+    "strict": false,
+    "source": "\nclass Base extends DisposableStack {} class Stack extends Base {}\nlet calls=0;const s=new Stack();\ns.defer(()=>{calls+=1;});\nconst moved=s.move();\nassert.sameValue(s.disposed,true);\nassert.sameValue(moved instanceof Stack,false);\nassert.sameValue(moved instanceof DisposableStack,true);\nassert.sameValue(s.constructor,Stack);\nassert.sameValue(s instanceof Base,true);\nmoved.dispose();\nassert.sameValue(calls,1);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "DisposableStack multilevel actual brand survives method and move is base",
+    "strict": true,
+    "source": "\"use strict\";\n\nclass Base extends DisposableStack {} class Stack extends Base {}\nlet calls=0;const s=new Stack();\ns.defer(()=>{calls+=1;});\nconst moved=s.move();\nassert.sameValue(s.disposed,true);\nassert.sameValue(moved instanceof Stack,false);\nassert.sameValue(moved instanceof DisposableStack,true);\nassert.sameValue(s.constructor,Stack);\nassert.sameValue(s instanceof Base,true);\nmoved.dispose();\nassert.sameValue(calls,1);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "constructor and ErrorData are distinct; thrown subclass identity preserved",
+    "strict": false,
+    "source": "\nclass E extends Error {} const original=new E();\ntry { throw original; } catch(e) { assert.sameValue(e,original); assert.sameValue(e.constructor,E); }\nassert.throws(E,()=>{throw original;});\nassert.sameValue(original.constructor===Error,false);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "constructor and ErrorData are distinct; thrown subclass identity preserved",
+    "strict": true,
+    "source": "\"use strict\";\n\nclass E extends Error {} const original=new E();\ntry { throw original; } catch(e) { assert.sameValue(e,original); assert.sameValue(e.constructor,E); }\nassert.throws(E,()=>{throw original;});\nassert.sameValue(original.constructor===Error,false);\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "explicit derived constructor remains unsupported",
+    "strict": false,
+    "source": "\nclass E extends Error { constructor(){super('e');} }\nassert.sameValue(new E().message,'e');\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "name": "explicit derived constructor remains unsupported",
+    "strict": true,
+    "source": "\"use strict\";\n\nclass E extends Error { constructor(){super('e');} }\nassert.sameValue(new E().message,'e');\n",
+    "chromium": "pass",
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  }
+]

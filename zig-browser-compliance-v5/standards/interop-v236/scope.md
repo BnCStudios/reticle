@@ -1,0 +1,9 @@
+# Native implicit constructors and opaque RGB8 decode
+
+The native VM forwards arguments through ordinary implicit derived class chains to supported Error-family or synchronous DisposableStack allocators. Error internals and the most-derived instance prototype remain distinct; normal Error option/message/iterable ordering and Disposal ownership are preserved. General explicit super, bound/new-Target reflection, DOM realm support and quota increases are not admitted.
+
+39 new whole, untouched Test262 originals (78 required strict/sloppy modes) from commit 169bb1606b2fa39589677883e833eb5ebf210cd9. All reference modes were independently verified against Chromium 158.0.8127.107. 14 new authored modes are comparison controls, not counted originals. Prior raw-source retention: 19,071 modes unchanged. See exact originals, expansion, held and retention receipts.
+
+The PNG primitive exposes an explicit RGB8 entry point. The existing indexed entry point accepts the same profile and still rejects RGB inputs. The RGB8 path requires bounded, non-interlaced opaque RGB, checks existing PNG chunk/CRC and exact zlib boundaries, reconstructs three-channel row filters, and yields opaque RGBA pixels. This does not enable a capture route, clipping, sampling or product painting. To run the optional two-input source oracle, copy `rgb8-oracle.zig`, `zig-browser-style/src/indexed_png.zig`, and both separately obtained PNGs to a temporary directory, check source digests against `rgb8-source.json`, then run `zig test -O ReleaseSafe rgb8-oracle.zig`. The PNG bytes are not redistributed here. The authored unit checks all five filter types separately.
+ 
+Release scores: CSS 2,980/40,514; JavaScript 9,654/53,832; HTML tree 1,956/1,973. All 2,067 sealed renderer comparisons and the exact Bootstrap first-frame pair are unchanged. Genuine frozen sites remain 1/10; decoder-only and optional source-diagnostic cases are not first frames.
