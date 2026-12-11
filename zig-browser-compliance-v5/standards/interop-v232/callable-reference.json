@@ -1,0 +1,1202 @@
+[
+  {
+    "name": "fresh-default",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=function(){};const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "fresh-default",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=function(){};const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "own-false-getter",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=function(){};let n=0;Object.defineProperty(f,Symbol.isConcatSpreadable,{get(){n++;return this!==f}});const r=[].concat(f);n===1&&r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":false}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "own-false-getter",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=function(){};let n=0;Object.defineProperty(f,Symbol.isConcatSpreadable,{get(){n++;return this!==f}});const r=[].concat(f);n===1&&r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":false}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "own-true-hold",
+    "strict": false,
+    "chromium": {
+      "kind": "number",
+      "value": 0
+    },
+    "source": "const f=function(){};Object.defineProperty(f,Symbol.isConcatSpreadable,{value:true});[].concat(f).length",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"number\",\"value\":1}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "own-true-hold",
+    "strict": true,
+    "chromium": {
+      "kind": "number",
+      "value": 0
+    },
+    "source": "\"use strict\";\nconst f=function(){};Object.defineProperty(f,Symbol.isConcatSpreadable,{value:true});[].concat(f).length",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"number\",\"value\":1}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "inherited-getter-and-undefined-shadow",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=function(){},g=function(){};let seen=0;Object.defineProperty(Object.prototype,Symbol.isConcatSpreadable,{get(){if(this===f)seen++;return false}});Object.defineProperty(g,Symbol.isConcatSpreadable,{value:undefined});const a=[];Object.defineProperty(a,Symbol.isConcatSpreadable,{value:true});const r=a.concat(f,g);seen===1&&r.length===2&&r[0]===f&&r[1]===g",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inherited-getter-and-undefined-shadow",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=function(){},g=function(){};let seen=0;Object.defineProperty(Object.prototype,Symbol.isConcatSpreadable,{get(){if(this===f)seen++;return false}});Object.defineProperty(g,Symbol.isConcatSpreadable,{value:undefined});const a=[];Object.defineProperty(a,Symbol.isConcatSpreadable,{value:true});const r=a.concat(f,g);seen===1&&r.length===2&&r[0]===f&&r[1]===g",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "inherited-true-hold",
+    "strict": false,
+    "chromium": {
+      "kind": "number",
+      "value": 0
+    },
+    "source": "const f=function(){};Object.defineProperty(Object.prototype,Symbol.isConcatSpreadable,{get(){return this===f}});const a=[];Object.defineProperty(a,Symbol.isConcatSpreadable,{value:true});a.concat(f).length",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "inherited-true-hold",
+    "strict": true,
+    "chromium": {
+      "kind": "number",
+      "value": 0
+    },
+    "source": "\"use strict\";\nconst f=function(){};Object.defineProperty(Object.prototype,Symbol.isConcatSpreadable,{get(){return this===f}});const a=[];Object.defineProperty(a,Symbol.isConcatSpreadable,{value:true});a.concat(f).length",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "family-iterator",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Iterator.from;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-iterator",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Iterator.from;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-symbol",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Symbol.for;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-symbol",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Symbol.for;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-static",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Array.from;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-static",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Array.from;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-array-constructor",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Array;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-array-constructor",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Array;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-object-constructor",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Object;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-object-constructor",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Object;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-math",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Math.abs;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-math",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Math.abs;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-array-method",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Array.prototype.slice;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-array-method",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Array.prototype.slice;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-number-method",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Number.prototype.toFixed;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-number-method",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Number.prototype.toFixed;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-boolean-method",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Boolean.prototype.toString;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-boolean-method",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Boolean.prototype.toString;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-uri",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=encodeURI;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-uri",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=encodeURI;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-collection",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Map;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-collection",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Map;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-string-method",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=String.prototype.trim;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-string-method",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=String.prototype.trim;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-reflect",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Reflect.get;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-reflect",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Reflect.get;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-error-root",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Error;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-error-root",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Error;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-native-error",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=TypeError;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-native-error",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=TypeError;const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-class",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=(class X{});const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "family-class",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=(class X{});const r=[].concat(f);r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "intrinsic-own-getter",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Math.abs;let n=0;Object.defineProperty(f,Symbol.isConcatSpreadable,{get(){n++;return this!==f}});const r=[].concat(f);n===1&&r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":false}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "intrinsic-own-getter",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Math.abs;let n=0;Object.defineProperty(f,Symbol.isConcatSpreadable,{get(){n++;return this!==f}});const r=[].concat(f);n===1&&r[0]===f&&r.length===1",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":false}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "native-error-inherited-getter",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "let n=0;Object.defineProperty(Error,Symbol.isConcatSpreadable,{get(){n++;return this!==TypeError}});const r=[].concat(TypeError);n===1&&r[0]===TypeError&&r.length===1",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "native-error-inherited-getter",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nlet n=0;Object.defineProperty(Error,Symbol.isConcatSpreadable,{get(){n++;return this!==TypeError}});const r=[].concat(TypeError);n===1&&r[0]===TypeError&&r.length===1",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "intrinsic-own-true-hold",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "const f=Array;Object.defineProperty(f,Symbol.isConcatSpreadable,{value:true});const r=[].concat(f);r.length===1&&!(0 in r)",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":false}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "intrinsic-own-true-hold",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nconst f=Array;Object.defineProperty(f,Symbol.isConcatSpreadable,{value:true});const r=[].concat(f);r.length===1&&!(0 in r)",
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":false}",
+      "stderr": ""
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    }
+  },
+  {
+    "name": "virtual-array-constructor-shadows-object",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "Object.defineProperty(Object.prototype,'constructor',{get(){throw 7}});const a=[1];const out=a.concat(2);out.length===2&&out[0]===1&&out[1]===2",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: ScriptThrow"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "virtual-array-constructor-shadows-object",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "source": "\"use strict\";\nObject.defineProperty(Object.prototype,'constructor',{get(){throw 7}});const a=[1];const out=a.concat(2);out.length===2&&out[0]===1&&out[1]===2",
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "ordinary-only": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: ScriptThrow"
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  }
+]

@@ -8885,7 +8885,159 @@ const Parser = struct {
         return false;
     }
 
+    fn concatArrayConstructor(self: *Parser, receiver: heap.Ref) Error!Value {
+        const key = try heap.Key.fromAscii("constructor");
+        var owner = receiver;
+        for (0..heap.max_objects + 1) |_| {
+            if (try self.locateProperty(.{ .object = owner, .key = key }, true)) |part|
+                return self.getLocated(part, receiver);
+            // A not-yet-materialized Array.prototype still has its own
+            // constructor. Do not read a mutated Object.prototype first.
+            if (self.state.array_prototype == null and try self.state.objects.kind(owner) == .array and
+                try self.state.objects.prototype(owner) == .standard) return intrinsicObject(.Array);
+            owner = (try self.nextPrototype(owner)) orelse return .undefined;
+            try self.charge(true);
+        }
+        return error.DepthLimit;
+    }
+
+    // Scoped ArraySpeciesCreate: never silently use the default when a
+    // custom species could construct a different receiver. A real ordinary
+    // constructor getter runs before IsConcatSpreadable; unsupported
+    // constructor identities remain a VM refusal, not a JavaScript throw.
+    fn concatDefaultSpecies(self: *Parser, receiver: heap.Ref) Error!void {
+        if (try self.state.objects.kind(receiver) != .array) return;
+        const constructor_value = try self.concatArrayConstructor(receiver);
+        if (constructor_value == .undefined) return;
+        const species_key: heap.Key = .{ .symbol = @backingInt(SymbolName.species) };
+        const species = switch (constructor_value) {
+            .object => try self.propertyGet(.{ .object = constructor_value.object, .key = species_key }),
+            .callable => blk: {
+                const native = constructor_value.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) orelse
+                    return error.UnsupportedSyntax; // General callable prototype topology is not modeled.
+                if (native != .Array and native != .Object) return error.UnsupportedSyntax;
+                const owner = self.state.object_functions[@backingInt(native)] orelse return;
+                break :blk try self.propertyGet(.{ .object = owner, .key = species_key, .primitive_receiver = constructor_value });
+            },
+            else => return self.raiseNativeException(.TypeError),
+        };
+        switch (species) {
+            .undefined, .null => return,
+            .callable => {
+                if (species.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) == .Array) return;
+                if (nonConstructibleIntrinsic(species.callable)) return self.raiseNativeException(.TypeError);
+                return error.UnsupportedSyntax; // Requires Custom [[Construct]].
+            },
+            else => return self.raiseNativeException(.TypeError),
+        }
+    }
+
+    // Read only existing backing descriptors. Materializing an untouched
+    // builtin here would allocate an observable heap budget slot per element.
+    fn concatCallableOwn(self: *Parser, ref: CallableRef, key: heap.Key) Error!?LocatedProperty {
+        const owner: ?heap.Ref = blk: {
+            if (ref.epoch != 0) {
+                _ = try self.getClosure(ref);
+                break :blk self.callable_properties[ref.index];
+            }
+            if (ref.errorClass()) |kind| {
+                if (kind == .Test262Error) return error.UnsupportedSyntax;
+                break :blk self.state.error_functions[@backingInt(kind)];
+            }
+            inline for (.{
+                .{ IteratorIntrinsic, CallableRef.iterator_native_base, "iterator_functions" },
+                .{ SymbolOp, CallableRef.symbol_native_base, "symbol_functions" },
+                .{ StaticBuiltin, CallableRef.static_native_base, "static_functions" },
+                .{ ObjectIntrinsic, CallableRef.object_native_base, "object_functions" },
+                .{ MathMember, CallableRef.math_native_base, "math_functions" },
+                .{ ArrayMember, CallableRef.array_native_base, "array_functions" },
+                .{ NumberMember, CallableRef.number_native_base, "number_functions" },
+                .{ BoxedValueOf, CallableRef.boxed_value_native_base, "boxed_value_functions" },
+                .{ uri.Operation, CallableRef.uri_native_base, "uri_functions" },
+                .{ CollectionOp, CallableRef.collection_native_base, "collection_function_properties" },
+                .{ StringMember, CallableRef.string_native_base, "string_functions" },
+                .{ ReflectOperation, CallableRef.reflect_native_base, "reflect_functions" },
+            }) |family| {
+                if (ref.methodAs(family[0], family[1])) |op| break :blk @field(self.state, family[2])[@backingInt(op)];
+            }
+            if (ref.index == CallableRef.boolean_native_base) break :blk self.state.boolean_to_string;
+            return error.UnsupportedSyntax;
+        };
+        return if (owner) |actual|
+            try self.locateProperty(.{ .object = actual, .key = key }, true)
+        else
+            null;
+    }
+
+    fn concatReadCallableSpreadDescriptor(self: *Parser, found: LocatedProperty, receiver: Value) Error!Value {
+        if (!found.accessor) return found.value;
+        if (found.getter == .undefined) return .undefined;
+        return self.callFunction(found.getter.callable, &.{}, receiver);
+    }
+
+    fn concatCallableSpreadable(self: *Parser, value: Value) Error!bool {
+        const ref = value.callable;
+        const key: heap.Key = .{ .symbol = @backingInt(SymbolName.isConcatSpreadable) };
+        if (isClassCallable(ref)) {
+            if (try self.classStaticMember(ref, key, value)) |spreadable| return spreadable.truthy();
+        } else {
+            if (try self.concatCallableOwn(ref, key)) |found|
+                return (try self.concatReadCallableSpreadDescriptor(found, value)).truthy();
+            // Intrinsic native Error subclasses inherit the Error constructor
+            // before Function.prototype, even without general callable topology.
+            if (ref.errorClass()) |kind| if (kind != .Error) {
+                if (try self.concatCallableOwn(CallableRef.errorConstructor(.Error), key)) |found|
+                    return (try self.concatReadCallableSpreadDescriptor(found, value)).truthy();
+            };
+        }
+        // The modeled Function.prototype edge is not mutable and the stock
+        // intrinsic has no own spread symbol; its Object.prototype is live.
+        const root = self.state.object_prototype orelse return false;
+        const found = (try self.locateProperty(.{ .object = root, .key = key }, true)) orelse return false;
+        return (try self.concatReadCallableSpreadDescriptor(found, value)).truthy();
+    }
+
+    fn concatAppend(self: *Parser, result: heap.Ref, offset: u32, value: Value) Error!u32 {
+        if (value == .object) {
+            if (self.domBrand(value.object) != null) return error.UnsupportedSyntax;
+            const spreadable = try self.propertyGet(.{
+                .object = value.object,
+                .key = .{ .symbol = @backingInt(SymbolName.isConcatSpreadable) },
+            });
+            const spread = if (spreadable == .undefined)
+                try self.state.objects.kind(value.object) == .array
+            else
+                spreadable.truthy();
+            if (spread) {
+                const length = try self.arrayLikeLength(value.object);
+                const next: f64 = @as(f64, @floatFromInt(offset)) + length;
+                if (next > 9007199254740991) return self.raiseNativeException(.TypeError);
+                // The full algorithm could perform more indexed accesses
+                // before Array's length assignment throws. Don't fake it.
+                if (next > std.math.maxInt(u32)) return error.UnsupportedSyntax;
+                return self.appendArrayRange(result, value.object, 0, @intFromFloat(length), offset);
+            }
+        } else if (value == .callable) {
+            if (try self.concatCallableSpreadable(value)) return error.UnsupportedSyntax;
+        }
+        if (offset == std.math.maxInt(u32)) return error.UnsupportedSyntax;
+        try self.state.objects.put(result, .{ .index = offset }, value);
+        return offset + 1;
+    }
+
+    noinline fn arrayConcat(self: *Parser, receiver: heap.Ref, args: []const Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        try self.concatDefaultSpecies(receiver);
+        const result = try self.state.objects.create(.array);
+        var n = try self.concatAppend(result, 0, .{ .object = receiver });
+        for (args) |value| n = try self.concatAppend(result, n, value);
+        try self.state.objects.setLength(result, n);
+        return .{ .object = result };
+    }
+
     fn arrayMember(self: *Parser, receiver: heap.Ref, method: ArrayMember, args: []const Value) Error!Value {
+        if (method == .concat) return self.arrayConcat(receiver, args);
         const objects = &self.state.objects;
         if (method == .keys or method == .values or method == .entries) return self.makeArrayIterator(receiver, switch (method) {
             .keys => .keys,
@@ -8909,7 +9061,7 @@ const Parser = struct {
             if (n > 4294967295) return error.UnsupportedSyntax;
             break :blk @as(u32, @intFromFloat(n));
         };
-        if ((method == .slice or method == .concat or method == .map or method == .filter or
+        if ((method == .slice or method == .map or method == .filter or
             method == .splice or method == .flat or method == .flatMap) and is_array)
         {
             const constructor_key = try heap.Key.fromAscii("constructor");
@@ -8975,20 +9127,7 @@ const Parser = struct {
                 _ = try self.appendArrayRange(result, receiver, begin, finish, 0);
                 return .{ .object = result };
             },
-            .concat => {
-                const result = try objects.create(.array);
-                var added = try self.appendArrayRange(result, receiver, 0, length, 0);
-                for (args) |item| {
-                    if (item == .object and try objects.kind(item.object) == .array) {
-                        added = try self.appendArrayRange(result, item.object, 0, try objects.length(item.object), added);
-                    } else {
-                        if (added == std.math.maxInt(u32)) return error.InvalidArrayLength;
-                        try objects.put(result, .{ .index = added }, item);
-                        added += 1;
-                    }
-                }
-                return .{ .object = result };
-            },
+            .concat => unreachable,
             .join, .toString => {
                 if (method == .toString and try objects.get(receiver, try heap.Key.fromAscii("join")) != null)
                     return error.UnsupportedSyntax;
@@ -14186,4 +14325,94 @@ test "Iterator zipKeyed retains keyed padding and produces fresh objects across 
     try std.testing.expectError(error.MissingBinding, vm.run("z.next();missingName", null));
     const second = try vm.run("let r=z.next().value; (r!==first)+':'+r.a+':'+r.b+':'+z.next().done", null);
     try std.testing.expectEqualStrings("true:7:4:true", second.string.slice());
+}
+
+test "concat reads live spreadability once, and preserves sparse inherited positions" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let trace='';
+        \\let proto={1:'inherited'};
+        \\let like={__proto__:proto,0:'own',get length(){trace+='L';return 3}};
+        \\let a=[1];Object.defineProperty(a,Symbol.isConcatSpreadable,{value:false});
+        \\Object.defineProperty(like,Symbol.isConcatSpreadable,{get(){trace+='S';return true}});
+        \\let out=a.concat(like,9);
+        \\trace==='SL'&&out.length===5&&out[0]===a&&out[1]==='own'&&out[2]==='inherited'&&!(3 in out)&&out[4]===9;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "concat generic receiver skips constructor and checks spreadable before length" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let trace='';let item={get constructor(){throw 7},get length(){trace+='L';return 0}};
+        \\Object.defineProperty(item,Symbol.isConcatSpreadable,{get(){trace+='S';return false}});
+        \\let out=Array.prototype.concat.call(item,7);
+        \\trace==='S'&&out.length===2&&out[0]===item&&out[1]===7;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "concat retains ordinary callable singleton identity after checking live own spreadability" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const f=function(){}; const a=[].concat(f); let n=0;
+        \\Object.defineProperty(f,Symbol.isConcatSpreadable,{get(){n++;return this!==f}});
+        \\const b=[].concat(f);
+        \\n===1&&a.length===1&&b.length===1&&a[0]===f&&b[0]===f;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "concat refuses genuinely spreadable callables, not the ordinary false default" {
+    var state: State = .{};
+    try std.testing.expectError(error.UnsupportedSyntax, state.run(
+        \\const f=function(){}; Object.defineProperty(f,Symbol.isConcatSpreadable,{value:true});
+        \\[].concat(f);
+    , null));
+}
+
+test "concat callable inherits live Object.prototype spreadability and own undefined shadows it" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const f=function(){},g=function(){}; let seen=0;
+        \\Object.defineProperty(Object.prototype,Symbol.isConcatSpreadable,{get(){if(this===f)seen++;return false}});
+        \\Object.defineProperty(g,Symbol.isConcatSpreadable,{value:undefined});
+        \\const a=[];
+        \\Object.defineProperty(a,Symbol.isConcatSpreadable,{value:true});
+        \\const r=a.concat(f,g);
+        \\seen===1&&r.length===2&&r[0]===f&&r[1]===g;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "concat directly preserves supported intrinsic callable arguments and consults their live own descriptors" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const f=Math.abs; const r=[].concat(Array,f); let n=0;
+        \\Object.defineProperty(f,Symbol.isConcatSpreadable,{get(){n++;return this!==f}});
+        \\const s=[].concat(f);
+        \\r.length===2&&r[0]===Array&&r[1]===f&&s.length===1&&s[0]===f&&n===1;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "concat sees Error constructor spreadability inherited by genuine native errors" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let n=0;
+        \\Object.defineProperty(Error,Symbol.isConcatSpreadable,{get(){n++;return this!==TypeError}});
+        \\const s=[].concat(TypeError);
+        \\s.length===1&&s[0]===TypeError&&n===1;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "concat virtual Array.prototype constructor shadows the real lower Object.prototype" {
+    var state: State = .{};
+    const result = try state.run(
+        \\Object.defineProperty(Object.prototype,'constructor',{get(){throw 7}});
+        \\const a=[1];const out=a.concat(2);
+        \\out.length===2&&out[0]===1&&out[1]===2;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
 }
