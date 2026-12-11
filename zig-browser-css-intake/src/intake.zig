@@ -371,7 +371,7 @@ pub const BorderImagePaint = struct {
 pub const InlineUnderline = struct {
     start: usize,
     end: usize,
-    color: cascade.Color,
+    color: cascade.UnderlineInk,
     offset: cascade.UnderlineLength,
     thickness: cascade.UnderlineLength,
 };
@@ -432,7 +432,7 @@ pub const StyledBox = struct {
     used_padding: layout.Insets = .{},
     opacity: f64 = 1,
     underline: bool = false,
-    underline_color: ?cascade.Color = null,
+    underline_color: ?cascade.UnderlineInk = null,
     underline_offset: cascade.UnderlineLength = .auto,
     underline_thickness: cascade.UnderlineLength = .auto,
     column_rule: ?ColumnRule = null,
@@ -13358,10 +13358,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     break :allocate slots;
                 };
                 if (scopes[owner] != null) return error.UnsupportedInlineUnderlineScope;
-                const ink = if (state.computed.style.text_decoration_color) |color| switch (color) {
-                    .current_color => state.color orelse state.ua_text_color,
-                    .rgba => |rgba| rgba,
-                } else state.color orelse state.ua_text_color;
+                const color = state.computed.style.text_decoration_color orelse .current_color;
+                const ink = color.resolve(state.color orelse state.ua_text_color);
                 scopes[owner] = .{
                     .start = first - next.used,
                     .end = end - next.used,
@@ -15602,10 +15600,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .underline = decoration.text_decoration_line == .underline,
             .underline_offset = decoration.text_underline_offset orelse .auto,
             .underline_thickness = decoration.text_decoration_thickness orelse .auto,
-            .underline_color = if (decoration.text_decoration_color) |ink| switch (ink) {
-                .current_color => null,
-                .rgba => |color| color,
-            } else null,
+            .underline_color = if (decoration.text_decoration_color) |ink| ink.resolve(null) else null,
             .cursor = plan.style.cursor,
             .paint_order = if (owned_static_stack[i]) |rank|
                 rank
@@ -16854,7 +16849,7 @@ fn stepWriteParagraph(out: *Frame, slot: usize, rect: StepRect, fonts: *const St
                 return error.UnprovedStepsTypography;
             try out.appendInlineGlyphFace(pos.*, pos.* + run.text.len, m.face.face_id, null);
             try out.appendTextColor(pos.*, pos.* + run.text.len, link);
-            out.boxes[slot].inline_underline = .{ .start = pos.* - base, .end = pos.* - base + run.text.len, .color = link, .offset = .{ .px = 3 }, .thickness = .{ .px = 1 } };
+            out.boxes[slot].inline_underline = .{ .start = pos.* - base, .end = pos.* - base + run.text.len, .color = .{ .rgba = link }, .offset = .{ .px = 3 }, .thickness = .{ .px = 1 } };
             actual_link = true;
         }
     }

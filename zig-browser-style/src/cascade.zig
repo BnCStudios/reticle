@@ -252,7 +252,27 @@ pub const TextAlignLast = TextStyle.LastAlign;
 pub const TextTransform = enum { none, uppercase, lowercase, capitalize };
 pub const TextDecorationLine = enum { none, underline };
 pub const UnderlineLength = union(enum) { auto, px: i8, fractional_px: f64 };
-pub const TextDecorationColor = union(enum) { current_color, rgba: Color };
+pub const TextDecorationColor = union(enum) {
+    current_color,
+    rgba: Color,
+    lab: SvgLab,
+
+    pub fn resolve(self: TextDecorationColor, current: ?Color) ?UnderlineInk {
+        return switch (self) {
+            .current_color => if (current) |c| .{ .rgba = c } else null,
+            .rgba => |c| .{ .rgba = c },
+            .lab => |c| .{ .lab = c },
+        };
+    }
+};
+pub const UnderlineInk = union(enum) {
+    rgba: Color,
+    lab: SvgLab,
+
+    pub fn isTransparent(self: UnderlineInk) bool {
+        return self == .rgba and self.rgba.a == 0;
+    }
+};
 pub const FontFamily = @import("font_family.zig");
 pub const LineHeight = @import("line_height.zig");
 pub const ColorScheme = @import("color_scheme.zig");
@@ -4065,6 +4085,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         },
         BackdropFilter => try parseBackdropFilter(value),
         TextDecorationColor => if (std.ascii.eqlIgnoreCase(value, "currentcolor")) .current_color else ink: {
+            if (SvgLab.parse(value)) |lab| break :ink .{ .lab = lab };
             const basic = ColorCSSOM.paintSolidBackground(value, .{}) orelse return error.UnsupportedValue;
             // Contextual color functions/system colors require independent
             // used-color binding. Keep this lane to literal colors.

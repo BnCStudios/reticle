@@ -875,15 +875,15 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             if (item.underline and !item.hidden_box_paint) {
                 const font = line.font orelse return error.UnboundTextDecoration;
                 const registered = fonts orelse return error.UnboundTextDecoration;
-                const underline_color = item.underline_color orelse item.color orelse return error.UnsupportedTextDecorationColor;
-                if (underline_color.a != 0)
-                    try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, colorOf(underline_color), item.underline_offset, item.underline_thickness);
+                const underline_color = item.underline_color orelse cascade.UnderlineInk{ .rgba = item.color orelse return error.UnsupportedTextDecorationColor };
+                if (!underline_color.isTransparent())
+                    try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, underline_color, item.underline_offset, item.underline_thickness);
                 decorated = true;
             }
             if (item.inline_underline) |run| if (line.byte_start <= run.start and run.end <= line.byte_end) {
                 const font = line.font orelse return error.UnboundTextDecoration;
                 const registered = fonts orelse return error.UnboundTextDecoration;
-                if (run.color.a != 0)
+                if (!run.color.isTransparent())
                     try addInlineUnderline(&events, allocator, instances.count, registered, page, box_index, font, label, line.byte_end, run, options.scroll_y);
                 decorated = true;
             };
@@ -1129,7 +1129,7 @@ const PaintPoint = struct { x: i64, y: i64 };
 const PaintEdge = struct { width: u32, color: [4]f32, style: cascade.BorderStyle = .solid, current_color: bool = false };
 const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };
 const PatternRect = struct { x: i64, y: i64, w: i64, h: i64, color: [4]f32, dotted: bool = false };
-const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, color: [4]f32 };
+const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, color: cascade.UnderlineInk };
 const OwnedPositionedSvgClip = struct {
     device: svg_viewport_geometry.Rect64,
     slot: usize,
@@ -1315,12 +1315,12 @@ fn addInlineUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.All
             page.inlineGlyphRaise(box_index, at) != 0 or page.inlineGlyphSize(box_index, at, original.font_px) != original.font_px or
             page.inlineGlyphFace(box_index, at, original.face_id) != partial.face_id) return error.UnsupportedInlineUnderlineScope;
     }
-    try addUnderline(events, allocator, index, fonts, partial, label[run.start..run.end], scroll, colorOf(run.color), run.offset, run.thickness);
+    try addUnderline(events, allocator, index, fonts, partial, label[run.start..run.end], scroll, run.color, run.offset, run.thickness);
 }
 
 /// Bound automatic horizontal underline in the pinned font profile. Glyph
 /// ink at the stroke is an unsupported skip-ink case, not a solid fallback.
-fn addUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, fonts: *const TrustedFonts, font: layout.LineFont, text: []const u8, scroll: u32, color: [4]f32, offset: cascade.UnderlineLength, authored_thickness: cascade.UnderlineLength) !void {
+fn addUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, fonts: *const TrustedFonts, font: layout.LineFont, text: []const u8, scroll: u32, color: cascade.UnderlineInk, offset: cascade.UnderlineLength, authored_thickness: cascade.UnderlineLength) !void {
     if ((offset == .px or authored_thickness == .px) and @mod(font.baseline_64, 64) != 0)
         return error.UnsupportedTextDecorationScope;
     const face = fonts.faceAt(font.face_id) orelse return error.UnboundTextDecoration;
@@ -2910,8 +2910,15 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writePoint64(w, u.x_64);
                     try w.print("\" y=\"{d}\" width=\"", .{u.y});
                     try writePoint64(w, u.width_64);
-                    try w.print("\" height=\"{d}\" fill=\"#{s}\"", .{ u.thickness, colorHex(u.color) });
-                    try writeFillAlpha(w, u.color[3]);
+                    try w.print("\" height=\"{d}\"", .{u.thickness});
+                    switch (u.color) {
+                        .rgba => |rgba| {
+                            const legacy = colorOf(rgba);
+                            try w.print(" fill=\"#{s}\"", .{colorHex(legacy)});
+                            try writeFillAlpha(w, legacy[3]);
+                        },
+                        .lab => |lab| try @import("underline_lab_svg.zig").writeFill(w, lab),
+                    }
                     try w.writeAll("/>\n");
                 },
                 .rounded => |paint| {
