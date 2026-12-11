@@ -944,7 +944,7 @@ fn backgroundOrNativeLayer(paint: ColorPaint, current: ?Color, native: ?*Program
 pub const BorderImageBands = @import("border_image_bands.zig");
 pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
 pub const BorderImageSlice = union(enum) { percent100, number: u32 };
-const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, outline_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -5029,6 +5029,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
+    if (deferred == .outline_math) {
+        if (comptime !isOutlineLength(field)) unreachable;
+        const expression = try outlineExpression(deferred.outline_math);
+        const resolved = expression.forPosition(.{ .parent_font_px = bases.em, .root_font_px = bases.rem }) catch return error.UnsupportedValue;
+        const px = if (comptime std.mem.eql(u8, field, "outline_width")) @max(0, resolved.px) else resolved.px;
+        return .{ .source = .{ .unit = .px, .magnitude = px } };
+    }
     if (deferred == .gap_math) {
         if (comptime !isGap(field)) unreachable;
         return try computedGapComponent(field, deferred.gap_math, bases);
@@ -5485,6 +5492,15 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset") or std.ascii.eqlIgnoreCase(value, "revert")) {
             return declarations.put(field, index, initialOutline(field), important);
+        }
+        if (comptime isOutlineLength(field)) {
+            if (LineHeight.startsCalc(value) and !deferred) {
+                _ = outlineExpression(value) catch |err| switch (err) {
+                    error.InvalidSyntax => return,
+                    else => return err,
+                };
+                return declarations.putDeferred(field, index, .{ .outline_math = value }, important);
+            }
         }
         const parsed = parseLonghand(field, value) catch |err| switch (err) {
             error.InvalidSyntax => return,
@@ -5992,6 +6008,26 @@ fn initialOutline(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "outline_style")) return .none;
     if (comptime std.mem.eql(u8, field, "outline_color")) return .{ .color = .current_color };
     unreachable;
+}
+
+fn isOutlineLength(comptime field: []const u8) bool {
+    return std.mem.eql(u8, field, "outline_width") or std.mem.eql(u8, field, "outline_offset");
+}
+
+fn outlineExpression(raw: []const u8) ParseError!font.Expression {
+    // There is no percentage basis for either outline longhand, even if
+    // arithmetic would later cancel that term. Only resolve font/physical
+    // lengths; a nonzero viewport dependency still fails closed.
+    var i: usize = 0;
+    while (i < raw.len) : (i += 1) {
+        if (std.mem.startsWith(u8, raw[i..], "/*")) {
+            i = (std.mem.indexOfPos(u8, raw, i + 2, "*/") orelse return error.InvalidSyntax) + 1;
+        } else if (raw[i] == '%') return error.InvalidSyntax;
+    }
+    return font.parsePosition(raw) catch |err| switch (err) {
+        error.InvalidSyntax => error.InvalidSyntax,
+        else => error.UnsupportedValue,
+    };
 }
 
 fn isOutlineField(comptime field: []const u8) bool {

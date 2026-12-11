@@ -1,0 +1,26 @@
+[
+  {
+    "property": "outline-width",
+    "calc": "calc(1em - 10px)",
+    "equivalent": "30px",
+    "native_svg_sha256": "78075967202ca8319aff40be68f2dd55f209512e189f1794c0872d92bed6c2d3"
+  },
+  {
+    "property": "outline-width",
+    "calc": "calc(1em - 50px)",
+    "equivalent": "0px",
+    "native_svg_sha256": "2a06d03445bfe5937dc8dd8aa7dcef6a5c11880d6ec06b75a87cb05bca729520"
+  },
+  {
+    "property": "outline-offset",
+    "calc": "calc(1em - 10px)",
+    "equivalent": "30px",
+    "native_svg_sha256": "94b611edf908b867b6879520c2b3cb6f652ba30fdbf37c4f6ebf465a68dbf13c"
+  },
+  {
+    "property": "outline-offset",
+    "calc": "calc(1em - 50px)",
+    "equivalent": "-10px",
+    "native_svg_sha256": "4e677d31fde583d6a74fea78562a36f4518b9bd5eace652dd7e61874874ec535"
+  }
+]
