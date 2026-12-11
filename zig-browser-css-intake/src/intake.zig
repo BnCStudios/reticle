@@ -7126,6 +7126,7 @@ const PreparedDocument = struct {
     compiler_source: []const u8,
     css_len: usize,
     owned_inline_mask: ?svg_mask_inline.Witness,
+    mask_cascade_owned: bool,
     inline_blend_pending: usize,
     implied_shell: ImpliedShell,
     fixed_capture_attributes: bool,
@@ -7425,11 +7426,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     else
         .certified_linked;
     const linked_offsets = if (linked_plan) |*plan| try plan.offsets() else null;
-    const owned_inline_mask = if (receipt != null and fixed_stock_interaction and candidate == null and linked_plan == null and
+    const mask_base = receipt != null and fixed_stock_interaction and candidate == null and linked_plan == null and
         implied_shell == .none and attrs == null and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
         options.scroll_y == 0 and @as(u64, options.width) * options.height <= 100_000 and
-        prefs.body_geometry == .standards_block_fixture and source.len <= 16 * 1024 and
-        std.ascii.findIgnoreCase(source, "mask-type") != null)
+        prefs.body_geometry == .standards_block_fixture and source.len <= 16 * 1024;
+    const mask_cascade_owned = mask_base and loader == null and
+        (std.ascii.findIgnoreCase(source, "mask-type") != null or std.ascii.findIgnoreCase(css[0..css_len], "mask-type") != null) and
+        if (integralMaskTopology(doc)) |topology|
+            integralMaskHeadIsInert(doc, indexes, topology.head)
+        else
+            false;
+    const owned_inline_mask = if (mask_base and !mask_cascade_owned and std.ascii.findIgnoreCase(source, "mask-type") != null)
         maskInlineOwner(doc, indexes)
     else
         null;
@@ -7563,7 +7570,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
             .chromium_158_linux_headless_stock => .chromium_158_linux_headless_stock,
             .unspecified => .portable,
-        }, linked_offsets, if (wide_capture_lists) certified_capture_profile else .linked, owned_inline_mask);
+        }, linked_offsets, if (mask_cascade_owned) .integral_svg_mask else if (wide_capture_lists) certified_capture_profile else .linked, owned_inline_mask);
     } else css[0..css_len];
     // This envelope certifies inline effects on individual elements only.
     // Reject stylesheet effects until equivalent paint ownership is tracked.
@@ -7573,7 +7580,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     for (indexes) |entry| if (inlineBlendDeclared(entry.attrs.style)) {
         inline_blend_pending += 1;
     };
-    const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
+    const source_profile: cascade.SourceProfile = if (mask_cascade_owned) .integral_svg_mask else if (loader != null) .linked else .inline_only;
     // Authentication of the document/origin/path/stylesheet transcript by
     // the existing asset broker grants rule storage only. In particular it
     // must not turn on CSS features restricted to other archive profiles.
@@ -7779,6 +7786,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .compiler_source = compiler_source,
         .css_len = css_len,
         .owned_inline_mask = owned_inline_mask,
+        .mask_cascade_owned = mask_cascade_owned,
         .inline_blend_pending = inline_blend_pending,
         .implied_shell = implied_shell,
         .fixed_capture_attributes = fixed_capture_attributes,
@@ -8724,13 +8732,13 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     defer if (container_stage) |stage| allocator.destroy(stage);
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
         prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
-        (prepared.owned_inline_mask != null or std.ascii.findIgnoreCase(source, "maskUnits") != null) and
-        try bindIntegralSvgMask(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next, prepared.owned_inline_mask))
+        (prepared.mask_cascade_owned or prepared.owned_inline_mask != null or std.ascii.findIgnoreCase(source, "maskUnits") != null) and
+        try bindIntegralSvgMask(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next, prepared.owned_inline_mask, prepared.mask_cascade_owned))
     {
         transferRenderFrame(out, next);
         return;
     }
-    if (prepared.owned_inline_mask != null) return error.UnprovedIntegralSvgMask;
+    if (prepared.mask_cascade_owned or prepared.owned_inline_mask != null) return error.UnprovedIntegralSvgMask;
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
         prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         (std.ascii.findIgnoreCase(compiler_source, "drop-shadow(") != null or std.ascii.findIgnoreCase(source, "drop-shadow(") != null) and
@@ -15752,7 +15760,7 @@ const MaskAttrs = struct {
         return .{ .x = v.box[0] orelse return error.UnprovedIntegralSvgMask, .y = v.box[1] orelse return error.UnprovedIntegralSvgMask, .width = std.math.cast(u16, v.box[2] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask, .height = std.math.cast(u16, v.box[3] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask };
     }
 };
-fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, owned_style: ?[]const u8) !MaskAttrs {
+fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, owned_style: ?[]const u8, cascade_owned_style: bool) !MaskAttrs {
     var out: MaskAttrs = .{};
     var saw_owned_style = false;
     for (attrs) |attribute| {
@@ -15771,7 +15779,8 @@ fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, o
         } else if (is_mask and dom.eq(attribute.name, "mask-type") and out.mode == null) {
             out.mode = std.meta.stringToEnum(SvgIntegralMask.Mode, attribute.value) orelse return error.UnprovedIntegralSvgMask;
         } else if (is_mask and dom.eq(attribute.name, "style")) {
-            if (saw_owned_style or !std.mem.eql(u8, attribute.value, owned_style orelse return error.UnprovedIntegralSvgMask)) return error.UnprovedIntegralSvgMask;
+            if (saw_owned_style) return error.UnprovedIntegralSvgMask;
+            if (!cascade_owned_style and !std.mem.eql(u8, attribute.value, owned_style orelse return error.UnprovedIntegralSvgMask)) return error.UnprovedIntegralSvgMask;
             saw_owned_style = true;
         } else if (is_mask and (dom.eq(attribute.name, "maskUnits") or dom.eq(attribute.name, "maskunits")) and std.mem.eql(u8, attribute.value, "userSpaceOnUse") and !out.user_mask) {
             out.user_mask = true;
@@ -15789,7 +15798,7 @@ fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, o
             out.link = attribute.value[5 .. attribute.value.len - 1];
         } else return error.UnprovedIntegralSvgMask;
     }
-    if ((owned_style != null) != saw_owned_style) return error.UnprovedIntegralSvgMask;
+    if (!cascade_owned_style and (owned_style != null) != saw_owned_style) return error.UnprovedIntegralSvgMask;
     return out;
 }
 
@@ -15850,7 +15859,7 @@ fn maskInlineOwner(doc: dom.Document, indexes: []const NodeInfo) ?svg_mask_inlin
     return .{ .node = owner, .raw = raw, .mode = mode };
 }
 
-noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, out: *Frame, owned_inline: ?svg_mask_inline.Witness) !bool {
+noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, out: *Frame, owned_inline: ?svg_mask_inline.Witness, mode_is_cascaded: bool) !bool {
     if (opt.scroll_y != 0 or @as(u64, opt.width) * opt.height > 100_000) return false;
     const topology = integralMaskTopology(doc) orelse return false;
     const tree = topology.tree;
@@ -15879,9 +15888,12 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
                     host_view = true;
                 } else return false;
             }
-        } else resource = try maskAttrs(e.attributes, true, false, if (owned_inline) |w| w.raw else null);
+        } else resource = try maskAttrs(e.attributes, true, false, if (owned_inline) |w| w.raw else null, mode_is_cascaded);
         states[i] = try proveMaskComputed(alloc, arena, sheet, indexes, idx, ancestors[0..i], if (i == 0) .{} else states[i - 1], i == 4 and owned_inline != null);
         var clean = states[i].style;
+        // Other elements can participate in explicit inheritance, but
+        // only this exact SVG mask definition consumes it for painting.
+        if (mode_is_cascaded) clean.svg_mask_type = null;
         try checkTableTypography(&clean);
         if (i == 0) root = states[0];
         if (i == 1) {
@@ -15923,7 +15935,15 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
         .host_node = tree[2],
         .resource_node = tree[4],
         .consumer_node = dst_node,
-        .mode = if (owned_inline) |w| w.mode else resource.mode orelse return false,
+        .mode = if (mode_is_cascaded)
+            switch (states[4].style.svg_mask_type orelse .luminance) {
+                .alpha => .alpha,
+                .luminance => .luminance,
+            }
+        else if (owned_inline) |w|
+            w.mode
+        else
+            resource.mode orelse .luminance,
         .host_origin = .{ .x = std.math.cast(u16, @divExact(host.x, 64)) orelse return false, .y = std.math.cast(u16, @divExact(host.y, 64)) orelse return false },
         .mask_region = try resource.boxValue(),
         .target = try dest.boxValue(),
@@ -15968,9 +15988,10 @@ noinline fn rectMaskSubject(alloc: std.mem.Allocator, arena: std.mem.Allocator, 
     const e = indexes[idx].element orelse return error.UnprovedIntegralSvgMask;
     const computed = try proveMaskComputed(alloc, arena, sheet, indexes, idx, parents, state, false);
     var clean = computed.style;
+    clean.svg_mask_type = null; // Source/target rectangles do not consume mask-type.
     try checkTableTypography(&clean);
     if (!std.meta.eql(clean, cascade.Style{})) return error.UnprovedIntegralSvgMask;
-    return maskAttrs(e.attributes, false, target, null);
+    return maskAttrs(e.attributes, false, target, null, false);
 }
 
 noinline fn proveMaskComputed(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program, indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, entire_inline_is_owned: bool) !cascade.Computed {

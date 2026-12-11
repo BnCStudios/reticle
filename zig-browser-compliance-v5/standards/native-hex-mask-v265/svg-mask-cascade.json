@@ -1,0 +1,155 @@
+{
+  "scope": "Owned standalone integral SVG masks; authored controls only. Frozen Vercel has no rendered frame and no standards coverage credit.",
+  "spec": "https://www.w3.org/TR/css-masking-1/#the-mask-type",
+  "chromium_version": "158.0.8127.107",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "zig_runtime_representation": "Native ordered SVG writer, independent subject raster via Inkscape; normal sandboxed Chromium reference RGB.",
+  "rgb_exact_frames": 16,
+  "rgb_exact_pixels": 104448,
+  "unsupported_refusals": 7,
+  "prior_rgb_exact_frames": 3,
+  "prior_rgb_exact_pixels": 19584,
+  "comparison_rows_sha256": "15f280ab2cded619beb666bd323e986377993fb20fce960129e1655556fffa82",
+  "rows": [
+    {
+      "name": "default",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "attribute",
+      "status": "exact-rgb",
+      "mode": "alpha",
+      "pixels": 6528,
+      "sha256": "bbf1614cfde890dd5b8475c341173ce17350684667049803f9769e176fa6999d"
+    },
+    {
+      "name": "author-over-attribute",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "selector-specificity",
+      "status": "exact-rgb",
+      "mode": "alpha",
+      "pixels": 6528,
+      "sha256": "bbf1614cfde890dd5b8475c341173ce17350684667049803f9769e176fa6999d"
+    },
+    {
+      "name": "selector-source-order",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "inline-over-author",
+      "status": "exact-rgb",
+      "mode": "alpha",
+      "pixels": 6528,
+      "sha256": "bbf1614cfde890dd5b8475c341173ce17350684667049803f9769e176fa6999d"
+    },
+    {
+      "name": "author-important",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "inline-important",
+      "status": "exact-rgb",
+      "mode": "alpha",
+      "pixels": 6528,
+      "sha256": "bbf1614cfde890dd5b8475c341173ce17350684667049803f9769e176fa6999d"
+    },
+    {
+      "name": "inline-important-source-order",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "noninherited",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "inherited",
+      "status": "exact-rgb",
+      "mode": "alpha",
+      "pixels": 6528,
+      "sha256": "bbf1614cfde890dd5b8475c341173ce17350684667049803f9769e176fa6999d"
+    },
+    {
+      "name": "inherit-initial",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "reset-unset",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "reset-initial",
+      "status": "exact-rgb",
+      "mode": "luminance",
+      "pixels": 6528,
+      "sha256": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+    },
+    {
+      "name": "layer-normal",
+      "status": "exact-rgb",
+      "mode": "alpha",
+      "pixels": 6528,
+      "sha256": "bbf1614cfde890dd5b8475c341173ce17350684667049803f9769e176fa6999d"
+    },
+    {
+      "name": "layer-important",
+      "status": "exact-rgb",
+      "mode": "alpha",
+      "pixels": 6528,
+      "sha256": "bbf1614cfde890dd5b8475c341173ce17350684667049803f9769e176fa6999d"
+    },
+    {
+      "name": "unsupported-var",
+      "status": "refused-no-frame"
+    },
+    {
+      "name": "unsupported-revert",
+      "status": "refused-no-frame"
+    },
+    {
+      "name": "unsupported-all",
+      "status": "refused-no-frame"
+    },
+    {
+      "name": "unsupported-internal-alias",
+      "status": "refused-no-frame"
+    },
+    {
+      "name": "unsupported-extra-topology",
+      "status": "refused-no-frame"
+    },
+    {
+      "name": "unsupported-resource-opacity",
+      "status": "refused-no-frame"
+    },
+    {
+      "name": "unsupported-rendering",
+      "status": "refused-no-frame"
+    }
+  ]
+}

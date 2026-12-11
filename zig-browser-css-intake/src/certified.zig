@@ -239,7 +239,12 @@ pub fn projectLayeredWithOwnedInline(allocator: std.mem.Allocator, scratch_backi
                 continue;
             }
         }
-        (if (css_profile.certifiedLinked()) cascade.checkCertifiedCaptureInline(raw, css_profile.archiveEscapes()) else cascade.checkInline(raw)) catch |err| {
+        (if (css_profile == .integral_svg_mask)
+            cascade.checkIntegralSvgMaskInline(raw)
+        else if (css_profile.certifiedLinked())
+            cascade.checkCertifiedCaptureInline(raw, css_profile.archiveEscapes())
+        else
+            cascade.checkInline(raw)) catch |err| {
             receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
             return error.UncertifiedStylesheet;
         };

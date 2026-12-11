@@ -3337,3 +3337,63 @@ test "actual integral SVG mask writer consumes owned partial gray alpha" {
         std.debug.print("MASK-NATIVE {s} {s}\n", .{ fixture.name, test_output.written() });
     }
 }
+
+test "actual integral SVG mask writer resolves the author cascade on its resource" {
+    const allocator = std.testing.allocator;
+    const opts: layout.Options = .{ .width = 96, .height = 68, .outer = 0, .padding = 0, .gap = 0 };
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .body_geometry = .standards_block_fixture,
+    };
+    const html_start = "<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}";
+    const mask_open = "</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse ";
+    const artwork =
+        "><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/>" ++
+        "<rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/>" ++
+        "<rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/>" ++
+        "</mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg>";
+    const cases = .{
+        .{ "default", "", "", "", true },
+        .{ "attribute", "", "mask-type=\"alpha\"", "", true },
+        .{ "author-over-attribute", "mask{mask-type:luminance}", "mask-type=\"alpha\"", "", true },
+        .{ "selector-specificity", "#m{mask-type:alpha}mask{mask-type:luminance}", "", "", true },
+        .{ "selector-source-order", "mask{mask-type:alpha}mask{mask-type:luminance}", "", "", true },
+        .{ "inline-over-author", "#m{mask-type:luminance}", "style=\"mask-type: ALPHA\"", "", true },
+        .{ "author-important", "#m{mask-type:luminance!important}", "style=\"mask-type:alpha\"", "", true },
+        .{ "inline-important", "#m{mask-type:luminance!important}", "style=\"mask-type:alpha!important\"", "", true },
+        .{ "inline-important-source-order", "", "style=\"mask-type:alpha;mask-type:luminance!important;mask-type:alpha\"", "", true },
+        .{ "noninherited", "defs{mask-type:alpha}rect{mask-type:alpha}", "", "", true },
+        .{ "inherited", "defs{mask-type:alpha}mask{mask-type:inherit}", "", "", true },
+        .{ "inherit-initial", "mask{mask-type:inherit}", "mask-type=\"alpha\"", "", true },
+        .{ "reset-unset", "defs{mask-type:alpha}mask{mask-type:unset}", "mask-type=\"alpha\"", "", true },
+        .{ "reset-initial", "mask{mask-type:initial}", "mask-type=\"alpha\"", "", true },
+        .{ "layer-normal", "@layer a,b;@layer b{mask{mask-type:alpha}}@layer a{#m{mask-type:luminance}}", "", "", true },
+        .{ "layer-important", "@layer a,b;@layer a{mask{mask-type:alpha!important}}@layer b{#m{mask-type:luminance!important}}", "", "", true },
+        .{ "unsupported-var", "mask{mask-type:var(--paint)}", "", "", false },
+        .{ "unsupported-revert", "mask{mask-type:revert}", "", "", false },
+        .{ "unsupported-all", "mask{mask-type:alpha;all:inherit}", "", "", false },
+        .{ "unsupported-internal-alias", "mask{svg-mask-type:alpha}", "", "", false },
+        .{ "unsupported-extra-topology", "mask{mask-type:alpha}", "", "<div>Live</div>", false },
+        .{ "unsupported-resource-opacity", "mask{mask-type:alpha;opacity:.5}", "", "", false },
+        .{ "unsupported-rendering", "mask{mask-type:alpha}", "", "<script>document.body.textContent=\"\"</script>", false },
+    };
+    inline for (cases) |case| {
+        const name, const css, const attributes, const extra, const expect_frame = case;
+        const html = html_start ++ css ++ mask_open ++ attributes ++ artwork ++ extra ++ "</body></html>";
+        var cert: Certification = .{};
+        var output: std.Io.Writer.Allocating = .init(allocator);
+        defer output.deinit();
+        const native = snapshotWithPreferences(allocator, html, opts, prefs, null, &cert, &output.writer);
+        if (expect_frame) {
+            try native;
+            try std.testing.expect(std.mem.indexOf(u8, output.written(), "native-integral-svg-mask") != null);
+            std.debug.print("MASK-NATIVE {s} {s}\n", .{ name, output.written() });
+        } else {
+            if (native) |_| return error.UnexpectedMaskScope else |_| {}
+            try std.testing.expectEqual(@as(usize, 0), output.written().len);
+        }
+    }
+}

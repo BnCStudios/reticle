@@ -304,6 +304,7 @@ pub const Offset = union(enum) { auto, px: i32, percent: i32, length_percentage:
 pub const Stack = union(enum) { auto, level: i32 };
 pub const Isolation = enum { auto, isolate };
 pub const MixBlendMode = enum { normal, multiply, luminosity };
+pub const SvgMaskType = enum { luminance, alpha };
 pub const Overflow = enum {
     visible,
     clip,
@@ -414,6 +415,7 @@ pub const Style = struct {
     z_index: ?Stack = null,
     isolation: ?Isolation = null,
     mix_blend_mode: ?MixBlendMode = null,
+    svg_mask_type: ?SvgMaskType = null,
     content: ?GeneratedContent = null,
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
     color_scheme: ?ColorScheme.Scheme = null,
@@ -1137,7 +1139,11 @@ pub fn checkInline(raw: []const u8) ParseError!void {
 
 pub fn checkCertifiedCaptureInline(raw: []const u8, archive: bool) ParseError!void {
     var custom: [max_declarations]vars.Input = undefined;
-    _ = try parseDeclarationsWithStorageFor(raw, if (archive) &custom else null, false, max_compact_ordinary_declarations, false, false, true);
+    _ = try parseDeclarationsWithStorageFor(raw, if (archive) &custom else null, false, max_compact_ordinary_declarations, false, false, .capture);
+}
+
+pub fn checkIntegralSvgMaskInline(raw: []const u8) ParseError!void {
+    _ = try parseDeclarationsWithStorageFor(raw, null, false, max_compact_ordinary_declarations, false, false, .integral_svg_mask);
 }
 
 pub fn checkArchiveInline(raw: []const u8) ParseError!void {
@@ -1226,6 +1232,7 @@ pub const Program = struct {
     initial_keyframes: ?InitialKeyframeSampler = null,
     layer_aware: bool = false,
     checked_capture_values: bool = false,
+    declaration_policy: DeclarationPolicy = .legacy,
     rules: [max_rules]Rule = undefined,
     count: usize = 0,
     selectors: [max_program_selectors]Selector = undefined,
@@ -1491,7 +1498,7 @@ pub const Program = struct {
             const work = try scratch_allocator.create(InlineDeclarationScratch);
             defer scratch_allocator.destroy(work);
             const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
-            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.checked_capture_values);
+            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy);
             return self.computeTargetWithScratch(null, element, ancestors, &work.declarations, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
         }
         return self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
@@ -1507,8 +1514,8 @@ pub const Program = struct {
             for (ancestors) |ancestor| try ancestor.validate();
             if (raw.len > max_source) return error.SourceLimit;
             var fixed_custom: [max_declarations]vars.Input = undefined;
-            const declarations = if (self.checked_capture_values)
-                try parseDeclarationsWithStorageFor(raw, if (element.archive_attribute_budget) &fixed_custom else null, false, max_compact_ordinary_declarations, false, false, true)
+            const declarations = if (self.declaration_policy != .legacy)
+                try parseDeclarationsWithStorageFor(raw, if (element.archive_attribute_budget) &fixed_custom else null, false, max_compact_ordinary_declarations, false, false, self.declaration_policy)
             else if (element.archive_attribute_budget)
                 try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false, false)
             else
@@ -1523,6 +1530,12 @@ pub const Program = struct {
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
         var out: Style = .{ .fill = parent.style.fill, .stroke = parent.style.stroke, .stroke_width = parent.style.stroke_width, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .cursor = parent.style.cursor, .list_style = parent.style.list_style, .list_style_position = parent.style.list_style_position, .visibility = parent.style.visibility };
+        if (self.declaration_policy == .integral_svg_mask and target == null and element.nameEqual(element.tag, "mask")) {
+            for (element.attributes) |attr| if (std.mem.eql(u8, attr.name, "mask-type")) {
+                out.svg_mask_type = parseLonghand("svg_mask_type", attr.value) catch null;
+                break;
+            };
+        }
         if (target == null and element.nameEqual(element.tag, "svg")) {
             for (element.attributes) |attr| {
                 if (std.mem.eql(u8, attr.name, "stroke"))
@@ -3769,6 +3782,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
     if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?BackdropFilter) return .none;
     if (comptime @FieldType(Style, field) == ?TransformOrigin.Value) return TransformOrigin.Value.center;
+    if (comptime @FieldType(Style, field) == ?SvgMaskType) return .luminance;
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
     if (comptime @FieldType(Style, field) == ?ClipPath) return .none;
     if (comptime @FieldType(Style, field) == ?Isolation) return .auto;
@@ -3907,6 +3921,8 @@ fn renderDisplay(value: []const u8) ParseError!Display {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime @FieldType(Style, field) == ?SvgMaskType)
+        return keyword(value, SvgMaskType, &.{ .{ "luminance", .luminance }, .{ "alpha", .alpha } });
     if (comptime @FieldType(Style, field) == ?BorderImageSource) {
         if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
         return .{ .bands = BorderImageBands.parse(value) catch return error.UnsupportedValue };
@@ -6341,7 +6357,7 @@ noinline fn sampleInitialAnimation(raw: []const u8, sampler: InitialKeyframeSamp
 }
 
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool) ParseError!Declarations {
-    return parseDeclarationsWithStorageFor(body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, false);
+    return parseDeclarationsWithStorageFor(body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, .legacy);
 }
 
 fn putIntrinsicSize(declarations: *Declarations, value: []const u8, important: bool) ParseError!void {
@@ -6383,9 +6399,11 @@ fn provablyInvalidCaptureDeclaration(name: []const u8, value: []const u8) bool {
     return cssom_values.specified(name, value) == .invalid;
 }
 
-fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, checked_capture_values: bool) ParseError!Declarations {
+const DeclarationPolicy = enum { legacy, capture, integral_svg_mask };
+
+fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) ParseError!Declarations {
     var declarations: Declarations = undefined;
-    try parseDeclarationsIntoFor(&declarations, body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, checked_capture_values);
+    try parseDeclarationsIntoFor(&declarations, body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy);
     return declarations;
 }
 
@@ -6990,6 +7008,7 @@ noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8,
     var matched = false;
     inline for (style_fields, 0..) |field, index| {
         const css_name = comptime cssName(field);
+        if (comptime std.mem.eql(u8, field, "svg_mask_type")) continue;
         if (std.ascii.eqlIgnoreCase(name, css_name)) {
             try putLonghand(declarations, field, index, value, deferred, important);
             matched = true;
@@ -6998,7 +7017,7 @@ noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8,
     if (!matched) return error.UnsupportedProperty;
 }
 
-noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, checked_capture_values: bool) ParseError!void {
+noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) ParseError!void {
     // Compile-time work for the fixed property table; runtime declaration caps are unchanged.
     @setEvalBranchQuota(24000);
     declarations.* = .{};
@@ -7069,19 +7088,35 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         if (value.len == 0) return error.InvalidSyntax;
         if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
-        if (try parseOrdinaryFront(declarations, name, value, deferred, important, containers, standard_adjust, first_frame_transitions, checked_capture_values)) continue;
+        if (std.ascii.eqlIgnoreCase(name, "mask-type")) {
+            if (policy != .integral_svg_mask) return error.UnsupportedProperty;
+            if (contains_var or std.ascii.eqlIgnoreCase(value, "revert") or std.ascii.eqlIgnoreCase(value, "revert-layer")) return error.UnsupportedValue;
+            const field = "svg_mask_type";
+            const slot = comptime fieldIndex(field);
+            if (std.ascii.eqlIgnoreCase(value, "inherit"))
+                declarations.putInherit(field, slot, important)
+            else if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+                declarations.put(field, slot, SvgMaskType.luminance, important)
+            else
+                declarations.put(field, slot, try parseLonghand(field, value), important);
+            continue;
+        }
+        // The compact standalone scope does not certify CSS-wide rollback
+        // or all across otherwise unimplemented SVG properties.
+        if (policy == .integral_svg_mask and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
+        if (try parseOrdinaryFront(declarations, name, value, deferred, important, containers, standard_adjust, first_frame_transitions, policy == .capture)) continue;
         if (try parseOrdinaryLayout(declarations, name, value, deferred, important)) continue;
-        if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, checked_capture_values)) continue;
+        if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, policy == .capture)) continue;
         try parseOrdinaryLonghand(declarations, name, value, deferred, important);
     }
     if (custom_storage) |storage| declarations.compact_custom = storage[0..declarations.custom_count];
 }
 
 fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {
-    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false, false, false);
+    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false, false, .legacy);
 }
 
-fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, checked_capture_values: bool) (ParseError || error{OutOfMemory})!Declarations {
+fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) (ParseError || error{OutOfMemory})!Declarations {
     var entries: DeclarationEntries = .{ .rest = body };
     var custom_count: usize = 0;
     var ordinary_count: usize = 0;
@@ -7101,7 +7136,7 @@ fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, conta
     }
     const storage = try arena.alloc(vars.Input, custom_count);
     errdefer arena.free(storage);
-    return parseDeclarationsWithStorageFor(body, storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, checked_capture_values);
+    return parseDeclarationsWithStorageFor(body, storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy);
 }
 
 fn betweenRules(source: []const u8) ParseError![]const u8 {
@@ -7279,6 +7314,7 @@ pub fn parse(source: []const u8) ParseError!Program {
 
 pub const SourceProfile = enum {
     inline_only,
+    integral_svg_mask,
     linked,
     container_inline,
     container_certified_linked,
@@ -7409,6 +7445,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
+    program.declaration_policy = if (profile == .integral_svg_mask) .integral_svg_mask else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -7443,8 +7480,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const body = rest[open + 1 .. close];
         const containers = profile == .container_inline or profile == .container_certified_linked;
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
-        const declarations = parseDeclarationsWithStorageFor(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.checked_capture_values) catch |err| switch (err) {
-            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.checked_capture_values) else return err,
+        const declarations = parseDeclarationsWithStorageFor(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) catch |err| switch (err) {
+            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) else return err,
             else => return err,
         };
         var selected_layer: ?u5 = null;
