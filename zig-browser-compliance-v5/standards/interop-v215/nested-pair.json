@@ -1,0 +1,825 @@
+{
+  "binary": "6942af200721eba51d5089694ac0a9dd3256b0431aca599d1fa3a6bce0c59bf3",
+  "records": {
+    "nested-original-ink": {
+      "exit": 0,
+      "bytes": 2137,
+      "stderr": "",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8243
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6451
+        ],
+        [
+          0,
+          12339,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ],
+      "actions": 0,
+      "clip": 1,
+      "images": 0,
+      "native_hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ],
+      "delta": 0
+    },
+    "nested-odd-width": {
+      "exit": 0,
+      "bytes": 2133,
+      "stderr": "",
+      "rects": [
+        [
+          0,
+          4096,
+          24000,
+          7321
+        ],
+        [
+          0,
+          4096,
+          24000,
+          7321
+        ],
+        [
+          0,
+          4096,
+          24000,
+          7321
+        ],
+        [
+          1280,
+          4096,
+          21440,
+          7321
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8928,
+          5120,
+          6144,
+          5529
+        ],
+        [
+          0,
+          11417,
+          24000,
+          960
+        ]
+      ],
+      "hero": [
+        8928,
+        5120,
+        6144,
+        5529
+      ],
+      "actions": 0,
+      "clip": 1,
+      "images": 0,
+      "native_hero": [
+        8928,
+        5120,
+        6144,
+        5529
+      ],
+      "delta": 0
+    },
+    "nested-asymmetric-padding": {
+      "exit": 0,
+      "bytes": 2128,
+      "stderr": "",
+      "rects": [
+        [
+          0,
+          4096,
+          24000,
+          7321
+        ],
+        [
+          0,
+          4096,
+          24000,
+          7321
+        ],
+        [
+          0,
+          4096,
+          24000,
+          7321
+        ],
+        [
+          1728,
+          4096,
+          20992,
+          7321
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          9152,
+          5120,
+          6144,
+          5529
+        ],
+        [
+          0,
+          11417,
+          24000,
+          960
+        ]
+      ],
+      "hero": [
+        9152,
+        5120,
+        6144,
+        5529
+      ],
+      "actions": 0,
+      "clip": 1,
+      "images": 0,
+      "native_hero": [
+        9152,
+        5120,
+        6144,
+        5529
+      ],
+      "delta": 0
+    },
+    "nested-top-padding-boundary": {
+      "exit": 0,
+      "bytes": 2135,
+      "stderr": "",
+      "rects": [
+        [
+          0,
+          1024,
+          24000,
+          10457
+        ],
+        [
+          0,
+          1024,
+          24000,
+          10457
+        ],
+        [
+          0,
+          1024,
+          24000,
+          10457
+        ],
+        [
+          1280,
+          4160,
+          21440,
+          7321
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8928,
+          5184,
+          6144,
+          5529
+        ],
+        [
+          0,
+          11481,
+          24000,
+          960
+        ]
+      ],
+      "hero": [
+        8928,
+        5184,
+        6144,
+        5529
+      ],
+      "actions": 0,
+      "clip": 1,
+      "images": 0,
+      "native_hero": [
+        8928,
+        5184,
+        6144,
+        5529
+      ],
+      "delta": 0
+    },
+    "nested-top-border-boundary": {
+      "exit": 0,
+      "bytes": 2226,
+      "stderr": "",
+      "rects": [
+        [
+          0,
+          1024,
+          24000,
+          10457
+        ],
+        [
+          0,
+          1024,
+          24000,
+          10457
+        ],
+        [
+          0,
+          1024,
+          24000,
+          10457
+        ],
+        [
+          1280,
+          4160,
+          21440,
+          7321
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8928,
+          5184,
+          6144,
+          5529
+        ],
+        [
+          0,
+          11481,
+          24000,
+          960
+        ]
+      ],
+      "hero": [
+        8928,
+        5184,
+        6144,
+        5529
+      ],
+      "actions": 0,
+      "clip": 1,
+      "images": 0,
+      "native_hero": [
+        8928,
+        5184,
+        6144,
+        5529
+      ],
+      "delta": 0
+    },
+    "no-isolation-owner": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexContainer\n",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8243
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6451
+        ],
+        [
+          0,
+          12339,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ]
+    },
+    "nested-header-backdrop-unknown-group": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterStructure\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterStructure\n",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8243
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6451
+        ],
+        [
+          0,
+          12339,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ]
+    },
+    "nested-member-blend": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBlendPaintSource\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBlendPaintSource\n",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8243
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6451
+        ],
+        [
+          0,
+          12339,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ]
+    },
+    "nested-clip": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFloatScope\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFloatScope\n",
+      "rects": [
+        [
+          0,
+          1024,
+          81920,
+          11315
+        ],
+        [
+          0,
+          1024,
+          81920,
+          11315
+        ],
+        [
+          0,
+          1024,
+          81920,
+          11315
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8243
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6451
+        ],
+        [
+          0,
+          12339,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ]
+    },
+    "nested-positioned-child": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8243
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6451
+        ],
+        [
+          0,
+          12339,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ]
+    },
+    "nested-second-isolation": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexContainer\n",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8243
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6451
+        ],
+        [
+          0,
+          12339,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ]
+    },
+    "nested-visible-alternate": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFlexItem\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexItem\n",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          9395
+        ],
+        [
+          0,
+          4096,
+          81920,
+          9395
+        ],
+        [
+          0,
+          4096,
+          81920,
+          9395
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          9395
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          1152
+        ],
+        [
+          37376,
+          6272,
+          7168,
+          6451
+        ],
+        [
+          0,
+          13491,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        6272,
+        7168,
+        6451
+      ]
+    },
+    "nested-short-frame": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedSvgFlexViewport\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgFlexViewport\n",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8243
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8243
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6451
+        ],
+        [
+          0,
+          12339,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6451
+      ]
+    },
+    "nested-incompatible-geometry": {
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexContainer\n",
+      "rects": [
+        [
+          0,
+          4096,
+          81920,
+          8448
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8448
+        ],
+        [
+          0,
+          4096,
+          81920,
+          8448
+        ],
+        [
+          1280,
+          4096,
+          79360,
+          8448
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          37376,
+          5120,
+          7168,
+          6656
+        ],
+        [
+          0,
+          12544,
+          81920,
+          960
+        ]
+      ],
+      "hero": [
+        37376,
+        5120,
+        7168,
+        6656
+      ]
+    }
+  }
+}

@@ -86,6 +86,9 @@ pub const TextMetricsProvider = struct {
     /// Explicit pinned local English/ASCII consumer only; must establish
     /// one complete run with default shaping features and no wrap or fallback.
     position_local_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    /// Code token shaping admits verified common-script ASCII and can
+    /// attest no pair adjustment across actual inline color boundaries.
+    position_local_code_ascii: ?*const fn (*const anyopaque, FontRequest, []const u16, []PositionedAsciiGlyph) ?FaceMetrics = null,
     position_table_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     /// Pinned stock whole single-line Latin/ASCII run with an actual NBSP
     /// glyph, no soft wrap, synthesis, folding or fallback.
@@ -1931,6 +1934,7 @@ const Plan = struct {
     clipped_action_name: ?[]const u8 = null,
     svg_picture: ?*const svg_shapes.Picture = null,
     svg_replaced_column_height_64: ?u32 = null,
+    nested_isolation_svg_host: ?usize = null,
     owned_grid_replaced_flex: bool = false,
     grid_responsive_block: ?layout.GridReplacedFlex = null,
     grid_replaced_svg: ?struct { source: u16, fit: layout.GridReplacedFlex } = null,
@@ -6537,6 +6541,44 @@ fn inklessColumnHeadingOverlay(style: cascade.Style) bool {
         zeroColumnOverlayInset(style.top) and zeroColumnOverlayInset(style.bottom);
 }
 
+/// Reuse only already materialized, ordinary source boxes. Do not jump
+/// over a boxless or unsupported ancestor to recover an inner SVG.
+fn nestedIsolationChain(doc: dom.Document, plans: []const Plan, parent_slot: usize, body: ?usize, registered: []const usize) ?usize {
+    var at = parent_slot;
+    var isolate: ?usize = null;
+    var depth: usize = 0;
+    while (true) {
+        if (at >= plans.len or depth == cascade.max_ancestors) return null;
+        depth += 1;
+        const p = plans[at];
+        if (p.id == 0 or p.id > doc.nodes.len) return null;
+        const node = p.id - 1;
+        if (!normalBlockTag(doc.nodes[node].value) or p.block or p.generated or p.anonymous_body or
+            p.flex_item or p.flex_row != null or p.grid_template != null or p.columns != null or p.flow_root or
+            p.navigation_href != null or p.positioned_parent != null or p.paint_containment or p.auto_visibility or
+            (p.style.display orelse .block) != .block or (p.style.position orelse .static) != .static or
+            (p.style.mix_blend_mode orelse .normal) != .normal or hasBackgroundImage(p.style) or
+            p.style.outline_style != null or p.style.animation_effect == .possible or p.style.height != null or
+            p.style.min_height != null or p.style.max_height != null or p.style.aspect_ratio != null or
+            percentagePaddingFor(p.style).any() or complexMargin(p.style))
+            return null;
+        // Test the unrelated effects independently. Never replace the
+        // authored isolate in the prepared plan or its ranking ledger.
+        var ordinary = p.style;
+        if (ordinary.isolation == .isolate) {
+            if (isolate != null or std.mem.findScalar(usize, registered, node) == null) return null;
+            isolate = at;
+            ordinary.isolation = null;
+        }
+        if (!ordinaryGridHolderPaint(ordinary)) return null;
+        if (isDirectBodyChild(doc, node, body)) return if (p.flow_parent == null) isolate else null;
+        const prior = p.flow_parent orelse return null;
+        if (prior >= at or doc.nodes[node].parent == null or plans[prior].id != @as(u32, doc.nodes[node].parent.?) + 1)
+            return null;
+        at = prior;
+    }
+}
+
 fn ordinaryGridHolderPaint(style: cascade.Style) bool {
     const containment = style.contain orelse cascade.Containment{};
     return staticFlexStackStyle(style) and stickyViewportVisible(style) and !hiddenVisibility(style) and
@@ -9126,7 +9168,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         svgFullPercentViewport(element.attributes) and !prefs.navigation_links and options.scroll_y == 0 and container_stage == null and
                         flex_item and !grid_item and !state.within_flex_item and admitted_flex_owner != null and
                         node.parent != null and plans[admitted_flex_owner.?].id == @as(u32, node.parent.?) + 1 and
-                        isDirectBodyChild(doc, node.parent.?, frontier.body_index) and
+                        (isDirectBodyChild(doc, node.parent.?, frontier.body_index) or
+                         plans[admitted_flex_owner.?].nested_isolation_svg_host != null) and
                         style.width != null and style.width.? == .px and computed.width_authored and
                         (style.height == null or style.height.? == .auto))
                     {
@@ -9181,6 +9224,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         plans[own].admitted_flex_owner = admitted_flex_owner;
                         plans[own].svg_picture = pic;
                         plans[own].svg_replaced_column_height_64 = height;
+                        plans[own].nested_isolation_svg_host = host.nested_isolation_svg_host;
                         state.paint_clipped = true;
                         states[i] = state;
                         continue;
@@ -10267,8 +10311,35 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         standards_body and receipt != null and (position == .static or relative_subgrid) and !generated.active() and opacity == 1 and
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
+                    const nested_isolation_svg_holder: ?struct { parent: usize, isolation: usize } = scope: {
+                        if (!is_flex or is_grid or flex_item or state.within_flex_item or !fixed_stock_interaction or
+                            !fixed_capture_attributes or !standards_body or receipt == null or prefs.navigation_links or
+                            options.scroll_y != 0 or container_stage != null or !normalBlockTag(tag) or
+                            (style.position orelse .static) != .static or !ordinaryGridHolderPaint(style) or
+                            style.width != null or style.height != null or style.min_width != null or style.max_width != null or
+                            style.min_height != null or style.max_height != null or style.aspect_ratio != null or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            (style.flex_direction orelse .row) != .column or (style.flex_wrap orelse .nowrap) != .nowrap or
+                            complexMargin(style) or percentagePaddingFor(style).any())
+                            break :scope null;
+                        const parent = state.owner orelse break :scope null;
+                        if (node.parent == null or plans[parent].id != @as(u32, node.parent.?) + 1) break :scope null;
+                        const iso = nestedIsolationChain(doc, plans[0..frontier.count], parent, frontier.body_index,
+                            frontier.isolation_hosts[0..frontier.isolation_host_count]) orelse break :scope null;
+                        // This specific lane enables the source-owned
+                        // replaced viewport, not general nested columns.
+                        var graphic = false;
+                        for (doc.nodes[i + 1 ..], i + 1 ..) |child, child_i| {
+                            if (!isDescendant(doc, child_i, i)) break;
+                            if (child.parent != @as(u16, @intCast(i)) or child.kind != .element or !dom.eq(child.value, "svg")) continue;
+                            if (graphic or !svgFullPercentViewport(indexes[child_i].element.?.attributes)) break :scope null;
+                            graphic = true;
+                        }
+                        if (!graphic) break :scope null;
+                        break :scope .{ .parent = parent, .isolation = iso };
+                    };
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and nested_isolation_svg_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -11258,6 +11329,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 plans[owner].flow_parent = parent;
                                 plans[owner].sticky_nested_row = true;
                                 plans[owner].sticky_backdrop_row = nested_backdrop_row;
+                                state.owner = null;
+                            }
+                            if (nested_isolation_svg_holder) |scope| {
+                                plans[owner].flow_parent = scope.parent;
+                                plans[owner].nested_isolation_svg_host = scope.isolation;
                                 state.owner = null;
                             }
                             if (nested_flex_holder) |parent| {
@@ -12605,6 +12681,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .capped_nested_row = plan.capped_nested_row,
             .fixed_nested_row = plan.fixed_nested_row,
             .sticky_backdrop_nested_row = plan.sticky_backdrop_row and plans[plan.flow_parent.?].flow_parent != null,
+            .owned_nested_replaced_column = plan.flex_row != null and plan.nested_isolation_svg_host != null,
             .border_only_flex_rule = plan.passive_flex_rule,
             .marker_free_nav_item = plan.flex_item and plan.admitted_flex_owner != null and
                 plan.style.list_style == .none and plan.id <= doc.nodes.len and dom.eq(doc.nodes[plan.id - 1].value, "li"),
@@ -13023,6 +13100,25 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             plan.columns != null or hasTranslation(plan.style) or block.floating != null or
             block.clear_float != .none or block.flow_root or block.flex_overflow != .visible))
             return error.UnsupportedPercentagePaddingScope;
+    }
+    // Mark only the actual ordinary first-child chain owned by the
+    // certified replaced column. Contemporary CSS margin collapse still
+    // runs at each parent and respects its real padding/border boundary.
+    for (blocks[0..frontier.count], 0..) |block, i| {
+        if (!block.owned_nested_replaced_column) continue;
+        var child = i;
+        var at = block.flow_parent;
+        while (at) |parent| : (at = blocks[parent].flow_parent) {
+            const p = blocks[parent];
+            if (parent >= child or p.margin.top < 0 or p.margin.bottom < 0 or
+                blocks[child].margin.top < 0 or blocks[child].margin.bottom < 0 or p.flow_root or
+                p.floating != null or p.clear_float != .none or p.grid_template != null or p.flex_row != null)
+                return error.UnsupportedIsolationScope;
+            for (blocks[parent+1 .. child]) |sibling|
+                if (sibling.flow_parent == parent) return error.UnsupportedIsolationScope;
+            blocks[parent].allow_nested_leading_margin = true;
+            child = parent;
+        }
     }
     const nested_margin_scope = if (standards_body and !any_positioned) eligible: {
         for (plans[0..frontier.count], blocks[0..frontier.count]) |plan, block| {
@@ -14097,6 +14193,26 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             try next.appendSvg(i, picture, plan.flex_item and plan.inline_svg_line == null);
             if (plan.svg_replaced_column_height_64 != null)
                 next.svg_graphics[i].?.owned_inline_root_clip = true;
+            if (plan.nested_isolation_svg_host) |iso| {
+                const flex = plan.admitted_flex_owner orelse return error.UnsupportedIsolationScope;
+                if (iso >= flex or flex >= i or plans[iso].style.isolation != .isolate or
+                    plans[flex].nested_isolation_svg_host != iso or next.backdrops.count != 0 or
+                    !isolationAncestry(doc, plans[iso].id - 1, plan.id - 1) or
+                    !containmentRect(geometry[flex].rect, box.rect))
+                    return error.UnsupportedIsolationScope;
+                // Keep normal order only for the complete, effect-free
+                // isolated subtree. Unknown read/stack coupling holds.
+                for (plans[iso..frontier.count]) |member| {
+                    if (member.id == 0 or (member.id != plans[iso].id and
+                        !isolationAncestry(doc, plans[iso].id - 1, member.id - 1))) continue;
+                    const local = member.style;
+                    if ((local.position orelse .static) != .static or local.z_index != null or
+                        (local.mix_blend_mode orelse .normal) != .normal or (local.opacity orelse 1) != 1 or
+                        (local.isolation == .isolate and member.id != plans[iso].id) or
+                        local.filter != null or local.backdrop_filter != null or hasTranslation(local))
+                        return error.UnsupportedIsolationScope;
+                }
+            }
             if (plan.rounded_svg_owner) |owner| {
                 if (owner >= i or plans[owner].rounded_svg_child != plan.id - 1 or !plan.flex_item or
                     plan.inline_svg_line != null or !std.meta.eql(geometry[owner].rect, next.boxes[owner].geometry.rect) or
@@ -14219,11 +14335,25 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         for (frontier.inline_atom_rows[0..frontier.inline_atom_count]) |row| try row.publish(next, options);
     }
+    for (plans[0..frontier.count], 0..) |plan, owner| {
+        const iso = plan.nested_isolation_svg_host orelse continue;
+        if (plan.flex_row == null) continue;
+        var seen: usize = 0;
+        for (plans[owner+1..frontier.count]) |child| {
+            if (child.admitted_flex_owner != owner or child.svg_replaced_column_height_64 == null) continue;
+            if (child.nested_isolation_svg_host != iso) return error.UnsupportedIsolationScope;
+            seen += 1;
+        }
+        if (seen != 1) return error.UnsupportedIsolationScope;
+    }
     if (frontier.isolation_host_count != 0) {
         try certifySignedTabsInk(next, plans[0..frontier.count], blocks[0..frontier.count]);
         const owned_panel = try publishSubgridPanelOrder(doc, next, plans[0..frontier.count], placements[0..frontier.count]);
         certifyUnchangedIsolation(doc, next, plans[0..frontier.count], frontier.isolation_hosts[0..frontier.isolation_host_count], fixed_owned_paints[0..fixed_owned_count]) catch |err| {
-            if (owned_panel or !fixed_stock_interaction or !try publishOpaqueIsolationOrder(doc, next, plans[0..frontier.count], placements[0..frontier.count], frontier.isolation_hosts[0..frontier.isolation_host_count]))
+            const nested_svg = for (plans[0..frontier.count]) |plan| {
+                if (plan.nested_isolation_svg_host != null) break true;
+            } else false;
+            if (nested_svg or owned_panel or !fixed_stock_interaction or !try publishOpaqueIsolationOrder(doc, next, plans[0..frontier.count], placements[0..frontier.count], frontier.isolation_hosts[0..frontier.isolation_host_count]))
                 return err;
         };
     }
@@ -14596,6 +14726,21 @@ const StepFonts = struct {
         const self: *const StepFonts = @ptrCast(@alignCast(raw));
         return self.width(if (face == .body_regular) self.body else self.anchor, text);
     }
+    fn codeTokenShape(self: *const StepFonts, text: []const u8, boundaries: []const u16, pens: []PositionedAsciiGlyph) !layout.TextMetrics {
+        const position = self.provider.position_local_code_ascii orelse return error.UnprovedStepsTypography;
+        const c = self.code;
+        const f = position(self.provider.ctx, .{ .family = c.style.font_family, .font_px = c.font_px, .weight = weightFor(c), .text = text, .features = usedFontFeatures(c) }, boundaries, pens) orelse return error.UnprovedStepsTypography;
+        return metricsWithLineHeight(c, f);
+    }
+    fn codeTokenAdvance(raw: *const anyopaque, text: []const u8) ?u32 {
+        const self: *const StepFonts = @ptrCast(@alignCast(raw));
+        var pens: [256]PositionedAsciiGlyph = undefined;
+        if (text.len > pens.len) return null;
+        _ = self.codeTokenShape(text, &.{}, pens[0..text.len]) catch return null;
+        var w: u32 = 0;
+        for (pens[0..text.len]) |p| w = std.math.add(u32, w, p.layout_advance_64) catch return null;
+        return w;
+    }
     fn codeAdvance(raw: *const anyopaque, text: []const u8) ?u32 {
         const self: *const StepFonts = @ptrCast(@alignCast(raw));
         return self.width(self.code, text);
@@ -14608,6 +14753,7 @@ const StepMeasure = struct {
     runs: []const step_desc.Run,
     code: step_code.Source,
     code_lines: []const step_code.Line,
+    token_code: bool,
     badge_h: u32,
 
     fn measure(raw: *const anyopaque, src: step_grid.Source, width: u32) ?u32 {
@@ -14626,7 +14772,7 @@ const StepMeasure = struct {
                 var c = self.code;
                 c.used_inline = width;
                 var placed: [16]step_code.Placed = undefined;
-                const k = step_code.produce(c, self.code_lines, .{ .ctx = self.fonts, .advance = StepFonts.codeAdvance }, &placed) catch return null;
+                const k = step_code.produce(c, self.code_lines, .{ .ctx = self.fonts, .advance = if (self.token_code) StepFonts.codeTokenAdvance else StepFonts.codeAdvance }, &placed) catch return null;
                 break :blk k.natural_block;
             },
         };
@@ -14647,6 +14793,8 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
     var sep: ?u16 = null;
     var suffix: ?u16 = null;
     var step_href: ?[]const u8 = null;
+    var token_rows: [2]StepSyntaxLine = @splat(.{});
+    var text_outside_rows = false;
     for (doc.nodes, 0..) |node, idx| {
         if (node.kind == .text) {
             if (n >= 3 and node.parent == ids[2]) continue;
@@ -14654,6 +14802,16 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
                 if (dom.trim(node.value).len != 0) return false;
                 continue;
             }
+            var took_token = false;
+            for (&token_rows) |*row| {
+                if (row.count == 0 or node.parent.? != row.ids[row.count - 1]) continue;
+                const last = row.count - 1;
+                if (row.text[last].len != 0 or node.value.len == 0) return false;
+                row.text[last] = node.value;
+                took_token = true;
+                break;
+            }
+            if (took_token) continue;
             const slot = for (ids[0..n], 0..) |id, i| {
                 if (id == node.parent.?) break i;
             } else return false;
@@ -14672,10 +14830,24 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
                 }
                 return false;
             }
-            if (dom.trim(node.value).len == 0) continue;
+            if (slot == 14 or slot == 15) text_outside_rows = true;
+            // PRE whitespace is real source, even between token spans.
+            if (slot >= 16 and token_rows[slot - 16].count != 0) return false;
+            if (dom.trim(node.value).len == 0 and slot < 16) continue;
+            if (node.value.len == 0) return false;
             if (!isAny(tags[slot], &.{ "h4", "a", "div", "span" }) or (slot == 6 or slot == 13 or slot == 16 or slot == 17 or slot == 8 or slot == 10) == false or text[slot] != null)
                 return false;
             text[slot] = .{ .source = @intCast(idx), .bytes = node.value };
+            continue;
+        }
+        if (n >= 17 and node.parent == ids[n - 1] and dom.eq(node.value, "span")) {
+            if (text[n - 1] != null or indexes[idx].attrs.hidden) return false;
+            const e = indexes[idx].element orelse return false;
+            for (e.attributes) |attr| if (!isAny(attr.name, &.{ "class", "id", "style" })) return false;
+            const row = &token_rows[n - 17];
+            if (row.count == row.ids.len or (row.count != 0 and row.text[row.count - 1].len == 0)) return false;
+            row.ids[row.count] = @intCast(idx);
+            row.count += 1;
             continue;
         }
         if (n == tags.len or !dom.eq(node.value, tags[n]) or node.parent != (if (parents[n]) |par| @as(?u16, ids[par]) else null))
@@ -14693,13 +14865,24 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
         n += 1;
     }
     if (n != tags.len or pre == null or sep == null or suffix == null or step_href == null or
-        text[6] == null or text[8] == null or text[10] == null or text[13] == null or text[16] == null or text[17] == null) return false;
+        text[6] == null or text[8] == null or text[10] == null or text[13] == null) return false;
+    const token_code = token_rows[0].count != 0 or token_rows[1].count != 0;
+    if (token_code) {
+        if (text_outside_rows) return false;
+        for (token_rows) |row| if (row.count == 0 or row.text[row.count - 1].len == 0) return false;
+    } else if (text[16] == null or text[17] == null or dom.trim(text[16].?.bytes).len == 0 or dom.trim(text[17].?.bytes).len == 0) return false;
     var computed: [tags.len]cascade.Computed = undefined;
     for (ids, 0..) |id, i| {
         if (i == 1 or i == 2) continue;
         var generated: GeneratedBoxes = .{};
-        computed[i] = try compute(sheet, doc, indexes, id, if (parents[i]) |pa| computed[pa] else .{}, arena, alloc, .none, &generated, null);
+        const parent: cascade.Computed = if (parents[i]) |pa| computed[pa] else .{};
+        computed[i] = try compute(sheet, doc, indexes, id, parent, arena, alloc, .none, &generated, null);
         if (generated.active() or generated.first_letter != null or computed[i].background_color_paint != null) return false;
+        // The cascade exposes sparse color declarations. This closed syntax
+        // branch must pass the actual used foreground through PRE->CODE->line,
+        // so a token's authored currentColor is resolved against its parent.
+        if (token_code and computed[i].style.color == null)
+            computed[i].style.color = parent.style.color orelse cascade.systemRgb(.canvas_text, computed[i].style.color_scheme orelse .light);
     }
     var g = computed[4].style;
     if (g.display != .grid or !stepColumns(g.grid_template_columns)) return false;
@@ -14835,13 +15018,28 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
         .{ .id = text[10].?.source, .parent = ids[10], .text = text[10].?.bytes, .face = .link_semibold },
         .{ .id = suffix.?, .parent = ids[9], .text = doc.nodes[suffix.?].value },
     };
-    const cl_0 = [_]step_code.Token{.{ .id = text[16].?.source, .text = text[16].?.bytes }};
-    const cl_1 = [_]step_code.Token{.{ .id = text[17].?.source, .text = text[17].?.bytes }};
-    const code_lines = [2]step_code.Line{
-        .{ .id = ids[16], .parent = ids[15], .tokens = &cl_0, .min_block_64 = 20 * step_p },
-        .{ .id = ids[17], .parent = ids[15], .tokens = &cl_1, .min_block_64 = 20 * step_p },
-    };
-    const tx = StepMeasure{ .fonts = &fonts, .d = .{ .item = ids[7], .heading = ids[8], .paragraph = ids[9], .anchor = ids[10], .width = 0, .heading_block = 24 * step_p, .heading_after = 8 * step_p, .line_strut = 28 * step_p, .underline = true, .underline_offset = 3 * step_p, .underline_thickness = step_p, .authored_href = step_href.? }, .runs = &runs, .code = .{ .item = ids[11], .shell = ids[12], .header = ids[13], .port = ids[14], .code = ids[15], .used_inline = 0, .shell_inline_pad = 4 * step_p, .shell_block_pad = 4 * step_p, .measured_header_block = (20 + 2 + 6) * step_p, .port_inline_pad = 20 * step_p, .port_block_pad = 20 * step_p, .line_strut = 20 * step_p, .no_soft_wrap = true, .true_overflow_auto = true }, .code_lines = &code_lines, .badge_h = 28 * step_p };
+    var code_tokens: [2][16]step_code.Token = undefined;
+    var code_lines: [2]step_code.Line = undefined;
+    for (&token_rows, &code_tokens, &code_lines, 16..18) |*row, *tokens, *line, s| {
+        if (token_code) {
+            try stepSyntaxTypography(computed[15], computed[s], null);
+            for (row.ids[0..row.count], row.text[0..row.count], tokens[0..row.count], row.colors[0..row.count]) |id, bytes, *token, *color| {
+                var generated: GeneratedBoxes = .{};
+                const child = try compute(sheet, doc, indexes, id, computed[s], arena, alloc, .none, &generated, null);
+                if (generated.active() or generated.first_letter != null or child.background_color_paint != null) return fail;
+                try stepSyntaxTypography(computed[15], child, computed[s].style.white_space);
+                var style = child.style;
+                if ((style.display orelse .inline_box) != .inline_box) return fail;
+                style.display = null;
+                style.white_space = null;
+                try badgeNeutralStyle(style);
+                color.* = child.style.color orelse computed[s].style.color orelse cascade.systemRgb(.canvas_text, .light);
+                token.* = .{ .id = id, .text = bytes };
+            }
+        } else tokens[0] = .{ .id = text[s].?.source, .text = text[s].?.bytes };
+        line.* = .{ .id = ids[s], .parent = ids[15], .tokens = tokens[0 .. if (token_code) row.count else 1], .min_block_64 = 20 * step_p };
+    }
+    const tx = StepMeasure{ .fonts = &fonts, .d = .{ .item = ids[7], .heading = ids[8], .paragraph = ids[9], .anchor = ids[10], .width = 0, .heading_block = 24 * step_p, .heading_after = 8 * step_p, .line_strut = 28 * step_p, .underline = true, .underline_offset = 3 * step_p, .underline_thickness = step_p, .authored_href = step_href.? }, .runs = &runs, .code = .{ .item = ids[11], .shell = ids[12], .header = ids[13], .port = ids[14], .code = ids[15], .used_inline = 0, .shell_inline_pad = 4 * step_p, .shell_block_pad = 4 * step_p, .measured_header_block = (20 + 2 + 6) * step_p, .port_inline_pad = 20 * step_p, .port_block_pad = 20 * step_p, .line_strut = 20 * step_p, .no_soft_wrap = true, .true_overflow_auto = true }, .code_lines = &code_lines, .token_code = token_code, .badge_h = 28 * step_p };
     const items = [3]step_grid.Source{
         .{ .id = ids[5], .role = .badge, .badge_intrinsic_inline = 28 * step_p },
         .{ .id = ids[7], .role = .description, .authored = .{ .span = span.span } },
@@ -14860,7 +15058,7 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
     var cspec = tx.code;
     cspec.used_inline = cbox.width;
     var code_pos: [2]step_code.Placed = undefined;
-    const cr = try step_code.produce(cspec, &code_lines, .{ .ctx = &fonts, .advance = StepFonts.codeAdvance }, &code_pos);
+    const cr = try step_code.produce(cspec, &code_lines, .{ .ctx = &fonts, .advance = if (token_code) StepFonts.codeTokenAdvance else StepFonts.codeAdvance }, &code_pos);
     if (cr.natural_block > cbox.height or dr.natural_block > dbox.height) return fail;
     const overflow = cr.scroll_inline > cr.scrollport.w;
     const clip_glyphs = overflow or !cascade.PaintRadius.squareAll(port_radii);
@@ -14902,7 +15100,8 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
         return error.UnprovedStepsTypography;
     try stepWriteLeaf(out, 9, boxset[9], computed[13], text[13].?.bytes, &fonts, 12 * step_p, 2 * step_p);
     for (12..14, 16..18, 0..2) |slot, source, i| {
-        try stepWriteLeaf(out, slot, boxset[slot], computed[source], text[source].?.bytes, &fonts, 0, 0);
+        if (token_code) try stepWriteSyntaxLine(out, slot, boxset[slot], &token_rows[i], &fonts, code_pos[i].text_width)
+        else try stepWriteLeaf(out, slot, boxset[slot], computed[source], text[source].?.bytes, &fonts, 0, 0);
         if (clip_glyphs) {
             const r = boxset[10];
             out.boxes[slot].line_scroll_clip = .{ .port_slot = 10, .viewport = .{ .x = r[0], .y = r[1], .w = r[2], .h = r[3] } };
@@ -14919,6 +15118,49 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
         out.boxes[11].geometry.visible.?.width = right - visible.x;
     }
     return true;
+}
+
+const StepSyntaxLine = struct {
+    count: usize = 0,
+    ids: [16]u16 = undefined,
+    text: [16][]const u8 = @splat(&.{}),
+    colors: [16]cascade.Color = undefined,
+};
+fn stepSyntaxTypography(code: cascade.Computed, child: cascade.Computed, parent_space: ?cascade.WhiteSpace) !void {
+    if (child.font_px != code.font_px or weightFor(child) != weightFor(code) or
+        !std.meta.eql(child.style.font_family, code.style.font_family) or
+        (child.style.white_space orelse parent_space orelse .normal) != .pre or !compatibleUsedStepLine(child, 20))
+        return error.UnprovedStepsTypography;
+}
+fn stepWriteSyntaxLine(out: *Frame, slot: usize, rect: StepRect, row: *const StepSyntaxLine, fonts: *const StepFonts, measured: u32) !void {
+    var line: [256]u8 = undefined;
+    var ends: [16]u16 = undefined;
+    var size: usize = 0;
+    for (row.text[0..row.count], ends[0..row.count]) |token, *end| {
+        if (token.len == 0 or token.len > line.len - size) return error.UnprovedStepsTypography;
+        @memcpy(line[size..][0..token.len], token);
+        size += token.len;
+        end.* = @intCast(size);
+    }
+    var pens: [256]PositionedAsciiGlyph = undefined;
+    // Verify contextual identity and zero pair adjustment across real
+    // element boundaries; never use the joined advance for sizing.
+    const metrics = try fonts.codeTokenShape(line[0..size], ends[0 .. row.count - 1], pens[0..size]);
+    const base = out.used;
+    var x = rect[0];
+    for (row.text[0..row.count], row.colors[0..row.count]) |token, color| {
+        const tm = try fonts.codeTokenShape(token, &.{}, pens[0..token.len]);
+        if (tm.face.face_id != metrics.face.face_id or tm.advanceY() != metrics.advanceY()) return error.UnprovedStepsTypography;
+        const label = try stepAppendLabel(out, token);
+        const w = try stepGlyphs(out, label, x, pens[0..token.len]);
+        x = std.math.add(u32, x, w) catch return error.UnprovedStepsTypography;
+        try out.appendTextColor(label, label + token.len, color);
+    }
+    if (x - rect[0] != measured or measured > rect[2] or metrics.advanceY() > rect[3]) return error.UnprovedStepsTypography;
+    out.spans[slot] = .{ .start = base, .len = size };
+    out.boxes[slot].geometry.first_line = out.result.lines_written;
+    out.boxes[slot].geometry.line_count = 1;
+    try stepPushLine(out, slot, rect[1], rect[0], measured, 0, size, metrics);
 }
 
 const StepRect = [4]u32;
@@ -15700,11 +15942,11 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
                 // one extra pixel on each edge for snap/projection before
                 // considering it disjoint from another known envelope.
                 const inside_viewport = if (i < plans.len)
-                    plans[i].fixed_block_svg and page.svg_graphics[i] != null
+                    (plans[i].fixed_block_svg or plans[i].nested_isolation_svg_host != null) and page.svg_graphics[i] != null
                 else
                     page.svg_graphics[i] != null and page.svg_graphics[i].?.exact_block_viewport;
                 const outside_viewport = if (j < plans.len)
-                    plans[j].fixed_block_svg and page.svg_graphics[j] != null
+                    (plans[j].fixed_block_svg or plans[j].nested_isolation_svg_host != null) and page.svg_graphics[j] != null
                 else
                     page.svg_graphics[j] != null and page.svg_graphics[j].?.exact_block_viewport;
                 if ((inside_viewport or outside_viewport) and inside.geometry.line_count == 0 and

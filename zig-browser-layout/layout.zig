@@ -691,6 +691,7 @@ pub const Block = struct {
     /// Ordinary auto-width flex under a proved local flow ancestor chain.
     fixed_nested_row: bool = false,
     sticky_backdrop_nested_row: bool = false,
+    owned_nested_replaced_column: bool = false,
     sticky_backdrop_row: bool = false,
     sticky_fill_row: bool = false,
     sticky_intrinsic_member: bool = false,
@@ -4060,8 +4061,28 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                         block.capped_nested_row or block.fixed_nested_row or block.flex_row.?.direction != .row or
                         block.flex_row.?.wrap or block.flex_row.?.wrap_reverse))
                     return error.UnsupportedNestedFlex;
+                if (block.owned_nested_replaced_column) {
+                    const row = block.flex_row.?;
+                    if (row.direction != .column or row.wrap or row.wrap_reverse or block.flex_item or
+                        block.content_height != null or block.relative_height != null or
+                        block.min_height != null or block.max_height != null or
+                        block.capped_nested_row or block.fixed_nested_row or block.sticky_backdrop_nested_row or
+                        block.flow_root or i + 1 >= blocks.len or
+                        blocks[i + 1].admitted_flex_owner != i or blocks[i + 1].replaced_column_height_64 == null)
+                        return error.UnsupportedNestedFlex;
+                    // The ordinary ancestors remain independently sized.
+                    // This is no anonymous/flattened wrapper substitute.
+                    var ancestor: ?usize = parent;
+                    while (ancestor) |at| : (ancestor = blocks[at].flow_parent) {
+                        const p = blocks[at];
+                        if (p.flex_item or p.flex_row != null or p.grid_template != null or p.kind != .text or
+                            p.floating != null or p.clear_float != .none or p.columns != null or
+                            (p.flow_parent != null and p.flow_parent.? >= at))
+                            return error.UnsupportedNestedFlex;
+                    }
+                }
                 if (block.kind != .text or block.text.len != 0 or block.font != null or
-                    (!block.capped_nested_row and !block.fixed_nested_row and !block.sticky_backdrop_nested_row and blocks[parent].flow_parent != null) or
+                    (!block.capped_nested_row and !block.fixed_nested_row and !block.sticky_backdrop_nested_row and !block.owned_nested_replaced_column and blocks[parent].flow_parent != null) or
                     blocks[parent].columns != null or block.columns != null or block.floating != null or block.clear_float != .none)
                     return error.UnsupportedNestedFlex;
                 const bp = blocks[parent];

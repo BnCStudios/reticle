@@ -1,0 +1,214 @@
+{
+  "fractional": {
+    "geometry": {
+      "port": [
+        294.40625,
+        32,
+        325.59375,
+        80
+      ],
+      "shell": [
+        290.40625,
+        0,
+        333.59375,
+        116
+      ],
+      "scroll": 584,
+      "client": 326
+    },
+    "corner_error": [
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 10
+      },
+      {
+        "max": 1,
+        "different_pixels": 11
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      }
+    ],
+    "body_bytes": 41309
+  },
+  "integral": {
+    "geometry": {
+      "port": [
+        314,
+        32,
+        355,
+        80
+      ],
+      "shell": [
+        310,
+        0,
+        363,
+        116
+      ],
+      "scroll": 584,
+      "client": 355
+    },
+    "corner_error": [
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 10
+      },
+      {
+        "max": 1,
+        "different_pixels": 11
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      }
+    ],
+    "body_bytes": 41298
+  },
+  "large": {
+    "geometry": {
+      "port": [
+        390.40625,
+        32,
+        469.59375,
+        80
+      ],
+      "shell": [
+        386.40625,
+        0,
+        477.59375,
+        116
+      ],
+      "scroll": 584,
+      "client": 470
+    },
+    "corner_error": [
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 10
+      },
+      {
+        "max": 1,
+        "different_pixels": 11
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      },
+      {
+        "max": 1,
+        "different_pixels": 9
+      }
+    ],
+    "body_bytes": 41302
+  },
+  "fitting": {
+    "geometry": {
+      "port": [
+        390.40625,
+        32,
+        469.59375,
+        80
+      ],
+      "shell": [
+        386.40625,
+        0,
+        477.59375,
+        116
+      ],
+      "scroll": 470,
+      "client": 470
+    },
+    "corner_error": [
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      },
+      {
+        "max": 0,
+        "different_pixels": 0
+      }
+    ],
+    "body_bytes": 31813
+  }
+}

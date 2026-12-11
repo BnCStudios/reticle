@@ -479,6 +479,7 @@ pub const FontSet = struct {
             .position_decimal_label = if (self.captured != null) positionDecimalLabel else null,
             .position_card_single_ascii = if (self.captured != null) positionCapturedSingleAscii else null,
             .position_local_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalAscii else null,
+            .position_local_code_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalCodeAscii else null,
             .position_table_ascii = if (self.captured == null and self.regular_sfnt != null) positionTableAscii else null,
             .punctuation_fallback = self.punctuation_fallback != null,
         };
@@ -701,7 +702,7 @@ pub const FontSet = struct {
 
     fn positionLocalAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics { 
         if (!req.features.isNormal()) return null;
-        return positionLocalNotoBound(ctx, req, out, false);
+        return positionLocalNotoBound(ctx, req, out, false, false, &.{});
     }
 
     fn positionTableAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
@@ -709,10 +710,14 @@ pub const FontSet = struct {
         // No break opportunity or bidi shaping must be invented for this
         // single-token table run. Commas between digits and a lone # use ASCII.
         for (req.text) |c| if (!std.ascii.isAlphanumeric(c) and c != ',' and c != '#') return null;
-        return positionLocalNotoBound(ctx, req, out, true);
+        return positionLocalNotoBound(ctx, req, out, true, true, &.{});
     }
 
-    fn positionLocalNotoBound(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph, table_run: bool) ?intake.FaceMetrics {
+    fn positionLocalCodeAscii(ctx: *const anyopaque, req: intake.FontRequest, boundaries: []const u16, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        if (!req.features.isNormal() or req.ligatures != .normal) return null;
+        return positionLocalNotoBound(ctx, req, out, true, false, boundaries);
+    }
+    fn positionLocalNotoBound(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph, neutral_ok: bool, table_run: bool, boundaries: []const u16) ?intake.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         if (self.captured != null) return null;
         if (req.text.len == 0 or req.text.len > ascii_run.limit or req.text.len != out.len or
@@ -723,7 +728,7 @@ pub const FontSet = struct {
             if (byte < ' ' or byte > '~') return null;
             saw_alpha = saw_alpha or std.ascii.isAlphabetic(byte);
         }
-        if (!saw_alpha and !table_run) return null;
+        if (!saw_alpha and !neutral_ok) return null;
         var metrics_for_run = resolve(ctx, req) orelse return null;
         const sfnt = switch (metrics_for_run.face_id) {
             1 => self.regular_sfnt orelse return null,
@@ -752,6 +757,11 @@ pub const FontSet = struct {
                 const adjustment = common.adjustment(proven[i], proven[i + 1]) catch return null;
                 if (step.gpos_delta != adjustment) return null;
             }
+        }
+        var previous: u16 = 0;
+        for (boundaries) |at| {
+            if (at <= previous or at >= out.len or steps[at - 1].gpos_delta != 0) return null;
+            previous = at;
         }
         var slots: [ascii_run.limit]ascii_run.Slot = undefined;
         const cursor = ascii_run.positionLocalNoto(steps[0..out.len], font.metrics.units_per_em, @intFromFloat(req.font_px), slots[0..out.len]) catch return null;
