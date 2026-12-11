@@ -407,6 +407,7 @@ pub const State = struct {
     iterator_wrapper_prototype: ?heap.Ref = null,
     iterator_helper_prototype: ?heap.Ref = null,
     iterator_helpers: [heap.max_objects]?Parser.IteratorHelper = @splat(null),
+    iterator_concats: [heap.max_objects]?Parser.ConcatCursor = @splat(null),
     iterator_wrappers: [heap.max_objects]?Parser.IteratorRecord = @splat(null),
     iterator_functions: [@typeInfo(Parser.IteratorIntrinsic).@"enum".field_names.len]?heap.Ref = @splat(null),
     collection_function_properties: [@typeInfo(CollectionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
@@ -4369,6 +4370,7 @@ const Parser = struct {
         helperReturn,
         join,
         includes,
+        concat,
 
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
@@ -4552,6 +4554,91 @@ const Parser = struct {
         try self.state.objects.setPrototype(wrapper, .{ .object = proto });
         self.state.iterator_wrappers[wrapper.slot] = record;
         return .{ .object = wrapper };
+    }
+
+    // These states hold only stable heap/callable refs. No raw Value or
+    // BigInt slices survive between evaluation transactions.
+    const ConcatOpen = struct { owner: heap.Ref, method: CallableRef };
+    const ConcatInner = struct {
+        owner: heap.Ref,
+        next: ?CallableRef, // A noncallable next fails only when stepped.
+        fn record(self: ConcatInner) IteratorRecord {
+            return .{
+                .iterator = .{ .object = self.owner },
+                .next = if (self.next) |next| .{ .callable = next } else .undefined,
+            };
+        }
+    };
+    const ConcatCursor = struct {
+        open: [max_args]ConcatOpen = undefined,
+        count: usize = 0,
+        index: usize = 0,
+        active: ?ConcatInner = null,
+        running: bool = false,
+        done: bool = false,
+    };
+
+    noinline fn iteratorConcat(self: *Parser, args: []const Value) Error!Value {
+        if (args.len > max_args) return error.ArgumentLimit;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        var cursor: ConcatCursor = .{};
+        const key: heap.Key = .{ .symbol = @backingInt(SymbolName.iterator) };
+        for (args) |item| {
+            if (item == .callable) return error.UnsupportedSyntax;
+            if (item != .object) return self.raiseNative(.TypeError);
+            const method = try self.propertyGet(.{ .object = item.object, .key = key });
+            if (method != .callable) return self.raiseNative(.TypeError);
+            cursor.open[cursor.count] = .{ .owner = item.object, .method = method.callable };
+            cursor.count += 1;
+        }
+        const proto = try self.iteratorHelperPrototype();
+        const owner = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(owner, .{ .object = proto });
+        self.state.iterator_concats[owner.slot] = cursor;
+        return .{ .object = owner };
+    }
+
+    noinline fn concatNext(self: *Parser, cursor: *ConcatCursor) Error!?Value {
+        if (cursor.running) return self.raiseNativeException(.TypeError);
+        if (cursor.done) return null;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNativeException(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        cursor.running = true;
+        defer cursor.running = false;
+        errdefer {
+            cursor.active = null;
+            cursor.done = true;
+        }
+        // Capture of the opener has happened at construction. Calls are
+        // deferred, in source order, until the preceding iterator is done.
+        while (cursor.index < cursor.count or cursor.active != null) {
+            if (cursor.active == null) {
+                const open = cursor.open[cursor.index];
+                cursor.index += 1;
+                const record = try self.iteratorFromCall(open.method, .{ .object = open.owner });
+                cursor.active = .{ .owner = record.iterator.object, .next = if (record.next == .callable) record.next.callable else null };
+            }
+            if (try self.setKeysStep(cursor.active.?.record())) |value| return value;
+            cursor.active = null;
+        }
+        cursor.done = true;
+        return null;
+    }
+
+    noinline fn concatClose(self: *Parser, cursor: *ConcatCursor) Error!void {
+        if (cursor.running) return self.raiseNativeException(.TypeError);
+        if (cursor.done) return;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNativeException(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        cursor.done = true;
+        // Unopened or exhausted iterators cannot be closed by this helper.
+        if (cursor.active) |active| {
+            cursor.active = null;
+            cursor.running = true;
+            defer cursor.running = false;
+            try self.setKeysClose(active.record());
+        }
     }
 
     const IteratorHelper = struct {
@@ -4805,6 +4892,7 @@ const Parser = struct {
         switch (op) {
             .ctor => return self.raiseNative(.TypeError),
             .from => return self.iteratorFrom(if (args.len > 0) args[0] else .undefined),
+            .concat => return self.iteratorConcat(args),
             .map, .filter, .take, .drop => return self.makeIteratorHelper(op, receiver, if (args.len > 0) args[0] else .undefined),
             .some, .every, .find, .forEach, .reduce => return self.iteratorTerminal(op, receiver, args),
             .join => return self.iteratorJoin(receiver, if (args.len > 0) args[0] else .undefined),
@@ -4823,6 +4911,14 @@ const Parser = struct {
             },
             .helperNext, .helperReturn => {
                 if (receiver != .object) return self.raiseNative(.TypeError);
+                const concatenated = &self.state.iterator_concats[receiver.object.slot];
+                if (concatenated.* != null) {
+                    if (op == .helperReturn) {
+                        try self.concatClose(&concatenated.*.?);
+                        return self.makeIteratorResult(null);
+                    }
+                    return self.makeIteratorResult(try self.concatNext(&concatenated.*.?));
+                }
                 const slot = &self.state.iterator_helpers[receiver.object.slot];
                 if (slot.* == null) return self.raiseNative(.TypeError);
                 if (op == .helperReturn) {
@@ -4917,9 +5013,12 @@ const Parser = struct {
         try self.charge(true);
         const receiver = record.iterator.object;
         if (record.next != .callable) return self.raiseNativeException(.TypeError);
-        if (self.state.iterator_helpers[receiver.slot] != null and
-            record.next.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .helperNext)
-            return self.iteratorHelperNext(&self.state.iterator_helpers[receiver.slot].?);
+        if (record.next.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .helperNext) {
+            if (self.state.iterator_concats[receiver.slot] != null)
+                return self.concatNext(&self.state.iterator_concats[receiver.slot].?);
+            if (self.state.iterator_helpers[receiver.slot] != null)
+                return self.iteratorHelperNext(&self.state.iterator_helpers[receiver.slot].?);
+        }
         if (self.state.array_iterators[receiver.slot] != null and
             record.next.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .next)
             return self.arrayIteratorStep(&self.state.array_iterators[receiver.slot].?);
@@ -6763,6 +6862,7 @@ const Parser = struct {
             if (op == .ctor) {
                 try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.iteratorPrototype() } });
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("from"), iteratorCallable(.from));
+                try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("concat"), iteratorCallable(.concat));
             }
             return owner;
         }
@@ -13126,4 +13226,24 @@ test "Iterator includes shares SameValueZero and drains Infinity without close" 
         null,
     );
     try std.testing.expect(value.boolean);
+}
+
+test "Iterator concat survives transactions and lazily drains ordered captured openers" {
+    var vm: State = .{};
+    _ = try vm.run("let a=[1,2], b=[3];let c=Iterator.concat(a,b);", null);
+    const first = try vm.run("c.next().value", null);
+    try std.testing.expectEqual(@as(f64, 1), first.number);
+    try std.testing.expectError(error.ScriptThrow, vm.run("c.next();throw 9", null));
+    const rest = try vm.run("c.join(':')", null);
+    try std.testing.expectEqualStrings("2:3", rest.string.slice());
+}
+
+test "Iterator concat unstarted return never opens and started return closes once" {
+    var vm: State = .{};
+    const v = try vm.run(
+        "let n=0;let i={next(){return {value:1}},return(){n+=4;return {}}};let a={};a[Symbol.iterator]=function(){n++;return i};" ++
+            "let x=Iterator.concat(a);x.return();let y=Iterator.concat(a);y.next();y.return();y.return();n",
+        null,
+    );
+    try std.testing.expectEqual(@as(f64, 5), v.number);
 }

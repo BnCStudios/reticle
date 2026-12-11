@@ -418,6 +418,7 @@ const Span = struct {
 
 pub const SvgViewport = svg_shapes.Band;
 pub const SvgPath = struct {
+    translation: svg_shapes.Translation = .{},
     oval_index: ?u8 = null,
     slice: HrefSpan,
     fill: cascade.Color,
@@ -620,6 +621,7 @@ pub const Frame = struct {
             } else null;
             self.svg_paths[self.svg_path_count] = .{
                 .oval_index = oval_index,
+                .translation = primitive.translation,
                 .slice = .{ .start = @intCast(self.svg_bytes_used), .len = @intCast(primitive.data.len) },
                 .fill = primitive.paint,
                 .vector_lab = primitive.vector_lab,
@@ -5716,6 +5718,7 @@ const SvgAttributes = struct {
     owned_reset_host: ?u16 = null,
     owned_reset: SvgPrimitiveReset = .none,
     owned_color_path_group: ?svg_shapes.OwnedColorPathGroup = null,
+    owned_translated_group: ?usize = null,
 
     fn read(ptr: *const anyopaque, i: usize) []const cascade.Attribute {
         const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
@@ -5738,6 +5741,10 @@ const SvgAttributes = struct {
             if (self.doc.nodes[i].parent == host and dom.eq(el.tag, "path") and
                 soleInlineGraphicChild(self.doc, host, "path") == @as(?usize, i) and directCurrentColorStroke(el.attributes))
                 return sheet.canKeepOwnedSvgPathOrGroupZeroReset(el, original);
+        };
+        if (cloned_under_use == null) if (self.owned_translated_group) |group| {
+            if (i == group or isDescendant(self.doc, i, group))
+                return sheet.canKeepOwnedTranslatedSvgPrimitive(el, original);
         };
         if (cloned_under_use == null) if (self.owned_color_path_group) |owned| {
             if (i == owned.group or i == owned.path)
@@ -5986,7 +5993,13 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
         ownedClosedSvgPathGroup(doc, indexes, i)
     else
         null;
-    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .owned_reset_host = if (owned_reset != .none) @intCast(i) else null, .owned_reset = owned_reset, .owned_color_path_group = owned_group };
+    const owned_translated = owned: {
+        if (owned_reset != .block_closed_fill or stroke != .none) break :owned null;
+        const group = soleInlineGraphicChild(doc, i, "g") orelse break :owned null;
+        if (!svg_shapes.hasSourceTranslate(indexes[group].element.?.attributes)) break :owned null;
+        break :owned group;
+    };
+    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .owned_reset_host = if (owned_reset != .none) @intCast(i) else null, .owned_reset = owned_reset, .owned_color_path_group = owned_group, .owned_translated_group = owned_translated };
     const result = try allocator.create(svg_shapes.Picture);
     result.* = try svg_shapes.extract(doc, .{
         .ptr = &reader_state,
@@ -5994,6 +6007,7 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
         .proof = SvgAttributes.known,
         .direct_path_fill = if (direct != null) SvgAttributes.directPathFill else null,
         .owned_color_path_group = owned_group,
+        .owned_translated_group = owned_translated,
     }, i, inherited, stroke, stroke_width, style.color orelse initial_color orelse .{ .r = 0, .g = 0, .b = 0 }, viewport);
     return result;
 }
@@ -13062,7 +13076,27 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             !plan.generated and !hasTranslation(plan.style) and (plan.style.opacity orelse 1) == 1;
         switch (shadow) {
             .none => {},
-            .inset => if (!certified_shadow or !prefs.initial_pointer_outside or (any_positioned and !inset_band)) return error.UnsupportedInsetShadowScope,
+            .inset => |inset| {
+                // Recovered standards documents are inert; a static
+                // authored rectangular box has no pointer dependency.
+                // Keep the same native padding-box inset painter, only
+                // allowing a bounded opaque unblurred ordinary leaf.
+                const recovered_leaf = standards_body and receipt != null and prefs.recovered_static_html and attrs != null and
+                    loader == null and prefs.scroll_behavior == .reject and
+                    prefs.reference_runtime == .chromium_158_linux_headless_stock and !any_positioned and !plan.generated and
+                    !plan.block and !plan.flex_item and plan.grid_item == null and plan.flow_parent == null and
+                    plan.id != 0 and plan.id <= doc.nodes.len and plan.id - 1 <= std.math.maxInt(u16) and
+                    isDirectBodyChild(doc, plan.id - 1, frontier.body_index) and normalBlockTag(doc.nodes[plan.id - 1].value) and
+                    (plan.id == doc.nodes.len or doc.nodes[plan.id].parent != @as(?u16, @intCast(plan.id - 1))) and
+                    box.flex_row == null and box.grid_template == null and
+                    box.content_width != null and box.content_height != null and box.text.len == 0 and
+                    !hasTranslation(plan.style) and (plan.style.opacity orelse 1) == 1 and
+                    cascade.PaintRadius.squareAll(plan.style.paintRadii()) and
+                    (plan.style.background_clip orelse .border_box) == .border_box and !hasBackgroundImage(plan.style) and
+                    inset.color.a == 255 and @abs(inset.x) <= 512 and @abs(inset.y) <= 512 and inset.spread <= 512;
+                if (!recovered_leaf and (!certified_shadow or !prefs.initial_pointer_outside or (any_positioned and !inset_band)))
+                    return error.UnsupportedInsetShadowScope;
+            },
             // Extra linked syntax remains typed in cascade, but only
             // black zero-spread geometry has an exact raster implementation.
             .exterior => |exterior| if (!exterior.exactRasterSubset() or !certified_shadow or !frontier.root_viewport_overflow_visible or plan.flow_parent != null or

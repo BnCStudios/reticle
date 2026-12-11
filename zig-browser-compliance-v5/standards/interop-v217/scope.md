@@ -1,0 +1,9 @@
+# Verified native interoperability v217
+
+Iterator.concat performs real lazy sequential native iteration, preserving receiver state, iterator closing, and bounded reentry. Eight newly genuine unchanged Test262 originals pass both required modes under pinned Chromium and Zig. Three older tests whose former missing-method TypeError spuriously matched are not newly counted. The authored abrupt-step close split is held out of the score: native follows published ECMAScript behavior while the pinned Chromium build also invokes the close hook. All 18,417 prior raw mode results stayed unchanged. Current ledger: 9,296/53,832.
+
+The native passive SVG lane binds the exact original translated moon and sun group paths. Whole paired authored CLI frames match pinned Chromium across DPR 1, 2, 4 and 8, retaining original half-unit geometry and stroke widths. Twenty-four independent scope or effect violations return zero bytes. This is not a native theme toggle or admission of the visible archived header/link focus behavior.
+
+All ten frozen archives and 2,067 prior renderer results were rerun unchanged. No additional full original frame on this release.
+
+CSS consumes complete leading declaration-boundary comments without joining name tokens, ignores an invalid list that mixes the complete keyword none with a shadow, and retains the previous genuine inset. Native recovered static HTML renders the proved direct-body, opaque, square, zero-blur inset through the existing padding-box painter. Two untouched WPT originals match their real references in Chromium and Zig at two widths. The tests exercise a preceding green inset surviving invalid input and an actual large-spread blue inset clipped to its padding box. New CSS ledger 2,957/40,514. Unsupported clip, paint, blur, dynamic list, or other layout stays outside this scope.

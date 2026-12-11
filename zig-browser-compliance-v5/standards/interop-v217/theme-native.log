@@ -1,0 +1,26 @@
+moon-bad-points exit=1 bytes=0 zig-styled-browser: UnsupportedSvgAttribute
+moon-css-transform exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+moon-focus exit=1 bytes=0 zig-styled-browser: UnsupportedInlineSvg
+moon-group-color exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+moon-group-opacity exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+moon-inherited-stroke exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+moon-light exit=0 bytes=2128 
+moon-nontranslation exit=1 bytes=0 zig-styled-browser: UnsupportedSvgAttribute
+moon-not-half exit=1 bytes=0 zig-styled-browser: UnsupportedSvgAttribute
+moon-outer-sibling exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+moon-painted-polygon exit=1 bytes=0 zig-styled-browser: UnsupportedSvgAttribute
+moon-path-stroke exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+moon-polygon-css exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+sun-bad-points exit=1 bytes=0 zig-styled-browser: UnsupportedSvgAttribute
+sun-css-transform exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+sun-dark exit=0 bytes=5625 
+sun-focus exit=1 bytes=0 zig-styled-browser: UnsupportedInlineSvg
+sun-group-color exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+sun-group-opacity exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+sun-inherited-stroke exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+sun-nontranslation exit=1 bytes=0 zig-styled-browser: UnsupportedSvgAttribute
+sun-not-half exit=1 bytes=0 zig-styled-browser: UnsupportedSvgAttribute
+sun-outer-sibling exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+sun-painted-polygon exit=1 bytes=0 zig-styled-browser: UnsupportedSvgAttribute
+sun-path-stroke exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+sun-polygon-css exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle

@@ -1308,6 +1308,13 @@ pub const Program = struct {
         return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
     }
 
+    /// All source roles must retain their paint and placement; notably an
+    /// unpainted source polygon is not dropped before matching selectors.
+    pub fn canKeepOwnedTranslatedSvgPrimitive(self: *const Program, element: Element, ancestors: []const Element) bool {
+        if (!std.mem.eql(u8, element.tag, "g") and !std.mem.eql(u8, element.tag, "path") and !std.mem.eql(u8, element.tag, "polygon")) return false;
+        return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
+    }
+
     fn svgPrimitiveScopedProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool, allow_zero_border: bool) PrimitiveFillProof {
         var saw_fill = false;
         for (self.ruleView()[0..self.count]) |rule| {
@@ -3210,8 +3217,74 @@ fn exteriorShadowLength(value: []const u8) ParseError!font.Length {
     return n;
 }
 
+// A list containing the complete keyword none is invalid regardless of
+// the other layers. Do not confuse commas in functional color syntax, or
+// speculate about escapes, comments, strings or deferred substitution.
+fn invalidNoneShadowList(raw: []const u8) bool {
+    if (std.mem.indexOfAny(u8, raw, "\\\"'[]{}") != null or std.mem.indexOf(u8, raw, "/*") != null) return false;
+    var start: usize = 0;
+    var depth: usize = 0;
+    var comma = false;
+    var none = false;
+    for (0..raw.len + 1) |i| {
+        if (i == raw.len or (depth == 0 and raw[i] == ',')) {
+            if (depth != 0 or i == start) return false;
+            const layer = trim(raw[start..i]);
+            if (layer.len == 0) return false;
+            none = none or std.ascii.eqlIgnoreCase(layer, "none");
+            if (i == raw.len) return comma and none;
+            comma = true;
+            start = i + 1;
+            continue;
+        }
+        if (raw[i] == '(') depth += 1;
+        if (raw[i] == ')') {
+            if (depth == 0) return false;
+            depth -= 1;
+        }
+    }
+    unreachable;
+}
+
+// The two mandatory offsets are adjacent; the optional blur/spread
+// are contiguous. Accept the same square no-blur opaque inset when
+// the named/RGB color and inset keyword appear before or after lengths.
+fn unorderedOpaqueInsetShadow(value: []const u8) ParseError!BoxShadow {
+    var tokens: Visual.Tokens = .{ .raw = value };
+    var inset = false;
+    var color: ?Color = null;
+    var terms: [4][]const u8 = undefined;
+    var count: usize = 0;
+    var closed_lengths = false;
+    while (try tokens.next()) |token| {
+        if (std.ascii.eqlIgnoreCase(token, "inset")) {
+            if (inset) return error.UnsupportedValue;
+            inset = true;
+        } else if (font.parse(token) != null) {
+            if (closed_lengths or count == terms.len) return error.UnsupportedValue;
+            terms[count] = token;
+            count += 1;
+            continue;
+        } else if (color == null and !containsCurrentColor(token)) {
+            const ink = try parseColor(token);
+            if (ink.a != 255) return error.UnsupportedValue;
+            color = ink;
+        } else return error.UnsupportedValue;
+        closed_lengths = count != 0;
+    }
+    if (!inset or count < 2) return error.UnsupportedValue;
+    if (count >= 3 and try pixels(terms[2], true) != 0) return error.UnsupportedValue;
+    return .{ .inset = .{
+        .x = try signedPixels(terms[0]),
+        .y = try signedPixels(terms[1]),
+        .spread = if (count == 4) try pixels(terms[3], true) else 0,
+        .color = color orelse return error.UnsupportedValue,
+    } };
+}
+
 fn boxShadow(value: []const u8, extended: bool) ParseError!BoxShadow {
     if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
+    if (unorderedOpaqueInsetShadow(value)) |inset| return inset else |_| {}
     var tokens: Visual.Tokens = .{ .raw = value };
     const first = (try tokens.next()) orelse return error.UnsupportedValue;
     if (!std.ascii.eqlIgnoreCase(first, "inset")) {
@@ -3499,6 +3572,7 @@ pub fn declarationEvidence(raw: []const u8) DeclarationEvidence {
     const bang = declarationImportantAt(value) catch return .unproven;
     const plain = if (bang) |i| trim(value[0..i]) else value;
     if (Visual.property(name)) |property| if (definitelyInvalidBorder(property, plain)) return .rejected;
+    if (std.ascii.eqlIgnoreCase(name, "box-shadow") and invalidNoneShadowList(plain)) return .rejected;
     return switch (@import("cssom_values.zig").specified(name, plain)) {
         .valid => .supported,
         .invalid => .rejected,
@@ -6043,6 +6117,15 @@ const DeclarationEntries = struct {
 
     fn next(self: *DeclarationEntries) ParseError!?[]const u8 {
         while (self.rest.len != 0) {
+            // At a declaration boundary, CSS comments are trivia, not
+            // part of the next property name. Do not scan through a name
+            // or value: comments there still belong to their own grammar.
+            self.rest = std.mem.trimStart(u8, self.rest, " \t\r\n\x0c");
+            while (std.mem.startsWith(u8, self.rest, "/*")) {
+                const end = std.mem.indexOfPos(u8, self.rest, 2, "*/") orelse return error.InvalidSyntax;
+                self.rest = std.mem.trimStart(u8, self.rest[end + 2 ..], " \t\r\n\x0c");
+            }
+            if (self.rest.len == 0) return null;
             const name_end = std.mem.indexOfScalar(u8, self.rest, ':');
             const is_font_family = if (name_end) |end| FontShorthand.exactWord(trim(self.rest[0..end]), "font font-family") else false;
             const end = if (is_font_family)
@@ -6402,6 +6485,7 @@ noinline fn parseOrdinaryFront(declarations: *Declarations, name: []const u8, va
             }
         }
     }
+    if (!deferred and std.ascii.eqlIgnoreCase(name, "box-shadow") and invalidNoneShadowList(value)) return true;
     if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "box-shadow") and
         !inherits and !std.ascii.eqlIgnoreCase(value, "initial") and !std.ascii.eqlIgnoreCase(value, "unset"))
     {

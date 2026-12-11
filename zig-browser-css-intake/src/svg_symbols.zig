@@ -15,6 +15,7 @@ pub const AttributeReader = struct {
     proof: ?*const fn (*const anyopaque, usize, ?usize) bool = null,
     direct_path_fill: ?*const fn (*const anyopaque, usize) anyerror!?Paint = null,
     owned_color_path_group: ?OwnedColorPathGroup = null,
+    owned_translated_group: ?usize = null,
     fn paints(self: AttributeReader, i: usize, cloned_under_use: ?usize) bool {
         return if (self.proof) |proof| proof(self.ptr, i, cloned_under_use) else true;
     }
@@ -63,6 +64,7 @@ pub const Oval = struct {
 };
 pub const Path = struct {
     oval: ?Oval = null,
+    translation: Translation = .{},
     /// Numeric, grammar-checked path data only. XML markup is never carried.
     data: []const u8,
     rule: Rule,
@@ -463,6 +465,133 @@ fn attributeStyle(attr: cascade.Attribute, into: *ShapeStyle) !bool {
     return false;
 }
 
+/// Coordinates are in original SVG user space, not layout/device pixels.
+/// Half units are required by the original moon's 354.5 component.
+pub const Translation = packed struct(u32) {
+    x_half: i16 = 0,
+    y_half: i16 = 0,
+
+    fn sum(a: Translation, b: Translation) !Translation {
+        return .{
+            .x_half = std.math.add(i16, a.x_half, b.x_half) catch return error.UnsupportedSvgAttribute,
+            .y_half = std.math.add(i16, a.y_half, b.y_half) catch return error.UnsupportedSvgAttribute,
+        };
+    }
+    pub fn active(self: Translation) bool {
+        return self.x_half != 0 or self.y_half != 0;
+    }
+};
+
+fn parseSourceTranslation(raw: []const u8) !Translation {
+    if (!std.mem.startsWith(u8, raw, "translate(") or !std.mem.endsWith(u8, raw, ")"))
+        return error.UnsupportedSvgAttribute;
+    const args = raw[10 .. raw.len - 1];
+    var at: usize = 0;
+    skipSpace(args, &at);
+    const x = try numeric(args, &at) * 2;
+    const before = at;
+    _ = skipSeparator(args, &at);
+    if (at == before) return error.UnsupportedSvgAttribute;
+    const y = try numeric(args, &at) * 2;
+    skipSpace(args, &at);
+    if (at != args.len or @abs(x) > 8192 or @abs(y) > 8192 or @trunc(x) != x or @trunc(y) != y)
+        return error.UnsupportedSvgAttribute;
+    return .{ .x_half = @intFromFloat(x), .y_half = @intFromFloat(y) };
+}
+
+pub fn hasSourceTranslate(attrs: []const cascade.Attribute) bool {
+    for (attrs) |attr| if (keyword(attr.name, "transform")) return true;
+    return false;
+}
+
+const TranslatedRole = enum { group, path, invisible_polygon };
+
+fn translatedSourceRole(doc: dom.Document, reader: AttributeReader, node: usize, parent_style: ShapeStyle, parent_translate: Translation, color: cascade.Color, depth: u8, picture: *Picture) error{
+    UnsupportedSvgAttribute, UnsupportedSvgNumber, UnsupportedSvgPath, UnsupportedSvgTopology, UnsupportedSvgFillRule, UnprovenSvgPrimitiveStyle, SvgPathLimit,
+}!void {
+    // Exactly two grouping levels, small ordered roster, no use or SVG
+    // viewport recursion. Paint is committed only with the whole picture.
+    if (depth > 2 or !reader.paints(node, null)) return error.UnprovenSvgPrimitiveStyle;
+    const tag = doc.nodes[node].value;
+    const role: TranslatedRole = if (keyword(tag, "g")) .group else if (keyword(tag, "path")) .path else if (keyword(tag, "polygon")) .invisible_polygon else return error.UnsupportedSvgTopology;
+    var owned = parent_style;
+    var shift: Translation = .{};
+    var d: ?[]const u8 = null;
+    var points: ?[]const u8 = null;
+    var seen: u8 = 0;
+    for (reader.attrs(node)) |attr| {
+        const field: u8 = if (keyword(attr.name, "transform") and role != .invisible_polygon) 1 else if (keyword(attr.name, "fill") and role != .invisible_polygon) 2 else if (keyword(attr.name, "fill-rule") and role != .invisible_polygon) 4 else if (keyword(attr.name, "d") and role == .path) 8 else if (keyword(attr.name, "stroke") and role == .path) 16 else if (keyword(attr.name, "stroke-width") and role == .path) 32 else if (keyword(attr.name, "points") and role == .invisible_polygon) 64 else return error.UnsupportedSvgAttribute;
+        if (seen & field != 0) return error.UnsupportedSvgAttribute;
+        seen |= field;
+        switch (field) {
+            1 => shift = try parseSourceTranslation(attr.value),
+            2 => owned.inherited_fill = if (keyword(attr.value, "currentColor")) .current_color else if (keyword(attr.value, "none")) .none else return error.UnsupportedSvgAttribute,
+            4 => owned.inherited_rule = try ruleOf(attr.value),
+            8 => d = attr.value,
+            16 => owned.inherited_stroke = if (keyword(attr.value, "currentColor")) .current_color else return error.UnsupportedSvgAttribute,
+            32 => owned.inherited_width = if (keyword(attr.value, "0.5")) 0.5 else if (keyword(attr.value, "0.25")) 0.25 else return error.UnsupportedSvgAttribute,
+            64 => points = attr.value,
+            else => unreachable,
+        }
+    }
+    const translated = try parent_translate.sum(shift);
+    if (role != .group and node + 1 < doc.nodes.len and doc.nodes[node + 1].parent == @as(u16, @intCast(node)))
+        return error.UnsupportedSvgTopology;
+    switch (role) {
+        .group => {
+            if (depth >= 2 or seen & 1 == 0) return error.UnsupportedSvgTopology;
+            var children: u8 = 0;
+            for (doc.nodes[node + 1 ..], node + 1..) |child, j| {
+                if (child.parent != @as(u16, @intCast(node))) continue;
+                if (child.kind == .text and onlySpace(child.value)) continue;
+                if (child.kind != .element or children == 3) return error.UnsupportedSvgTopology;
+                children += 1;
+                try translatedSourceRole(doc, reader, j, owned, translated, color, depth + 1, picture);
+            }
+            if (children == 0) return error.UnsupportedSvgTopology;
+        },
+        .path => {
+            if (owned.inherited_fill != .current_color or ((seen & 16 == 0) != (seen & 32 == 0)))
+                return error.UnsupportedSvgAttribute;
+            const data = d orelse return error.UnsupportedSvgPath;
+            validatePath(data) catch return error.UnsupportedSvgPath;
+            try picture.push(.{
+                .data = data,
+                .translation = translated,
+                .rule = owned.inherited_rule,
+                .paint = color,
+                .stroke = if (owned.inherited_stroke == .current_color) .{ .ink = color, .width = owned.inherited_width, .cap = .butt, .join = .miter } else null,
+            });
+        },
+        .invisible_polygon => {
+            // This source node is genuinely present, but all ink is absent.
+            // Keep its selector ancestry and prove all four source point pairs.
+            if (owned.inherited_fill != .none or owned.inherited_stroke != .none) return error.UnsupportedSvgAttribute;
+            const raw = points orelse return error.UnsupportedSvgAttribute;
+            var at: usize = 0;
+            skipSpace(raw, &at);
+            for (0..8) |term| {
+                if (term != 0) {
+                    const before = at;
+                    _ = skipSeparator(raw, &at);
+                    if (before == at) return error.UnsupportedSvgAttribute;
+                }
+                _ = try numeric(raw, &at);
+            }
+            skipSpace(raw, &at);
+            if (at != raw.len) return error.UnsupportedSvgAttribute;
+        },
+    }
+}
+
+test "owned translated path coordinates retain half units and reject non-translation" {
+    const outer = try parseSourceTranslation("translate(-440 -200)");
+    const inner = try parseSourceTranslation("translate(354.5 192)");
+    try std.testing.expectEqual(Translation{ .x_half = -171, .y_half = -16 }, try outer.sum(inner));
+    for ([_][]const u8{"translate(2.25 1)", "translate(1 2) scale(2)", "rotate(45)", "translate(1)", "translate(1 2 3)"}) |negative|
+        try std.testing.expectError(error.UnsupportedSvgAttribute, parseSourceTranslation(negative));
+}
+
 /// Resolve only an ordinary SVG host with immediate path children or one
 /// local symbol use. No external references, filters, paint servers, style
 /// attributes on the shape nodes, scripts, strings, raw markup, or actions.
@@ -490,6 +619,12 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
     paint.inherited_stroke = stroke;
     paint.inherited_width = stroke_width;
     var picture: Picture = .{ .view_box = bounds };
+    if (reader.owned_translated_group) |group| {
+        if (stroke != .none or !hasSourceTranslate(reader.attrs(group))) return error.UnsupportedSvgTopology;
+        try translatedSourceRole(doc, reader, group, paint, .{}, color, 0, &picture);
+        if (picture.count == 0) return error.UnsupportedSvgTopology;
+        return picture;
+    }
     var saw_use = false;
     for (doc.nodes[host + 1 ..], host + 1..) |node, i| {
         if (node.parent != @as(u16, @intCast(host))) continue;

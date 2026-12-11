@@ -2025,7 +2025,13 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
                 .ellipse => try w.print("<ellipse cx=\"{d}\" cy=\"{d}\" rx=\"{d}\" ry=\"{d}\"", .{ oval.cx, oval.cy, oval.rx, oval.ry }),
             }
             if (oval.origin_rotation) |angle| try w.print(" transform=\"rotate({d})\"", .{angle});
-        } else try w.writeAll("<path");
+        } else {
+            try w.writeAll("<path");
+            if (path.translation.active()) try w.print(" transform=\"translate({d} {d})\"", .{
+                @as(f64, @floatFromInt(path.translation.x_half)) / 2,
+                @as(f64, @floatFromInt(path.translation.y_half)) / 2,
+            });
+        }
         if (path.fill.a == 0) {
             try w.writeAll(" fill=\"none\"");
         } else {
@@ -2102,7 +2108,7 @@ fn writeIntegralGamutSvg(w: *std.Io.Writer, svg: SvgPaint, in_group: bool) !bool
     const h = svg.horizontal orelse return false;
     const path = svg.page.svg_paths[svg.graphic.start];
     const lab = path.vector_lab orelse return false;
-    if (path.oval_index != null or path.stroke != null or h.x_px64 % 64 != 0 or svg.vertical.y_64 % 64 != 0 or
+    if (path.oval_index != null or path.stroke != null or path.translation.active() or h.x_px64 % 64 != 0 or svg.vertical.y_64 % 64 != 0 or
         h.width_px64 % 64 != 0 or svg.vertical.height_64 % 64 != 0)
         return false;
     const width = h.width_px64 / 64;
@@ -2272,6 +2278,7 @@ fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, optio
         if (path.vector_lab != null) has_lab = true;
     }
     if (!has_lab) return false;
+    for (paths) |path| if (path.translation.active()) return error.UnsupportedSvgFill;
     if (isolated or !svg.graphic.exact_block_viewport or svg.graphic.rounded_clip_owner != null or svg.graphic.cover or svg.inline_strut or svg.scroll_y != 0)
         return error.UnsupportedSvgFill;
     const x = svg.horizontal orelse return error.UnsupportedSvgViewport;

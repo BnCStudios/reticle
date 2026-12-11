@@ -1,0 +1,21 @@
+{
+  "raw_argument_limit": "zig-js-core: ArgumentLimit",
+  "nested_native": [
+    {
+      "strict": false,
+      "native": {
+        "kind": "string",
+        "value": "1|2:true"
+      },
+      "chromium": "1|2:true"
+    },
+    {
+      "strict": true,
+      "native": {
+        "kind": "string",
+        "value": "1|2:true"
+      },
+      "chromium": "1|2:true"
+    }
+  ]
+}
