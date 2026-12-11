@@ -1,3 +1,5 @@
+pub const ContainedAutoColumn = @import("contained_auto_column.zig");
+pub const ContainedFlexBoundary = @import("contained_flex_boundary.zig");
 pub const root_scroll_axis = @import("root_scroll_axis.zig");
 pub const inline_grid_text = @import("inline_grid_text.zig");
 const std = @import("std");
@@ -672,6 +674,8 @@ pub const Block = struct {
     /// after normal layout. The formatting context's definite box keeps
     /// its own specified height even if the child list extends beyond it.
     clip_contained_child_overflow: bool = false,
+    owned_contained_child: ?u32 = null,
+    owned_contained_parent: ?u32 = null,
     grid_overflow_leaf: bool = false,
     grid_fractional_paint_leaf: bool = false,
     /// A direct Grid item owns separately represented static block flow.
@@ -4162,6 +4166,15 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 container = i;
             }
             if (block.flex_row != null) {
+                const owned_contained_member = owned: {
+                    const containing_id=block.owned_contained_parent orelse break :owned false;
+                    const h=blocks[parent];
+                    const row=block.flex_row.?;
+                    if (h.id!=containing_id or h.owned_contained_child!=block.id or !h.flow_root or !h.clip_contained_child_overflow or
+                        h.flex_row!=null or h.content_height!=null or row.direction!=.column or row.wrap or row.wrap_reverse or block.flex_item or
+                        block.content_height!=null or block.relative_height!=null or block.min_height!=null or block.max_height!=null) return error.UnsupportedNestedFlex;
+                    break :owned true;
+                };
                 if (block.fixed_nested_row and
                     (blocks[parent].flow_parent == null or block.capped_nested_row or
                         block.flex_row.?.direction != .row or block.flex_row.?.wrap or block.flex_row.?.wrap_reverse))
@@ -4192,7 +4205,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                     }
                 }
                 if (block.kind != .text or block.text.len != 0 or block.font != null or
-                    (!block.capped_nested_row and !block.fixed_nested_row and !block.sticky_backdrop_nested_row and !block.owned_nested_replaced_column and blocks[parent].flow_parent != null) or
+                    (!block.capped_nested_row and !block.fixed_nested_row and !block.sticky_backdrop_nested_row and !block.owned_nested_replaced_column and !owned_contained_member and blocks[parent].flow_parent != null) or
                     blocks[parent].columns != null or block.columns != null or block.floating != null or block.clear_float != .none)
                     return error.UnsupportedNestedFlex;
                 const bp = blocks[parent];

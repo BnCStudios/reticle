@@ -1917,6 +1917,8 @@ const Plan = struct {
     flow_root: bool = false,
     overflow_hidden_bfc: bool = false,
     paint_containment: bool = false,
+    owned_contained_column: ?OwnedContainedColumn = null,
+    owned_contained_member: ?u32 = null,
     auto_visibility: bool = false,
     intrinsic_height: u32 = 0,
     color: ?cascade.Color,
@@ -7843,6 +7845,155 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
 
 // The collection and finish stages share one heap-owned frontier.  The
 // driver's defer scopes also keep borrowed parser/stylesheet state alive.
+const OwnedContainedColumn = struct {
+    frame_parent: usize,
+    source_child: u16,
+    outer_isolation_source: u16,
+
+    fn fullInlineAuto(s:cascade.Style) bool {
+        return s.width != null and s.width.? == .percent and s.width.?.percent == 100 and
+            (s.height == null or s.height.? == .auto) and s.min_width == null and s.max_width == null and
+            s.min_height == null and s.max_height == null and s.aspect_ratio == null;
+    }
+
+    fn ordinaryColumn(s:cascade.Style) bool {
+        return s.display == .flex and (s.flex_direction orelse .row) == .column and
+            (s.flex_wrap orelse .nowrap) == .nowrap and (s.position orelse .static) == .static and
+            (s.justify_content orelse .normal) == .normal and (s.opacity orelse 1) == 1 and
+            (s.flex_basis orelse .auto) == .auto and (s.flex_shrink orelse 1) == 1 and
+            (s.order orelse 0) == 0 and s.flexGridColumnGap() <= 64 and
+            s.clip == null and s.clip_path == null and s.z_index == null and
+            !hasTranslation(s) and s.transform == null and s.translate == null and
+            (s.float orelse .none) == .none and (s.clear orelse .none) == .none and
+            (s.mix_blend_mode orelse .normal) == .normal and
+            !hiddenVisibility(s) and stickyViewportVisible(s) and !s.hasCornerPaint() and
+            s.outline_style == null and s.box_shadow == null and s.filter == null and s.backdrop_filter == null and
+            s.animation_effect != .possible and zeroIntrinsicPadding(s) and !percentagePaddingFor(s).any() and !s.hasColumns();
+    }
+
+    fn passiveColumnAttributes(el: cascade.Element) bool {
+        if (!dom.eq(el.tag, "div")) return false;
+        var seen_class = false;
+        var seen_style = false;
+        for (el.attributes) |attr| {
+            if (dom.eq(attr.name, "class") and !seen_class) seen_class = true
+            else if (dom.eq(attr.name, "style") and !seen_style) seen_style = true
+            else return false;
+        }
+        // The winning typed cascade is authoritative. Linked rules
+        // and equivalent inline syntax own the same paint boundary.
+        return true;
+    }
+
+    noinline fn source(doc:dom.Document,indexes:[]const NodeInfo,plans:[]const Plan,hosts:[]const usize,
+        current:usize,owner:usize,s:cascade.Style) ?OwnedContainedColumn
+    {
+        const parent=doc.nodes[current].parent orelse return null;
+        const p=plans[owner];
+        if (p.id!=@as(u32,parent)+1 or p.block or p.generated or p.anonymous_body or p.flex_item or p.flex_row!=null or p.grid_template!=null or
+            !normalBlockTag(doc.nodes[parent].value) or (p.style.display orelse .block)!=.block or
+            (p.style.position orelse .static)!=.static or !stickyViewportVisible(p.style) or p.style.hasCornerPaint() or hasTranslation(p.style) or
+            !ordinaryColumn(s) or !fullInlineAuto(s) or (s.flex_grow orelse 0)!=0 or s.box_sizing!=.border_box or
+            s.isolation != null or (s.align_items orelse .normal)!=.normal or s.contain_intrinsic_height!=null or
+            s.contain_intrinsic_width!=null or s.content_visibility!=null or !hasBackgroundImage(s) or
+            !cascade.MarginLength.isZero(s.margin_top) or !cascade.MarginLength.isZero(s.margin_bottom)) return null;
+        const hs=s.contain orelse return null;
+        if (!hs.content()) return null;
+        const el = indexes[current].element orelse return null;
+        if (!passiveColumnAttributes(el)) return null;
+        const child=soleInlineGraphicChild(doc,current,"div") orelse return null;
+        if (child>std.math.maxInt(u16)) return null;
+        const border=s.borders orelse return null;
+        if (border.edges[0].width!=1 or border.edges[1].width!=0 or border.edges[2].width!=0 or border.edges[3].width!=0)
+            return null;
+        var outer:?u16=null;
+        for (hosts) |candidate| {
+            if (candidate<current and candidate<=std.math.maxInt(u16) and isolationAncestry(doc,candidate,current))
+                outer=@intCast(candidate);
+        }
+        return .{.frame_parent=owner,.source_child=@intCast(child),.outer_isolation_source=outer orelse return null};
+    }
+
+    fn member(s:cascade.Style) bool {
+        if (!ordinaryColumn(s) or !fullInlineAuto(s) or s.contain != null or s.isolation != null or
+            (s.flex_grow orelse 0)!=1 or s.align_items!=.center or s.background_color!=null or hasBackgroundImage(s) or
+            hasPhysicalBorder(s) or
+            (!cascade.MarginLength.isZero(s.margin_left) and !marginIsAuto(s.margin_left)) or
+            (!cascade.MarginLength.isZero(s.margin_right) and !marginIsAuto(s.margin_right))) return false;
+        const top=fixedInlineMargin(s.margin_top,false) catch return false;
+        const bottom=fixedInlineMargin(s.margin_bottom,false) catch return false;
+        return top==bottom;
+    }
+
+    fn precise(box:layout.Box) layout.ContainedFlexBoundary.Rect {
+        const h=box.horizontal orelse layout.HorizontalGeometry{.x_px64=box.rect.x*64,.width_px64=box.rect.width*64,.content_px64=0};
+        const v=box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+        return .{.left=h.x_px64,.right=@as(i64,h.x_px64)+h.width_px64,.top=v.y_64,.bottom=@as(i64,v.y_64)+v.height_64};
+    }
+
+    /// Keep boundary explicit until clipping and ordering of each actual
+    /// descendant is modeled. No typed glyph/vector is treated as a box.
+    noinline fn certify(doc:dom.Document,plans:[]const Plan,blocks:[]const layout.Block,boxes:[]const layout.Box,
+        options:layout.Options, index:usize, owner:OwnedContainedColumn) !void
+    {
+        const err=error.UnsupportedContainmentScope;
+        if (options.scroll_y!=0 or owner.frame_parent>=index or index+1>=plans.len) return err;
+        const parent=plans[owner.frame_parent];
+        const host=plans[index];
+        const land=plans[index+1];
+        if (host.id==0 or land.id!=@as(u32,owner.source_child)+1 or land.flow_parent!=index or
+            land.owned_contained_member!=host.id or host.flow_parent!=owner.frame_parent or
+            doc.nodes[host.id-1].parent!=@as(u16,@intCast(parent.id-1)) or
+            doc.nodes[land.id-1].parent!=@as(u16,@intCast(host.id-1))) return err;
+        const hbox=precise(boxes[index]);
+        const cbox=precise(boxes[index+1]);
+        const dad=precise(boxes[owner.frame_parent]);
+        const parent_w=if (boxes[owner.frame_parent].horizontal) |h| h.content_px64 else width: {
+            const p=blocks[owner.frame_parent];
+            const inset=p.padding orelse layout.Insets{};
+            const edge=p.border_edges orelse (layout.Insets{ .top = p.border_width, .right = p.border_width, .bottom = p.border_width, .left = p.border_width });
+            const outer = std.math.cast(u32,dad.right-dad.left) orelse return err;
+            const insets = (inset.left+inset.right+edge.left+edge.right)*64;
+            if (outer<=insets) return err;
+            break :width outer-insets;
+        };
+        if (parent_w==0 or hbox.right-hbox.left!=parent_w or cbox.left!=hbox.left or cbox.right!=hbox.right) return err;
+        const owned_size=layout.ContainedAutoColumn.measure(.{
+            .owner=host.id,.parent=parent.id,.parent_available_inline_64=parent_w,
+            .definite_parent_inline=true,.ordinary_auto_height=true,.host_border=.{.left=0,.top=64,.right=0,.bottom=0},
+        },.{
+            .source=land.id,.parent=host.id,.exact_auto_block_64=@intCast(cbox.bottom-cbox.top),
+            .resolved_inline_64=@intCast(cbox.right-cbox.left),.margin_top_64=try fixedInlineMargin(land.style.margin_top,false),
+            .margin_bottom_64=try fixedInlineMargin(land.style.margin_bottom,false),.ordinary_full_content_inline=true,
+        }) catch return err;
+        if (hbox.bottom-hbox.top!=owned_size.outer_block_64 or cbox.top-hbox.top!=owned_size.child_y_64) return err;
+        const caps=host.style.contain orelse return err;
+        const clip=layout.ContainedFlexBoundary.bind(.{
+            .source=host.id,.parent=parent.id,.stack_source=host.id,.parent_stack_source=@as(u32,owner.outer_isolation_source)+1,
+            .layout=caps.layout,.style=caps.style,.paint=caps.paint,.size=caps.size,.inline_size=caps.inline_size,
+            .default_padding_clip=true,.ordinary_unfragmented_column=true,.border_box=hbox,
+            .border=.{.left=0,.top=64,.right=0,.bottom=0},.viewport_clip=.{.left=0,.top=0,.right=@as(i64,options.width)*64,.bottom=@as(i64,options.height)*64},
+        }) catch return err;
+        for (plans[index+1..],index+1..) |descendant,j| {
+            if (descendant.id==0 or descendant.id>doc.nodes.len) return err;
+            if (!isDescendant(doc,descendant.id-1,host.id-1)) break;
+            const s=descendant.style;
+            if (descendant.generated or boxes[j].actionable or boxes[j].line_count!=0 or boxes[j].continuations!=null or
+                descendant.svg_picture!=null or descendant.inline_svg_line!=null or descendant.inline_underline_anchor!=null or
+                (s.position orelse .static)!=.static or s.box_shadow!=null or s.outline_style!=null or hasBackgroundImage(s) or
+                (s.opacity orelse 1)!=1 or s.hasCornerPaint() or hasPhysicalBorder(s) or hasTranslation(s))
+                return err;
+            if (s.background_color) |color| {
+                if (color.a==0 or boxes[j].visible==null) continue;
+                // The existing ordinary rectangle path may only emit
+                // already-contained ink; any clipping effect waits.
+                if (color.a!=255 or (layout.ContainedFlexBoundary.classify(clip,host.id,precise(boxes[j])) catch return err)!=.inside)
+                    return err;
+            }
+        }
+    }
+};
+
 const RenderOwnerFrontier = struct {
     inline_blend_pending: usize,
     isolation_hosts: [16]usize,
@@ -8507,7 +8658,17 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     return error.UnsupportedContainmentScope;
                 if (live_box and style.content_visibility == .hidden) return error.UnsupportedContentVisibilityScope;
                 const paint_containment = live_box and (auto_visibility or (contain_active and style.contain.?.content()));
-                if (live_box and (contain_active or auto_visibility)) {
+                const contained_column = owned: {
+                    if (!contain_active or !live_box or !fixed_stock_interaction or !fixed_capture_attributes or
+                        !authenticated_archive or !standards_body or receipt == null or prefs.navigation_links or options.scroll_y != 0 or
+                        container_stage != null or unproved_direction or generated.active() or generated.first_letter != null or
+                        generated_scope_count != 0 or flex_item or grid_item or state.within_flex_item)
+                        break :owned null;
+                    const parent_plan = state.owner orelse break :owned null;
+                    break :owned OwnedContainedColumn.source(doc,indexes,plans,frontier.isolation_hosts[0..frontier.isolation_host_count],
+                        i,parent_plan,style);
+                };
+                if (live_box and (contain_active or auto_visibility) and contained_column == null) {
                     const pad = paddingFor(style, options.padding) orelse layout.Insets{
                         .top = options.padding,
                         .right = options.padding,
@@ -9622,6 +9783,24 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     // A fixed one-text-child control has no descendant flow to lay out. Its
                     // hidden overflow remains a separate shaped-ink proof, not a generic BFC.
                     const is_flow_root = style.display == .flow_root or (hidden_bfc and !clipped_control_label and rounded_svg_child == null) or paint_containment;
+                    if (contained_column) |contained| {
+                        if (frontier.isolation_host_count == frontier.isolation_hosts.len or !is_flex or is_grid or position != .static)
+                            return error.UnsupportedContainmentScope;
+                        const owner = try addPlan(plans,&frontier.count,i,state,false,style);
+                        plans[owner].paint_containment=true;
+                        plans[owner].flow_root=true;
+                        plans[owner].flow_parent=contained.frame_parent;
+                        plans[owner].owned_contained_column=contained;
+                        frontier.isolation_hosts[frontier.isolation_host_count]=i;
+                        frontier.isolation_host_count+=1;
+                        state.owner=owner;
+                        state.admitted_flex_parent=null;
+                        state.flex_parent=false;
+                        state.positioned_parent=owner;
+                        states[i]=state;
+                        anonymous_body=null;
+                        continue;
+                    }
                     const is_float = (style.float orelse .none) != .none;
                     // CSS Display §2.7: a floated inline box blockifies.
                     // This formatting context owns at most its own text
@@ -10253,7 +10432,15 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :holder null;
                         break :holder owner;
                     };
-                    const nested_flex_holder: ?usize = holder: {
+                    const contained_column_parent: ?usize = owner: {
+                        if (!is_flex or is_grid or flex_item or state.within_flex_item or !dom.eq(tag,"div") or
+                            generated.active() or generated.first_letter!=null or generated_scope_count!=0 or
+                            !OwnedContainedColumn.member(style)) break :owner null;
+                        const parent=state.owner orelse break :owner null;
+                        const contract=plans[parent].owned_contained_column orelse break :owner null;
+                        break :owner if (contract.source_child==i and node.parent==@as(u16,@intCast(plans[parent].id-1))) parent else null;
+                    };
+                    const nested_flex_holder: ?usize = contained_column_parent orelse holder: {
                         if (!is_flex or is_grid or style.display != .flex or !standards_body or receipt == null or
                             position != .static or flex_item or state.within_flex_item or generated.active() or
                             style.width != null or style.min_width != null or style.max_width != null or complexMargin(style) or
@@ -11699,6 +11886,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 state.owner = null;
                             }
                             if (nested_flex_holder) |parent| {
+                                if (contained_column_parent != null)
+                                    plans[owner].owned_contained_member=plans[parent].id;
                                 plans[owner].flow_parent = parent;
                                 plans[owner].fit_auto_scroll = fit_auto_scroll;
                                 state.owner = null;
@@ -13007,6 +13196,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .columns = plan.columns,
             .flow_root = plan.flow_root,
             .clip_contained_child_overflow = plan.paint_containment,
+            .owned_contained_child = if (plan.owned_contained_column) |contract| @as(u32,contract.source_child)+1 else null,
+            .owned_contained_parent = plan.owned_contained_member,
             .floating = switch (plan.style.float orelse .none) {
                 .none => null,
                 .left => .left,
@@ -13832,6 +14023,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 return error.UnsupportedTranslationScope;
         }
     }
+    for (plans[0..frontier.count], 0..) |host_plan, host_index| if (host_plan.owned_contained_column) |contained| {
+        try OwnedContainedColumn.certify(doc,plans[0..frontier.count],blocks[0..frontier.count],geometry[0..frontier.count],
+            options,host_index,contained);
+    };
     for (plans[0..frontier.count], 0..) |host_plan, host_index| {
         if (!host_plan.paint_containment) continue;
         // A paint containment box is an isolated stacking context. The
@@ -14820,6 +15015,15 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         fixed_owned_count += try stage.publish(next,doc,plans[0..frontier.count],options,fixed_stock_interaction,
             prefs.navigation_links,fixed_owned_paints[fixed_owned_count..]);
     }
+    // No later ad-hoc suffix may describe paint inside a separately
+    // certified containment context without its own scoped material proof.
+    for (plans[0..frontier.count]) |host| if (host.owned_contained_column != null) {
+        for (next.boxes[frontier.count..next.result.boxes_written]) |late| {
+            if (late.source_node==0 or late.source_node>doc.nodes.len or
+                isDescendant(doc,late.source_node-1,host.id-1))
+                return error.UnsupportedContainmentScope;
+        }
+    };
     if (frontier.isolation_host_count != 0) {
         try certifySignedTabsInk(next, plans[0..frontier.count], blocks[0..frontier.count]);
         const owned_panel = try publishSubgridPanelOrder(doc, next, plans[0..frontier.count], placements[0..frontier.count]);
@@ -24130,4 +24334,29 @@ test "paired passive anchors bind actual source and refuse ambiguous alternative
     bad[1].value = "/docs";
     bad[2].value = "_blank";
     try std.testing.expectError(error.UnprovedPairedAnchorSources, PairedAnchorIntake.sourceLabel(.{ .tag = "a", .attributes = &bad }, "Read the guide"));
+}
+
+test "contained column accepts passive source attributes but not extra ownership" {
+    const linked: []const cascade.Attribute = &.{.{ .name = "class", .value = "bounded" }};
+    const inline_scope: []const cascade.Attribute = &.{.{ .name = "style", .value = "contain: paint style layout" }};
+    try std.testing.expect(OwnedContainedColumn.passiveColumnAttributes(.{ .tag = "div", .attributes = linked }));
+    try std.testing.expect(OwnedContainedColumn.passiveColumnAttributes(.{ .tag = "div", .attributes = inline_scope }));
+    try std.testing.expect(!OwnedContainedColumn.passiveColumnAttributes(.{ .tag = "div", .attributes = &.{ linked[0], linked[0] } }));
+    try std.testing.expect(!OwnedContainedColumn.passiveColumnAttributes(.{ .tag = "div", .attributes = &.{ linked[0], .{ .name = "id", .value = "unproved" } } }));
+    try std.testing.expect(!OwnedContainedColumn.passiveColumnAttributes(.{ .tag = "button", .attributes = linked }));
+}
+
+
+test "contained column reads equivalent linked and inline cascade authority" {
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const sheet = try arena.allocator().create(cascade.Program);
+    try cascade.parseInto(".has{contain:layout style paint}.without{contain:layout style}.sized{contain:size layout style paint}", .archive_initial_certified_linked, sheet);
+    const linked = try sheet.compute(.{ .tag = "div", .classes = &.{"has"} });
+    const direct = try sheet.computeWithContext(.{ .tag = "div" }, &.{}, "contain: content");
+    try std.testing.expect(linked.contain.?.content() and direct.contain.?.content());
+    try std.testing.expectEqualDeep(linked.contain, direct.contain);
+    const no_clip = try sheet.compute(.{ .tag = "div", .classes = &.{"without"} });
+    const sized = try sheet.compute(.{ .tag = "div", .classes = &.{"sized"} });
+    try std.testing.expect(!no_clip.contain.?.content() and !sized.contain.?.content());
 }

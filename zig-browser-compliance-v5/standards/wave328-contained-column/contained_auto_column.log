@@ -1,0 +1,9 @@
+1/8 contained_auto_column.test.DOM202 native flex counts one real supplied intrinsic child plus noncollapsing vertical margins...OK
+2/8 contained_flex_boundary.test.exact first React content boundary starts after its real top edge, not at conic paint origin...OK
+3/8 flex_advanced.test.first baselines share line cross extent and never leak across wrapped lines...OK
+4/8 flex_advanced.test.positive fractional leftover goes to each auto edge rather than justify...OK
+5/8 flex_advanced.test.distributed alignment applies start fallback on proved visible main overflow...OK
+6/8 flex_row.test.row wrapping aligns definite sizes and stretches only auto cross sizes...OK
+7/8 flex_row.test.space-between and cross center are deterministic and errors leave slots untouched...OK
+8/8 flex_row.test.empty definite height and bounded multi-line align-content preserve cross size...OK
+All 8 tests passed.
