@@ -8809,3 +8809,116 @@ test "typed nested Grid contribution drives the real centered Subgrid row" {
     try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
     try std.testing.expectEqualDeep(before, boxes);
 }
+
+/// Read-only inline solution for the proved contain:content parent/column pair.
+/// Projected ancestors are principal boxes in source order, not the full flow
+/// list. This can decide inline offer but never a used block extent or paint.
+pub const ContainedColumnOffer = struct {
+    source: u32,
+    containing_source: u32,
+    content_inline_64: u32,
+};
+
+pub noinline fn measureContainedColumnOffer(body_content_inline: u32, root_to_column: []const Block) LayoutError!ContainedColumnOffer {
+    if (body_content_inline == 0 or body_content_inline > max_viewport_axis or
+        root_to_column.len < 3 or root_to_column.len > 12) return error.UnsupportedNestedFlex;
+    const container = root_to_column[root_to_column.len - 2];
+    const column = root_to_column[root_to_column.len - 1];
+    const row = column.flex_row orelse return error.UnsupportedNestedFlex;
+    if (!container.flow_root or !container.clip_contained_child_overflow or container.owned_contained_child != column.id or
+        column.owned_contained_parent != container.id or column.relative_width != 100 or container.relative_width != 100 or
+        column.box_sizing != .border_box or container.box_sizing != .border_box or
+        row.direction != .column or row.alignment != .center or row.wrap or row.wrap_reverse or
+        column.content_height != null or column.relative_height != null or column.min_height != null or column.max_height != null)
+        return error.UnsupportedNestedFlex;
+    var inline_basis = body_content_inline;
+    var previous: u32 = 0;
+    for (root_to_column, 0..) |box, i| {
+        if (box.id <= previous or box.flow_parent != (if (i == 0) null else @as(?usize, i - 1)) or
+            box.kind != .text or box.text.len != 0 or box.font != null or box.disabled or box.flex_item or
+            (i + 1 < root_to_column.len and box.flex_row != null) or box.admitted_flex_owner != null or
+            box.grid_item != null or box.grid_template != null or box.columns != null or box.floating != null or
+            box.clear_float != .none or box.flex_overflow != .visible or box.rtl_containing or
+            box.percent_padding.any() or box.percent_margin.left != 0 or box.percent_margin.right != 0 or
+            box.margin.left < 0 or box.margin.right < 0 or box.fractional_width != null or box.intrinsic_width != null or
+            box.aspect_ratio != null or box.stretch.any() or box.relative_height != null)
+            return error.UnsupportedNestedFlex;
+        const inline_model = try modelFor(.{
+            .width = inline_basis, .height = 1, .padding = 0, .outer = 0, .gap = 0, .margin_collapse = .{},
+        }, box);
+        if (inline_model.content_width == 0 or inline_model.content_width > inline_basis or
+            inline_model.exactWidth() % subpixels_per_px != 0) return error.UnsupportedNestedFlex;
+        inline_basis = inline_model.content_width;
+        previous = box.id;
+    }
+    return .{ .source = column.id, .containing_source = container.id, .content_inline_64 = inline_basis * subpixels_per_px };
+}
+
+test "contained inline witness follows actual ancestor padding and reciprocal full-width column" {
+    var graph = [_]Block{
+        .{ .id = 96, .text = "", .padding = .{ .left = 3, .right = 7 } },
+        .{ .id = 184, .text = "", .flow_parent = 0, .max_width = .{ .px = 900 }, .padding = .{ .left = 12, .right = 18 }, .box_sizing = .border_box },
+        .{ .id = 203, .text = "", .flow_parent = 1, .relative_width = 100, .box_sizing = .border_box,
+            .flow_root = true, .clip_contained_child_overflow = true, .owned_contained_child = 204,
+            .border_edges = .{ .top = 1 } },
+        .{ .id = 204, .text = "", .flow_parent = 2, .relative_width = 100, .box_sizing = .border_box,
+            .flex_row = .{ .direction = .column, .alignment = .center, .row_gap = 8 }, .owned_contained_parent = 203 },
+    };
+    const actual = try measureContainedColumnOffer(1280, &graph);
+    try std.testing.expectEqual(@as(u32, 870 * 64), actual.content_inline_64);
+    try std.testing.expectEqual(@as(u32, 204), actual.source);
+    try std.testing.expectEqual(@as(u32, 203), actual.containing_source);
+    try std.testing.expectEqual(@as(u32, (768 - 10 - 30) * 64), (try measureContainedColumnOffer(768, &graph)).content_inline_64);
+    graph[3].owned_contained_parent = 184;
+    try std.testing.expectError(error.UnsupportedNestedFlex, measureContainedColumnOffer(1280, &graph));
+    graph[3].owned_contained_parent = 203;
+    graph[2].flow_parent = 0;
+    try std.testing.expectError(error.UnsupportedNestedFlex, measureContainedColumnOffer(1280, &graph));
+}
+
+pub const ContainedCenteredInline = struct {
+    source: u32,
+    parent: u32,
+    authored_auto: AutoMargins,
+    border_inline_64: u32,
+    start_64: u32,
+    end_64: u32,
+};
+
+/// The caller proves exact authored width:100%, a positive fixed cap,
+/// no physical box insets, no alignment override, and actual owner links.
+/// Only the offering column and two-sided auto flags enter this scope.
+pub fn measureContainedCenteredInline(offer: ContainedColumnOffer, row: FlexRow, source: u32, parent: u32,
+    max_inline_64: u32, auto: AutoMargins) LayoutError!ContainedCenteredInline
+{
+    if (offer.source != parent or offer.containing_source == 0 or offer.containing_source >= parent or
+        source <= parent or row.direction != .column or row.wrap or row.wrap_reverse or row.alignment != .center or
+        !auto.left or !auto.right or offer.content_inline_64 == 0 or offer.content_inline_64 > max_viewport_axis * subpixels_per_px or
+        max_inline_64 == 0 or max_inline_64 > max_viewport_axis * subpixels_per_px or
+        max_inline_64 % subpixels_per_px != 0 or offer.content_inline_64 % subpixels_per_px != 0)
+        return error.UnsupportedNestedFlex;
+    const used = @min(offer.content_inline_64, max_inline_64);
+    const free = offer.content_inline_64 - used;
+    const start: u32 = @intCast(try auto.leftOffset(free));
+    const end = free - start;
+    if (end != start) return error.UnsupportedNestedFlex;
+    return .{ .source=source,.parent=parent,.authored_auto=auto,.border_inline_64=used,.start_64=start,.end_64=end };
+}
+
+test "contained centered inline auto retains precise source and paired edges" {
+    const row: FlexRow = .{ .direction=.column,.alignment=.center };
+    const margins: AutoMargins = .{ .left=true,.right=true };
+    var offer: ContainedColumnOffer = .{ .source=204,.containing_source=203,.content_inline_64=1919*64 };
+    const odd = try measureContainedCenteredInline(offer,row,221,204,1280*64,margins);
+    try std.testing.expectEqual(@as(u32,1280*64),odd.border_inline_64);
+    try std.testing.expectEqual(@as(u32,20448),odd.start_64);
+    try std.testing.expectEqual(odd.start_64,odd.end_64);
+    try std.testing.expect(odd.authored_auto.left and odd.authored_auto.right);
+    offer.content_inline_64=768*64;
+    const no_space=try measureContainedCenteredInline(offer,row,221,204,1280*64,margins);
+    try std.testing.expectEqual(@as(u32,768*64),no_space.border_inline_64);
+    try std.testing.expectEqual(@as(u32,0),no_space.start_64);
+    try std.testing.expectError(error.UnsupportedNestedFlex,measureContainedCenteredInline(offer,row,221,204,1280*64,.{.left=true}));
+    try std.testing.expectError(error.UnsupportedNestedFlex,measureContainedCenteredInline(offer,row,221,203,1280*64,margins));
+    try std.testing.expectError(error.UnsupportedNestedFlex,measureContainedCenteredInline(offer,.{.direction=.column,.alignment=.start},221,204,1280*64,margins));
+}

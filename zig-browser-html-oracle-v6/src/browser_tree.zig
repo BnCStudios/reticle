@@ -1321,6 +1321,14 @@ const Builder = struct {
         return null;
     }
 
+    // A template fragment's unprojected context controls insertion mode,
+    // but is not an authored template on the parser stack. Chromium uses
+    // the form pointer until a *literal* template changes the scope.
+    fn hasLiteralTemplate(self: *const Builder) bool {
+        const at = self.findOpen("template") orelse return false;
+        return !self.fragment or at != 0;
+    }
+
     // The parser stores each template's persistent insertion mode on
     // the open template node; a nested template starts independently.
     fn virtualTemplate(self: *const Builder) ?usize {
@@ -1433,8 +1441,7 @@ const Builder = struct {
             }
             if (self.phase == .body and one(name, &.{ "pre", "listing", "li", "dd", "dt", "button", "applet", "marquee", "object", "table", "area", "br", "embed", "img", "keygen", "wbr", "hr", "textarea", "xmp", "iframe", "select", "template" }))
                 self.frameset_ok = false;
-            if (eq(name, "form") and inside_template and self.findOpen("table") != null and self.inTable() and
-                !(self.fragment and self.findOpen("template") == 0))
+            if (eq(name, "form") and self.hasLiteralTemplate() and self.findOpen("table") != null and self.inTable())
             {
                 // In a literal table inside an HTML template, this element
                 // stays with the table, but does not become the document's
@@ -1442,7 +1449,7 @@ const Builder = struct {
                 try self.setAuthored(try self.insert(self.current(), null, .element, "form", .html), t, true);
                 return;
             }
-            if (eq(name, "form") and (self.findOpen("template") == null or self.fragment and self.findOpen("template") == 0 and self.inTable())) {
+            if (eq(name, "form") and !self.hasLiteralTemplate()) {
                 if (self.form != null) return;
                 if (self.inTable() and !eq(self.kind(self.current()), "colgroup")) {
                     // In-table form insertion leaves the pointer set, but
@@ -1592,7 +1599,7 @@ const Builder = struct {
         try self.setAuthored(id, t, true);
         if (ns == .html and eq(name, "selectedcontent")) self.has_selected_content = true;
         if (self.phase == .body and ns == .html and eq(name, "input") and !self.inputIsHidden(id)) self.frameset_ok = false;
-        if (ns == .html and eq(name, "form") and self.findOpen("template") == null) self.form = id;
+        if (ns == .html and eq(name, "form") and !self.hasLiteralTemplate()) self.form = id;
         if (ns == .html and (token.isVoid(name) or one(name, &.{ "frame", "basefont", "bgsound", "keygen" })) or ns != .html and t.self_closing) return;
         try self.push(id);
         if (ns != .html) return;
@@ -1720,7 +1727,7 @@ const Builder = struct {
             }
             return;
         }
-        if (eq(name, "form") and self.findOpen("template") == null) {
+        if (eq(name, "form") and !self.hasLiteralTemplate()) {
             const id = self.form orelse return;
             self.form = null;
             if (!self.inOrdinaryScope(id)) return;
@@ -3064,4 +3071,31 @@ test "Chromium search is a block but not a special adoption or generic end fence
     try std.testing.expectEqual(@as(?Id, 2), block[5].parent);
     const list = try parseDom(a, "<!doctype html><li>x<search><li>y", .{});
     try std.testing.expectEqual(@as(?Id, 2), list[6].parent);
+}
+
+test "synthetic template uses form pointer without changing literal template isolation" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const context: FragmentContext = .{ .local_name = "template" };
+    const joined = try parseFragmentDom(a, "<form><form>", .{}, context);
+    try std.testing.expectEqual(@as(usize, 1), joined.len);
+    try std.testing.expectEqualStrings("form", joined[0].value);
+    const open_block = try parseFragmentDom(a, "<br>BC<form>D<div>E</form>F</div>G", .{}, context);
+    try std.testing.expectEqual(@as(usize, 7), open_block.len);
+    try std.testing.expectEqualStrings("EF", open_block[5].value);
+    try std.testing.expectEqual(@as(?Id, 4), open_block[5].parent);
+    try std.testing.expectEqualStrings("G", open_block[6].value);
+    try std.testing.expectEqual(@as(?Id, null), open_block[6].parent);
+    const isolated = try parseFragmentDomIncludingTemplateContents(a,
+        "<form><template><form><form>x</template><form>y</form>z<form>w</form>", .{}, context);
+    try std.testing.expectEqual(@as(usize, 9), isolated.len);
+    try std.testing.expectEqualStrings("form", isolated[2].value);
+    try std.testing.expectEqual(@as(?Id, 1), isolated[2].parent);
+    try std.testing.expectEqualStrings("form", isolated[3].value);
+    try std.testing.expectEqual(@as(?Id, 2), isolated[3].parent);
+    try std.testing.expectEqualStrings("y", isolated[5].value);
+    try std.testing.expectEqual(@as(?Id, 0), isolated[5].parent);
+    try std.testing.expectEqualStrings("form", isolated[7].value);
+    try std.testing.expectEqual(@as(?Id, null), isolated[7].parent);
 }
