@@ -28,3 +28,19 @@ zig build audit -Doptimize=ReleaseSafe -j2 --summary all
 ```
 
 Both modes verify the native cascade API plus formatting and an actual x86_64 freestanding compile.
+
+### Pinned stock-font advance checks
+
+`zig build test-ascii-advances` checks the pure Zig advance and refusal
+arithmetic, including distinct drawing pens and layout carets. The optional
+`tools/stock_tracking_regression.py` compares native stock shaping with
+Chromium Range widths. Pass the pinned Chrome headless shell, Zig executable,
+and the four production-pinned SFNTs in Inter Regular, Inter Bold, DejaVu
+Sans Mono, DejaVu Sans Mono Bold order; see `--help`. The Linux reference
+uses the same files through fontconfig and refuses mismatched stock faces.
+
+The positive comparison covers 544 admitted authored runs. The new path
+accepts bounded single-word ASCII tracking in the pinned Tailwind profile,
+not tracked multiword runs, combining clusters, arbitrary faces or complete
+text raster parity. The reference harness is test-only; it produces no
+native page frame or standards-corpus credit.

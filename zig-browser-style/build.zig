@@ -103,6 +103,14 @@ pub fn build(b: *std.Build) void {
         font_and_strut.dependOn(&suite.step);
     }
     tests.dependOn(font_and_strut);
+    const advance_run = b.createModule(.{
+        .root_source_file = b.path("src/ascii_advance_run.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const advance_tests = b.step("test-ascii-advances", "Verify stock and downloaded shaped glyph advance arithmetic");
+    advance_tests.dependOn(&b.addRunArtifact(b.addTest(.{ .use_llvm = test_backend, .use_lld = test_backend, .root_module = advance_run })).step);
+    tests.dependOn(advance_tests);
     const font_shorthand = b.createModule(.{ .root_source_file = b.path("src/font_shorthand.zig"), .target = target, .optimize = optimize });
     const test_shorthand = b.step("test-font-shorthand", "Verify certified font shorthand syntax and ownership");
     test_shorthand.dependOn(&b.addRunArtifact(b.addTest(.{ .use_llvm = test_backend, .use_lld = test_backend, .root_module = font_shorthand })).step);

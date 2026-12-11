@@ -12,7 +12,15 @@ fn nearest(value: i64, divisor: i64) i64 {
 /// Pinned local Noto on Linux uses FreeType's linear 16.16 widths,
 /// distinct from the downloaded face's whole-device-pixel metric route.
 pub fn positionLocalNoto(steps: []const Step, units: u16, font_px: u16, out: []Slot) Error!u32 {
+    return positionLocalTracked(steps, units, font_px, 0, out);
+}
+
+/// Stock local FreeType metrics use linear glyph advances. Tracking belongs
+/// to the shaped cluster, not to a rounded whole-device-pixel glyph.
+pub fn positionLocalTracked(steps: []const Step, units: u16, font_px: u16, spacing: f64, out: []Slot) Error!u32 {
     @setFloatMode(.strict);
+    if (!std.math.isFinite(spacing) or @abs(spacing) > 16) return error.UnsupportedAsciiAdvanceRun;
+    const tracking: f32 = @floatCast(spacing);
     if (steps.len == 0 or steps.len > limit or steps.len != out.len or units < 16 or units > 16384 or font_px == 0 or font_px > 256)
         return error.UnsupportedAsciiAdvanceRun;
     const px: i64 = font_px;
@@ -26,7 +34,9 @@ pub fn positionLocalNoto(steps: []const Step, units: u16, font_px: u16, out: []S
         const advance = glyph + gpos;
         if (advance <= 0 or advance > 4096 * 65536) return error.UnsupportedAsciiAdvanceRun;
         const pen: u32 = @intFromFloat(total * 65536);
-        total += @as(f32, @floatFromInt(advance)) / 65536;
+        const positioned = @as(f32, @floatFromInt(advance)) / 65536 + tracking;
+        if (positioned <= 0) return error.UnsupportedAsciiAdvanceRun;
+        total += positioned;
         if (!std.math.isFinite(total) or total > 16384) return error.UnsupportedAsciiAdvanceRun;
         const caret: u32 = @intFromFloat(@floor(total * 64));
         const end: u32 = if (i + 1 == steps.len) @intFromFloat(@ceil(total * 64)) else caret;
@@ -110,4 +120,29 @@ test "decimal cluster endpoints with ambiguous outward width do not publish" {
     try std.testing.expectEqualDeep(old, out);
     try std.testing.expectEqual(@as(u32, 1831), try positionTracked(steps[0..4], 1000, 16, -0.85, out[0..4]));
     try std.testing.expectEqual(@as(u32, 457), out[0].caret_after_64);
+}
+
+test "linear local advances keep signed tracking independent of integer glyph-device rounding" {
+    // 5.5px + a -0.5px pair adjustment; 5.5px.  -0.25 tracking
+    // leaves a 4.75px pen for the second glyph and a final 10px width.
+    const steps = [_]Step{ .{ .hmtx_advance = 550, .gpos_delta = -50 }, .{ .hmtx_advance = 550, .gpos_delta = 0 } };
+    var result: [2]Slot = undefined;
+    try std.testing.expectEqual(@as(u32, 640), try positionLocalTracked(&steps, 1000, 10, -0.25, &result));
+    try std.testing.expectEqual(@as(u32, 304), result[0].caret_after_64);
+    try std.testing.expectEqual(@as(u32, 311296), result[1].draw_pen_65536);
+    try std.testing.expectEqual(@as(u32, 336), result[1].layout_advance_64);
+    _ = try positionLocalNoto(&steps, 1000, 10, &result);
+    const unspaced = result;
+    _ = try positionLocalTracked(&steps, 1000, 10, 0, &result);
+    try std.testing.expectEqualDeep(unspaced, result);
+}
+
+test "invalid local spacing and a collapsed final cluster leave output intact" {
+    const steps = [_]Step{ .{ .hmtx_advance = 640, .gpos_delta = 0 }, .{ .hmtx_advance = 64, .gpos_delta = 0 } };
+    var result: [2]Slot = @splat(.{ .caret_after_64 = 17, .draw_pen_65536 = 12, .layout_advance_64 = 7 });
+    const old = result;
+    for ([_]f64{ std.math.nan(f64), std.math.inf(f64), -17, -1 }) |spacing| {
+        try std.testing.expectError(error.UnsupportedAsciiAdvanceRun, positionLocalTracked(&steps, 1024, 16, spacing, &result));
+        try std.testing.expectEqualDeep(old, result);
+    }
 }

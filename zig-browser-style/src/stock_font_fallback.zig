@@ -164,6 +164,18 @@ pub const StockFaces = struct {
     }
 
     pub fn positionWithFeatures(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot, replacement: ?[]u16) !u32 {
+        return self.positionWithTracking(id, px, text, enabled, 0, output, replacement);
+    }
+
+    pub fn positionWithTracking(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, spacing: f64, output: []Slot, replacement: ?[]u16) !u32 {
+        // Spacing across word boundaries requires a separate fragment
+        // contract. Only admit a single bounded Latin word; the pinned
+        // GSUB/GPOS checks below prove the one-cluster-per-byte mapping.
+        if (spacing != 0) {
+            if (self.profile != .tailwind or text.len < 2 or text.len > 32 or !std.math.isFinite(spacing) or @abs(spacing) > 2)
+                return error.UnsupportedStockFontRun;
+            for (text) |byte| if (!std.ascii.isAlphabetic(byte)) return error.UnsupportedStockFontRun;
+        }
         if (px < 8 or px > 96 or text.len == 0 or text.len > limit or text.len != output.len)
             return error.UnsupportedStockFontRun;
         const has_latin = for (text) |byte| {
@@ -176,7 +188,7 @@ pub const StockFaces = struct {
             if (byte < ' ' or byte > '~') return error.UnsupportedStockFontRun;
             glyphs[i] = font.view.metrics.glyphForCodepoint(byte) orelse return error.UnsupportedStockFontRun;
         }
-        return self.positionMapped(id, px, glyphs[0..text.len], enabled, output, replacement);
+        return self.positionMapped(id, px, glyphs[0..text.len], enabled, spacing, output, replacement);
     }
 
     /// Exact single command key token on the separately pinned DejaVu
@@ -188,7 +200,7 @@ pub const StockFaces = struct {
         const glyph = self.face(.mono_bold).view.metrics.glyphForCodepoint(0x2318) orelse return error.UnsupportedStockFontRun;
         if (glyph == 0) return error.UnsupportedStockFontRun;
         var one: [1]Slot = undefined;
-        const width = try self.positionMapped(.mono_bold, px, &.{glyph}, &.{}, &one, null);
+        const width = try self.positionMapped(.mono_bold, px, &.{glyph}, &.{}, 0, &one, null);
         if (width == 0 or one[0].draw_pen_65536 != 0) return error.UnsupportedStockFontRun;
         return .{ .glyph = glyph, .advance_64 = width };
     }
@@ -213,14 +225,14 @@ pub const StockFaces = struct {
             glyphs[j] = font.view.metrics.glyphForCodepoint(cp) orelse return error.UnsupportedStockFontRun;
         }
         if (!latin or !nbsp) return error.UnsupportedStockFontRun;
-        const total = try self.positionMapped(id, px, glyphs[0..text.len], enabled, output, replacement);
+        const total = try self.positionMapped(id, px, glyphs[0..text.len], enabled, 0, output, replacement);
         for (text, 0..) |cp, j| if (cp == 0x00a0 and replacement[j] == 0) {
             replacement[j] = glyphs[j];
         };
         return total;
     }
 
-    fn positionMapped(self: *const StockFaces, id: Id, px: u16, glyphs: []const u16, enabled: []const [4]u8, output: []Slot, replacement: ?[]u16) !u32 {
+    fn positionMapped(self: *const StockFaces, id: Id, px: u16, glyphs: []const u16, enabled: []const [4]u8, spacing: f64, output: []Slot, replacement: ?[]u16) !u32 {
         const font = self.face(id);
         var steps: [limit]advance.Step = undefined;
         var shaped: [limit]u16 = undefined;
@@ -237,7 +249,7 @@ pub const StockFaces = struct {
             .hmtx_advance = font.view.metrics.advanceForGlyph(glyph) orelse return error.UnsupportedStockFontRun,
             .gpos_delta = if (i + 1 == glyphs.len) 0 else try table.adjustment(glyph, shaped[i + 1]),
         };
-        const total = try advance.positionLocalNoto(steps[0..glyphs.len], font.view.metrics.units_per_em, px, output);
+        const total = try advance.positionLocalTracked(steps[0..glyphs.len], font.view.metrics.units_per_em, px, spacing, output);
         if (replacement) |ids|
             for (ids, glyphs, shaped[0..glyphs.len]) |*slot, before, after| {
                 slot.* = if (before != after) after else 0;

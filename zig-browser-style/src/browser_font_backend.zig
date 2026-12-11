@@ -812,9 +812,16 @@ pub const FontSet = struct {
     }
 
     fn selectStock(self: *const FontSet, req: intake.FontRequest) ?stock_fallback.Id {
+        if (req.letter_spacing_px != 0) return null;
+        return self.selectStockFace(req);
+    }
+
+    /// Font identity is independent of letter spacing. Only positionStock
+    /// can consume signed spacing; all other stock callers reject it.
+    fn selectStockFace(self: *const FontSet, req: intake.FontRequest) ?stock_fallback.Id {
         const host = self.stock orelse return null;
         if (!host.source.finished() or req.allow_latin or req.allow_ahem or
-            req.letter_spacing_px != 0 or !std.math.isFinite(req.font_px) or
+            !std.math.isFinite(req.font_px) or
             req.font_px < 8 or req.font_px > 96 or req.font_px != @floor(req.font_px) or
             !std.math.isFinite(req.weight) or req.weight < 1 or req.weight > 900 or req.weight != @floor(req.weight))
             return null;
@@ -944,13 +951,25 @@ pub const FontSet = struct {
 
     fn positionStock(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
-        const id = self.selectStock(req) orelse return null;
+        const id = self.selectStockFace(req) orelse return null;
         if (req.text.len < @as(usize, if (req.features.isNormal()) 2 else 1) or req.text.len > stock_fallback.limit or req.text.len != output.len or req.ligatures != .normal) return null;
         var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
         var ids: [stock_fallback.limit]u16 = undefined;
         var tags: [7][4]u8 = undefined;
-        _ = self.stock.?.host.positionWithFeatures(id, @intFromFloat(req.font_px), req.text, req.features.write(&tags), slots[0..output.len], ids[0..output.len]) catch return null;
+        _ = self.stock.?.host.positionWithTracking(id, @intFromFloat(req.font_px), req.text, req.features.write(&tags), req.letter_spacing_px, slots[0..output.len], ids[0..output.len]) catch return null;
         var out = self.stockFaceMetrics(id, req.font_px) orelse return null;
+        // The dense run retains per-occurrence positioning. Lay out only
+        // mapped ASCII clusters backed by real, positive nominal hmtx
+        // metrics, never a synthetic default for unmapped characters.
+        if (self.stock.?.host.profile == .tailwind) {
+            const font = self.stock.?.host.face(id).view.metrics;
+            for (req.text) |byte| {
+                const glyph = font.glyphForCodepoint(byte) orelse return null;
+                const units = font.advanceForGlyph(glyph) orelse return null;
+                if (units == 0) return null;
+                out.advances_64[byte - ' '] = fixed(@as(f64, @floatFromInt(units)) * req.font_px / @as(f64, @floatFromInt(font.units_per_em)));
+            }
+        }
         if (req.measure_positioned_inline_ink and self.stock.?.host.profile == .react and
             id == .inter_bold and req.font_px == 17 and req.weight == 700 and
             req.letter_spacing_px == 0 and req.features.isNormal())
