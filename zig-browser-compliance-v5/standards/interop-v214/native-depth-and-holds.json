@@ -1,0 +1,30 @@
+[
+  {
+    "strict": false,
+    "kind": "native-includes-then-native-locale-via-return",
+    "chromium": "true:1:true",
+    "native": {
+      "kind": "string",
+      "value": "true:1:true"
+    }
+  },
+  {
+    "strict": true,
+    "kind": "native-includes-then-native-locale-via-return",
+    "chromium": "true:1:true",
+    "native": {
+      "kind": "string",
+      "value": "true:1:true"
+    }
+  },
+  {
+    "raw_refusal": "WorkLimit",
+    "stdout": 0,
+    "exit": 1
+  },
+  {
+    "raw_refusal": "UnsupportedSyntax",
+    "stdout": 0,
+    "exit": 1
+  }
+]

@@ -4368,6 +4368,7 @@ const Parser = struct {
         helperNext,
         helperReturn,
         join,
+        includes,
 
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
@@ -4379,7 +4380,7 @@ const Parser = struct {
             };
         }
         fn arity(op: IteratorIntrinsic) f64 {
-            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join) 1 else 0;
+            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes) 1 else 0;
         }
     };
 
@@ -4402,6 +4403,7 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("forEach"), iteratorCallable(.forEach));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("reduce"), iteratorCallable(.reduce));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("join"), iteratorCallable(.join));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("includes"), iteratorCallable(.includes));
         self.state.iterator_prototype = ref;
         return ref;
     }
@@ -4763,6 +4765,42 @@ const Parser = struct {
         return self.raiseNativeException(.TypeError);
     }
 
+    noinline fn iteratorIncludes(self: *Parser, receiver: Value, search: Value, skip: Value) Error!Value {
+        if (receiver == .callable) return error.UnsupportedSyntax;
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+
+        // This argument is checked as a Number without ToNumeric or
+        // coercion. Its abrupt validation closes the bare receiver before
+        // observing the next property.
+        const bare: IteratorRecord = .{ .iterator = receiver, .next = .undefined };
+        var remaining: f64 = switch (skip) {
+            .undefined => 0,
+            .number => skip.number,
+            else => return self.throwAndCloseIterator(bare, .TypeError),
+        };
+        if (std.math.isNan(remaining) or (std.math.isFinite(remaining) and @trunc(remaining) != remaining))
+            return self.throwAndCloseIterator(bare, .TypeError);
+        if (remaining < 0 or (std.math.isFinite(remaining) and remaining > 9007199254740991))
+            return self.throwAndCloseIterator(bare, .RangeError);
+
+        const iterator = try self.iteratorRecord(receiver);
+        // IteratorStepValue observes every value even if skipped. Natural
+        // exhaustion and iterator-protocol errors do not trigger close.
+        while (try self.setKeysStep(iterator)) |value| {
+            if (remaining > 0) {
+                if (std.math.isFinite(remaining)) remaining -= 1;
+                continue;
+            }
+            if (try self.collectionSame(value, search)) {
+                try self.setKeysClose(iterator);
+                return .{ .boolean = true };
+            }
+        }
+        return .{ .boolean = false };
+    }
+
     fn iteratorIntrinsic(self: *Parser, op: IteratorIntrinsic, receiver: Value, args: []const Value) Error!Value {
         switch (op) {
             .ctor => return self.raiseNative(.TypeError),
@@ -4770,6 +4808,7 @@ const Parser = struct {
             .map, .filter, .take, .drop => return self.makeIteratorHelper(op, receiver, if (args.len > 0) args[0] else .undefined),
             .some, .every, .find, .forEach, .reduce => return self.iteratorTerminal(op, receiver, args),
             .join => return self.iteratorJoin(receiver, if (args.len > 0) args[0] else .undefined),
+            .includes => return self.iteratorIncludes(receiver, if (args.len > 0) args[0] else .undefined, if (args.len > 1) args[1] else .undefined),
             .toArray => {
                 if (receiver == .callable) return error.UnsupportedSyntax;
                 if (receiver != .object) return self.raiseNative(.TypeError);
@@ -13065,4 +13104,26 @@ test "Iterator join leaves implementation and budget refusal uncatchable" {
             "try{Iterator.prototype.join.call(it,'')}catch(e){'incorrect JS throw'}",
         null,
     ));
+}
+
+test "Iterator includes validates without coercion and observes skipped values" {
+    var vm: State = .{};
+    const value = try vm.run(
+        "let effects='',i=0;let it={get next(){effects+='n';return function(){i++;return {get value(){effects+='v';return i},done:i>2}}},return(){effects+='r';return {}}};" ++
+            "let f=Iterator.prototype.includes;try{f.call(it,2,{valueOf(){effects+='c';return 0}})}catch(e){effects+=e.name}" ++
+            "let match=f.call(it,2,1);match&&effects==='rTypeErrornvvr';",
+        null,
+    );
+    try std.testing.expect(value.boolean);
+}
+
+test "Iterator includes shares SameValueZero and drains Infinity without close" {
+    var vm: State = .{};
+    const value = try vm.run(
+        "let a=[NaN,-0,2n].values();let one=a.includes(NaN)&&a.includes(0)&&a.includes(2n);" ++
+            "let i=0,r=0;let it={next(){i++;return {value:1,done:i>2}},return(){r++;return {}}};" ++
+            "let missed=Iterator.prototype.includes.call(it,1,Infinity);one&&!missed&&i===3&&r===0;",
+        null,
+    );
+    try std.testing.expect(value.boolean);
 }

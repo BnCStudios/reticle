@@ -14788,6 +14788,7 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
     if (!takeStepPadding(&shell, 4, 4, 4, 4)) return error.UnprovedStepsCodeStyle;
     const shell_color = shell.background_color orelse return error.UnprovedStepsCodeStyle;
     shell.background_color = null;
+    const shell_radii = try takeStepUniformRadius(&shell);
     try badgeNeutralStyle(shell);
     var header = computed[13].style;
     if (!takeStepPadding(&header, 2, 12, 6, 12)) return error.UnprovedStepsCodeStyle;
@@ -14805,6 +14806,7 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
     port.margin_bottom = null;
     port.margin_left = null;
     port.margin_right = null;
+    const port_radii = try takeStepUniformRadius(&port);
     try badgeNeutralStyle(port);
     var code = computed[15].style;
     if (code.white_space != .pre or code.flex_grow != 1 or code.flex_shrink != 0 or code.display != .block) return error.UnprovedStepsCodeStyle;
@@ -14861,8 +14863,9 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
     const cr = try step_code.produce(cspec, &code_lines, .{ .ctx = &fonts, .advance = StepFonts.codeAdvance }, &code_pos);
     if (cr.natural_block > cbox.height or dr.natural_block > dbox.height) return fail;
     const overflow = cr.scroll_inline > cr.scrollport.w;
-    if (overflow and opt.scroll_y != 0) return fail;
-    const clipped_lines = if (overflow) [2]step_code.Rect{
+    const clip_glyphs = overflow or !cascade.PaintRadius.squareAll(port_radii);
+    if ((clip_glyphs or !cascade.PaintRadius.squareAll(shell_radii)) and opt.scroll_y != 0) return fail;
+    const clipped_lines = if (clip_glyphs) [2]step_code.Rect{
         try step_code.visibleLine(cr, code_pos[0]), try step_code.visibleLine(cr, code_pos[1]),
     } else undefined;
 
@@ -14888,6 +14891,8 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
         10 => port_color,
         else => null,
     });
+    out.boxes[8].radii = shell_radii;
+    out.boxes[10].radii = port_radii;
     out.result = .{ .boxes_written = boxset.len, .lines_written = 0, .document_height = layout.ceilPx(grid.block_size) };
     out.canvas_color = canvas;
     try stepWriteLeaf(out, 2, boxset[2], computed[6], text[6].?.bytes, &fonts, 0, 0);
@@ -14898,7 +14903,7 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
     try stepWriteLeaf(out, 9, boxset[9], computed[13], text[13].?.bytes, &fonts, 12 * step_p, 2 * step_p);
     for (12..14, 16..18, 0..2) |slot, source, i| {
         try stepWriteLeaf(out, slot, boxset[slot], computed[source], text[source].?.bytes, &fonts, 0, 0);
-        if (overflow) {
+        if (clip_glyphs) {
             const r = boxset[10];
             out.boxes[slot].line_scroll_clip = .{ .port_slot = 10, .viewport = .{ .x = r[0], .y = r[1], .w = r[2], .h = r[3] } };
             const v = codeRect(cbox, clipped_lines[i]);
@@ -14949,6 +14954,24 @@ fn takeStepPadding(s: *cascade.Style, t: u32, r: u32, b: u32, l: u32) bool {
     s.padding_bottom = null;
     return true;
 }
+/// This authored scope has border=0. Limit the scrollport/shell to the
+/// circular uniform absolute-radius cohort. Retain all four computed values.
+fn takeStepUniformRadius(s: *cascade.Style) !cascade.PaintRadius.Specified {
+    const radii = s.paintRadii();
+    if (radii[0].x != .px) return error.UnprovedStepsCodeStyle;
+    const r = radii[0].x.px;
+    for (radii) |pair| {
+        if (pair.x != .px or pair.y != .px or pair.x.px != r or pair.y.px != r or
+            !std.math.isFinite(r) or r < 0 or r != @trunc(r))
+            return error.UnprovedStepsCodeStyle;
+    }
+    s.border_top_left_radius = null;
+    s.border_top_right_radius = null;
+    s.border_bottom_right_radius = null;
+    s.border_bottom_left_radius = null;
+    return radii;
+}
+
 fn stepFrameBox(out: *Frame, slot: usize, id: u16, r: StepRect, bg: ?cascade.Color) void {
     const h = layout.HorizontalGeometry{ .x_px64 = r[0], .width_px64 = r[2], .content_px64 = r[2] };
     const v = layout.VerticalGeometry{ .y_64 = r[1], .height_64 = r[3] };

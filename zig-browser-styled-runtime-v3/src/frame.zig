@@ -792,9 +792,23 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             const v = layout.VerticalGeometry{ .y_64 = r.y, .height_64 = r.h };
             if (host.source_node >= item.source_node or r.w == 0 or r.h == 0 or r.x != h.x_px64 or r.w != h.width_px64 or
                 !std.meta.eql(h.project(v), host.geometry.rect) or host.geometry.visible == null or
-                !std.meta.eql(host.geometry.visible.?, host.geometry.rect) or !cascade.PaintRadius.squareAll(host.radii))
+                !std.meta.eql(host.geometry.visible.?, host.geometry.rect) or host.border_width != 0 or host.border_edges != null or
+                host.geometry.actionable or host.hidden_box_paint or host.opacity != 1)
                 return error.UnsupportedOwnedScrollGlyphClip;
-            try addEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = .{ r.x, r.y, r.w, r.h } });
+            var glyph_clip: ScrollGlyphClip = .{ .box = .{ r.x, r.y, r.w, r.h } };
+            if (!cascade.PaintRadius.squareAll(host.radii)) {
+                // Use the same device-snapped boundary and collision scaling
+                // as this PRE's painted border-box contour. With border=0
+                // that contour is also the actual padding edge used to clip.
+                const b = host.geometry.rect;
+                const used = try cascade.PaintRadius.resolve(host.radii, @floatFromInt(b.width), @floatFromInt(b.height));
+                for (used) |corner| if (corner.x != used[0].x or corner.y != used[0].x)
+                    return error.UnsupportedOwnedScrollGlyphClip;
+                if (used[0].x <= 0 or r.y % 64 != 0 or r.h % 64 != 0)
+                    return error.UnsupportedOwnedScrollGlyphClip;
+                glyph_clip = .{ .box = .{ b.x * 64, b.y * 64, b.width * 64, b.height * 64 }, .radius = used[0].x };
+            }
+            try addEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = glyph_clip });
             decorated = true;
         }
         for (page.lines[box.first_line..][0..box.line_count]) |line| {
@@ -1065,6 +1079,7 @@ const SvgPaint = struct {
     scroll_y: u32,
 };
 const OrderedPlate = struct { bounds: backdrop_witness.Rect, ink: intake.NativeOrderedPlate };
+const ScrollGlyphClip = struct { box: [4]u32, radius: f64 = 0 };
 const PaintMaterial = union(enum) {
     root_uniform_backdrop: RootUniformBackdrop,
     card_raster: struct { pixels: []const [4]u8, width: u16, height: u16, dest: layout.OwnedGridCard.Rect, scroll: u32 },
@@ -1086,7 +1101,7 @@ const PaintMaterial = union(enum) {
     rounded: RoundedPaint,
     underline: Underline,
     open_rounded_svg_group: SvgPaint,
-    open_scroll_glyph_clip: [4]u32,
+    open_scroll_glyph_clip: ScrollGlyphClip,
     close_scroll_glyph_clip,
     open_group: f64,
     close_group,
@@ -2621,7 +2636,8 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     }
                     try w.writeAll("\"/>\n");
                 },
-                .open_scroll_glyph_clip => |r| {
+                .open_scroll_glyph_clip => |clip_scope| {
+                    const r = clip_scope.box;
                     if (in_group or in_scroll_clip) return error.UnsupportedOwnedScrollGlyphClip;
                     in_scroll_clip = true;
                     try w.print("<clipPath id=\"scroll-glyph-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"", .{p});
@@ -2632,7 +2648,9 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writePoint64(w, r[2]);
                     try w.writeAll("\" height=\"");
                     try writePoint64(w, r[3]);
-                    try w.print("\"/></clipPath><g data-kind=\"owned-scroll-glyph-clip\" clip-path=\"url(#scroll-glyph-{d})\">\n", .{p});
+                    try w.writeByte('"');
+                    if (clip_scope.radius != 0) try w.print(" rx=\"{d:.6}\"", .{clip_scope.radius});
+                    try w.print("/></clipPath><g data-kind=\"owned-scroll-glyph-clip\" clip-path=\"url(#scroll-glyph-{d})\">\n", .{p});
                 },
                 .close_scroll_glyph_clip => {
                     if (!in_scroll_clip) return error.UnsupportedOwnedScrollGlyphClip;
