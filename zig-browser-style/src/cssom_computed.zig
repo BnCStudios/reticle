@@ -95,6 +95,9 @@ pub const Context = struct {
     target_sibling_count: ?u32 = null,
     target_parent: []const u8 = "body",
     target_ancestry: []const []const u8 = &.{},
+    /// A real direct HTML parent in the ordinary horizontal flow profile.
+    /// No used dimensions are supplied; the parent CSS winner resolves below.
+    ordinary_flow_parent_tag: ?enum { div, section, article, main } = null,
     setup: []const Declaration = &.{},
     inline_history: []const Extra.Inline = &.{},
     preferred_color_scheme: Scheme.Scheme = .light,
@@ -518,8 +521,22 @@ fn isAbsolute(value: []const u8) bool {
 /// width and handles a positioned descendant skipping static ancestors.
 fn containingInline(ctx: Context, path: Path, lengths: values.LengthContext) Fault!?f64 {
     const target = path.count - 1;
-    const target_position = winning(ctx, path, target, "position", null) orelse return null;
-    if (!isAbsolute(target_position)) return null;
+    const target_position = winning(ctx, path, target, "position", null) orelse "static";
+    if (!isAbsolute(target_position)) {
+        if (ctx.ordinary_flow_parent_tag == null) return null;
+        if (target < 3 or !same(target_position, "static") or !same(ctx.target_tag, "div"))
+            return error.Unsupported;
+        const parent = target - 1;
+        // Setup admits only ordinary style declarations in this scope.
+        // Reuse the width winner; never borrow measured dimensions or
+        // resolve a percentage against the target's own width.
+        if (winning(ctx, path, parent, "will-change", null)) |hint|
+            if (!same(input(hint), "auto")) return error.Unsupported;
+        if (winning(ctx, path, parent, "position", null)) |position|
+            if (word(input(position), "static relative") == null) return error.Unsupported;
+        const width = winning(ctx, path, parent, "width", null) orelse return error.Unsupported;
+        return explicitPx(width) orelse return error.Unsupported;
+    }
     var index = target;
     while (index > 1) {
         index -= 1;
@@ -1173,4 +1190,23 @@ test "shadow lengths compute on the declaring node and current color resolves on
     try check("box-shadow", "1px 2px inset, red -3px 4px calc(1px - 5px) -2px", .{}, "rgb(0, 0, 0) 1px 2px 0px 0px inset, rgb(255, 0, 0) -3px 4px 0px -2px");
     try std.testing.expectEqual(Status.invalid, computed("box-shadow", "1px 2px -3px", .{}).status);
     try std.testing.expectEqual(Status.invalid, computed("box-shadow", "10% 0", .{}).status);
+}
+
+
+test "ordinary direct block resolves percentage margins and padding from real parent content width" {
+    const cx: Context = .{ .target_parent = "parent", .target_ancestry = &.{"parent"}, .ordinary_flow_parent_tag = .div, .setup = &.{
+        .{ .selector = "#parent", .property = "width", .value = "200px" },
+        .{ .selector = "#target", .property = "width", .value = "0px" },
+        .{ .selector = "#target", .property = "font-size", .value = "40px" },
+    } };
+    try check("margin", "30%", cx, "60px");
+    try check("margin-top", "calc(10% - 0.25em)", cx, "10px");
+    try check("padding", "5% 10%", cx, "10px 20px");
+    var no_parent = cx;
+    no_parent.ordinary_flow_parent_tag = null;
+    try std.testing.expectEqual(Status.unsupported, computed("margin", "30%", no_parent).status);
+    var wrong_basis = cx;
+    wrong_basis.setup = &.{.{ .selector = "#target", .property = "width", .value = "200px" }};
+    try std.testing.expectEqual(Status.unsupported, computed("margin", "30%", wrong_basis).status);
+    try std.testing.expectEqual(Status.unsupported, computed("margin", "auto", cx).status);
 }

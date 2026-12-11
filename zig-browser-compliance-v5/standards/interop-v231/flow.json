@@ -1,0 +1,470 @@
+{
+  "probe_sha256": "89a7016fde16434ff0b76a814a61e5dc7d477065e5007368eef28eb72bee66d7",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "fixtures": {
+    "/css/css-box/parsing/margin-computed.html": {
+      "source_sha256": "52dfba406e197e1d5c5145fb9b9d537c59edd41ab7f975e9abcfe5535761213e",
+      "reference": {
+        "status": 0,
+        "results": [
+          {
+            "name": "Property margin value '10px'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property margin value '10px 20px 30px 40px'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property margin value 'calc(0.5em + 10px)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property margin value '30%'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property margin-top value '10px'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property margin-right value '20px'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property margin-bottom value '30px'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property margin-left value '40px'",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "operations": [
+        {
+          "args": [
+            "margin",
+            "10px"
+          ],
+          "flat": [
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            }
+          ],
+          "inlineHistory": [],
+          "unsupported": false,
+          "serialized": "10px",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px",
+            "computed_roundtrip": "10px"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "margin",
+            "10px 20px 30px 40px"
+          ],
+          "flat": [
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "margin-top",
+              "value": "10px"
+            },
+            {
+              "property": "margin-right",
+              "value": "10px"
+            },
+            {
+              "property": "margin-bottom",
+              "value": "10px"
+            },
+            {
+              "property": "margin-left",
+              "value": "10px"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px 20px 30px 40px",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px 20px 30px 40px",
+            "computed_roundtrip": "10px 20px 30px 40px"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "margin",
+            "calc(0.5em + 10px)",
+            "30px"
+          ],
+          "flat": [
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "margin-top",
+              "value": "10px"
+            },
+            {
+              "property": "margin-right",
+              "value": "20px"
+            },
+            {
+              "property": "margin-bottom",
+              "value": "30px"
+            },
+            {
+              "property": "margin-left",
+              "value": "40px"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "30px",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "30px",
+            "computed_roundtrip": "30px"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "margin",
+            "30%",
+            "60px"
+          ],
+          "flat": [
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "margin-top",
+              "value": "30px"
+            },
+            {
+              "property": "margin-right",
+              "value": "30px"
+            },
+            {
+              "property": "margin-bottom",
+              "value": "30px"
+            },
+            {
+              "property": "margin-left",
+              "value": "30px"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "60px",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "60px",
+            "computed_roundtrip": "60px"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "margin-top",
+            "10px"
+          ],
+          "flat": [
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "margin-top",
+              "value": "0px"
+            },
+            {
+              "property": "margin-right",
+              "value": "0px"
+            },
+            {
+              "property": "margin-bottom",
+              "value": "0px"
+            },
+            {
+              "property": "margin-left",
+              "value": "0px"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px",
+            "computed_roundtrip": "10px"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "margin-right",
+            "20px"
+          ],
+          "flat": [
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "margin-right",
+              "value": "0px"
+            },
+            {
+              "property": "margin-bottom",
+              "value": "0px"
+            },
+            {
+              "property": "margin-left",
+              "value": "0px"
+            },
+            {
+              "property": "margin-top",
+              "value": "0px"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "20px",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "20px",
+            "computed_roundtrip": "20px"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "margin-bottom",
+            "30px"
+          ],
+          "flat": [
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "margin-bottom",
+              "value": "0px"
+            },
+            {
+              "property": "margin-left",
+              "value": "0px"
+            },
+            {
+              "property": "margin-top",
+              "value": "0px"
+            },
+            {
+              "property": "margin-right",
+              "value": "0px"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "30px",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "30px",
+            "computed_roundtrip": "30px"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "margin-left",
+            "40px"
+          ],
+          "flat": [
+            {
+              "selector": "#parent",
+              "property": "width",
+              "value": "200px"
+            },
+            {
+              "selector": "#target",
+              "property": "width",
+              "value": "0px"
+            },
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "margin-left",
+              "value": "0px"
+            },
+            {
+              "property": "margin-top",
+              "value": "0px"
+            },
+            {
+              "property": "margin-right",
+              "value": "0px"
+            },
+            {
+              "property": "margin-bottom",
+              "value": "0px"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "40px",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "40px",
+            "computed_roundtrip": "40px"
+          },
+          "match": true
+        }
+      ],
+      "qualifies": true,
+      "requests": [
+        [
+          "/css/css-box/parsing/margin-computed.html",
+          "52dfba406e197e1d5c5145fb9b9d537c59edd41ab7f975e9abcfe5535761213e"
+        ],
+        [
+          "/resources/testharness.js",
+          "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+        ],
+        [
+          "/resources/testharnessreport.js",
+          "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+        ],
+        [
+          "/css/support/computed-testcommon.js",
+          "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+        ]
+      ],
+      "unserved_requests": []
+    }
+  }
+}

@@ -1,0 +1,548 @@
+{
+  "probe": "89a7016fde16434ff0b76a814a61e5dc7d477065e5007368eef28eb72bee66d7",
+  "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "results": [
+    {
+      "property": "margin",
+      "author": "30%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "200px"
+        ],
+        [
+          "#target",
+          "width",
+          "0px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "40px"
+        ]
+      ],
+      "expected": "60px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "60px",
+        "computed_roundtrip": "60px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin-top",
+      "author": "30%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "320px"
+        ],
+        [
+          "#target",
+          "width",
+          "270px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "10px"
+        ]
+      ],
+      "expected": "96px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "96px",
+        "computed_roundtrip": "96px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin-right",
+      "author": "-25%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "360px"
+        ],
+        [
+          "#target",
+          "width",
+          "190px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "20px"
+        ]
+      ],
+      "expected": "-90px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "-90px",
+        "computed_roundtrip": "-90px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin-bottom",
+      "author": "10%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "100px"
+        ],
+        [
+          "#target",
+          "width",
+          "0px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "16px"
+        ]
+      ],
+      "expected": "10px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "10px",
+        "computed_roundtrip": "10px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin-left",
+      "author": "calc(25% + 1em)",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "250px"
+        ],
+        [
+          "#target",
+          "width",
+          "100px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "30px"
+        ]
+      ],
+      "expected": "92.5px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "92.5px",
+        "computed_roundtrip": "92.5px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin",
+      "author": "calc(-25% + 2px) 16.5px",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "225px"
+        ],
+        [
+          "#target",
+          "width",
+          "90px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "15px"
+        ]
+      ],
+      "expected": "-54.25px 16.5px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "-54.25px 16.5px",
+        "computed_roundtrip": "-54.25px 16.5px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin",
+      "author": "10% 20% 30% 40%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "250px"
+        ],
+        [
+          "#target",
+          "width",
+          "10px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "18px"
+        ]
+      ],
+      "expected": "25px 50px 75px 100px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "25px 50px 75px 100px",
+        "computed_roundtrip": "25px 50px 75px 100px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin",
+      "author": "25%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "0px"
+        ],
+        [
+          "#target",
+          "width",
+          "200px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "24px"
+        ]
+      ],
+      "expected": "0px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "0px",
+        "computed_roundtrip": "0px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin",
+      "author": "10.5% 2px",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "200px"
+        ],
+        [
+          "#target",
+          "width",
+          "10px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "24px"
+        ]
+      ],
+      "expected": "21px 2px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "21px 2px",
+        "computed_roundtrip": "21px 2px"
+      },
+      "match": true
+    },
+    {
+      "property": "margin",
+      "author": "3vw",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "180px"
+        ],
+        [
+          "#target",
+          "width",
+          "60px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "16px"
+        ]
+      ],
+      "expected": "24px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "24px",
+        "computed_roundtrip": "24px"
+      },
+      "match": true
+    },
+    {
+      "property": "padding",
+      "author": "10% 20%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "300px"
+        ],
+        [
+          "#target",
+          "width",
+          "150px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "20px"
+        ]
+      ],
+      "expected": "30px 60px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "30px 60px",
+        "computed_roundtrip": "30px 60px"
+      },
+      "match": true
+    },
+    {
+      "property": "padding-top",
+      "author": "5%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "240px"
+        ],
+        [
+          "#target",
+          "width",
+          "100px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "24px"
+        ]
+      ],
+      "expected": "12px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "12px",
+        "computed_roundtrip": "12px"
+      },
+      "match": true
+    },
+    {
+      "property": "padding-right",
+      "author": "calc(4% + 3px)",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "225px"
+        ],
+        [
+          "#target",
+          "width",
+          "0px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "16px"
+        ]
+      ],
+      "expected": "12px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "12px",
+        "computed_roundtrip": "12px"
+      },
+      "match": true
+    },
+    {
+      "property": "padding-bottom",
+      "author": "1em",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "540px"
+        ],
+        [
+          "#target",
+          "width",
+          "21px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "22px"
+        ]
+      ],
+      "expected": "22px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "22px",
+        "computed_roundtrip": "22px"
+      },
+      "match": true
+    },
+    {
+      "property": "padding-left",
+      "author": "35%",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "180px"
+        ],
+        [
+          "#target",
+          "width",
+          "80px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "24px"
+        ]
+      ],
+      "expected": "63px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "63px",
+        "computed_roundtrip": "63px"
+      },
+      "match": true
+    },
+    {
+      "property": "padding",
+      "author": "calc(20% - 40px)",
+      "setup": [
+        [
+          "#parent",
+          "width",
+          "100px"
+        ],
+        [
+          "#target",
+          "width",
+          "10px"
+        ],
+        [
+          "#target",
+          "font-size",
+          "16px"
+        ]
+      ],
+      "expected": "0px",
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "0px",
+        "computed_roundtrip": "0px"
+      },
+      "match": true
+    }
+  ],
+  "holds": [
+    {
+      "case": "no_block_witness",
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      }
+    },
+    {
+      "case": "no_definite_parent",
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      }
+    },
+    {
+      "case": "parent_percentage",
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      }
+    },
+    {
+      "case": "explicit_flex_parent",
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      }
+    },
+    {
+      "case": "inline_target",
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      }
+    },
+    {
+      "case": "automatic_margins",
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      }
+    }
+  ]
+}
