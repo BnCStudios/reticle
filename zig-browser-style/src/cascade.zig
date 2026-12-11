@@ -3485,6 +3485,7 @@ pub fn declarationEvidence(raw: []const u8) DeclarationEvidence {
     if (inspected.has_var) return .unproven;
     const bang = declarationImportantAt(value) catch return .unproven;
     const plain = if (bang) |i| trim(value[0..i]) else value;
+    if (Visual.property(name)) |property| if (definitelyInvalidBorder(property, plain)) return .rejected;
     return switch (@import("cssom_values.zig").specified(name, plain)) {
         .valid => .supported,
         .invalid => .rejected,
@@ -3522,6 +3523,11 @@ pub fn supportsDeclaration(raw: []const u8) bool {
     const syntax = @import("conditional_value.zig").inspect(raw[sep + 1 ..]) catch return false;
     if (vars.isName(name)) return true;
     if (!syntax.has_var and (definitelyInvalidBoxSize(name, trim(raw[sep + 1 ..])) catch return false)) return false;
+    if (!syntax.has_var) if (Visual.property(name)) |property| {
+        const raw_value = trim(raw[sep + 1 ..]);
+        const bang = declarationImportantAt(raw_value) catch return false;
+        if (definitelyInvalidBorder(property, if (bang) |i| trim(raw_value[0..i]) else raw_value)) return false;
+    };
     if (!syntax.has_var and std.mem.eql(u8, name, "flex")) {
         const raw_value = trim(raw[sep + 1 ..]);
         const important = declarationImportantAt(raw_value) catch return false;
@@ -4369,6 +4375,46 @@ fn parseBorderDraftEndpoint(raw: []const u8) ParseError!BorderDraftColor {
         .system => |system| .{.system=system},
         .color => |color| .{.color=color},
     };
+}
+
+// Recognize only definitely-invalid direct declarations. An unrepresented
+// but potentially valid component still reaches the normal strict parser.
+fn definitelyInvalidBorder(property: Visual.Property, raw: []const u8) bool {
+    if (property.group != .full and property.group != .width) return false;
+    var tokens: Visual.Tokens = .{ .raw = raw };
+    var count: usize = 0;
+    var components: u3 = 0;
+    var invalid = false;
+    const cap: usize = if (property.group == .full) 3 else if (property.logical) |logical| switch (logical) {
+        .inline_axis, .block_axis => 2,
+        else => 1,
+    } else if (property.side != null) 1 else 4;
+    while (tokens.next() catch return false) |part| {
+        if (isLineHeightWide(part)) return false;
+        count += 1;
+        invalid = invalid or count > cap;
+        const literal = font.parse(part);
+        const percent = literal != null and literal.?.unit == .percent;
+        const width = percent or Visual.borderWidth(part) != null;
+        invalid = invalid or percent;
+        if (property.group == .width) {
+            if (!width) return false;
+            continue;
+        }
+        const component: u3 = if (width)
+            1
+        else if (Visual.borderStyle(part) != null)
+            2
+        else if (parseBorderDraftEndpoint(part)) |_|
+            4
+        else |_| if (ColorCSSOM.isPaintFunction(part) and ColorCSSOM.specified(part) == .valid)
+            4
+        else
+            return false;
+        invalid = invalid or components & component != 0;
+        components |= component;
+    }
+    return invalid;
 }
 
 fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValue {
@@ -6633,6 +6679,7 @@ noinline fn parseOrdinaryLayout(declarations: *Declarations, name: []const u8, v
         return true;
     }
     if (Visual.property(name)) |property| {
+        if (!deferred and definitelyInvalidBorder(property, value)) return true;
         const legacy = try legacyBorder(declarations, property, value, deferred, important);
         if (!deferred) _ = try parseBorder(property, value);
         declarations.borders.add(property, value, deferred, important, !legacy, declarations.source_declaration);
@@ -8217,7 +8264,8 @@ test "border dot and dash styles stay distinct and unsupported edges fail closed
         try std.testing.expectEqual(BorderEdge{ .width = 1, .style = .dotted, .color = .{ .rgb = .{ .r = 0x12, .g = 0x34, .b = 0x56 } } }, edge);
     // Wavy is not a supported border line style; duplicates also refuse.
     try std.testing.expectError(error.UnsupportedValue, checkInline("border:1px wavy"));
-    try std.testing.expectError(error.UnsupportedValue, checkInline("border:1px dotted solid"));
+    try checkInline("border:1px dotted solid"); // definitely invalid; never an applied declaration
+    try std.testing.expectEqual(DeclarationEvidence.rejected, declarationEvidence("border:1px dotted solid"));
     const dashed = try parse("hr{border:1px dashed}");
     const dash_style = try dashed.compute(.{ .tag = "hr" });
     try std.testing.expectEqual(BorderEdge{ .width = 1, .style = .dashed }, dash_style.borders.?.get(.top));

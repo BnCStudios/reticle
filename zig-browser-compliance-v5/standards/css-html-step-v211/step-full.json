@@ -1,0 +1,224 @@
+{
+  "renderer": "5e0e4136224713100ca633ad230de3fbe8b4c2e88685f1018a2cb6141d4d4c3a",
+  "positive": {
+    "wide": {
+      "css": {
+        "marker": [
+          0,
+          0,
+          28,
+          28
+        ],
+        "shell": [
+          290.40625,
+          0,
+          333.59375,
+          116
+        ],
+        "port": [
+          294.40625,
+          32,
+          325.59375,
+          80
+        ],
+        "code": [
+          314.40625,
+          52,
+          285.59375,
+          40
+        ],
+        "row": [
+          0,
+          0,
+          624,
+          116
+        ],
+        "heading": [
+          52.015625,
+          0,
+          214.390625,
+          24
+        ],
+        "p": [
+          52.015625,
+          32,
+          214.390625,
+          84
+        ],
+        "a": [
+          78.921875,
+          92,
+          80.390625,
+          19
+        ],
+        "label": [
+          294.40625,
+          4,
+          325.59375,
+          28
+        ]
+      },
+      "native_bytes": 30845,
+      "trusted_underline": [
+        78.921875,
+        110.0,
+        80.390625,
+        1.0
+      ],
+      "chromium_underline_y": [
+        110
+      ],
+      "painted_non_space_source_bytes": 111,
+      "non_text_bbox": null
+    },
+    "wider": {
+      "css": {
+        "marker": [
+          0,
+          0,
+          28,
+          28
+        ],
+        "shell": [
+          386.40625,
+          0,
+          477.59375,
+          116
+        ],
+        "port": [
+          390.40625,
+          32,
+          469.59375,
+          80
+        ],
+        "code": [
+          410.40625,
+          52,
+          429.59375,
+          40
+        ],
+        "row": [
+          0,
+          0,
+          864,
+          116
+        ],
+        "heading": [
+          52.015625,
+          0,
+          310.390625,
+          24
+        ],
+        "p": [
+          52.015625,
+          32,
+          310.390625,
+          56
+        ],
+        "a": [
+          167.65625,
+          64,
+          80.390625,
+          19
+        ],
+        "label": [
+          390.40625,
+          4,
+          469.59375,
+          28
+        ]
+      },
+      "native_bytes": 30838,
+      "trusted_underline": [
+        167.65625,
+        82.0,
+        80.390625,
+        1.0
+      ],
+      "chromium_underline_y": [
+        82
+      ],
+      "painted_non_space_source_bytes": 111,
+      "non_text_bbox": null
+    },
+    "compact": {
+      "css": {
+        "marker": [
+          0,
+          0,
+          28,
+          28
+        ],
+        "shell": [
+          52,
+          84,
+          540,
+          116
+        ],
+        "port": [
+          56,
+          116,
+          532,
+          80
+        ],
+        "code": [
+          76,
+          136,
+          492,
+          40
+        ],
+        "row": [
+          0,
+          0,
+          592,
+          264
+        ],
+        "heading": [
+          52,
+          0,
+          540,
+          24
+        ],
+        "p": [
+          52,
+          32,
+          540,
+          28
+        ],
+        "a": [
+          480.875,
+          36,
+          80.390625,
+          19
+        ],
+        "label": [
+          56,
+          88,
+          532,
+          28
+        ]
+      },
+      "native_bytes": 30860,
+      "trusted_underline": [
+        480.875,
+        54.0,
+        80.390625,
+        1.0
+      ],
+      "chromium_underline_y": [
+        54
+      ],
+      "painted_non_space_source_bytes": 111,
+      "non_text_bbox": null
+    }
+  },
+  "negative": {
+    "missing link owner": "zig-styled-browser: UnsupportedFlexItem",
+    "unproved code clip": "zig-styled-browser: UnprovedStepsCodeStyle",
+    "wrong heading gap": "zig-styled-browser: UnprovedStepsDescriptionStyle",
+    "wrong span": "zig-styled-browser: UnprovedStepsCodeStyle",
+    "unproved horizontal overflow": "zig-styled-browser: UnprovedStepsSource",
+    "missing preserved space": "zig-styled-browser: UnsupportedFlexItem",
+    "foreign content": "zig-styled-browser: UnsupportedFlexItem"
+  }
+}

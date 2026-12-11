@@ -7709,6 +7709,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         transferRenderFrame(out, next);
         return;
     }
+    if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
+        fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
+        !prefs.navigation_links and prefs.text_metrics != null and
+        try standaloneStepTriplet(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
+    {
+        transferRenderFrame(out, next);
+        return;
+    }
     // Document-owned bounded storage avoids scaling the process stack with the style record.
     const plans = try allocator.alloc(Plan, planCapacity(prefs, options, authenticated_archive, fixed_stock_interaction, container_stage != null));
     defer allocator.free(plans);
@@ -14493,6 +14501,466 @@ noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator
 
 // Fully closed standalone source shape. The real archived steps Grid
 // needs its own independent collector; never mine a badge out of a page.
+const step_grid = @import("step_triplet_grid.zig");
+const step_code = @import("step_code_track.zig");
+const step_desc = @import("step_inline_description.zig");
+const step_p = layout.subpixels_per_px;
+const StepFonts = struct {
+    provider: TextMetricsProvider,
+    body: cascade.Computed,
+    anchor: cascade.Computed,
+    code: cascade.Computed,
+
+    fn shape(self: *const StepFonts, c: cascade.Computed, text: []const u8, pens: []PositionedAsciiGlyph) !layout.TextMetrics {
+        if (text.len == 0 or pens.len != text.len or text.len > 256 or !usedFontFeatures(c).isNormal() or
+            (c.style.letter_spacing orelse 0) != 0 or (c.style.font_variant_ligatures orelse .normal) != .normal)
+            return error.UnprovedStepsTypography;
+        var letters = false;
+        for (text) |ch| {
+            if (ch < ' ' or ch > '~') return error.UnprovedStepsTypography;
+            letters = letters or std.ascii.isAlphabetic(ch);
+        }
+        if (letters) {
+            const native = self.provider.position_local_ascii orelse return error.UnprovedStepsTypography;
+            const f = native(self.provider.ctx, .{ .family = c.style.font_family, .font_px = c.font_px, .weight = weightFor(c), .text = text }, pens) orelse return error.UnprovedStepsTypography;
+            return metricsWithLineHeight(c, f);
+        }
+        if (text.len != 1 or (text[0] != ' ' and text[0] != '.')) return error.UnprovedStepsTypography;
+        const metrics = try resolveTrustedMetrics(self.provider, c, text, false, false);
+        const w = metrics.face.advance(text[0]);
+        if (w == 0) return error.UnprovedStepsTypography;
+        pens[0] = .{ .draw_pen_65536 = 0, .layout_advance_64 = w };
+        return metrics;
+    }
+    fn width(self: *const StepFonts, c: cascade.Computed, text: []const u8) ?u32 {
+        var slots: [256]PositionedAsciiGlyph = undefined;
+        if (text.len > slots.len) return null;
+        _ = self.shape(c, text, slots[0..text.len]) catch return null;
+        var sum: u32 = 0;
+        for (slots[0..text.len]) |p| sum = std.math.add(u32, sum, p.layout_advance_64) catch return null;
+        return sum;
+    }
+    fn descAdvance(raw: *const anyopaque, face: step_desc.Face, text: []const u8) ?u32 {
+        const self: *const StepFonts = @ptrCast(@alignCast(raw));
+        return self.width(if (face == .body_regular) self.body else self.anchor, text);
+    }
+    fn codeAdvance(raw: *const anyopaque, text: []const u8) ?u32 {
+        const self: *const StepFonts = @ptrCast(@alignCast(raw));
+        return self.width(self.code, text);
+    }
+};
+
+const StepMeasure = struct {
+    fonts: *const StepFonts,
+    d: step_desc.Context,
+    runs: []const step_desc.Run,
+    code: step_code.Source,
+    code_lines: []const step_code.Line,
+    badge_h: u32,
+
+    fn measure(raw: *const anyopaque, src: step_grid.Source, width: u32) ?u32 {
+        const self: *const StepMeasure = @ptrCast(@alignCast(raw));
+        return switch (src.role) {
+            .badge => self.badge_h,
+            .description => blk: {
+                var d = self.d;
+                d.width = width;
+                var lines: [8]step_desc.Line = undefined;
+                var fragments: [32]step_desc.Fragment = undefined;
+                const r = step_desc.format(d, self.runs, .{ .ctx = self.fonts, .at = StepFonts.descAdvance }, &lines, &fragments) catch return null;
+                break :blk r.natural_block;
+            },
+            .code => blk: {
+                var c = self.code;
+                c.used_inline = width;
+                var placed: [16]step_code.Placed = undefined;
+                const k = step_code.produce(c, self.code_lines, .{ .ctx = self.fonts, .advance = StepFonts.codeAdvance }, &placed) catch return null;
+                // Real overflow exists in the original, but not in this
+                // currently paintable cohort. Never silently broaden clip.
+                if (k.scroll_inline > k.scrollport.w) return null;
+                break :blk k.natural_block;
+            },
+        };
+    }
+};
+
+noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, provider: TextMetricsProvider, out: *Frame) !bool {
+    if (doc.nodes.len > 64 or opt.width > layout.max_viewport_axis or opt.height > layout.max_viewport_axis) return false;
+    const fail = error.UnprovedStepsSource;
+    // Closed document; cannot extract an authored-looking row from a page
+    // whose actual sibling contributors are still unimplemented.
+    const tags = [_][]const u8{ "html", "head", "style", "body", "section", "div", "div", "div", "h4", "p", "a", "div", "div", "div", "pre", "code", "span", "span" };
+    const parents = [_]?usize{ null, 0, 1, 0, 3, 4, 5, 4, 7, 7, 9, 4, 11, 12, 12, 14, 15, 15 };
+    var ids: [tags.len]u16 = undefined;
+    var n: usize = 0;
+    var text: [tags.len]?struct { source: u16, bytes: []const u8 } = @splat(null);
+    var pre: ?u16 = null;
+    var sep: ?u16 = null;
+    var suffix: ?u16 = null;
+    var step_href: ?[]const u8 = null;
+    for (doc.nodes, 0..) |node, idx| {
+        if (node.kind == .text) {
+            if (n >= 3 and node.parent == ids[2]) continue;
+            if (node.parent == null) {
+                if (dom.trim(node.value).len != 0) return false;
+                continue;
+            }
+            const slot = for (ids[0..n], 0..) |id, i| {
+                if (id == node.parent.?) break i;
+            } else return false;
+            if (slot == 9) {
+                if (n <= 10 and pre == null and dom.trim(node.value).len != 0) {
+                    pre = @intCast(idx);
+                    continue;
+                }
+                if (n <= 10 and sep == null and std.mem.eql(u8, node.value, " ")) {
+                    sep = @intCast(idx);
+                    continue;
+                }
+                if (n > 10 and suffix == null and std.mem.eql(u8, node.value, ".")) {
+                    suffix = @intCast(idx);
+                    continue;
+                }
+                return false;
+            }
+            if (dom.trim(node.value).len == 0) continue;
+            if (!isAny(tags[slot], &.{ "h4", "a", "div", "span" }) or (slot == 6 or slot == 13 or slot == 16 or slot == 17 or slot == 8 or slot == 10) == false or text[slot] != null)
+                return false;
+            text[slot] = .{ .source = @intCast(idx), .bytes = node.value };
+            continue;
+        }
+        if (n == tags.len or !dom.eq(node.value, tags[n]) or node.parent != (if (parents[n]) |par| @as(?u16, ids[par]) else null))
+            return false;
+        const element = indexes[idx].element orelse return false;
+        if (indexes[idx].attrs.hidden) return false;
+        for (element.attributes) |attr| {
+            if (n == 10 and dom.eq(attr.name, "href") and step_href == null) {
+                step_href = attr.value;
+                continue;
+            }
+            if (n == 1 or n == 2 or !isAny(attr.name, &.{ "class", "id", "style" })) return false;
+        }
+        ids[n] = @intCast(idx);
+        n += 1;
+    }
+    if (n != tags.len or pre == null or sep == null or suffix == null or step_href == null or
+        text[6] == null or text[8] == null or text[10] == null or text[13] == null or text[16] == null or text[17] == null) return false;
+    var computed: [tags.len]cascade.Computed = undefined;
+    for (ids, 0..) |id, i| {
+        if (i == 1 or i == 2) continue;
+        var generated: GeneratedBoxes = .{};
+        computed[i] = try compute(sheet, doc, indexes, id, if (parents[i]) |pa| computed[pa] else .{}, arena, alloc, .none, &generated, null);
+        if (generated.active() or generated.first_letter != null or computed[i].background_color_paint != null) return false;
+    }
+    var g = computed[4].style;
+    if (g.display != .grid or !stepColumns(g.grid_template_columns)) return false;
+    const width = g.width orelse return error.UnprovedStepsGridStyle;
+    if (width != .px or width.px < 180 or width.px > opt.width or g.flexGridColumnGap() != 24) return error.UnprovedStepsGridStyle;
+    const row_gap = g.row_gap orelse 0;
+    if (row_gap != 0 and row_gap != 40) return error.UnprovedStepsGridStyle;
+    g.display = null;
+    g.grid_template_columns = null;
+    g.width = null;
+    g.column_gap = null;
+    g.row_gap = null;
+    try badgeNeutralStyle(g);
+    try badgeNeutralStyle(computed[0].style);
+    var b = computed[3].style;
+    if (!zeroRowMargins(b) or b.margin_top == null or b.margin_bottom == null or b.margin_left == null or b.margin_right == null) return error.UnprovedStepsGridStyle;
+    b.margin_top = null;
+    b.margin_bottom = null;
+    b.margin_left = null;
+    b.margin_right = null;
+    const canvas = b.background_color orelse return error.UnprovedStepsGridStyle;
+    b.background_color = null;
+    try badgeNeutralStyle(b);
+    if (canvas.a != 255) return error.UnprovedStepsGridStyle;
+    try badgeNeutralStyle(computed[5].style);
+    var marker = computed[6].style;
+    if (!stepDimension(marker.width, 28) or fixedHeight(marker.height) != 28) return error.UnprovedStepsGridStyle;
+    const marker_color = marker.background_color orelse return error.UnprovedStepsGridStyle;
+    marker.width = null;
+    marker.height = null;
+    marker.background_color = null;
+    try badgeNeutralStyle(marker);
+
+    var d = computed[7].style;
+    const span = d.grid_column_start orelse return error.UnprovedStepsDescriptionStyle;
+    const end = d.grid_column_end orelse return error.UnprovedStepsDescriptionStyle;
+    if (span != .span or end != .span or end.span != span.span or (span.span != 2 and span.span != 5)) return error.UnprovedStepsDescriptionStyle;
+    const wide = span.span == 2;
+    d.grid_column_start = null;
+    d.grid_column_end = null;
+    try badgeNeutralStyle(d);
+    var h = computed[8].style;
+    if (h.margin_bottom == null or !stepMargin(h.margin_bottom, 8)) return error.UnprovedStepsDescriptionStyle;
+    // Each UA-default heading margin must be explicitly reset to zero.
+    if (h.margin_top == null or !cascade.MarginLength.isZero(h.margin_top) or !cascade.MarginLength.isZero(h.margin_left) or !cascade.MarginLength.isZero(h.margin_right)) return error.UnprovedStepsDescriptionStyle;
+    h.margin_top = null;
+    h.margin_bottom = null;
+    h.margin_left = null;
+    h.margin_right = null;
+    try badgeNeutralStyle(h);
+    var para = computed[9].style;
+    if (para.margin_top == null or para.margin_bottom == null or !zeroRowMargins(para)) return error.UnprovedStepsDescriptionStyle;
+    para.margin_top = null;
+    para.margin_bottom = null;
+    para.margin_left = null;
+    para.margin_right = null;
+    try badgeNeutralStyle(para);
+    var link_style = computed[10].style;
+    if (link_style.text_decoration_line != .underline or link_style.text_underline_offset == null or link_style.text_decoration_thickness == null or
+        link_style.text_underline_offset.? != .px or link_style.text_underline_offset.?.px != 3 or link_style.text_decoration_thickness.? != .px or link_style.text_decoration_thickness.?.px != 1 or
+        weightFor(computed[10]) <= weightFor(computed[9])) return error.UnprovedStepsDescriptionStyle;
+    const link_color = link_style.color orelse return error.UnprovedStepsDescriptionStyle;
+    link_style.text_decoration_line = null;
+    link_style.text_underline_offset = null;
+    link_style.text_decoration_thickness = null;
+    try badgeNeutralStyle(link_style);
+
+    var code_item = computed[11].style;
+    const cs = code_item.grid_column_start orelse return error.UnprovedStepsCodeStyle;
+    const ce = code_item.grid_column_end orelse return error.UnprovedStepsCodeStyle;
+    if (wide) {
+        if (cs != .span or ce != .span or cs.span != 3 or ce.span != 3 or !zeroRowMargins(code_item)) return error.UnprovedStepsCodeStyle;
+    } else {
+        if (cs != .line or cs.line != 1 or ce != .from_end or ce.from_end != 1 or row_gap != 0) return error.UnprovedStepsCodeStyle;
+        if (!stepMargin(code_item.margin_left, 52) or !stepMargin(code_item.margin_top, 24) or
+            !stepMargin(code_item.margin_bottom, 64) or !cascade.MarginLength.isZero(code_item.margin_right)) return error.UnprovedStepsCodeStyle;
+    }
+    code_item.grid_column_start = null;
+    code_item.grid_column_end = null;
+    code_item.margin_top = null;
+    code_item.margin_bottom = null;
+    code_item.margin_left = null;
+    code_item.margin_right = null;
+    try badgeNeutralStyle(code_item);
+    var shell = computed[12].style;
+    if (!takeStepPadding(&shell, 4, 4, 4, 4)) return error.UnprovedStepsCodeStyle;
+    const shell_color = shell.background_color orelse return error.UnprovedStepsCodeStyle;
+    shell.background_color = null;
+    try badgeNeutralStyle(shell);
+    var header = computed[13].style;
+    if (!takeStepPadding(&header, 2, 12, 6, 12)) return error.UnprovedStepsCodeStyle;
+    try badgeNeutralStyle(header);
+    var port = computed[14].style;
+    if (port.display != .flex or port.overflow_x != .auto or port.overflow_y != .auto or port.white_space != .pre or
+        port.margin_top == null or port.margin_bottom == null or !zeroRowMargins(port) or !takeStepPadding(&port, 20, 20, 20, 20)) return error.UnprovedStepsCodeStyle;
+    const port_color = port.background_color orelse return error.UnprovedStepsCodeStyle;
+    port.background_color = null;
+    port.display = null;
+    port.overflow_x = null;
+    port.overflow_y = null;
+    port.white_space = null;
+    port.margin_top = null;
+    port.margin_bottom = null;
+    port.margin_left = null;
+    port.margin_right = null;
+    try badgeNeutralStyle(port);
+    var code = computed[15].style;
+    if (code.white_space != .pre or code.flex_grow != 1 or code.flex_shrink != 0 or code.display != .block) return error.UnprovedStepsCodeStyle;
+    code.display = null;
+    code.white_space = null;
+    code.flex_grow = null;
+    code.flex_shrink = null;
+    try badgeNeutralStyle(code);
+    for ([_]usize{ 16, 17 }) |i| {
+        var row = computed[i].style;
+        if (row.display != .block or row.white_space != .pre or fixedHeight(row.min_height) != 20) return error.UnprovedStepsCodeStyle;
+        row.display = null;
+        row.white_space = null;
+        row.min_height = null;
+        try badgeNeutralStyle(row);
+    }
+
+    const fonts = StepFonts{ .provider = provider, .body = computed[9], .anchor = computed[10], .code = computed[15] };
+    if (computed[9].font_px != 14 or computed[10].font_px != 14 or !compatibleUsedStepLine(computed[9], 28) or
+        !compatibleUsedStepLine(computed[10], 28) or !compatibleUsedStepLine(computed[8], 24) or
+        !compatibleUsedStepLine(computed[13], 20) or !compatibleUsedStepLine(computed[16], 20) or !compatibleUsedStepLine(computed[17], 20) or
+        !compatibleUsedStepLine(computed[15], 20)) return false;
+    const runs = [4]step_desc.Run{
+        .{ .id = pre.?, .parent = ids[9], .text = doc.nodes[pre.?].value },
+        .{ .id = sep.?, .parent = ids[9], .text = doc.nodes[sep.?].value },
+        .{ .id = text[10].?.source, .parent = ids[10], .text = text[10].?.bytes, .face = .link_semibold },
+        .{ .id = suffix.?, .parent = ids[9], .text = doc.nodes[suffix.?].value },
+    };
+    const cl_0 = [_]step_code.Token{.{ .id = text[16].?.source, .text = text[16].?.bytes }};
+    const cl_1 = [_]step_code.Token{.{ .id = text[17].?.source, .text = text[17].?.bytes }};
+    const code_lines = [2]step_code.Line{
+        .{ .id = ids[16], .parent = ids[15], .tokens = &cl_0, .min_block_64 = 20 * step_p },
+        .{ .id = ids[17], .parent = ids[15], .tokens = &cl_1, .min_block_64 = 20 * step_p },
+    };
+    const tx = StepMeasure{ .fonts = &fonts, .d = .{ .item = ids[7], .heading = ids[8], .paragraph = ids[9], .anchor = ids[10], .width = 0, .heading_block = 24 * step_p, .heading_after = 8 * step_p, .line_strut = 28 * step_p, .underline = true, .underline_offset = 3 * step_p, .underline_thickness = step_p, .authored_href = step_href.? }, .runs = &runs, .code = .{ .item = ids[11], .shell = ids[12], .header = ids[13], .port = ids[14], .code = ids[15], .used_inline = 0, .shell_inline_pad = 4 * step_p, .shell_block_pad = 4 * step_p, .measured_header_block = (20 + 2 + 6) * step_p, .port_inline_pad = 20 * step_p, .port_block_pad = 20 * step_p, .line_strut = 20 * step_p, .no_soft_wrap = true, .true_overflow_auto = true }, .code_lines = &code_lines, .badge_h = 28 * step_p };
+    const items = [3]step_grid.Source{
+        .{ .id = ids[5], .role = .badge, .badge_intrinsic_inline = 28 * step_p },
+        .{ .id = ids[7], .role = .description, .authored = .{ .span = span.span } },
+        .{ .id = ids[11], .role = .code, .authored = if (wide) .{ .span = 3 } else .full, .margins = if (wide) .{} else .{ .start = 52 * step_p, .before = 24 * step_p, .after = 64 * step_p } },
+    };
+    var positions: [3]step_grid.Item = undefined;
+    const grid = step_grid.format(.{ .inline_size = width.px * step_p, .column_gap = 24 * step_p, .row_gap = row_gap * step_p, .mode = if (wide) .adjacent else .full_tail }, &items, .{ .ctx = &tx, .at = StepMeasure.measure }, &positions) catch return fail;
+    if (grid.block_size > opt.height * step_p) return false;
+    const dbox = positions[1].used;
+    const cbox = positions[2].used;
+    var dspec = tx.d;
+    dspec.width = dbox.width;
+    var lines: [8]step_desc.Line = undefined;
+    var frags: [32]step_desc.Fragment = undefined;
+    const dr = try step_desc.format(dspec, &runs, .{ .ctx = &fonts, .at = StepFonts.descAdvance }, &lines, &frags);
+    var cspec = tx.code;
+    cspec.used_inline = cbox.width;
+    var code_pos: [2]step_code.Placed = undefined;
+    const cr = try step_code.produce(cspec, &code_lines, .{ .ctx = &fonts, .advance = StepFonts.codeAdvance }, &code_pos);
+    if (cr.scroll_inline > cr.scrollport.w or cr.natural_block > cbox.height or dr.natural_block > dbox.height) return fail;
+
+    const desc_color = computed[9].style.color orelse cascade.systemRgb(.canvas_text, .light);
+    // Single source linked run stays in one measured line in this cohort.
+    // The source anchor remains passive (no hit/action token is issued).
+    const anchor = for (frags[0..dr.fragments]) |f| {
+        if (f.underline) break f;
+    } else return fail;
+    if (anchor.start != 0 or anchor.end != runs[2].text.len) return fail;
+    const marker_used = positions[0].used;
+    const root_box = StepRect{ 0, 0, width.px * step_p, grid.block_size };
+    const boxset = [14]StepRect{
+        root_box,                                                                       gridRect(marker_used),                        .{ marker_used.x, marker_used.y, 28 * step_p, 28 * step_p },
+        gridRect(dbox),                                                                 .{ dbox.x, dbox.y, dbox.width, 24 * step_p }, .{ dbox.x, dbox.y + 32 * step_p, dbox.width, dr.para_block },
+        .{ dbox.x + anchor.x, dbox.y + 32 * step_p + anchor.y, anchor.w, 28 * step_p }, gridRect(cbox),                               .{ cbox.x, cbox.y, cbox.width, cr.natural_block },
+        .{ cbox.x + 4 * step_p, cbox.y + 4 * step_p, cr.scrollport.w, 28 * step_p },    codeRect(cbox, cr.scrollport),                codeRect(cbox, cr.code),
+        codeRect(cbox, code_pos[0].box),                                                codeRect(cbox, code_pos[1].box),
+    };
+    for (boxset, ids[4..], 0..) |rect, id, i| stepFrameBox(out, i, id, rect, switch (i) {
+        2 => marker_color,
+        8 => shell_color,
+        10 => port_color,
+        else => null,
+    });
+    out.result = .{ .boxes_written = boxset.len, .lines_written = 0, .document_height = layout.ceilPx(grid.block_size) };
+    out.canvas_color = canvas;
+    try stepWriteLeaf(out, 2, boxset[2], computed[6], text[6].?.bytes, &fonts, 0, 0);
+    try stepWriteLeaf(out, 4, boxset[4], computed[8], text[8].?.bytes, &fonts, 0, 0);
+    try stepWriteParagraph(out, 5, boxset[5], &fonts, &runs, lines[0..dr.lines], frags[0..dr.fragments], desc_color, link_color);
+    if ((fonts.width(computed[13], text[13].?.bytes) orelse return error.UnprovedStepsTypography) + 24 * step_p > boxset[9][2])
+        return error.UnprovedStepsTypography;
+    try stepWriteLeaf(out, 9, boxset[9], computed[13], text[13].?.bytes, &fonts, 12 * step_p, 2 * step_p);
+    try stepWriteLeaf(out, 12, boxset[12], computed[16], text[16].?.bytes, &fonts, 0, 0);
+    try stepWriteLeaf(out, 13, boxset[13], computed[17], text[17].?.bytes, &fonts, 0, 0);
+    return true;
+}
+
+const StepRect = [4]u32;
+fn gridRect(r: step_grid.Rect) StepRect {
+    return .{ r.x, r.y, r.width, r.height };
+}
+fn codeRect(slot: step_grid.Rect, r: step_code.Rect) StepRect {
+    return .{ slot.x + r.x, slot.y + r.y, r.w, r.h };
+}
+fn stepColumns(optional: ?cascade.Grid.List) bool {
+    const cols = optional orelse return false;
+    if (cols.expandedLen() != 6 or cols.named_len != 0 or cols.subgrid or cols.auto_repeat != null or !cols.trackAt(0).auto_track) return false;
+    for (1..6) |i| {
+        const t = cols.trackAt(i);
+        if (t.unit != .px64 or t.minimum != 0 or t.flex != 1_000_000 or t.auto_track or t.min_content_track or t.minimum_is_auto or t.maximum != null) return false;
+    }
+    return true;
+}
+fn stepDimension(width: ?cascade.Width, w: u32) bool {
+    return if (width) |d| d == .px and d.px == w else false;
+}
+fn stepMargin(m: ?cascade.MarginLength, v: i32) bool {
+    return if (m) |l| l == .px and l.px == v else false;
+}
+fn compatibleUsedStepLine(c: cascade.Computed, px: u32) bool {
+    return if (c.style.line_height) |h| h == .px and h.px == @as(f64, @floatFromInt(px)) else false;
+}
+fn takeStepPadding(s: *cascade.Style, t: u32, r: u32, b: u32, l: u32) bool {
+    if (percentagePaddingFor(s.*).any() or !std.meta.eql(paddingFor(s.*, 0) orelse layout.Insets{}, layout.Insets{ .top = t, .right = r, .bottom = b, .left = l })) return false;
+    s.padding_left = null;
+    s.padding_right = null;
+    s.padding_top = null;
+    s.padding_bottom = null;
+    return true;
+}
+fn stepFrameBox(out: *Frame, slot: usize, id: u16, r: StepRect, bg: ?cascade.Color) void {
+    const h = layout.HorizontalGeometry{ .x_px64 = r[0], .width_px64 = r[2], .content_px64 = r[2] };
+    const v = layout.VerticalGeometry{ .y_64 = r[1], .height_64 = r[3] };
+    const rect = h.project(v);
+    out.boxes[slot] = .{ .geometry = .{ .id = @as(u32, id) + 1, .rect = rect, .visible = rect, .horizontal = h, .first_line = 0, .line_count = 0, .actionable = false }, .source_node = id, .control = false, .disabled = false, .color = null, .background_color = bg };
+    out.spans[slot] = .{};
+}
+fn stepAppendLabel(out: *Frame, text: []const u8) !usize {
+    if (text.len > out.labels.len - out.used) return error.InputLimit;
+    const start = out.used;
+    @memcpy(out.labels[start..][0..text.len], text);
+    out.used += text.len;
+    return start;
+}
+fn stepGlyphs(out: *Frame, base: usize, left: u32, slots: []const PositionedAsciiGlyph) !u32 {
+    var sum: u32 = 0;
+    for (slots, 0..) |glyph, i| {
+        if (glyph.substitute_glyph != 0) return error.UnprovedStepsTypography;
+        out.glyph_origins_64[base + i] = left + glyph.draw_pen_65536 / 1024;
+        out.glyph_draw_sub64[base + i] = @intCast(glyph.draw_pen_65536 % 1024);
+        sum = std.math.add(u32, sum, glyph.layout_advance_64) catch return error.UnprovedStepsTypography;
+    }
+    return sum;
+}
+fn stepPushLine(out: *Frame, slot: usize, top: u32, left: u32, w: u32, start: usize, end: usize, font: layout.TextMetrics) !void {
+    const n = out.result.lines_written;
+    if (n >= out.lines.len or start >= end) return error.LineCapacity;
+    const line_h = font.advanceY();
+    out.lines[n] = .{ .node_id = out.boxes[slot].geometry.id, .byte_start = start, .byte_end = end, .rect = .{ .x = left / 64, .y = top / 64, .width = layout.ceilPx(left % 64 + w), .height = layout.ceilPx(line_h) }, .font = .{ .face_id = font.face.face_id, .font_px = font.font_px, .baseline_64 = @as(i64, top) + (try measuredAtomicStrut(font)).above, .x_64 = left, .top_64 = top, .advance_64 = w, .line_height_64 = line_h } };
+    out.result.lines_written += 1;
+}
+fn stepWriteLeaf(out: *Frame, slot: usize, rect: StepRect, style: cascade.Computed, text: []const u8, fonts: *const StepFonts, indent: u32, inset: u32) !void {
+    var pens: [256]PositionedAsciiGlyph = undefined;
+    if (text.len > pens.len) return error.UnprovedStepsTypography;
+    const f = try fonts.shape(style, text, pens[0..text.len]);
+    const label = try stepAppendLabel(out, text);
+    const w = try stepGlyphs(out, label, rect[0] + indent, pens[0..text.len]);
+    if (w + indent > rect[2] or f.advanceY() + inset > rect[3]) return error.UnprovedStepsTypography;
+    out.spans[slot] = .{ .start = label, .len = text.len };
+    out.boxes[slot].geometry.first_line = out.result.lines_written;
+    out.boxes[slot].geometry.line_count = 1;
+    out.boxes[slot].color = style.style.color orelse cascade.systemRgb(.canvas_text, .light);
+    try stepPushLine(out, slot, rect[1] + inset, rect[0] + indent, w, 0, text.len, f);
+}
+fn stepWriteParagraph(out: *Frame, slot: usize, rect: StepRect, fonts: *const StepFonts, runs: []const step_desc.Run, lines: []const step_desc.Line, frags: []const step_desc.Fragment, body: cascade.Color, link: cascade.Color) !void {
+    const base = out.used;
+    var positions: [8]usize = undefined;
+    var one: [1]PositionedAsciiGlyph = undefined;
+    const regular = try fonts.shape(fonts.body, " ", &one);
+    var actual_link = false;
+    for (runs, positions[0..runs.len]) |run, *pos| {
+        pos.* = try stepAppendLabel(out, run.text);
+        if (run.face == .link_semibold) {
+            var alt: [256]PositionedAsciiGlyph = undefined;
+            if (run.text.len > alt.len) return error.UnprovedStepsTypography;
+            const m = try fonts.shape(fonts.anchor, run.text, alt[0..run.text.len]);
+            if (m.face.face_id == regular.face.face_id or m.font_px != regular.font_px or
+                m.advanceY() != regular.advanceY() or (try measuredAtomicStrut(m)).above != (try measuredAtomicStrut(regular)).above)
+                return error.UnprovedStepsTypography;
+            try out.appendInlineGlyphFace(pos.*, pos.* + run.text.len, m.face.face_id, null);
+            try out.appendTextColor(pos.*, pos.* + run.text.len, link);
+            out.boxes[slot].inline_underline = .{ .start = pos.* - base, .end = pos.* - base + run.text.len, .color = link, .offset = .{ .px = 3 }, .thickness = .{ .px = 1 } };
+            actual_link = true;
+        }
+    }
+    if (!actual_link) return error.UnprovedStepsTypography;
+    out.spans[slot] = .{ .start = base, .len = out.used - base };
+    out.boxes[slot].geometry.first_line = out.result.lines_written;
+    out.boxes[slot].geometry.line_count = lines.len;
+    out.boxes[slot].color = body;
+    for (lines, 0..) |line, i| try stepPushLine(out, slot, rect[1] + @as(u32, @intCast(i)) * regular.advanceY(), rect[0], line.w, line.start, line.end, regular);
+    for (frags) |part| for (runs, positions[0..runs.len]) |run, at| {
+        if (run.id != part.id) continue;
+        const text = run.text[part.start..part.end];
+        var glyphs: [256]PositionedAsciiGlyph = undefined;
+        _ = try fonts.shape(if (part.face == .body_regular) fonts.body else fonts.anchor, text, glyphs[0..text.len]);
+        const w = try stepGlyphs(out, at + part.start, rect[0] + part.x, glyphs[0..text.len]);
+        if (w != part.w) return error.UnprovedStepsTypography;
+        break;
+    } else return error.UnprovedStepsSource;
+}
 noinline fn standaloneInterruptedBadge(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, provider: TextMetricsProvider, out: *Frame) !bool {
     if (doc.nodes.len > 40 or opt.width > layout.max_viewport_axis or opt.height > layout.max_viewport_axis) return false;
     const expected = [_][]const u8{ "html", "head", "style", "body", "div", "div", "div", "div", "div", "div" };
