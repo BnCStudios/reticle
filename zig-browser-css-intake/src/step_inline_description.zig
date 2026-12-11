@@ -1,23 +1,19 @@
-//! Bounded natural height and semantic run geometry for an ordinary
-//! description within a source-owned Grid item. Nothing is published to
-//! a frame/action ledger here. Units 1/64 CSS px.
 const std = @import("std");
-pub const Face = enum { body_regular, link_semibold };
+pub const Face = enum { body_regular, link_semibold, inline_code, emphasis_italic };
 pub const Run = struct { id: u32, parent: u32, text: []const u8, face: Face = .body_regular };
 pub const Context = struct {
     item: u32,
     heading: u32,
     paragraph: u32,
-    anchor: u32,
+    anchor: u32 = 0,
     width: u32,
     heading_block: u32,
     heading_after: u32,
     line_strut: u32,
-    /// Supplied by checked CSS, not inferred from being an anchor.
-    underline: bool,
-    underline_offset: u32,
-    underline_thickness: u32,
-    authored_href: []const u8,
+    underline: bool = false,
+    underline_offset: u32 = 0,
+    underline_thickness: u32 = 0,
+    authored_href: []const u8 = "",
 };
 pub const Measure = struct { ctx: *const anyopaque, at: *const fn (*const anyopaque, Face, []const u8) ?u32 };
 pub const Fragment = struct {
@@ -45,6 +41,7 @@ pub const Result = struct {
 pub const Error = error{ UnprovedSource, UnprovedText, Capacity, UnprovedMeasure };
 const max_bytes = 256;
 const cap = 32;
+
 fn size(raw: []const Run, start: usize, end: usize, measure: Measure) Error!u32 {
     var at: usize = 0;
     var w: u32 = 0;
@@ -61,11 +58,18 @@ fn size(raw: []const Run, start: usize, end: usize, measure: Measure) Error!u32 
 }
 
 pub fn format(c: Context, runs: []const Run, measure: Measure, lines: []Line, fragments: []Fragment) Error!Result {
-    if (c.item == 0 or c.heading <= c.item or c.paragraph <= c.heading or c.anchor <= c.paragraph or
-        c.width == 0 or c.width > 32768 * 64 or c.heading_block == 0 or c.line_strut == 0 or
-        !c.underline or c.underline_thickness == 0 or c.underline_offset >= c.line_strut or
-        !std.mem.startsWith(u8, c.authored_href, "https://")) return error.UnprovedSource;
-    if (runs.len == 0 or runs.len > 8) return error.Capacity;
+    const has_anchor = c.anchor != 0;
+    if (c.item == 0 or c.heading <= c.item or c.paragraph <= c.heading or
+        c.width == 0 or c.width > 32768 * 64 or c.heading_block == 0 or c.line_strut == 0)
+        return error.UnprovedSource;
+    if (has_anchor) {
+        if (c.anchor <= c.paragraph or !c.underline or c.underline_thickness == 0 or
+            c.underline_offset >= c.line_strut or !std.mem.startsWith(u8, c.authored_href, "https://"))
+            return error.UnprovedSource;
+    } else if (c.underline or c.authored_href.len != 0) {
+        return error.UnprovedSource;
+    }
+    if (runs.len == 0 or runs.len > 16) return error.Capacity;
     var ascii_boundaries: [max_bytes]bool = @splat(false);
     var bytes: usize = 0;
     var last = c.paragraph;
@@ -77,8 +81,11 @@ pub fn format(c: Context, runs: []const Run, measure: Measure, lines: []Line, fr
         switch (seg.face) {
             .body_regular => if (seg.parent != c.paragraph) return error.UnprovedSource,
             .link_semibold => {
-                if (!previous_space or saw_link or seg.parent != c.anchor or seg.id <= c.anchor) return error.UnprovedSource;
+                if (!has_anchor or !previous_space or saw_link or seg.parent != c.anchor or seg.id <= c.anchor) return error.UnprovedSource;
                 saw_link = true;
+            },
+            .inline_code, .emphasis_italic => {
+                if (seg.parent <= c.paragraph or seg.id <= seg.parent) return error.UnprovedSource;
             },
         }
         var i: usize = 0;
@@ -89,17 +96,18 @@ pub fn format(c: Context, runs: []const Run, measure: Measure, lines: []Line, fr
                 previous_space = true;
                 ascii_boundaries[bytes + i] = true;
                 i += 1;
-            } else if (std.ascii.isAlphanumeric(ch) or ch == '.') {
+            } else if (ch >= 0x21 and ch <= 0x7e) {
                 previous_space = false;
                 i += 1;
-            } else if (std.mem.startsWith(u8, seg.text[i..], "’")) {
+            } else if (std.mem.startsWith(u8, seg.text[i..], "\xe2\x80\x99")) {
                 previous_space = false;
                 i += 3;
             } else return error.UnprovedText;
         }
         bytes += seg.text.len;
     }
-    if (!saw_link or previous_space) return error.UnprovedSource;
+    if (has_anchor and !saw_link) return error.UnprovedSource;
+    if (previous_space) return error.UnprovedSource;
 
     var staged_lines: [8]Line = undefined;
     var staged_fragments: [cap]Fragment = undefined;
@@ -143,4 +151,49 @@ pub fn format(c: Context, runs: []const Run, measure: Measure, lines: []Line, fr
     @memcpy(lines[0..n], staged_lines[0..n]);
     @memcpy(fragments[0..frag], staged_fragments[0..frag]);
     return .{ .natural_block = total, .para_block = block, .lines = n, .fragments = frag, .anchor_source = c.anchor, .source_href = c.authored_href, .underline_offset = c.underline_offset, .underline_thickness = c.underline_thickness };
+}
+
+fn fixedMeasure(_: *const anyopaque, face: Face, text: []const u8) ?u32 {
+    const unit: u32 = switch (face) {
+        .body_regular => 8 * 64,
+        .link_semibold => 9 * 64,
+        .inline_code => 8 * 64,
+        .emphasis_italic => 8 * 64,
+    };
+    return @intCast(text.len * unit);
+}
+
+test "step inline description supports anchorless inline code and emphasis runs and refuses invalid provenance" {
+    const ctx: Context = .{
+        .item = 1,
+        .heading = 2,
+        .paragraph = 3,
+        .width = 400 * 64,
+        .heading_block = 24 * 64,
+        .heading_after = 8 * 64,
+        .line_strut = 28 * 64,
+    };
+    const runs = [_]Run{
+        .{ .id = 4, .parent = 3, .text = "Install " },
+        .{ .id = 6, .parent = 5, .text = "`tailwindcss`", .face = .inline_code },
+        .{ .id = 7, .parent = 3, .text = " and " },
+        .{ .id = 9, .parent = 8, .text = "`@tailwindcss/vite`", .face = .inline_code },
+        .{ .id = 11, .parent = 10, .text = "(optional)", .face = .emphasis_italic },
+        .{ .id = 12, .parent = 3, .text = "." },
+    };
+    var lines: [8]Line = undefined;
+    var frags: [32]Fragment = undefined;
+    const r = try format(ctx, &runs, .{ .ctx = &ctx, .at = fixedMeasure }, &lines, &frags);
+    try std.testing.expectEqual(@as(u32, 0), r.anchor_source);
+    try std.testing.expect(r.lines >= 1);
+    try std.testing.expect(r.fragments >= runs.len);
+
+    var bad_ctx = ctx;
+    bad_ctx.authored_href = "https://example.com";
+    try std.testing.expectError(error.UnprovedSource, format(bad_ctx, &runs, .{ .ctx = &bad_ctx, .at = fixedMeasure }, &lines, &frags));
+
+    const bad_code = [_]Run{
+        .{ .id = 4, .parent = 3, .text = "`bad`", .face = .inline_code },
+    };
+    try std.testing.expectError(error.UnprovedSource, format(ctx, &bad_code, .{ .ctx = &ctx, .at = fixedMeasure }, &lines, &frags));
 }
