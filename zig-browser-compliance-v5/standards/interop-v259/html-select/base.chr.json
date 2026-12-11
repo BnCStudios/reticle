@@ -1,0 +1,4376 @@
+[
+  {
+    "context": "template",
+    "source": "<thead><tr><td>A<tbody><tr><td>B</tbody><tfoot><tr><td>C",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "thead",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        5,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        6,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tfoot",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        8,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        9,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        10,
+        "C",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "thead",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        5,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        6,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tfoot",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        8,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        9,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        10,
+        "C",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "template",
+    "source": "<td>A</td><tr><td>B</td></tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "template",
+    "source": "<tr><td>A</td></tr><p>B</p><tbody><tr><td>C",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "p",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        5,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        6,
+        "C",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "p",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        5,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        6,
+        "C",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "template",
+    "source": "<td>A</td>abc<b>B</b><td>C",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "abc",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "b",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "C",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "abc",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "b",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "C",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "template",
+    "source": "<col>keep<p>mark</p><col><template><b>T</b></template><col>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "template",
+    "source": "<caption>A</caption><colgroup>text<col></colgroup><tr><td>B",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "caption",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        null,
+        "text",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        6,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        7,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        8,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "caption",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        null,
+        "text",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        6,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        7,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        8,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<p>a<template><b>b</b></template>c<div>d</div>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "p",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "a",
+        null,
+        []
+      ],
+      [
+        "element",
+        0,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "c",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "d",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "p",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "a",
+        null,
+        []
+      ],
+      [
+        "element",
+        0,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "c",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "d",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<table><template><tr><td>A</template><tr><td>B</table>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<table>A<template><tr><td>B</template>C<tr><td>D</table>E",
+    "equal": true,
+    "chromium": [
+      [
+        "text",
+        null,
+        "AC",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "D",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "E",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "text",
+        null,
+        "AC",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "D",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "E",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<section><form><template><form id=i><input></form></template><input></form>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "section",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "form",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "input",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "section",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "form",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "input",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<table><tbody><template><td>T</template><tr><td>X</td></tr></tbody></table>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "X",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "X",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<p>A&#0;B&#13;C&amp;D<fallback>x</fallback>E",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "p",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A�B\rC&D",
+        null,
+        []
+      ],
+      [
+        "element",
+        0,
+        "fallback",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "x",
+        null,
+        []
+      ],
+      [
+        "text",
+        0,
+        "E",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "p",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A�B\rC&D",
+        null,
+        []
+      ],
+      [
+        "element",
+        0,
+        "fallback",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "x",
+        null,
+        []
+      ],
+      [
+        "text",
+        0,
+        "E",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<div>A<!--B-->C</div><div>D&amp;E&#65;&#x42;</div>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "text",
+        0,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "D&EAB",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "text",
+        0,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "D&EAB",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<div>A<!---->B</div><pre>\nC</pre><textarea>\nD</textarea>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "text",
+        0,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "pre",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "textarea",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "D",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        "A",
+        null,
+        []
+      ],
+      [
+        "text",
+        0,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "pre",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "textarea",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "D",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "tbody",
+    "source": "A<b>B</b>C<tr><td>D<div>E</div></td></tr>F",
+    "equal": true,
+    "chromium": [
+      [
+        "text",
+        null,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "b",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "B",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "D",
+        null,
+        []
+      ],
+      [
+        "element",
+        5,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        7,
+        "E",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "F",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "text",
+        null,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "b",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "B",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "D",
+        null,
+        []
+      ],
+      [
+        "element",
+        5,
+        "div",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        7,
+        "E",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "F",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "tr",
+    "source": "A<b>B</b>C<td>D</td>Text<td>E</td>F",
+    "equal": true,
+    "chromium": [
+      [
+        "text",
+        null,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "b",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "B",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "D",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "Text",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        7,
+        "E",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "F",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "text",
+        null,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "b",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "B",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "D",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "Text",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        7,
+        "E",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "F",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "select",
+    "source": "B<option>A</option><input value=x><p>C</p><option>D</option>",
+    "equal": true,
+    "chromium": [
+      [
+        "text",
+        null,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "option",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "input",
+        "http://www.w3.org/1999/xhtml",
+        [
+          [
+            "value",
+            null,
+            "x"
+          ]
+        ]
+      ],
+      [
+        "element",
+        null,
+        "p",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "option",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        6,
+        "D",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "text",
+        null,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "option",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "input",
+        "http://www.w3.org/1999/xhtml",
+        [
+          [
+            "value",
+            null,
+            "x"
+          ]
+        ]
+      ],
+      [
+        "element",
+        null,
+        "p",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "C",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "option",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        6,
+        "D",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "select",
+    "source": "<hr>one<optgroup><option>A<hr>two<option>B</option></optgroup>",
+    "equal": false,
+    "chromium": [
+      [
+        "element",
+        null,
+        "hr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        null,
+        "one",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "optgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "option",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        3,
+        "hr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "two",
+        null,
+        []
+      ],
+      [
+        "element",
+        2,
+        "option",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        7,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "hr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        null,
+        "one",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "optgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "option",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "hr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        null,
+        "two",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "option",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        7,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "table",
+    "source": "x<caption>Title</caption>y<colgroup><col></colgroup>z<tbody><tr><td>X",
+    "equal": true,
+    "chromium": [
+      [
+        "text",
+        null,
+        "x",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "caption",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "Title",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "y",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        null,
+        "z",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        7,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        8,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        9,
+        "X",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "text",
+        null,
+        "x",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "caption",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "Title",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "y",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        null,
+        "z",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        7,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        8,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        9,
+        "X",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "table",
+    "source": "<template><td>A</template><col><tbody>B<tr><td>C",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "C",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "template",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        5,
+        "C",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "table",
+    "source": "<tbody> \n<tr><td>C</td></tr></tbody>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        " \n",
+        null,
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "C",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        0,
+        " \n",
+        null,
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        3,
+        "C",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "table",
+    "source": "<tbody>A<tr>B<td>C</td></tr>X</tbody>Y",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "C",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "ABXY",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "C",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "ABXY",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "table",
+    "source": "<tbody><b>A</b><tr><td>B</td></tr></tbody>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "b",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "A",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "B",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "b",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "A",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "table",
+    "source": "<tbody><tr><td><table><tbody>N<tr><td>I</td></tr></tbody></table></td></tr></tbody>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "N",
+        null,
+        []
+      ],
+      [
+        "element",
+        2,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        5,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        6,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        7,
+        "I",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        2,
+        "N",
+        null,
+        []
+      ],
+      [
+        "element",
+        2,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        5,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        6,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        7,
+        "I",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "div",
+    "source": "<table><tbody>A<tr><td>B</td></tr></tbody></table>",
+    "equal": true,
+    "chromium": [
+      [
+        "text",
+        null,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "text",
+        null,
+        "A",
+        null,
+        []
+      ],
+      [
+        "element",
+        null,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        4,
+        "B",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "tbody",
+    "source": "<tr>A<td>B</td></tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "B",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "A",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "B",
+        null,
+        []
+      ],
+      [
+        "text",
+        null,
+        "A",
+        null,
+        []
+      ]
+    ],
+    "pinned": null
+  },
+  {
+    "context": "tr",
+    "source": "</tr><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests6.dat",
+      "sha256": "be16c74d2a9862283262968439c95b9bfce6182ea61055a3c886c28d14f3e01a",
+      "record": 34
+    }
+  },
+  {
+    "context": "tr",
+    "source": "</tbody></tfoot></thead><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests6.dat",
+      "sha256": "be16c74d2a9862283262968439c95b9bfce6182ea61055a3c886c28d14f3e01a",
+      "record": 35
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<caption><col><colgroup><tbody><tfoot><thead><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests6.dat",
+      "sha256": "be16c74d2a9862283262968439c95b9bfce6182ea61055a3c886c28d14f3e01a",
+      "record": 37
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "</table><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests6.dat",
+      "sha256": "be16c74d2a9862283262968439c95b9bfce6182ea61055a3c886c28d14f3e01a",
+      "record": 39
+    }
+  },
+  {
+    "context": "table",
+    "source": "</table><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests6.dat",
+      "sha256": "be16c74d2a9862283262968439c95b9bfce6182ea61055a3c886c28d14f3e01a",
+      "record": 44
+    }
+  },
+  {
+    "context": "table",
+    "source": "<table><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 9
+    }
+  },
+  {
+    "context": "table",
+    "source": "</table><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 10
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 11
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a><caption>a",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "caption",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "a",
+        null,
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "caption",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "text",
+        1,
+        "a",
+        null,
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 12
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a><colgroup><col>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "colgroup",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "col",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 13
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a><tbody><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 14
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a><tfoot><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tfoot",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tfoot",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 15
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a><thead><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "thead",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "thead",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 16
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 17
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a><th>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "th",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "th",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 18
+    }
+  },
+  {
+    "context": "table",
+    "source": "<a><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 19
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<caption><a>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 38
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<col><a>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 39
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<colgroup><a>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 40
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<tbody><a>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 41
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<tfoot><a>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 42
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<thead><a>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 43
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "</table><a>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 44
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<a><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 45
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<a><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 46
+    }
+  },
+  {
+    "context": "tbody",
+    "source": "<td><table><tbody><a><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        1,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        4,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 47
+    }
+  },
+  {
+    "context": "tr",
+    "source": "</tr><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 48
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<td><table><a><tr></tr><tr>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "a",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        2,
+        "tbody",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        3,
+        "tr",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 49
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<caption><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 50
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<col><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 51
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<colgroup><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 52
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<tbody><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 53
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<tfoot><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 54
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<thead><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 55
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<tr><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 56
+    }
+  },
+  {
+    "context": "tr",
+    "source": "</table><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 57
+    }
+  },
+  {
+    "context": "tr",
+    "source": "<td><table></table><td>",
+    "equal": true,
+    "chromium": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "native": [
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        0,
+        "table",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ],
+      [
+        "element",
+        null,
+        "td",
+        "http://www.w3.org/1999/xhtml",
+        []
+      ]
+    ],
+    "pinned": {
+      "file": "tests_innerHTML_1.dat",
+      "sha256": "acb9f835119e302d33204f437d54637a84ae26608ccb7bc961c6f7f44202a44c",
+      "record": 58
+    }
+  }
+]

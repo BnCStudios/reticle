@@ -9711,6 +9711,12 @@ const Parser = struct {
         setUint32,
         setFloat32,
         setFloat64,
+        getFloat16,
+        setFloat16,
+        getBigInt64,
+        getBigUint64,
+        setBigInt64,
+        setBigUint64,
 
         fn callable(op: ByteOp) Value {
             return .{ .callable = CallableRef.method(ByteOp, op, CallableRef.byte_native_base) };
@@ -9736,8 +9742,10 @@ const Parser = struct {
         fn arity(op: ByteOp) f64 {
             return switch (op) {
                 .ArrayBuffer, .DataView, .isView,
-                .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64 => 1,
-                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64 => 2,
+                .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64,
+                .getFloat16, .getBigInt64, .getBigUint64 => 1,
+                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64,
+                .setFloat16, .setBigInt64, .setBigUint64 => 2,
                 else => 0,
             };
         }
@@ -9778,6 +9786,7 @@ const Parser = struct {
             const operations = [_]ByteOp{
                 .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64,
                 .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64,
+                .getFloat16, .setFloat16, .getBigInt64, .getBigUint64, .setBigInt64, .setBigUint64,
             };
             for (operations) |op|
                 try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii(op.functionName()), op.callable());
@@ -9856,6 +9865,38 @@ const Parser = struct {
         return .{ .object = object };
     }
 
+    fn byteToBigIntResidue(self: *Parser, value: Value) Error!u64 {
+        // Unlike the BigInt constructor, ToBigInt must reject JS Numbers.
+        // Standalone callable objects still lack full ToPrimitive backing.
+        if (value == .callable) return error.UnsupportedSyntax;
+        const primitive = try self.hostedOrdinaryPrimitive(value, .number);
+        return switch (primitive) {
+            .bigint => |ref| bigint_core.byteResidue64(try self.state.bigints.get(ref)),
+            .boolean => |flag| @intFromBool(flag),
+            .string => |text| blk: {
+                const ref = (try self.stringBigInt(text.slice())) orelse
+                    return self.raiseNativeException(.SyntaxError);
+                break :blk bigint_core.byteResidue64(try self.state.bigints.get(ref));
+            },
+            .number, .undefined, .null, .symbol => self.raiseNativeException(.TypeError),
+            .object, .callable => error.UnsupportedSyntax,
+        };
+    }
+
+    fn byteStoreValue(self: *Parser, op: ByteOp, value: Value) Error!u64 {
+        if (op == .setBigInt64 or op == .setBigUint64) return self.byteToBigIntResidue(value);
+        const number = try self.ordinaryNumber(value);
+        return switch (op) {
+            .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32 =>
+                @as(u32, @bitCast(toInt32(number))),
+            .setFloat16 => byte_store.encodeBinary16(number),
+            .setFloat32 => if (std.math.isNan(number)) 0x7fc00000 else
+                @as(u32, @bitCast(@as(f32, @floatCast(number)))),
+            .setFloat64 => if (std.math.isNan(number)) 0x7ff8000000000000 else @bitCast(number),
+            else => unreachable,
+        };
+    }
+
     fn byteCall(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         switch (op) {
@@ -9883,32 +9924,23 @@ const Parser = struct {
         }
         const offset = try self.byteToIndex(first);
         const writing = switch (op) {
-            .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64 => true,
+            .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64,
+            .setFloat16, .setBigInt64, .setBigUint64 => true,
             else => false,
         };
         const width: usize = switch (op) {
             .getInt8, .getUint8, .setInt8, .setUint8 => 1,
-            .getInt16, .getUint16, .setInt16, .setUint16 => 2,
+            .getInt16, .getUint16, .setInt16, .setUint16, .getFloat16, .setFloat16 => 2,
             .getInt32, .getUint32, .getFloat32, .setInt32, .setUint32, .setFloat32 => 4,
-            .getFloat64, .setFloat64 => 8,
+            .getFloat64, .setFloat64, .getBigInt64, .getBigUint64, .setBigInt64, .setBigUint64 => 8,
             else => unreachable,
         };
         if (writing) {
             // SetViewValue converts the value after ToIndex but before the
             // range check: user coercion can throw even for a too-wide write.
-            const value = try self.ordinaryNumber(if (args.len > 1) args[1] else .undefined);
+            const bits = try self.byteStoreValue(op, if (args.len > 1) args[1] else .undefined);
             const little = args.len > 2 and args[2].truthy();
             if (offset > view.len) return self.raiseNativeException(.RangeError);
-            const bits: u64 = switch (op) {
-                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32 =>
-                    @as(u32, @bitCast(toInt32(value))),
-                // One permitted quiet NaN per width. Non-NaNs retain their
-                // IEEE sign/bit pattern; storage width discards integer high bits.
-                .setFloat32 => if (std.math.isNan(value)) 0x7fc00000 else
-                    @as(u32, @bitCast(@as(f32, @floatCast(value)))),
-                .setFloat64 => if (std.math.isNan(value)) 0x7ff8000000000000 else @bitCast(value),
-                else => unreachable,
-            };
             self.state.byte_storage.write(receiver.object, @intCast(offset), width, little, bits) catch |err| switch (err) {
                 error.Bounds => return self.raiseNativeException(.RangeError),
                 error.Capacity, error.InvalidRef => return error.InvalidObjectRef,
@@ -9921,7 +9953,10 @@ const Parser = struct {
             error.Bounds => return self.raiseNativeException(.RangeError),
             error.Capacity, error.InvalidRef => return error.InvalidObjectRef,
         };
+        if (op == .getBigInt64 or op == .getBigUint64)
+            return .{ .bigint = try bigint_core.fromByteBits64(&self.state.bigints, bits, op == .getBigInt64) };
         return .{ .number = switch (op) {
+            .getFloat16 => byte_store.decodeBinary16(@truncate(bits)),
             .getInt8 => @floatFromInt(@as(i8, @bitCast(@as(u8, @truncate(bits))))),
             .getInt16 => @floatFromInt(@as(i16, @bitCast(@as(u16, @truncate(bits))))),
             .getInt32 => @floatFromInt(@as(i32, @bitCast(@as(u32, @truncate(bits))))),

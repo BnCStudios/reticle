@@ -1,0 +1,322 @@
+[
+  {
+    "name": "Float16 direct ties-even and above midpoint avoid f32 double rounding",
+    "source": "const v=new DataView(new ArrayBuffer(8));v.setFloat16(0,1.00048828125);assert.sameValue(v.getUint16(0),0x3c00);v.setFloat16(2,1.0004882812500002);assert.sameValue(v.getUint16(2),0x3c01);v.setFloat16(4,1.00146484375);assert.sameValue(v.getUint16(4),0x3c02);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Float16 direct ties-even and above midpoint avoid f32 double rounding",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(8));v.setFloat16(0,1.00048828125);assert.sameValue(v.getUint16(0),0x3c00);v.setFloat16(2,1.0004882812500002);assert.sameValue(v.getUint16(2),0x3c01);v.setFloat16(4,1.00146484375);assert.sameValue(v.getUint16(4),0x3c02);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Float16 subnormal tie and overflow preserve signed zero",
+    "source": "const v=new DataView(new ArrayBuffer(8));v.setFloat16(0,-(2**(-25)));assert.sameValue(v.getUint16(0),0x8000);assert.sameValue(Object.is(v.getFloat16(0),-0),true);v.setFloat16(2,2**(-24));assert.sameValue(v.getUint16(2),1);v.setFloat16(4,65519);assert.sameValue(v.getFloat16(4),65504);v.setFloat16(6,65520);assert.sameValue(v.getFloat16(6),Infinity);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Float16 subnormal tie and overflow preserve signed zero",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(8));v.setFloat16(0,-(2**(-25)));assert.sameValue(v.getUint16(0),0x8000);assert.sameValue(Object.is(v.getFloat16(0),-0),true);v.setFloat16(2,2**(-24));assert.sameValue(v.getUint16(2),1);v.setFloat16(4,65519);assert.sameValue(v.getFloat16(4),65504);v.setFloat16(6,65520);assert.sameValue(v.getFloat16(6),Infinity);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Float16 decodes actual little-endian aliased bytes and NaN",
+    "source": "const b=new ArrayBuffer(8), x=new DataView(b), y=new DataView(b,2,4);x.setUint16(2,0x3d00,true);assert.sameValue(y.getFloat16(0,true),1.25);x.setUint16(4,0x7e00,true);assert.sameValue(Number.isNaN(y.getFloat16(2,true)),true);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Float16 decodes actual little-endian aliased bytes and NaN",
+    "source": "\"use strict\";\nconst b=new ArrayBuffer(8), x=new DataView(b), y=new DataView(b,2,4);x.setUint16(2,0x3d00,true);assert.sameValue(y.getFloat16(0,true),1.25);x.setUint16(4,0x7e00,true);assert.sameValue(Number.isNaN(y.getFloat16(2,true)),true);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "BigInt signed and unsigned re-interpret identical actual bytes",
+    "source": "const buf=new ArrayBuffer(12), v=new DataView(buf,2,8), all=new DataView(buf);assert.sameValue(v.setBigInt64(0,-1n),undefined);assert.sameValue(v.getBigUint64(0),18446744073709551615n);assert.sameValue(all.getBigInt64(2),-1n);v.setBigUint64(0,9223372036854775808n,true);assert.sameValue(v.getBigInt64(0,true),-9223372036854775808n);assert.sameValue(all.getUint8(9),128);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "BigInt signed and unsigned re-interpret identical actual bytes",
+    "source": "\"use strict\";\nconst buf=new ArrayBuffer(12), v=new DataView(buf,2,8), all=new DataView(buf);assert.sameValue(v.setBigInt64(0,-1n),undefined);assert.sameValue(v.getBigUint64(0),18446744073709551615n);assert.sameValue(all.getBigInt64(2),-1n);v.setBigUint64(0,9223372036854775808n,true);assert.sameValue(v.getBigInt64(0,true),-9223372036854775808n);assert.sameValue(all.getUint8(9),128);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "BigInt residue and valid String or Boolean ToBigInt conversions",
+    "source": "const v=new DataView(new ArrayBuffer(16));v.setBigUint64(0,18446744073709551620n);assert.sameValue(v.getBigUint64(0),4n);v.setBigInt64(0,-18446744073709551617n);assert.sameValue(v.getBigInt64(0),-1n);v.setBigUint64(8,'0x123456789abcdef',true);assert.sameValue(v.getBigUint64(8,true),81985529216486895n);v.setBigInt64(8,true);assert.sameValue(v.getBigInt64(8),1n);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "BigInt residue and valid String or Boolean ToBigInt conversions",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(16));v.setBigUint64(0,18446744073709551620n);assert.sameValue(v.getBigUint64(0),4n);v.setBigInt64(0,-18446744073709551617n);assert.sameValue(v.getBigInt64(0),-1n);v.setBigUint64(8,'0x123456789abcdef',true);assert.sameValue(v.getBigUint64(8,true),81985529216486895n);v.setBigInt64(8,true);assert.sameValue(v.getBigInt64(8),1n);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "BigInt rejects Number and malformed text after index but before range",
+    "source": "let log='';const v=new DataView(new ArrayBuffer(8));const offset={valueOf(){log+='I';return 1;}};const value={valueOf(){log+='V';return 'a';}};assert.throws(SyntaxError,()=>v.setBigInt64(offset,value));assert.sameValue(log,'IV');assert.throws(TypeError,()=>v.setBigInt64(offset,5));assert.sameValue(log,'IVI');assert.throws(RangeError,()=>v.setBigInt64(offset,5n));assert.sameValue(log,'IVII');assert.sameValue(v.getBigUint64(0),0n);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "BigInt rejects Number and malformed text after index but before range",
+    "source": "\"use strict\";\nlet log='';const v=new DataView(new ArrayBuffer(8));const offset={valueOf(){log+='I';return 1;}};const value={valueOf(){log+='V';return 'a';}};assert.throws(SyntaxError,()=>v.setBigInt64(offset,value));assert.sameValue(log,'IV');assert.throws(TypeError,()=>v.setBigInt64(offset,5));assert.sameValue(log,'IVI');assert.throws(RangeError,()=>v.setBigInt64(offset,5n));assert.sameValue(log,'IVII');assert.sameValue(v.getBigUint64(0),0n);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "BigInt object primitive hook sees number hint exactly once",
+    "source": "const v=new DataView(new ArrayBuffer(8));let called=0;const x={[Symbol.toPrimitive](hint){assert.sameValue(hint,'number');called++;return -3n;}};v.setBigUint64(0,x);assert.sameValue(called,1);assert.sameValue(v.getBigInt64(0),-3n);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "BigInt object primitive hook sees number hint exactly once",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(8));let called=0;const x={[Symbol.toPrimitive](hint){assert.sameValue(hint,'number');called++;return -3n;}};v.setBigUint64(0,x);assert.sameValue(called,1);assert.sameValue(v.getBigInt64(0),-3n);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Specialized method native shapes and receiver validation",
+    "source": "const v=new DataView(new ArrayBuffer(8));assert.sameValue(DataView.prototype.setFloat16.length,2);assert.sameValue(DataView.prototype.getBigInt64.length,1);assert.sameValue(DataView.prototype.setBigUint64.name,'setBigUint64');assert.throws(TypeError,()=>DataView.prototype.setBigInt64.call({},0,4n));assert.throws(RangeError,()=>v.getBigInt64(1));assert.throws(TypeError,()=>v.setFloat16(0,4n));",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Specialized method native shapes and receiver validation",
+    "source": "\"use strict\";\nconst v=new DataView(new ArrayBuffer(8));assert.sameValue(DataView.prototype.setFloat16.length,2);assert.sameValue(DataView.prototype.getBigInt64.length,1);assert.sameValue(DataView.prototype.setBigUint64.name,'setBigUint64');assert.throws(TypeError,()=>DataView.prototype.setBigInt64.call({},0,4n));assert.throws(RangeError,()=>v.getBigInt64(1));assert.throws(TypeError,()=>v.setFloat16(0,4n));",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  }
+]

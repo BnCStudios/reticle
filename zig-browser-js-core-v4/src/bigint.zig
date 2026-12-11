@@ -100,6 +100,48 @@ pub fn fromNumber(out: *Store, number: f64) Error!Ref {
     return out.put(target.toConst());
 }
 
+/// Construct an exact transaction-owned BigInt from a type's 64-bit
+/// binary representation, without converting via a JS Number.
+pub fn fromByteBits64(out: *Store, bits: u64, signed: bool) Error!Ref {
+    const negative = signed and (bits & 0x8000_0000_0000_0000) != 0;
+    const magnitude: u64 = if (negative) 0 -% bits else bits;
+    var limbs: [(64 + limb_bits - 1) / limb_bits]Limb = undefined;
+    for (&limbs, 0..) |*word, i| {
+        const remaining = magnitude >> @as(u6, @intCast(i * limb_bits));
+        word.* = if (limb_bits < 64) @truncate(remaining) else @intCast(remaining);
+    }
+    var len: usize = limbs.len;
+    while (len > 1 and limbs[len - 1] == 0) len -= 1;
+    return out.put(.{ .limbs = limbs[0..len], .positive = !negative });
+}
+
+/// ECMAScript ToBigUint64 residue; writing an Int64 emits the same bits.
+pub fn byteResidue64(value: integer.Const) u64 {
+    var magnitude: u64 = 0;
+    for (value.limbs[0..@min(value.limbs.len, (64 + limb_bits - 1) / limb_bits)], 0..) |word, i| {
+        const low: u64 = if (limb_bits <= 64) @intCast(word) else @truncate(word);
+        magnitude |= low << @as(u6, @intCast(i * limb_bits));
+    }
+    return if (value.positive) magnitude else 0 -% magnitude;
+}
+
+test "BigInt byte bits preserve signed minima unsigned maxima and modular residue" {
+    var store: Store = .{};
+    const min = try fromByteBits64(&store, 0x8000_0000_0000_0000, true);
+    const max = try fromByteBits64(&store, 0xffff_ffff_ffff_ffff, false);
+    const minus_one = try fromByteBits64(&store, 0xffff_ffff_ffff_ffff, true);
+    const zero_bits = try fromByteBits64(&store, 0, true);
+    try std.testing.expect(!(try store.get(min)).positive);
+    try std.testing.expect((try store.get(max)).positive);
+    try std.testing.expect((try store.get(minus_one)).order(neg_one) == .eq);
+    try std.testing.expect((try store.get(zero_bits)).eqlZero());
+    try std.testing.expectEqual(@as(u64, 0x8000_0000_0000_0000), byteResidue64(try store.get(min)));
+    try std.testing.expectEqual(@as(u64, 0xffff_ffff_ffff_ffff), byteResidue64(try store.get(max)));
+    var fuel: usize = 8192;
+    const huge = try parse(&store, 16, "10000000000000001", true, &fuel);
+    try std.testing.expectEqual(@as(u64, 0xffff_ffff_ffff_ffff), byteResidue64(try store.get(huge)));
+}
+
 pub fn format(value: integer.Const, buffer: []u8, fuel: *usize) Error![]const u8 {
     try debit(fuel, value.limbs.len * value.limbs.len + 1);
     if (buffer.len < value.sizeInBaseUpperBound(10)) return error.StringLimit;

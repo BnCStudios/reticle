@@ -1525,7 +1525,11 @@ const Builder = struct {
             }
             if (eq(name, "hr")) {
                 if (self.findOpen("select")) |select| {
-                    if (self.inOrdinaryScope(self.open.items[select])) self.generateImpliedEndTags();
+                    // A fragment context SELECT establishes parsing context
+                    // but is not itself an authored open element. HR uses
+                    // ordinary in-body behavior there, unlike a real SELECT.
+                    if ((!self.fragment or select != 0) and self.inOrdinaryScope(self.open.items[select]))
+                        self.generateImpliedEndTags();
                 }
             }
             if (eq(name, "button")) {
@@ -3019,4 +3023,24 @@ test "synthetic table fragment foster target is the root, not its open row or se
     const actual = try parseFragmentDom(a, "<table><tbody>A<tr><td>B</td></tr></tbody></table>", .{}, .{ .local_name = "div" });
     try std.testing.expectEqualStrings("A", actual[0].value);
     try std.testing.expectEqualStrings("table", actual[1].value);
+}
+
+test "HR closes option containers only under an authored select, not a select context" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const raw = "<optgroup><option>A<hr>B<option>C";
+    const synthetic = try parseFragmentDom(a, raw, .{}, .{ .local_name = "select" });
+    try std.testing.expectEqual(@as(usize, 7), synthetic.len);
+    try std.testing.expectEqualStrings("optgroup", synthetic[0].value);
+    try std.testing.expectEqualStrings("hr", synthetic[3].value);
+    try std.testing.expectEqual(@as(?Id, 1), synthetic[3].parent);
+    try std.testing.expectEqual(@as(?Id, 1), synthetic[4].parent);
+    try std.testing.expectEqual(@as(?Id, 0), synthetic[5].parent);
+    const actual = try parseFragmentDom(a, "<select><optgroup><option>A<hr>B<option>C</select>", .{}, .{ .local_name = "div" });
+    try std.testing.expectEqual(@as(usize, 8), actual.len);
+    try std.testing.expectEqualStrings("hr", actual[4].value);
+    try std.testing.expectEqual(@as(?Id, 0), actual[4].parent);
+    try std.testing.expectEqual(@as(?Id, 0), actual[5].parent);
+    try std.testing.expectEqual(@as(?Id, 0), actual[6].parent);
 }

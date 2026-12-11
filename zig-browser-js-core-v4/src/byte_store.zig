@@ -79,6 +79,80 @@ pub const Store = struct {
     }
 };
 
+// Explicit binary64-to-binary16 rounding avoids any dependency on the
+// native target's half-float instructions or intermediate binary32 rounding.
+fn nearestEvenShift(value: u64, by: u6) u64 {
+    const top = value >> by;
+    const middle = @as(u64, 1) << (by - 1);
+    const discarded = value & ((middle << 1) - 1);
+    return top + @as(u64, @intFromBool(discarded > middle or
+        (discarded == middle and (top & 1) != 0)));
+}
+
+pub fn encodeBinary16(value: f64) u16 {
+    const bits: u64 = @bitCast(value);
+    const sign: u16 = @intCast((bits >> 48) & 0x8000);
+    const exp: i32 = @intCast((bits >> 52) & 0x7ff);
+    const fraction = bits & 0x000f_ffff_ffff_ffff;
+    if (exp == 0x7ff) return if (fraction == 0) sign | 0x7c00 else 0x7e00;
+    // Every binary64 subnormal is too small to round to a binary16 bit.
+    if (exp == 0) return sign;
+    const e = exp - 1023;
+    if (e > 15) return sign | 0x7c00;
+    if (e < -25) return sign;
+    const significand = fraction | (@as(u64, 1) << 52);
+    if (e < -14) {
+        // 2^-24 is the smallest positive binary16 value. A rounded
+        // fraction of 1024 naturally becomes the smallest normal.
+        return sign | @as(u16, @intCast(nearestEvenShift(significand, @intCast(28 - e))));
+    }
+    const exponent: u16 = @intCast(e + 15);
+    const rounded: u16 = @intCast(nearestEvenShift(significand, 42));
+    // Carry out of the significand increments the exponent, including
+    // the max-finite versus infinity rounding boundary.
+    return sign | ((exponent << 10) + (rounded - 1024));
+}
+
+pub fn decodeBinary16(half: u16) f64 {
+    const sign: u64 = @as(u64, half & 0x8000) << 48;
+    const exponent: u64 = (half >> 10) & 0x1f;
+    const fraction: u64 = half & 0x3ff;
+    if (exponent == 0) {
+        if (fraction == 0) return @bitCast(sign);
+        const magnitude = @as(f64, @floatFromInt(fraction)) * 0x1p-24;
+        return if (sign != 0) -magnitude else magnitude;
+    }
+    if (exponent == 0x1f) return @bitCast(sign | 0x7ff0_0000_0000_0000 | (fraction << 42));
+    return @bitCast(sign | ((exponent + 1008) << 52) | (fraction << 42));
+}
+
+test "binary16 directly rounds ties, subnormals, signed zero, and overflow" {
+    try std.testing.expectEqual(@as(u16, 0x3c00), encodeBinary16(1.0 + 0x1p-11));
+    try std.testing.expectEqual(@as(u16, 0x3c01), encodeBinary16(1.0 + 0x1p-11 + 0x1p-52));
+    try std.testing.expectEqual(@as(u16, 0x3c02), encodeBinary16(1.0 + 3.0 * 0x1p-11));
+    try std.testing.expectEqual(@as(u16, 0x0000), encodeBinary16(0x1p-25));
+    try std.testing.expectEqual(@as(u16, 0x0001), encodeBinary16(0x1p-25 + 0x1p-77));
+    try std.testing.expectEqual(@as(u16, 0x0400), encodeBinary16(0x1p-14 - 0x1p-25));
+    try std.testing.expectEqual(@as(u16, 0x7bff), encodeBinary16(65519));
+    try std.testing.expectEqual(@as(u16, 0x7c00), encodeBinary16(65520));
+    try std.testing.expectEqual(@as(u16, 0x8000), encodeBinary16(-0.0));
+    try std.testing.expectEqual(@as(u64, 0x8000_0000_0000_0000), @as(u64, @bitCast(decodeBinary16(0x8000))));
+    try std.testing.expectEqual(@as(f64, -0x1p-24), decodeBinary16(0x8001));
+    try std.testing.expect(std.math.isNan(decodeBinary16(0x7e00)));
+}
+
+test "binary16 exhaustively round trips finite patterns with permitted NaN canonicalization" {
+    for (0..65536) |raw| {
+        const half: u16 = @intCast(raw);
+        const actual = encodeBinary16(decodeBinary16(half));
+        if ((half & 0x7c00) == 0x7c00 and (half & 0x03ff) != 0) {
+            try std.testing.expectEqual(@as(u16, 0x7e00), actual);
+        } else {
+            try std.testing.expectEqual(half, actual);
+        }
+    }
+}
+
 test "views read actual shared offset bytes in either byte order; distinct allocations and copied state isolate" {
     var store: Store = .{};
     const buffer: heap.Ref = .{ .epoch = 1, .slot = 0 };
