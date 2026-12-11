@@ -8877,7 +8877,6 @@ const Parser = struct {
         const observed = switch (method) {
             .fill => args[@min(args.len, 1)..][0..@min(args.len -| 1, 2)],
             .copyWithin => args[0..@min(args.len, 3)],
-            .splice => args[0..@min(args.len, 2)],
             .sort => args[0..@min(args.len, 1)],
             else => return false,
         };
@@ -8885,7 +8884,7 @@ const Parser = struct {
         return false;
     }
 
-    fn concatArrayConstructor(self: *Parser, receiver: heap.Ref) Error!Value {
+    fn arraySpeciesConstructor(self: *Parser, receiver: heap.Ref) Error!Value {
         const key = try heap.Key.fromAscii("constructor");
         var owner = receiver;
         for (0..heap.max_objects + 1) |_| {
@@ -8905,9 +8904,9 @@ const Parser = struct {
     // custom species could construct a different receiver. A real ordinary
     // constructor getter runs before IsConcatSpreadable; unsupported
     // constructor identities remain a VM refusal, not a JavaScript throw.
-    fn concatDefaultSpecies(self: *Parser, receiver: heap.Ref) Error!void {
+    fn arrayDefaultSpecies(self: *Parser, receiver: heap.Ref) Error!void {
         if (try self.state.objects.kind(receiver) != .array) return;
-        const constructor_value = try self.concatArrayConstructor(receiver);
+        const constructor_value = try self.arraySpeciesConstructor(receiver);
         if (constructor_value == .undefined) return;
         const species_key: heap.Key = .{ .symbol = @backingInt(SymbolName.species) };
         const species = switch (constructor_value) {
@@ -8930,6 +8929,13 @@ const Parser = struct {
             },
             else => return self.raiseNativeException(.TypeError),
         }
+    }
+
+    fn createDefaultSpeciesArray(self: *Parser, receiver: heap.Ref) Error!heap.Ref {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNativeException(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        try self.arrayDefaultSpecies(receiver);
+        return self.state.objects.create(.array);
     }
 
     // Read only existing backing descriptors. Materializing an untouched
@@ -9028,7 +9034,7 @@ const Parser = struct {
     noinline fn arrayConcat(self: *Parser, receiver: heap.Ref, args: []const Value) Error!Value {
         if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
         defer self.native_dispatch_depth.leave();
-        try self.concatDefaultSpecies(receiver);
+        try self.arrayDefaultSpecies(receiver);
         const result = try self.state.objects.create(.array);
         var n = try self.concatAppend(result, 0, .{ .object = receiver });
         for (args) |value| n = try self.concatAppend(result, n, value);
@@ -9047,7 +9053,7 @@ const Parser = struct {
         });
         const is_array = try objects.kind(receiver) == .array;
         const generic_mutation = if (!is_array) true else switch (method) {
-            .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin, .sort, .splice => !try objects.plainArrayMutation(receiver) or !try self.plainIndexedPrototype(receiver) or arrayMutationMayChangeDescriptors(method, args),
+            .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin, .sort => !try objects.plainArrayMutation(receiver) or !try self.plainIndexedPrototype(receiver) or arrayMutationMayChangeDescriptors(method, args),
             else => false,
         };
         const length = if (is_array)
@@ -9061,18 +9067,6 @@ const Parser = struct {
             if (n > 4294967295) return error.UnsupportedSyntax;
             break :blk @as(u32, @intFromFloat(n));
         };
-        if ((method == .slice or method == .map or method == .filter or
-            method == .splice or method == .flat or method == .flatMap) and is_array)
-        {
-            const constructor_key = try heap.Key.fromAscii("constructor");
-            if (try self.locateProperty(.{ .object = receiver, .key = constructor_key }, false)) |present| {
-                if (present.accessor) return error.UnsupportedSyntax;
-                const default = intrinsicObject(.Array);
-                if (present.value != .undefined and
-                    !(try (View{ .store = &self.state.bigints }).same(present.value, default)))
-                    return error.UnsupportedSyntax; // Custom ArraySpeciesCreate is out of scope.
-            }
-        }
         if (generic_mutation) switch (method) {
             .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin => return self.genericArrayMutation(receiver, method, length, args),
             else => {},
@@ -9123,7 +9117,7 @@ const Parser = struct {
             .slice => {
                 const begin = try self.arrayClamp(first, length);
                 const finish = if (second == .undefined) length else try self.arrayClamp(second, length);
-                const result = try objects.create(.array);
+                const result = try self.createDefaultSpeciesArray(receiver);
                 _ = try self.appendArrayRange(result, receiver, begin, finish, 0);
                 return .{ .object = result };
             },
@@ -9319,7 +9313,7 @@ const Parser = struct {
         return .{ .object = receiver };
     }
 
-    fn arraySplice(self: *Parser, receiver: heap.Ref, copy: bool, generic: bool, length: u32, args: []const Value) Error!Value {
+    fn arraySplice(self: *Parser, receiver: heap.Ref, copy: bool, previously_generic: bool, length: u32, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         const begin = try self.arrayClamp(first, length);
         const available = length - begin;
@@ -9335,7 +9329,10 @@ const Parser = struct {
             if (try objects.kind(receiver) != .array) return error.UnsupportedSyntax;
             return self.raiseNative(.RangeError);
         };
-        const result = try objects.create(.array);
+        const result = if (copy) try objects.create(.array) else try self.createDefaultSpeciesArray(receiver);
+        // Live coercion and species getters may alter writable bits or
+        // change the actual prototype before any indexed splice mutation.
+        const generic = !copy and (previously_generic or !try objects.plainArrayMutation(receiver) or !try self.plainIndexedPrototype(receiver));
         if (copy) {
             for (0..new_len) |n| {
                 try self.charge(true);
@@ -9479,7 +9476,7 @@ const Parser = struct {
     fn arrayFlat(self: *Parser, receiver: heap.Ref, method: ArrayMember, length: u32, first: Value, second: Value) Error!Value {
         if (method == .flatMap and first != .callable) return self.raiseNative(.TypeError);
         const depth = if (method == .flatMap or first == .undefined) 1 else @max(0, try self.arrayInteger(first));
-        const result = try self.state.objects.create(.array);
+        const result = try self.createDefaultSpeciesArray(receiver);
         var count: u32 = 0;
         for (0..length) |i| {
             try self.charge(true);
@@ -9501,7 +9498,7 @@ const Parser = struct {
         const second: Value = if (args.len > 1) args[1] else .undefined;
         var accumulated: ?Value = if (reducing and args.len > 1) second else null;
         const objects = &self.state.objects;
-        const result = if (method == .map or method == .filter) try objects.create(.array) else null;
+        const result = if (method == .map or method == .filter) try self.createDefaultSpeciesArray(receiver) else null;
         if (method == .map) try objects.setLength(result.?, length);
         var written: u32 = 0;
         for (0..length) |step| {
@@ -14413,6 +14410,46 @@ test "concat virtual Array.prototype constructor shadows the real lower Object.p
         \\Object.defineProperty(Object.prototype,'constructor',{get(){throw 7}});
         \\const a=[1];const out=a.concat(2);
         \\out.length===2&&out[0]===1&&out[1]===2;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "array species slice-coercion-before-species" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let n='';const a=[8,9],start={valueOf(){n+='S';return 0}},end={valueOf(){n+='E';return 1}};Object.defineProperty(a,'constructor',{get(){n+='C';return {get [Symbol.species](){n+='P';return null}}}});const r=a.slice(start,end);n==='SECP'&&r.length===1&&r[0]===8
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "array species map-validates-callback-before-ctor" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let n=0;const a=[1];Object.defineProperty(a,'constructor',{get(){n++;throw 8}});let ok=false;try{a.map(1)}catch(e){ok=e.name==='TypeError'}ok&&n===0
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "array species flat-depth-before-species" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let n='';const a=[[7]],depth={valueOf(){n+='D';return 1}};Object.defineProperty(a,'constructor',{get(){n+='C';return undefined}});const r=a.flat(depth);n==='DC'&&r[0]===7
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "array species splice-species-mutation-switches-real-writes" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const a=[1,2,3];Object.defineProperty(a,'constructor',{get(){Object.defineProperty(a,0,{writable:false});return undefined}});let ok=false;try{a.splice(0,1)}catch(e){ok=e.name==='TypeError'}ok&&a[0]===1
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "array species change-by-copy-does-not-read-species" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let n=0;const a=[1,2];Object.defineProperty(a,'constructor',{get(){n++;throw 8}});const r=a.toSpliced(0,1);n===0&&r.length===1&&r[0]===2
     , null);
     try std.testing.expect(result == .boolean and result.boolean);
 }

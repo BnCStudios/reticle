@@ -48,8 +48,10 @@ fn boxKind(name: []const u8) ?Box {
     }
     return null;
 }
-pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, overflow, grid };
+pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, overflow, grid, text_decoration };
 pub fn stateGroup(name: []const u8) ?StateGroup {
+    if (word(name, "text-decoration text-decoration-line text-decoration-thickness text-decoration-style text-decoration-color") != null)
+        return .text_decoration;
     if (radiusProperty(name)) return .border_radius;
     if (word(name, "overflow overflow-x overflow-y overflow-inline overflow-block") != null) return .overflow;
     if (V.gridPlacementName(name)) return .grid;
@@ -195,6 +197,7 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (eq(name, "mask-mode")) return .{ .initial = "match-source" };
     if (eq(name, "mask-composite")) return .{ .initial = "add" };
     if (eq(name, "word-space-transform")) return .{ .initial = "none", .inherited = true };
+    if (eq(name, "text-decoration")) return .{ .initial = "none" };
     if (eq(name, "text-decoration-skip-spaces")) return .{ .initial = "none" };
     if (eq(name, "text-emphasis-position")) return .{ .initial = "over", .inherited = true };
     if (eq(name, "text-emphasis-style")) return .{ .initial = "none", .inherited = true };
@@ -816,6 +819,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
         return numberSerial(if (n == 0) 1 else n);
     }
     if (eq(name, "text-autospace-size")) return numberSerial(try V.numeric(raw, c));
+    if (eq(name, "text-decoration")) return V.computedTextDecoration(raw, c);
     if (eq(name, "text-decoration-skip-spaces")) return ordered(raw, &.{ "start", "end" }, "none all", 2);
     if (eq(name, "word-space-transform")) {
         if (eq(raw, "none")) return V.one("none");

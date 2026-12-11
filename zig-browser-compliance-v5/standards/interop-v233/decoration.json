@@ -1,0 +1,848 @@
+{
+  "probe_sha256": "b96ab390f6f7bf1bb11c5d1907bf8f38d490cf43df867be88ebe4c82c187157f",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "fixtures": {
+    "/css/css-text-decor/parsing/text-decoration-computed.html": {
+      "source_sha256": "0be799cc26734d60616d9a41e9254465e6223ac5379b9445f85aeb5dd40fc53a",
+      "reference": {
+        "status": 0,
+        "results": [
+          {
+            "name": "Property text-decoration value 'none'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'line-through'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'solid'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'double overline underline'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'underline overline line-through red'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'rgba(10, 20, 30, 0.4) dotted'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'underline dashed rgb(0, 255, 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'underline overline line-through blink'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'underline overline line-through blink red'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'auto'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'from-font'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value '10px'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration value 'underline red from-font'",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "operations": [
+        {
+          "args": [
+            "text-decoration",
+            "none"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [],
+          "unsupported": false,
+          "serialized": "none",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "none",
+            "computed_roundtrip": "none"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "line-through"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "none"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "line-through",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "line-through",
+            "computed_roundtrip": "line-through"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "solid",
+            "none"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "line-through"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "none",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "none",
+            "computed_roundtrip": "none"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "currentcolor",
+            "none"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "none"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "none",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "none",
+            "computed_roundtrip": "none"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "double overline underline",
+            "underline overline double"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "none"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "underline overline double",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "underline overline double",
+            "computed_roundtrip": "underline overline double"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "underline overline line-through red",
+            "underline overline line-through rgb(255, 0, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "underline overline"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "double"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "underline overline line-through rgb(255, 0, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "underline overline line-through rgb(255, 0, 0)",
+            "computed_roundtrip": "underline overline line-through rgb(255, 0, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "rgba(10, 20, 30, 0.4) dotted",
+            "dotted rgba(10, 20, 30, 0.4)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "underline overline line-through"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "rgb(255, 0, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "dotted rgba(10, 20, 30, 0.4)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "dotted rgba(10, 20, 30, 0.4)",
+            "computed_roundtrip": "dotted rgba(10, 20, 30, 0.4)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "underline dashed rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "dotted"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "rgba(10, 20, 30, 0.4)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "underline dashed rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "underline dashed rgb(0, 255, 0)",
+            "computed_roundtrip": "underline dashed rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "underline overline line-through blink"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "underline"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "dashed"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "underline overline line-through blink",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "underline overline line-through blink",
+            "computed_roundtrip": "underline overline line-through blink"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "underline overline line-through blink red",
+            "underline overline line-through blink rgb(255, 0, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "underline overline line-through blink"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "underline overline line-through blink rgb(255, 0, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "underline overline line-through blink rgb(255, 0, 0)",
+            "computed_roundtrip": "underline overline line-through blink rgb(255, 0, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "auto",
+            "none"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "underline overline line-through blink"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "rgb(255, 0, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "none",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "none",
+            "computed_roundtrip": "none"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "from-font"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "none"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "from-font",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "from-font",
+            "computed_roundtrip": "from-font"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "10px"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "from-font"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px",
+            "computed_roundtrip": "10px"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration",
+            "underline red from-font",
+            "underline from-font rgb(255, 0, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "blue"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-line",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-thickness",
+              "value": "10px"
+            },
+            {
+              "property": "text-decoration-style",
+              "value": "initial"
+            },
+            {
+              "property": "text-decoration-color",
+              "value": "initial"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "underline from-font rgb(255, 0, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "underline from-font rgb(255, 0, 0)",
+            "computed_roundtrip": "underline from-font rgb(255, 0, 0)"
+          },
+          "match": true
+        }
+      ],
+      "qualifies": true,
+      "requests": [
+        [
+          "/css/css-text-decor/parsing/text-decoration-computed.html",
+          "0be799cc26734d60616d9a41e9254465e6223ac5379b9445f85aeb5dd40fc53a"
+        ],
+        [
+          "/resources/testharness.js",
+          "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+        ],
+        [
+          "/resources/testharnessreport.js",
+          "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+        ],
+        [
+          "/css/support/computed-testcommon.js",
+          "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+        ]
+      ],
+      "unserved_requests": []
+    },
+    "/css/css-text-decor/parsing/text-decoration-color-computed.html": {
+      "source_sha256": "7b466cd8d4c1108feda4da8e44a5abfc7411c25cd9d4732e9bc186d496f9ee14",
+      "reference": {
+        "status": 0,
+        "results": [
+          {
+            "name": "Property text-decoration-color value 'rgb(0, 0, 255)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration-color value 'currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property text-decoration-color value 'inherit'",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "operations": [
+        {
+          "args": [
+            "text-decoration-color",
+            "rgb(0, 0, 255)"
+          ],
+          "flat": [
+            {
+              "selector": "#container",
+              "property": "color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "selector": "#container",
+              "property": "text-decoration-color",
+              "value": "currentcolor"
+            },
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "inlineHistory": [],
+          "unsupported": false,
+          "serialized": "rgb(0, 0, 255)",
+          "parent": "container",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 0, 255)",
+            "computed_roundtrip": "rgb(0, 0, 255)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration-color",
+            "currentcolor",
+            "rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#container",
+              "property": "color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "selector": "#container",
+              "property": "text-decoration-color",
+              "value": "currentcolor"
+            },
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-color",
+              "value": "rgb(0, 0, 255)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(0, 255, 0)",
+          "parent": "container",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 255, 0)",
+            "computed_roundtrip": "rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "text-decoration-color",
+            "inherit",
+            "rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#container",
+              "property": "color",
+              "value": "rgb(255, 0, 0)"
+            },
+            {
+              "selector": "#container",
+              "property": "text-decoration-color",
+              "value": "currentcolor"
+            },
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "text-decoration-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "rgb(0, 255, 0)",
+          "parent": "container",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "rgb(0, 255, 0)",
+            "computed_roundtrip": "rgb(0, 255, 0)"
+          },
+          "match": true
+        }
+      ],
+      "qualifies": true,
+      "requests": [
+        [
+          "/css/css-text-decor/parsing/text-decoration-color-computed.html",
+          "7b466cd8d4c1108feda4da8e44a5abfc7411c25cd9d4732e9bc186d496f9ee14"
+        ],
+        [
+          "/resources/testharness.js",
+          "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+        ],
+        [
+          "/resources/testharnessreport.js",
+          "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+        ],
+        [
+          "/css/support/computed-testcommon.js",
+          "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+        ]
+      ],
+      "unserved_requests": []
+    }
+  }
+}

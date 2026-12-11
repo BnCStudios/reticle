@@ -657,7 +657,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             root_font = lengths.em;
             lengths.rem = root_font;
         }
-        if (active_filter or active_shadow or values.gapNeedsColor(prop.name)) {
+        if (active_filter or active_shadow or same(prop.name, "text-decoration") or values.gapNeedsColor(prop.name)) {
             inherited_scheme = try cascadeValue(scheme_prop, winning(ctx, path, node, "color-scheme", null), inherited_scheme, lengths);
             const scheme_value = Scheme.parse(inherited_scheme.slice()) catch return error.Unsupported;
             const active_scheme = Scheme.choose(&scheme_value, .{ .preferred = ctx.preferred_color_scheme }).scheme;
@@ -730,7 +730,14 @@ fn concreteColor(raw: []const u8, current: ?[]const u8, font: f64, scheme_used: 
     };
 }
 fn colorCore(name: []const u8, initial: []const u8, raw: []const u8, ctx: Context) Fault!S {
-    if (ctx.inline_history.len != 0) return error.Unsupported;
+    const deferred_decoration_color = same(name, "text-decoration-color");
+    if (ctx.inline_history.len != 0) {
+        if (!deferred_decoration_color) return error.Unsupported;
+        for (ctx.inline_history) |d| {
+            if (!same(d.property, name) or d.value.len > values.max_input)
+                return error.Unsupported;
+        }
+    }
     const path = try makePath(ctx);
     for (ctx.setup) |d| {
         if (path.nodeFor(d.selector) == null or d.value.len > values.max_input) return error.Unsupported;
@@ -769,10 +776,12 @@ fn colorCore(name: []const u8, initial: []const u8, raw: []const u8, ctx: Contex
             const decl_value = input(decl);
             if (lookupWide(decl_value)) |keyword| {
                 if (node != 0 and (same(keyword, "inherit") or (inheriting and !same(keyword, "initial")))) break :c parent_property;
-                break :c try concreteColor(initial, node_color.slice(), lengths.em, used_scheme);
+                break :c if (deferred_decoration_color) try one(initial) else try concreteColor(initial, node_color.slice(), lengths.em, used_scheme);
             }
+            if (deferred_decoration_color and same(decl_value, "currentcolor")) break :c try one("currentcolor");
             break :c concreteColor(decl_value, node_color.slice(), lengths.em, used_scheme) catch |err| return if (is_target) err else error.Unsupported;
-        } else if (inheriting and node != 0) parent_property else try concreteColor(initial, node_color.slice(), lengths.em, used_scheme);
+        } else if (inheriting and node != 0) parent_property else if (deferred_decoration_color) try one(initial) else try concreteColor(initial, node_color.slice(), lengths.em, used_scheme);
+        if (is_target and deferred_decoration_color and same(node_property.slice(), "currentcolor")) return node_color;
         parent_color = node_color;
         parent_property = node_property;
         parent_scheme = node_scheme;
@@ -1209,4 +1218,16 @@ test "ordinary direct block resolves percentage margins and padding from real pa
     wrong_basis.setup = &.{.{ .selector = "#target", .property = "width", .value = "200px" }};
     try std.testing.expectEqual(Status.unsupported, computed("margin", "30%", wrong_basis).status);
     try std.testing.expectEqual(Status.unsupported, computed("margin", "auto", cx).status);
+}
+
+
+test "decoration computes color at the queried descendant and serializes actual shorthand components" {
+    const c: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
+        .{ .selector = "#container", .property = "color", .value = "red" },
+        .{ .selector = "#container", .property = "text-decoration-color", .value = "currentcolor" },
+        .{ .selector = "#target", .property = "color", .value = "lime" },
+    } };
+    try check("text-decoration-color", "inherit", c, "rgb(0, 255, 0)");
+    try check("text-decoration", "underline red from-font", .{}, "underline from-font rgb(255, 0, 0)");
+    try check("text-decoration", "underline calc(0.5em + 2px) dashed currentcolor", .{}, "underline 10px dashed");
 }

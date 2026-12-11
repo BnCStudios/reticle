@@ -2700,6 +2700,29 @@ pub fn textDecorationComponents(raw: []const u8) Fault![4]Serial {
     return parseTextDecoration(parts.slice());
 }
 
+/// Compute the shorthand's native canonical components in the element
+/// context. Keep the currentcolor token for equivalent initial omission;
+/// an explicit sRGB color is not the initial token even if RGB coincides.
+pub fn computedTextDecoration(raw: []const u8, ctx: LengthContext) Fault!Serial {
+    var parts = try textDecorationComponents(raw);
+    if (word(parts[1].slice(), "auto from-font") == null)
+        parts[1] = try resolveLength(parts[1].slice(), ctx, false, null);
+    if (!same(parts[3].slice(), "currentcolor")) {
+        const colors = @import("color_cssom.zig");
+        parts[3] = switch (colors.computed(parts[3].slice(), .{
+            .current = ctx.current_color, .font_px = ctx.em, .scheme = ctx.filter_color_scheme,
+        })) {
+            .valid => |v| try one(v.slice()),
+            .invalid => return error.Invalid,
+            .unsupported => return error.Unsupported,
+        };
+    }
+    var out: Serial = .{};
+    for (parts, [_][]const u8{ "none", "auto", "solid", "currentcolor" }) |part, initial|
+        if (!same(part.slice(), initial)) try joinPosition(&out, part);
+    return if (out.len == 0) one("none") else out;
+}
+
 fn textDecoration(tokens: []const []const u8) Fault!Serial {
     const parts = try parseTextDecoration(tokens);
     var out: Serial = .{};
