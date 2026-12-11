@@ -1,0 +1,318 @@
+{
+  "match": 24,
+  "pixels_per_crop": 182,
+  "result": [
+    {
+      "file": "cross.html",
+      "width": 611,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        70,
+        52,
+        75
+      ],
+      "native_crop_rgb_sha256": "bea6d1b8ef694d10b6f5851bb2e6e4a2adcb4cbfcd9559ec133c80184964c530",
+      "native_svg_sha256": "b41f281924e00de77ec877d19c277a86c10626db2d5b1e7f57cecca9f359a99c"
+    },
+    {
+      "file": "cross.html",
+      "width": 614,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        70,
+        52,
+        75
+      ],
+      "native_crop_rgb_sha256": "bea6d1b8ef694d10b6f5851bb2e6e4a2adcb4cbfcd9559ec133c80184964c530",
+      "native_svg_sha256": "bc627d36e35fc36c2f179c686f2feabb1175e179b5604ee7aad663661fafdb70"
+    },
+    {
+      "file": "cross.html",
+      "width": 615,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        70,
+        52,
+        75
+      ],
+      "native_crop_rgb_sha256": "bea6d1b8ef694d10b6f5851bb2e6e4a2adcb4cbfcd9559ec133c80184964c530",
+      "native_svg_sha256": "7a9ddfc63ed302af1a3111d007226ce6dd65a2431c3f496092576752beb1d346"
+    },
+    {
+      "file": "cross.html",
+      "width": 616,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        70,
+        52,
+        75
+      ],
+      "native_crop_rgb_sha256": "bea6d1b8ef694d10b6f5851bb2e6e4a2adcb4cbfcd9559ec133c80184964c530",
+      "native_svg_sha256": "8ce8ecb4faa6e1d18f341918a5c025e1425f12d9fcd524e5f5977149525a7f15"
+    },
+    {
+      "file": "cross.html",
+      "width": 617,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "79ba5b1fc2faf534b3a27749761d639e1bd3178b3b647c1027ff7f3d4207e2b6",
+      "native_svg_sha256": "99eb7a21921b2e689f5bebe41888fe0b61559b77e0f11282a1b2b30721c2e4e9"
+    },
+    {
+      "file": "cross.html",
+      "width": 618,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "79ba5b1fc2faf534b3a27749761d639e1bd3178b3b647c1027ff7f3d4207e2b6",
+      "native_svg_sha256": "b3a21e69505cc4d791fee4111a5dd381a7b23b1a5b73802573ea780465465f92"
+    },
+    {
+      "file": "cross.html",
+      "width": 619,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "79ba5b1fc2faf534b3a27749761d639e1bd3178b3b647c1027ff7f3d4207e2b6",
+      "native_svg_sha256": "061a926305d7008270ba65fe980d7e0abd3c5ca01067ed7fdfcb2fd69b544471"
+    },
+    {
+      "file": "cross.html",
+      "width": 620,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "79ba5b1fc2faf534b3a27749761d639e1bd3178b3b647c1027ff7f3d4207e2b6",
+      "native_svg_sha256": "e9abc0570c310239b80a08396081385afd7a37197d6e602d455fd450f69aaf48"
+    },
+    {
+      "file": "cross.html",
+      "width": 639,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "79ba5b1fc2faf534b3a27749761d639e1bd3178b3b647c1027ff7f3d4207e2b6",
+      "native_svg_sha256": "eda053176758f2845e3263f43f169f27302a9dc5d7dfa33193b9ee2c16083e4c"
+    },
+    {
+      "file": "cross.html",
+      "width": 640,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "79ba5b1fc2faf534b3a27749761d639e1bd3178b3b647c1027ff7f3d4207e2b6",
+      "native_svg_sha256": "c0c2eec35a89dac950b87f88f4930d9104802d6e98b70cf061eaaac53457a2dc"
+    },
+    {
+      "file": "cross.html",
+      "width": 641,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "79ba5b1fc2faf534b3a27749761d639e1bd3178b3b647c1027ff7f3d4207e2b6",
+      "native_svg_sha256": "b16970dfdc17370d7d7d57123b143cd6d3c5e36086c808bddef9f9d38bb1f842"
+    },
+    {
+      "file": "cross.html",
+      "width": 642,
+      "ink_count": 9,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "79ba5b1fc2faf534b3a27749761d639e1bd3178b3b647c1027ff7f3d4207e2b6",
+      "native_svg_sha256": "12d11272300019c29fe9c08023afc39ea0fb296c02619a34a4d523e75b76f082"
+    },
+    {
+      "file": "overhang.html",
+      "width": 611,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        70,
+        52,
+        75
+      ],
+      "native_crop_rgb_sha256": "b93c429e58783588a0506a3bfa93e1b92959717dfca5014d77b4285276c85958",
+      "native_svg_sha256": "791fcd9a92eacd0aa59fc3496ec2fbdf9751fb58da03491ed3047506aca98530"
+    },
+    {
+      "file": "overhang.html",
+      "width": 614,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        70,
+        52,
+        75
+      ],
+      "native_crop_rgb_sha256": "b93c429e58783588a0506a3bfa93e1b92959717dfca5014d77b4285276c85958",
+      "native_svg_sha256": "f0ded9c0cd0bec73e75bbfe400bfbbd8f71d5a6162d91f931e958eeff674e831"
+    },
+    {
+      "file": "overhang.html",
+      "width": 615,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        70,
+        52,
+        75
+      ],
+      "native_crop_rgb_sha256": "b93c429e58783588a0506a3bfa93e1b92959717dfca5014d77b4285276c85958",
+      "native_svg_sha256": "f666c0c66a8240a33fe5a25e5196865ac3ba0030dbcaa40cefb433a03fa0908d"
+    },
+    {
+      "file": "overhang.html",
+      "width": 616,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        70,
+        52,
+        75
+      ],
+      "native_crop_rgb_sha256": "b93c429e58783588a0506a3bfa93e1b92959717dfca5014d77b4285276c85958",
+      "native_svg_sha256": "a1f33e3107f067b2f6b326fd93cba706f74f79b917cc1c9fa45e3e6403400f04"
+    },
+    {
+      "file": "overhang.html",
+      "width": 617,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "df9aae7cfe716101e8332ea03924bb55ce0c0444f3fbf41a298772048b11f5b1",
+      "native_svg_sha256": "48a017ec4ad2cfe337e1a9194f543ca03676d182f6cedff879f291f27c03056e"
+    },
+    {
+      "file": "overhang.html",
+      "width": 618,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "df9aae7cfe716101e8332ea03924bb55ce0c0444f3fbf41a298772048b11f5b1",
+      "native_svg_sha256": "594b17ac2926d4a822717db0743358a122fe4b1ee3e172beb379aab8f9230dfc"
+    },
+    {
+      "file": "overhang.html",
+      "width": 619,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "df9aae7cfe716101e8332ea03924bb55ce0c0444f3fbf41a298772048b11f5b1",
+      "native_svg_sha256": "da610e5c2b0f456cb5e42b7c3dd69cd7ad1f54a2e647f16164d39250112c80cc"
+    },
+    {
+      "file": "overhang.html",
+      "width": 620,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "df9aae7cfe716101e8332ea03924bb55ce0c0444f3fbf41a298772048b11f5b1",
+      "native_svg_sha256": "4158506a04a4fce1da655c2e4a99bf8167faff05b5a33ab3323733e2e1966189"
+    },
+    {
+      "file": "overhang.html",
+      "width": 639,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "df9aae7cfe716101e8332ea03924bb55ce0c0444f3fbf41a298772048b11f5b1",
+      "native_svg_sha256": "eac12b940adf1778e62ae873dd8e35db1c899ecb4f750a51bccc111404236f6e"
+    },
+    {
+      "file": "overhang.html",
+      "width": 640,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "df9aae7cfe716101e8332ea03924bb55ce0c0444f3fbf41a298772048b11f5b1",
+      "native_svg_sha256": "f23a4d7c92ff47e9f93b6fa8887acdbd5586643723704f9eb29400c401e3da16"
+    },
+    {
+      "file": "overhang.html",
+      "width": 641,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "df9aae7cfe716101e8332ea03924bb55ce0c0444f3fbf41a298772048b11f5b1",
+      "native_svg_sha256": "bd73d3bda67e7163f6c49ebfe50fc9c719f40ab4b4c0ba2e6808e305e23a0fe6"
+    },
+    {
+      "file": "overhang.html",
+      "width": 642,
+      "ink_count": 25,
+      "ink_bounds": [
+        47,
+        71,
+        52,
+        76
+      ],
+      "native_crop_rgb_sha256": "df9aae7cfe716101e8332ea03924bb55ce0c0444f3fbf41a298772048b11f5b1",
+      "native_svg_sha256": "c2e121b141117792dd791d736f4a820c542e938d08b59fde7baa0923241ad8c1"
+    }
+  ]
+}

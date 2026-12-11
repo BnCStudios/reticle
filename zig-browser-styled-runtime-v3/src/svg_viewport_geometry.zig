@@ -45,3 +45,44 @@ test "inline root clip snaps host origin and edges without changing view size" {
     try std.testing.expectEqual(@as(u32, 6451), logical.height);
     try std.testing.expectError(error.UnsupportedSvgViewport, inlineRootHostClip(.{ .x = std.math.maxInt(u32), .y = 0, .width = 64, .height = 64 }));
 }
+
+pub const Positioned = struct {
+    x: i64, y: i64, width: u32, height: u32,
+    parent_y64: u32,
+    view: [4]f64,
+    viewport: [2]u32,
+};
+
+/// Only the ordinary integral-size SVG root with one genuine fractional
+/// containing origin. Snap the resolved parent edge, then add the actual
+/// integral local axes. Do not collapse the SVG viewBox into a paint crop.
+pub fn positionedRootClip(input: Positioned) ?Rect64 {
+    const x = std.math.cast(u32,input.x) orelse return null;
+    const y = std.math.cast(u32,input.y) orelse return null;
+    if (input.width == 0 or input.height == 0 or x % 64 != 0 or input.width % 64 != 0 or input.height % 64 != 0 or
+        input.parent_y64 % 64 == 0 or input.parent_y64 > 32768*64 or input.width > 4096*64 or input.height > 4096*64)
+        return null;
+    const offset = @as(i64,y)-input.parent_y64;
+    if (@mod(offset,64) != 0) return null;
+    const new_y = std.math.cast(u32,@as(i64,snapped64(input.parent_y64))+offset) orelse return null;
+    const view = [4]f64{ 0,0,@floatFromInt(input.width/64),@floatFromInt(input.height/64) };
+    if (!std.meta.eql(view,input.view)) return null;
+    const bound_x: u64 = @as(u64,input.viewport[0])*64;
+    const bound_y: u64 = @as(u64,input.viewport[1])*64;
+    if (@as(u64,x)+input.width > bound_x or @as(u64,y)+input.height > bound_y or
+        @as(u64,new_y)+input.height > bound_y) return null;
+    return .{ .x=x,.y=new_y,.width=input.width,.height=input.height };
+}
+
+test "only used parent phase snaps a unit positioned SVG host" {
+    var a: Positioned = .{.x=3008,.y=4510,.width=320,.height=320,.parent_y64=3166,.view=.{0,0,5,5},.viewport=.{616,100}};
+    try std.testing.expectEqual(Rect64{.x=3008,.y=4480,.width=320,.height=320},positionedRootClip(a).?);
+    a.y = 4512; a.parent_y64 = 3168;
+    try std.testing.expectEqual(Rect64{.x=3008,.y=4544,.width=320,.height=320},positionedRootClip(a).?);
+    a.parent_y64 = 3167;
+    try std.testing.expect(positionedRootClip(a) == null);
+    a.parent_y64 = 3168; a.view[0] = -1;
+    try std.testing.expect(positionedRootClip(a) == null);
+    a.view[0] = 0; a.viewport[1] = 75;
+    try std.testing.expect(positionedRootClip(a) == null);
+}

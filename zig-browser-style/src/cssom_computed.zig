@@ -86,7 +86,7 @@ fn substituteEnvironment(raw: []const u8, safe_area: SafeArea, depth: usize) Fau
     return out;
 }
 
-pub const Declaration = struct { selector: []const u8, property: []const u8, value: []const u8, @"inline": bool = false };
+pub const Declaration = struct { selector: []const u8, property: []const u8, value: []const u8, @"inline": bool = false, important: bool = false };
 pub const GridChildBox = struct {
     pub const Axis = struct {
         preferred: []const u8,
@@ -891,6 +891,103 @@ fn isOverscrollName(name: []const u8) bool {
     return word(name, "overscroll-behavior overscroll-behavior-x overscroll-behavior-y overscroll-behavior-inline overscroll-behavior-block") != null;
 }
 
+const grid_component_names = [6][]const u8{
+    "grid-template-rows", "grid-template-columns", "grid-template-areas",
+    "grid-auto-rows",     "grid-auto-columns",     "grid-auto-flow",
+};
+
+fn gridShorthandOnNonGrid(name: []const u8, ctx: Context) Fault!S {
+    if (ctx.inline_history.len != 0) return error.Unsupported;
+    const path = try makePath(ctx);
+    const full = same(name, "grid");
+    const count: usize = if (full) 6 else 3;
+    // Font/display are the last two slots. All collected declarations
+    // are already resolved selector matches on the bounded ancestry.
+    var previous: [8]S = undefined;
+    for (grid_component_names, 0..) |n, i| previous[i] = try one(property(n).?.initial);
+    previous[6] = try one("16px");
+    previous[7] = try one("block");
+    var rem: f64 = 16;
+    for (0..path.count) |node| {
+        var won: [8]?S = @splat(null);
+        var scores: [8]u16 = @splat(0);
+        for (ctx.setup) |decl| {
+            const matched = path.nodeFor(decl.selector) orelse return error.Unsupported;
+            if (matched != node) continue;
+            const rank = @as(u16, matchRank(decl.selector, decl.@"inline")) + (if (decl.important) @as(u16, 256) else 0);
+            const text = input(decl.value);
+            if (text.len > values.max_input or word(text, "revert revert-layer") != null) return error.Unsupported;
+            if (word(decl.property, "grid grid-template")) |shorthand| {
+                const n: usize = if (same(shorthand, "grid")) 6 else 3;
+                const parts = if (lookupWide(text) != null) @as([6]S, @splat(try one(text))) else values.gridTemplateComponents(shorthand, text) catch |e| if (e == error.Invalid) continue else return e;
+                for (parts[0..n], 0..) |part, i| if (i < count and rank >= scores[i]) {
+                    won[i] = part;
+                    scores[i] = rank;
+                };
+                continue;
+            }
+            const idx = idx: {
+                for (grid_component_names, 0..) |component, i| if (same(component, decl.property)) break :idx i;
+                if (same(decl.property, "font-size")) break :idx 6;
+                if (same(decl.property, "display")) break :idx 7;
+                return error.Unsupported;
+            };
+            if (idx < 6 and idx >= count) continue;
+            const specified_value = values.specified(decl.property, text);
+            const parsed = switch (specified_value) {
+                .valid => |value| value,
+                .invalid => continue,
+                .unsupported => return error.Unsupported,
+            };
+            if (rank >= scores[idx]) {
+                won[idx] = parsed;
+                scores[idx] = rank;
+            }
+        }
+        const pf = previous[6].slice();
+        var lengths: values.LengthContext = .{
+            .em = number(pf[0 .. pf.len - 2]) orelse return error.Unsupported,
+            .rem = rem,
+            .viewport_width = @floatFromInt(ctx.viewport_width),
+            .viewport_height = @floatFromInt(ctx.viewport_height),
+        };
+        previous[6] = try cascadeValue(property("font-size").?, if (won[6]) |*v| v.slice() else null, previous[6], lengths);
+        const fp = previous[6].slice();
+        lengths.em = number(fp[0 .. fp.len - 2]) orelse return error.Unsupported;
+        if (node == 0) rem = lengths.em;
+        lengths.rem = rem;
+        for (grid_component_names[0..count], 0..) |component, i|
+            previous[i] = try cascadeValue(property(component).?, if (won[i]) |*v| v.slice() else null, previous[i], lengths);
+        if (won[7]) |*display| {
+            const raw_display = display.slice();
+            if (!same(raw_display, "inherit")) previous[7] = if (lookupWide(raw_display) != null) try one("block") else display.*;
+        } else previous[7] = try one("block");
+    }
+    if (word(previous[7].slice(), "grid inline-grid") != null) return error.Unsupported;
+    if (full) {
+        // Chromium's resolved grid value exposes all six computed
+        // components in this order; the specified CSSOM getter instead
+        // uses the declaration shorthand's round-trippable spelling.
+        var out: S = .{};
+        for ([_]usize{ 0, 1, 2, 5, 3, 4 }, 0..) |idx, i| {
+            if (i != 0) try out.add(" / ");
+            try out.add(previous[idx].slice());
+        }
+        return out;
+    }
+    var parts: [3][]const u8 = undefined;
+    for (previous[0..3], 0..) |*v, i| parts[i] = v.slice();
+    return (try values.gridTemplateFromComponents(name, &parts)) orelse .{};
+}
+
+/// Read an author cascade without injecting a new declaration. Active
+/// grid shorthands need used-axis witnesses and remain outside this API.
+pub fn computedGridShorthand(name: []const u8, ctx: Context) Result {
+    if (word(name, "grid grid-template") == null) return .{ .status = .unsupported };
+    const value = gridShorthandOnNonGrid(name, ctx) catch return .{ .status = .unsupported, .computed_property_exposed = true };
+    return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = value };
+}
+
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
     // This isolated CSSOM profile does not resolve cross-axis declarations
     // against an element's writing mode. Do not invent a cascade winner.
@@ -1452,4 +1549,14 @@ test "positioned grid tracks retain signed leading slots and original line bound
     var bad = before;
     bad.positioned_grid_children = &.{.{ .column_end = "named-line" }};
     try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "10px", bad).status);
+}
+
+test "computed non-grid template projects important longhands and local dimensions" {
+    const r = computedGridShorthand("grid-template", .{ .setup = &.{
+        .{ .selector = "#target", .property = "grid-template", .value = "\"test\" max-content / 2em", .important = true },
+        .{ .selector = "#target", .property = "grid-template-rows", .value = "33px", .@"inline" = true },
+        .{ .selector = "#target", .property = "font-size", .value = "7px" },
+    } });
+    try std.testing.expectEqual(Status.valid, r.status);
+    try std.testing.expectEqualStrings("\"test\" max-content / 14px", r.computed.slice());
 }

@@ -5094,6 +5094,7 @@ const BodyFlow = struct {
                                     .parent_layout = .{ boxes[parent].rect.x, boxes[parent].rect.y, boxes[parent].rect.width, boxes[parent].rect.height },
                                     .parent_vertical_64 = if (boxes[parent].precise) |v| .{v.y_64,v.height_64} else null,
                                     .padding_y_64 = precise_padding_y,
+                                    .default_svg_clip = placement.default_svg_clip,
                                     .padding_origin = .{ @intCast(containing.x), @intCast(containing.y) },
                                     .used_inset = .{ left, top },
                                     .detached_origin = .{ @intCast(detached_svg_rect.x), @intCast(detached_svg_rect.y) },
@@ -13116,6 +13117,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
         placement.integral_svg_origin = !plan.generated and plan.svg_picture != null and
             placement.position == .absolute and plan.positioned_parent != null;
+        // Only this stock ordinary SVG host owns the initial hidden viewport
+        // clip. An authored visible/hidden/clip declaration or effect may
+        // need another paint model; none inherit this device snap proof.
+        placement.default_svg_clip = placement.integral_svg_origin and fixed_stock_interaction and
+            options.scroll_y == 0 and plan.style.overflow_x == null and plan.style.overflow_y == null and
+            plan.style.clip == null and plan.style.clip_path == null and
+            plan.style.filter == null and plan.style.backdrop_filter == null and !hasTranslation(plan.style);
         if (plan.owned_relative_title) placement.position = .static;
         placement.static_position_parent = plan.static_position_parent;
         placement.owned_auto_port = plan.owned_auto_port;

@@ -11,6 +11,7 @@ const ws = " \n\r\t\x0c";
 const wide = "initial inherit unset revert revert-layer";
 pub const Fault = error{ Invalid, Unsupported, NoSpace };
 const Source = enum { css_text, setter };
+const grid_declaration_order = [_]usize{ 0, 1, 2, 5, 3, 4 };
 
 fn trim(s: []const u8) []const u8 {
     return std.mem.trim(u8, s, ws);
@@ -453,7 +454,11 @@ pub const Block = struct {
         if (mixed(name)) |group| {
             if (token(raw, wide)) |keyword| {
                 const v = V.one(keyword) catch return error.Unsupported;
-                for (group.members) |member| try self.put(member, v, important, source);
+                if (same(group.name, "grid")) {
+                    // CSS Grid longhands are inserted in observable CSSOM order,
+                    // independent of the typed shorthand projection order.
+                    for (grid_declaration_order) |i| try self.put(group.members[i], v, important, source);
+                } else for (group.members) |member| try self.put(member, v, important, source);
                 return;
             }
             if (try self.putOrdinaryMixed(group, raw, important, source)) return;
@@ -484,8 +489,12 @@ pub const Block = struct {
         if (raw.len == 0) return error.Invalid;
         if (token(name, "grid grid-template") != null) {
             const parts = try V.gridTemplateComponents(name, raw);
-            for (group.members, parts[0..group.members.len]) |member, part|
-                try self.put(member, part, important, source);
+            if (same(name, "grid")) {
+                for (grid_declaration_order) |i| try self.put(group.members[i], parts[i], important, source);
+            } else {
+                for (group.members, parts[0..group.members.len]) |member, part|
+                    try self.put(member, part, important, source);
+            }
             return true;
         }
         if (V.isGapPaintRule(name)) {
@@ -1246,4 +1255,21 @@ test "grid specified shorthand may fit when its typed expansion has no space" {
     try std.testing.expectError(error.Unsupported, b.set("grid-template", area_grid, ""));
     try std.testing.expectEqualStrings("14px", (try b.get("grid-template-rows")).value.slice());
     try std.testing.expectEqualStrings("", (try b.get("grid-template-columns")).value.slice());
+}
+
+test "Grid CSS-wide shorthand getter preserves exact same-priority keyword only" {
+    var block: Block = .{};
+    try block.setText("grid: inherit !important;");
+    try std.testing.expectEqualStrings("inherit", (try block.get("grid")).value.slice());
+    try std.testing.expect((try block.get("grid")).important);
+    try std.testing.expectEqualStrings("inherit", (try block.get("grid-template")).value.slice());
+    var text: [256]u8 = undefined;
+    try std.testing.expectEqualStrings("grid: inherit !important;", try block.serialize(&text));
+    try block.set("grid-template-columns", "inherit", "");
+    try std.testing.expectEqualStrings("", (try block.get("grid")).value.slice());
+    try std.testing.expectEqualStrings("", (try block.get("grid-template")).value.slice());
+    try block.setText("grid: inherit; grid-template-columns: inherit !important");
+    try std.testing.expectEqualStrings("grid-template-rows: inherit; grid-template-areas: inherit; grid-auto-flow: inherit; grid-auto-rows: inherit; grid-auto-columns: inherit; grid-template-columns: inherit !important;", try block.serialize(&text));
+    try block.setText("grid: inherit; grid-template-columns: 10px;");
+    try std.testing.expectEqualStrings("", (try block.get("grid")).value.slice());
 }

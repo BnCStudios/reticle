@@ -11,6 +11,7 @@ pub const Fact = struct {
     parent_layout: [4]u32,
     parent_vertical_64: ?[2]u32 = null,
     padding_y_64: ?u32 = null,
+    default_svg_clip: bool = false,
     padding_origin: [2]i32,
     used_inset: [2]i32,
     detached_origin: [2]i32,

@@ -699,8 +699,21 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 svg_vertical.y_64 += line.offset_y_64;
                 svg_vertical.height_64 = line.svg_height_64;
             }
+            const positioned_clip = if (page.usedPositionedSvg(box_index)) |phase| clip: {
+                if (!phase.default_svg_clip or phase.padding_y_64 == null or options.scroll_y != 0 or
+                    item.inline_svg_line != null or graphic.blockified_flex or graphic.exact_block_viewport or
+                    graphic.owned_inline_root_clip or graphic.cover or graphic.rounded_clip_owner != null)
+                    break :clip null;
+                const exact = phase.aperture64(0) orelse break :clip null;
+                break :clip svg_viewport_geometry.positionedRootClip(.{
+                    .x = exact.x, .y = exact.y, .width = exact.width, .height = exact.height,
+                    .parent_y64 = phase.padding_y_64.?,
+                    .view = .{ graphic.view_box.x, graphic.view_box.y, graphic.view_box.width, graphic.view_box.height },
+                    .viewport = .{ options.width, options.height },
+                });
+            } else null;
             const svg_paint: SvgPaint = .{
-                .graphic = graphic,
+                .graphic = graphic, .positioned_clip = positioned_clip,
                 .page = page,
                 .rect = if (item.inline_svg_line) |line|
                     if (line.image_width_64 != null and box.horizontal != null)
@@ -1092,6 +1105,7 @@ const SvgPaint = struct {
     vertical: layout.VerticalGeometry,
     horizontal: ?layout.HorizontalGeometry = null,
     inline_strut: bool = false,
+    positioned_clip: ?svg_viewport_geometry.Rect64 = null,
     scroll_y: u32,
 };
 const OrderedPlate = struct { bounds: backdrop_witness.Rect, ink: intake.NativeOrderedPlate };
@@ -2041,7 +2055,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
     const snap_viewport = svg.horizontal != null or svg.graphic.blockified_flex or svg.inline_strut;
     // Replaced inline roots snap their host paint origin and clip edges,
     // but do not resize the logical SVG viewport feeding default meet.
-    const host_clip = if (svg.graphic.owned_inline_root_clip) clip: {
+    const host_clip = if (svg.positioned_clip) |clip| clip else if (svg.graphic.owned_inline_root_clip) clip: {
         if (svg.graphic.exact_block_viewport or svg.graphic.rounded_clip_owner != null or svg.scroll_y != 0)
             return error.UnsupportedSvgViewport;
         break :clip try svg_viewport_geometry.inlineRootHostClip(exact_viewport.?);
@@ -2484,7 +2498,11 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writeFillAlpha(w, g.color[3]);
                     try w.writeAll("/>\n");
                 },
-                .svg => |svg| {
+                .svg => |entry| {
+                    var svg = entry;
+                    // This narrow root clip does not supply any nested
+                    // overlay, rounded, opacity or filter clip authority.
+                    if (in_group or in_scroll_clip) svg.positioned_clip = null;
                     if (try writeIntegralGamutSvg(w, svg, in_group)) continue;
                     const painted_first = try writeWideGamutSvgFirst(w, allocator, options, canvas, svg, rects[0..i], placed[0..p], in_group);
                     try writeSvgGraphic(w, svg, p, painted_first);
@@ -2911,6 +2929,46 @@ test "actual rounded owner from native HTML through finished ordinary writer" {
             try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,&over.writer);
             try std.testing.expect(probe.result == null);
             try std.testing.expectEqualSlices(u8,normal.written(),over.written());
+        }
+    }
+}
+
+
+fn fixturePlacedSvgFace(_: *const anyopaque, request: intake.FontRequest) ?intake.FaceMetrics {
+    if (request.font_px < 30 or request.font_px > 42 or request.weight != 500 or !std.mem.eql(u8,request.text,"Wi")) return null;
+    return .{ .face_id=37,.ascent_64=1536,.descent_64=384,.normal_line_height=31,.advances_64=@splat(512) };
+}
+
+test "actual parent-owned absolute SVG snaps and hard clips only its unit viewport" {
+    const a = std.testing.allocator;
+    const css_ctx: u8 = 0;
+    const prefs: Preferences = .{
+        .scroll_behavior=.static_fixed_offset,.initial_pointer_outside=true,.initial_focus=.fresh_scripts_off,
+        .reference_runtime=.chromium_158_linux_headless_stock,.body_geometry=.standards_block_fixture,
+        .text_metrics=.{.ctx=&css_ctx,.resolve=fixturePlacedSvgFace},
+    };
+    const sources = [_]struct{ name: []const u8, html: []const u8 }{
+        .{ .name="cross.html",.html="<!doctype html><style>html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:#7dd3fc}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z'/></svg></div>\n" },
+        .{ .name="overhang.html",.html="<!doctype html><style>html,body{margin:0}h1{color:transparent;margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}#owner{position:relative;left:10px;top:12px;width:40px;height:24px}#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:#7dd3fc}</style><h1>Wi</h1><div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M-2 -2h9v9h-9z'/></svg></div>\n" },
+    };
+    const widths = [_]u32{611,614,615,616,617,618,619,620,639,640,641,642};
+    for (sources) |case| {
+        for (widths) |width| {
+            const opt: layout.Options = .{.width=width,.height=100,.outer=0,.padding=0,.gap=0};
+            var receipt: Certification = .{};
+            var snapshot_output: std.Io.Writer.Allocating = .init(a);
+            defer snapshot_output.deinit();
+            try snapshotWithPreferences(a,case.html,opt,prefs,null,&receipt,&snapshot_output.writer);
+            const out = snapshot_output.written();
+            const expected_y = if (width < 617) "70" else "71";
+            const clip = try std.fmt.allocPrint(a,"x=\\\"47\\\" y=\\\"{s}\\\" width=\\\"5\\\" height=\\\"5\\\"",.{expected_y});
+            defer a.free(clip);
+            try std.testing.expect(std.mem.indexOf(u8,out,"inline-root-host-") != null);
+            try std.testing.expect(std.mem.indexOf(u8,out,clip) != null);
+            // This is the actual native serialized SVG snapshot; test host
+            // may rasterize it independently, but never feeds oracle pixels
+            // or sampled underlay back into the product.
+            std.debug.print("PLACED-CLIP {s} {d} {s}\n",.{case.name,width,out});
         }
     }
 }

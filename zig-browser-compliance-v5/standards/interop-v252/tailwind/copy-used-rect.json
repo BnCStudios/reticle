@@ -1,0 +1,272 @@
+{
+  "scope": "exact source-only production frontier; still refuses layout and paint",
+  "renderer_sha256": "97bf48dc1eb37acda2857eb8dcb24b3aed37f5ca8323be48bf19035531a52167",
+  "stack": 8388608,
+  "exit": 1,
+  "stdout_bytes": 0,
+  "requests": [
+    "/docs/installation/using-vite",
+    "/_next/static/chunks/017r-ibrf-le-.css",
+    "/_next/static/chunks/0n9_1tq74i09x.css"
+  ],
+  "native_descriptor": {
+    "source": 854,
+    "parent": 822,
+    "root": 811,
+    "centered": 810,
+    "roster": 18,
+    "existing_plans": 507,
+    "existing_root_members": 28
+  },
+  "live_style_winners": [
+    "adjacent",
+    "18",
+    "1536",
+    "2560"
+  ],
+  "live_style_hold": null,
+  "live_inline": [
+    81920,
+    58368,
+    58368,
+    55296
+  ],
+  "inline_hold": null,
+  "native_badges": [
+    [
+      854,
+      1792,
+      1792,
+      899,
+      19,
+      20
+    ],
+    [
+      899,
+      1792,
+      1792,
+      899,
+      19,
+      21
+    ],
+    [
+      941,
+      1792,
+      1792,
+      899,
+      19,
+      22
+    ],
+    [
+      1029,
+      1792,
+      1792,
+      899,
+      19,
+      23
+    ],
+    [
+      1066,
+      1792,
+      1792,
+      899,
+      19,
+      24
+    ],
+    [
+      1107,
+      1792,
+      1792,
+      899,
+      19,
+      25
+    ]
+  ],
+  "badge_hold": null,
+  "child_inline_requests": [
+    [
+      "854",
+      "860",
+      "badge",
+      "0",
+      "1793",
+      "0",
+      "1793"
+    ],
+    [
+      "860",
+      "870",
+      "description",
+      "3329",
+      "19865",
+      "3329",
+      "19865"
+    ],
+    [
+      "870",
+      "899",
+      "code",
+      "24730",
+      "30566",
+      "24730",
+      "30566"
+    ],
+    [
+      "899",
+      "905",
+      "badge",
+      "0",
+      "1793",
+      "0",
+      "1793"
+    ],
+    [
+      "905",
+      "917",
+      "description",
+      "3329",
+      "19865",
+      "3329",
+      "19865"
+    ],
+    [
+      "917",
+      "941",
+      "code",
+      "24730",
+      "30566",
+      "24730",
+      "30566"
+    ],
+    [
+      "941",
+      "947",
+      "badge",
+      "0",
+      "1793",
+      "0",
+      "1793"
+    ],
+    [
+      "947",
+      "956",
+      "description",
+      "3329",
+      "19865",
+      "3329",
+      "19865"
+    ],
+    [
+      "956",
+      "1029",
+      "code",
+      "24730",
+      "30566",
+      "24730",
+      "30566"
+    ],
+    [
+      "1029",
+      "1035",
+      "badge",
+      "0",
+      "1793",
+      "0",
+      "1793"
+    ],
+    [
+      "1035",
+      "1044",
+      "description",
+      "3329",
+      "19865",
+      "3329",
+      "19865"
+    ],
+    [
+      "1044",
+      "1066",
+      "code",
+      "24730",
+      "30566",
+      "24730",
+      "30566"
+    ],
+    [
+      "1066",
+      "1072",
+      "badge",
+      "0",
+      "1793",
+      "0",
+      "1793"
+    ],
+    [
+      "1072",
+      "1085",
+      "description",
+      "3329",
+      "19865",
+      "3329",
+      "19865"
+    ],
+    [
+      "1085",
+      "1107",
+      "code",
+      "24730",
+      "30566",
+      "24730",
+      "30566"
+    ],
+    [
+      "1107",
+      "1113",
+      "badge",
+      "0",
+      "1793",
+      "0",
+      "1793"
+    ],
+    [
+      "1113",
+      "1125",
+      "description",
+      "3329",
+      "19865",
+      "3329",
+      "19865"
+    ],
+    [
+      "1125",
+      "1265",
+      "code",
+      "24730",
+      "30566",
+      "24730",
+      "30566"
+    ]
+  ],
+  "child_inline_hold": null,
+  "first_code_header": [
+    870,
+    874,
+    22,
+    8,
+    3154,
+    1792,
+    30566
+  ],
+  "header_hold": null,
+  "copy_used_rect": [
+    876,
+    28262,
+    0,
+    2048,
+    2048
+  ],
+  "copy_used_hold": null,
+  "first_code_body": null,
+  "body_hold": "UnprovedLiveCodeLeading",
+  "stderr": "Tailwind pending native descriptor: source=854 parent=822 root=811 centered=810 roster=18 existing_plans=507 existing_root_members=28 width=not_measured paint=unbound\nTailwind live Steps CSS: adjacent native direct sources=18 gaps=(1536,2560)px64; measurements unbound\nTailwind live Steps inline: root=81920 selected_track=58368 centered=58368 section=55296px64; rows and paint unbound\nTailwind badge native: source=854 width=1792 block=1792 advance=899 glyphs=19,20\nTailwind badge native: source=899 width=1792 block=1792 advance=899 glyphs=19,21\nTailwind badge native: source=941 width=1792 block=1792 advance=899 glyphs=19,22\nTailwind badge native: source=1029 width=1792 block=1792 advance=899 glyphs=19,23\nTailwind badge native: source=1066 width=1792 block=1792 advance=899 glyphs=19,24\nTailwind badge native: source=1107 width=1792 block=1792 advance=899 glyphs=19,25\nTailwind native badge intrinsics: count=6 auto_inline=1792px64; child rows and paint unbound\nTailwind child inline request: source=854..860 role=badge x=0 width=1793 used_x=0 used_width=1793\nTailwind child inline request: source=860..870 role=description x=3329 width=19865 used_x=3329 used_width=19865\nTailwind child inline request: source=870..899 role=code x=24730 width=30566 used_x=24730 used_width=30566\nTailwind child inline request: source=899..905 role=badge x=0 width=1793 used_x=0 used_width=1793\nTailwind child inline request: source=905..917 role=description x=3329 width=19865 used_x=3329 used_width=19865\nTailwind child inline request: source=917..941 role=code x=24730 width=30566 used_x=24730 used_width=30566\nTailwind child inline request: source=941..947 role=badge x=0 width=1793 used_x=0 used_width=1793\nTailwind child inline request: source=947..956 role=description x=3329 width=19865 used_x=3329 used_width=19865\nTailwind child inline request: source=956..1029 role=code x=24730 width=30566 used_x=24730 used_width=30566\nTailwind child inline request: source=1029..1035 role=badge x=0 width=1793 used_x=0 used_width=1793\nTailwind child inline request: source=1035..1044 role=description x=3329 width=19865 used_x=3329 used_width=19865\nTailwind child inline request: source=1044..1066 role=code x=24730 width=30566 used_x=24730 used_width=30566\nTailwind child inline request: source=1066..1072 role=badge x=0 width=1793 used_x=0 used_width=1793\nTailwind child inline request: source=1072..1085 role=description x=3329 width=19865 used_x=3329 used_width=19865\nTailwind child inline request: source=1085..1107 role=code x=24730 width=30566 used_x=24730 used_width=30566\nTailwind child inline request: source=1107..1113 role=badge x=0 width=1793 used_x=0 used_width=1793\nTailwind child inline request: source=1113..1125 role=description x=3329 width=19865 used_x=3329 used_width=19865\nTailwind child inline request: source=1125..1265 role=code x=24730 width=30566 used_x=24730 used_width=30566\nTailwind native child inline requests: count=18 source owned; block providers and paint unbound\nTailwind live code header: owner=870 label=874 face=22 glyphs=8 advance=3154 block=1792 inline_offer=30566px64; code body unbound\nTailwind native copy used rect: source=876 x=28262 y=0 w=2048 h=2048px64; SVG paint and actions unbound\nTailwind first code pane held: UnprovedLiveCodeLeading\nArchive stock fallback catalog: 14 of 14 exact unavailable descriptors\nCSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 1153 rules admitted (3 exact compact), 3971 proven absent; 0 of 0 projected custom declarations retained\nCSS exact archive compiler storage: 1153 rules, 1201 selectors, 1288 compounds\nCSS absent type-selector branches: 1\nCSS initial pointer proof: 163 selector branches pruned in admitted groups\nzig-styled-browser: UnsupportedFlexContainer\n"
+}

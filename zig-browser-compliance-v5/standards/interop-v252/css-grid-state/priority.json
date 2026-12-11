@@ -1,0 +1,349 @@
+{
+  "wpt": {
+    "url": "/css/css-grid/parsing/grid-template-important.html",
+    "requests": [
+      [
+        "/css/css-grid/parsing/grid-template-important.html",
+        "b37dcda28f269d181f453aeecf7b63ab04fdbb8aac3d4e67fac984263b647190"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "grid-template followed by !important",
+          "status": 0
+        }
+      ]
+    },
+    "witness": {
+      "entries": [
+        {
+          "selector": "#target",
+          "property": "grid-template-rows",
+          "value": "max-content",
+          "inline": false,
+          "important": true
+        },
+        {
+          "selector": "#target",
+          "property": "grid-template-columns",
+          "value": "max-content",
+          "inline": false,
+          "important": true
+        },
+        {
+          "selector": "#target",
+          "property": "grid-template-areas",
+          "value": "\"test\"",
+          "inline": false,
+          "important": true
+        }
+      ],
+      "value": "\"test\" max-content / max-content"
+    },
+    "declarations": [
+      {
+        "selector": "#target",
+        "property": "grid-template",
+        "value": "\"test\" max-content / max-content",
+        "important": true
+      }
+    ],
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "\"test\" max-content / max-content",
+      "computed_roundtrip": ""
+    }
+  },
+  "controls": [
+    {
+      "name": "shorthand important beats later normal longhand and inline normal",
+      "source": {
+        "entries": [
+          {
+            "selector": "#target",
+            "property": "font-size",
+            "value": "5px",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-rows",
+            "value": "2em",
+            "inline": false,
+            "important": true
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-columns",
+            "value": "3em",
+            "inline": false,
+            "important": true
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-areas",
+            "value": "\"item\"",
+            "inline": false,
+            "important": true
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-columns",
+            "value": "4px",
+            "inline": true,
+            "important": false
+          }
+        ],
+        "value": "\"item\" 10px / 15px"
+      },
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "\"item\" 10px / 15px",
+        "computed_roundtrip": ""
+      },
+      "hold": false
+    },
+    {
+      "name": "later equal-priority longhand wins component only",
+      "source": {
+        "entries": [
+          {
+            "selector": "#target",
+            "property": "grid-template-columns",
+            "value": "14px",
+            "inline": false,
+            "important": true
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-areas",
+            "value": "\"item\"",
+            "inline": false,
+            "important": true
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-rows",
+            "value": "9px",
+            "inline": false,
+            "important": true
+          }
+        ],
+        "value": "\"item\" 9px / 14px"
+      },
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "\"item\" 9px / 14px",
+        "computed_roundtrip": ""
+      },
+      "hold": false
+    },
+    {
+      "name": "inline important wins same author origin",
+      "source": {
+        "entries": [
+          {
+            "selector": "#target",
+            "property": "grid-template-rows",
+            "value": "12px",
+            "inline": false,
+            "important": true
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-columns",
+            "value": "14px",
+            "inline": false,
+            "important": true
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-areas",
+            "value": "\"item\"",
+            "inline": false,
+            "important": true
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-columns",
+            "value": "19px",
+            "inline": true,
+            "important": true
+          }
+        ],
+        "value": "\"item\" 12px / 19px"
+      },
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "\"item\" 12px / 19px",
+        "computed_roundtrip": ""
+      },
+      "hold": false
+    },
+    {
+      "name": "area count conflict gives empty shorthand",
+      "source": {
+        "entries": [
+          {
+            "selector": "#target",
+            "property": "grid-template-columns",
+            "value": "14px",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-areas",
+            "value": "\"item\"",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-rows",
+            "value": "9px 6px",
+            "inline": false,
+            "important": false
+          }
+        ],
+        "value": ""
+      },
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "hold": false
+    },
+    {
+      "name": "auto-flow projects bounded shorthand",
+      "source": {
+        "entries": [
+          {
+            "selector": "#target",
+            "property": "grid-template-columns",
+            "value": "2em",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-rows",
+            "value": "none",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-areas",
+            "value": "none",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-auto-flow",
+            "value": "dense",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-auto-columns",
+            "value": "auto",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-auto-rows",
+            "value": "5px",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "font-size",
+            "value": "10px",
+            "inline": false,
+            "important": false
+          }
+        ],
+        "value": "none / 20px / none / dense / 5px / auto"
+      },
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "none / 20px / none / dense / 5px / auto",
+        "computed_roundtrip": ""
+      },
+      "hold": false
+    },
+    {
+      "name": "active grid refused rather than exposing specified breadth",
+      "source": {
+        "entries": [
+          {
+            "selector": "#target",
+            "property": "display",
+            "value": "grid",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-rows",
+            "value": "1em",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-columns",
+            "value": "3em",
+            "inline": false,
+            "important": false
+          },
+          {
+            "selector": "#target",
+            "property": "grid-template-areas",
+            "value": "none",
+            "inline": false,
+            "important": false
+          }
+        ],
+        "value": "16px / 48px"
+      },
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "hold": true
+    }
+  ]
+}
