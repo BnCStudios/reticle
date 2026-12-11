@@ -5624,13 +5624,36 @@ fn passiveEmptyClip(style: cascade.Style, tag: []const u8, fixed_stock: bool, ar
     return true;
 }
 
+/// Does not validate path commands; the real extractor still performs
+/// that check and never synthesizes a missing or malformed source path.
+fn directCurrentColorStroke(attrs: []const cascade.Attribute) bool {
+    var stroke = false;
+    var no_fill = false;
+    var positive_width = false;
+    for (attrs) |attr| {
+        if (dom.eq(attr.name, "stroke")) {
+            if (stroke or !dom.eq(attr.value, "currentColor")) return false;
+            stroke = true;
+        } else if (dom.eq(attr.name, "fill")) {
+            if (no_fill or !dom.eq(attr.value, "none")) return false;
+            no_fill = true;
+        } else if (dom.eq(attr.name, "stroke-width")) {
+            if (positive_width) return false;
+            const width = std.fmt.parseFloat(f64, dom.trim(attr.value)) catch return false;
+            if (!std.math.isFinite(width) or width <= 0 or width > 128) return false;
+            positive_width = true;
+        }
+    }
+    return stroke and no_fill and positive_width;
+}
+
 const SvgAttributes = struct {
     doc: dom.Document,
     indexes: []const NodeInfo,
     sheet: ?*const cascade.Program,
 
     support_direct_fill: ?DirectSvgFill = null,
-    support_owned_oval_zero_border: bool = false,
+    support_owned_inline_zero_border: ?u16 = null,
 
     fn read(ptr: *const anyopaque, i: usize) []const cascade.Attribute {
         const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
@@ -5647,9 +5670,13 @@ const SvgAttributes = struct {
             if (cloned_under_use == null and self.doc.nodes[i].parent == direct.host and dom.eq(el.tag, "path"))
                 return sheet.svgPrimitiveFillProof(el, original, true) != .unproven;
         }
-        if (self.support_owned_oval_zero_border and cloned_under_use == null and
-            isAny(el.tag, &.{ "circle", "ellipse", "g" }))
-            return sheet.canKeepOwnedSvgOvalPaint(el, original);
+        if (cloned_under_use == null) if (self.support_owned_inline_zero_border) |host| {
+            if (isAny(el.tag, &.{ "circle", "ellipse", "g" }))
+                return sheet.canKeepOwnedSvgOvalPaint(el, original);
+            if (self.doc.nodes[i].parent == host and dom.eq(el.tag, "path") and
+                soleInlineGraphicChild(self.doc, host, "path") == @as(?usize, i) and directCurrentColorStroke(el.attributes))
+                return sheet.canKeepOwnedSvgStrokePathPaint(el, original);
+        };
         if (!sheet.canKeepSvgPrimitivePaint(el, original)) return false;
         if (cloned_under_use) |use_node| {
             // Cloned symbol is the sole child of use. Its path siblings
@@ -5868,7 +5895,7 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
         .rgb => |rgb| .{ .rgb = rgb },
     };
     const stroke_width = if (style.stroke_width) |value| value.scalar else 1;
-    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .support_owned_oval_zero_border = owned_reset };
+    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .support_owned_inline_zero_border = if (owned_reset) @intCast(i) else null };
     const result = try allocator.create(svg_shapes.Picture);
     result.* = try svg_shapes.extract(doc, .{
         .ptr = &reader_state,

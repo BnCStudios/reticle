@@ -1293,6 +1293,14 @@ pub const Program = struct {
         return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
     }
 
+    /// A checked sole direct stroked path of an already owned SVG can
+    /// keep its source path when CSS only supplies a proved zero reset.
+    /// Unlike the direct-fill scope this never projects CSS fill/stroke.
+    pub fn canKeepOwnedSvgStrokePathPaint(self: *const Program, element: Element, ancestors: []const Element) bool {
+        if (!std.mem.eql(u8, element.tag, "path")) return false;
+        return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
+    }
+
     fn svgPrimitiveScopedProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool, allow_zero_border: bool) PrimitiveFillProof {
         var saw_fill = false;
         for (self.ruleView()[0..self.count]) |rule| {

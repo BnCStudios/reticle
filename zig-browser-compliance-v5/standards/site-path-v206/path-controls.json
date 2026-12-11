@@ -1,0 +1,141 @@
+[
+  {
+    "name": "owned-reset",
+    "dpr": 1,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "owned-reset",
+    "dpr": 2,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "owned-reset",
+    "dpr": 4,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "owned-reset",
+    "dpr": 8,
+    "pixels": 205,
+    "bounds": [
+      75,
+      390,
+      189,
+      451
+    ],
+    "max_channel_delta": 78
+  },
+  {
+    "name": "width-variation",
+    "dpr": 1,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "width-variation",
+    "dpr": 2,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "width-variation",
+    "dpr": 4,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "width-variation",
+    "dpr": 8,
+    "pixels": 277,
+    "bounds": [
+      76,
+      389,
+      220,
+      467
+    ],
+    "max_channel_delta": 52
+  },
+  {
+    "name": "svg-currentColor",
+    "dpr": 1,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "svg-currentColor",
+    "dpr": 2,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "svg-currentColor",
+    "dpr": 4,
+    "pixels": 0,
+    "bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "svg-currentColor",
+    "dpr": 8,
+    "pixels": 219,
+    "bounds": [
+      75,
+      390,
+      189,
+      451
+    ],
+    "max_channel_delta": 37
+  },
+  {
+    "name": "live-stroke",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnprovenSvgPrimitiveStyle"
+  },
+  {
+    "name": "live-fill",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnprovenSvgPrimitiveStyle"
+  },
+  {
+    "name": "live-border",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnprovenSvgPrimitiveStyle"
+  },
+  {
+    "name": "path-own-transform",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UncertifiedStylesheet"
+  },
+  {
+    "name": "invalid-source-path",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedSvgNumber"
+  },
+  {
+    "name": "missing-current-color",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnprovenSvgPrimitiveStyle"
+  },
+  {
+    "name": "extra-unproved-path",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnprovenSvgPrimitiveStyle"
+  },
+  {
+    "name": "unowned-reset",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnprovenSvgPrimitiveStyle"
+  }
+]
