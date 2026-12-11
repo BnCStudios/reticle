@@ -26,6 +26,7 @@ pub const Route = struct {
     path: []const u8,
     svg: ?SvgPin = null,
     png: ?PngPin = null,
+    png_rgb8: bool = false,
     jpeg_header: ?SvgPin = null,
     picture: ?PicturePin = null,
     picture_geometry: ?PictureGeometry = null,
@@ -92,6 +93,7 @@ pub const Capture = struct {
             if (!bg.rootResourcePath(row.path)) return error.UnprovedBackgroundImageRoute;
             if (row.svg) |pin| if (pin.size == 0 or pin.size > max_svg_bytes or self.witness.observe_svg == null)
                 return error.UnprovedBackgroundImageRoute;
+            if (row.png_rgb8 and row.png == null) return error.UnprovedBackgroundImageRoute;
             if (row.png) |pin| if (row.svg != null or pin.size == 0 or pin.size > bg.IndexedPng.max_input_bytes or self.witness.observe_png == null)
                 return error.UnprovedBackgroundImageRoute;
             if (row.jpeg_header) |pin| if (row.svg != null or row.png != null or pin.size == 0 or pin.size > jpeg_header.max_bytes or self.witness.observe_jpeg == null)
@@ -144,7 +146,7 @@ pub const Capture = struct {
                 Sha.hash(bytes, &actual_sha, .{});
                 if (!std.mem.eql(u8, &actual_sha, &pin.sha256)) return error.UnprovedBackgroundImageDigest;
                 if (row.png != null) {
-                    const decoded = try bg.IndexedPng.decode(bytes, allocator);
+                    const decoded = if (row.png_rgb8) try bg.IndexedPng.decodeRgb8(bytes, allocator) else try bg.IndexedPng.decode(bytes, allocator);
                     decoded.free(allocator);
                 }
                 if (row.jpeg_header != null) _ = try jpeg_header.read(bytes);
@@ -176,7 +178,14 @@ pub const Capture = struct {
     fn readPng(raw: *const anyopaque, path: []const u8) ?[]const u8 {
         const self: *const Capture = @ptrCast(@alignCast(raw));
         if (!self.verified) return null;
-        for (self.routes) |row| if (row.png != null and std.mem.eql(u8, path, row.path)) return row.bytes;
+        for (self.routes) |row| if (row.png != null and !row.png_rgb8 and std.mem.eql(u8, path, row.path)) return row.bytes;
+        return null;
+    }
+
+    fn readRgb8Png(raw: *const anyopaque, path: []const u8) ?[]const u8 {
+        const self: *const Capture = @ptrCast(@alignCast(raw));
+        if (!self.verified) return null;
+        for (self.routes) |row| if (row.png != null and row.png_rgb8 and std.mem.eql(u8, path, row.path)) return row.bytes;
         return null;
     }
 
@@ -238,7 +247,7 @@ pub const Capture = struct {
                 std.mem.writeInt(u32, dimensions[8..12], @intCast(entry.pin.size), .little);
                 digest.append(&dimensions);
             } else if (row.svg orelse row.png orelse row.jpeg_header) |pin| {
-                digest.append(if (row.jpeg_header != null) "200/image/jpeg;header-only" else if (row.png != null) "200/image/png" else "200/image/svg+xml");
+                digest.append(if (row.jpeg_header != null) "200/image/jpeg;header-only" else if (row.png_rgb8) "200/image/png;rgb8-background/v1" else if (row.png != null) "200/image/png" else "200/image/svg+xml");
                 digest.append(&pin.sha256);
             } else digest.append(&.{@intFromEnum(row.status.?)});
         }
@@ -246,6 +255,6 @@ pub const Capture = struct {
     }
 
     pub fn query(self: *const Capture) bg.OfflineImages {
-        return .{ .ctx = self, .read = read, .svg = readSvg, .png = readPng };
+        return .{ .ctx = self, .read = read, .svg = readSvg, .png = readPng, .rgb8_png = readRgb8Png };
     }
 };

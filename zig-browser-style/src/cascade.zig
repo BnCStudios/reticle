@@ -1822,7 +1822,10 @@ pub const Program = struct {
             if (image.unavailable == null) {
                 image.hosted_svg = if (offline.svg) |lookup| lookup(offline.ctx, path) else null;
                 image.hosted_png = if (offline.png) |lookup| lookup(offline.ctx, path) else null;
-                if ((image.hosted_svg == null) == (image.hosted_png == null)) return error.UnprovedBackgroundImageRoute;
+                image.hosted_rgb8_png = if (offline.rgb8_png) |lookup| lookup(offline.ctx, path) else null;
+                const available: u2 = @as(u2, @intFromBool(image.hosted_svg != null)) +
+                    @as(u2, @intFromBool(image.hosted_png != null)) + @as(u2, @intFromBool(image.hosted_rgb8_png != null));
+                if (available != 1) return error.UnprovedBackgroundImageRoute;
             }
         };
         if (local) {

@@ -1,0 +1,80 @@
+{
+  "btn": {
+    "width": 32,
+    "height": 32,
+    "x": 1180,
+    "y": 539,
+    "lineHeight": "20px",
+    "fontSize": "14px",
+    "fontFamily": "inter, \"inter Fallback\", system-ui",
+    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.5)",
+    "display": "flex",
+    "minHeight": "0px"
+  },
+  "head": {
+    "width": 469.59375,
+    "height": 28,
+    "x": 742.40625,
+    "y": 543,
+    "lineHeight": "20px",
+    "fontSize": "14px",
+    "fontFamily": "inter, \"inter Fallback\", system-ui",
+    "color": "rgb(0, 0, 0)",
+    "display": "block",
+    "minHeight": "0px"
+  },
+  "shell": {
+    "width": 477.59375,
+    "height": 116,
+    "x": 738.40625,
+    "y": 539,
+    "lineHeight": "20px",
+    "fontSize": "14px",
+    "fontFamily": "inter, \"inter Fallback\", system-ui",
+    "color": "rgb(0, 0, 0)",
+    "display": "block",
+    "minHeight": "0px"
+  },
+  "pre": {
+    "width": 469.59375,
+    "height": 80,
+    "x": 742.40625,
+    "y": 571,
+    "lineHeight": "20px",
+    "fontSize": "14px",
+    "fontFamily": "plexMono, \"plexMono Fallback\", monospace",
+    "color": "lab(98.1434 -0.369519 -1.05966)",
+    "display": "flex",
+    "minHeight": "0px"
+  },
+  "code": {
+    "width": 429.59375,
+    "height": 40,
+    "x": 762.40625,
+    "y": 591,
+    "lineHeight": "20px",
+    "fontSize": "14px",
+    "fontFamily": "plexMono, \"plexMono Fallback\", monospace",
+    "color": "lab(98.1434 -0.369519 -1.05966)",
+    "display": "block",
+    "minHeight": "auto"
+  },
+  "row": {
+    "width": 429.59375,
+    "height": 20,
+    "x": 762.40625,
+    "y": 591,
+    "lineHeight": "20px",
+    "fontSize": "14px",
+    "fontFamily": "plexMono, \"plexMono Fallback\", monospace",
+    "color": "lab(98.1434 -0.369519 -1.05966)",
+    "display": "block",
+    "minHeight": "20px"
+  },
+  "shellRelativeButton": [
+    441.59375,
+    0,
+    32,
+    32
+  ]
+}

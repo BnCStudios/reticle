@@ -1,0 +1,13 @@
+1/12 line_height.test.inherit numbers without freezing the used value; freeze lengths and percentages...OK
+2/12 line_height.test.numeric grammar distinguishes exponent and em and accepts CSS signed zero...OK
+3/12 line_height.test.source and geometry bounds reject overflow and invalidate only required font bases...OK
+4/12 line_height.test.line-height math keeps numbers inheritable, resolves lengths, and clamps negative results...OK
+5/12 line_height.test.direct scalar calc division preserves the inherited line-height strut...OK
+6/12 font_length.test.decimal CSS numbers, exponent, zero and rejected spellings...OK
+7/12 font_length.test.typed font calc adds length-percentage terms, preserves multiplication precedence and resolves real bases...OK
+8/12 font_length.test.typed font calc rejects mixed numbers, forged token whitespace and missing or unsupported bases...OK
+9/12 font_length.test.signed position calc does not resolve the layout percentage against font size...OK
+10/12 font_length.test.CSS physical dimensions share canonical conversion with position math...OK
+11/12 font_length.test.equivalent decimal physical tokens do not cross pixel quantum boundaries...OK
+12/12 font_length.test.advanced viewport units retain distinct dimensions and axis...OK
+All 12 tests passed.

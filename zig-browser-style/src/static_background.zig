@@ -1,5 +1,6 @@
 //! Inert CSS data-SVG image syntax. Validating declarations never performs I/O.
 const std = @import("std");
+pub const BackgroundQ4 = @import("background_q4.zig");
 pub const IndexedPng = @import("indexed_png.zig");
 pub const DiagonalLinear = @import("diagonal_linear.zig");
 pub const Layered = @import("layered_gradient.zig");
@@ -12,6 +13,7 @@ pub const OfflineImages = struct {
     ctx: *const anyopaque,
     read: *const fn (*const anyopaque, []const u8) ?MissingStatus,
     svg: ?*const fn (*const anyopaque, []const u8) ?[]const u8 = null,
+    rgb8_png: ?*const fn (*const anyopaque, []const u8) ?[]const u8 = null,
     png: ?*const fn (*const anyopaque, []const u8) ?[]const u8 = null,
 };
 pub const HorizontalBands = @import("horizontal_bands.zig");
@@ -22,6 +24,7 @@ pub const Decl = struct {
     external_root: ?[]const u8 = null,
     unavailable: ?MissingStatus = null,
     hosted_svg: ?[]const u8 = null,
+    hosted_rgb8_png: ?[]const u8 = null,
     hosted_png: ?[]const u8 = null,
     hard_stops: ?[2]HardStop = null,
     conic: ?Conic.Gradient = null,

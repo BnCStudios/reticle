@@ -229,3 +229,14 @@ test "line-height math keeps numbers inheritable, resolves lengths, and clamps n
     try std.testing.expectEqual(Computed{ .number = 0 },try (try parse("calc(-1)")).compute(base));
     try std.testing.expectEqual(Computed{ .px = 0 },try (try parse("calc(-1em)")).compute(base));
 }
+
+test "direct scalar calc division preserves the inherited line-height strut" {
+    const value = try parse("calc(1.25 / .875)");
+    const computed = try value.compute(.{ .element_font_px = 21, .root_font_px = 16 });
+    try std.testing.expectEqual(Computed{ .number = 10.0 / 7.0 }, computed);
+    try std.testing.expectEqual(Used{ .px = 30 }, try computed.used(21));
+    try std.testing.expectEqual(Used{ .px = 20 }, try computed.used(14));
+    try std.testing.expectEqual(Used{ .px = 10 }, try computed.used(7));
+    try std.testing.expectError(error.UnsupportedSyntax, parse("calc(1.25 / 0)"));
+    try std.testing.expectError(error.UnsupportedSyntax, parse("calc(1.25 / .875px)"));
+}

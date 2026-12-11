@@ -1121,6 +1121,7 @@ const PaintMaterial = union(enum) {
     border: BorderPolygon,
     pattern_rect: PatternRect,
     repeat_diagonal: struct { clip: layout.Rect, x: i64, y: i64, scroll: u32, tint: [4]f32 },
+    owned_rgb8: struct { paint: intake.OwnedRgb8Background, page: *const intake.Frame },
     layered: intake.LayeredPaint,
     diagonal_linear: struct { paint: intake.DiagonalLinearPaint, page: *const intake.Frame },
     local_polygon: *const intake.LocalPolygonPaint,
@@ -1191,6 +1192,14 @@ fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, be
 fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before: usize, page: *const intake.Frame, box: usize, scroll: u32) !bool {
     const bg = page.background_svgs[box] orelse return false;
     switch (bg) {
+        .owned_rgb8 => |paint| {
+            const item = page.boxes[box];
+            if (scroll != 0 or item.source_node != paint.owner or item.control or
+                !std.meta.eql(item.geometry.rect, paint.rect) or item.geometry.continuations != null or
+                !cascade.PaintRadius.squareAll(item.radii) or item.hidden_box_paint)
+                return error.UnprovedOwnedRgb8Background;
+            try addEvent(events, allocator, before, .{ .owned_rgb8 = .{ .paint = paint, .page = page } });
+        },
         .diagonal_linear => |paint| {
             if (scroll != 0) return error.LayeredRasterLimit;
             try addEvent(events, allocator, before, .{ .diagonal_linear = .{ .paint = paint, .page = page } });
@@ -2257,6 +2266,30 @@ fn intersectsInk(first: native_prefix.Box, second: native_prefix.Box) bool {
 }
 fn deviceOffset(value: anytype) f64 { return @as(f64,@floatFromInt(value))/64; }
 
+fn writeOwnedRgb8(w: *std.Io.Writer, a: std.mem.Allocator, r: layout.Rect, source: []const u8) !void {
+    if (r.width == 0 or r.height == 0 or r.width > 128 or r.height > 128 or
+        r.width * r.height > 4096 or r.x > 32768 or r.y > 32768) return error.UnprovedOwnedRgb8Background;
+    const image = try cascade.StaticBackground.IndexedPng.decodeRgb8(source, a);
+    defer image.free(a);
+    if (image.width != r.width * 2 or image.height != r.height * 2) return error.UnprovedOwnedRgb8Background;
+    const q4 = cascade.StaticBackground.BackgroundQ4;
+    const tile: q4.DeviceTile = .{ .x = @intCast(r.x), .y = @intCast(r.y), .width = r.width, .height = r.height };
+    const pixels = try a.alloc([3]u8, r.width * r.height);
+    defer a.free(pixels);
+    for (0..r.height) |y| {
+        const span: q4.Span = .{ .image = image, .tile = tile, .first_x = tile.x, .row_y = tile.y + @as(i32, @intCast(y)) };
+        for (0..r.width) |x| pixels[y * r.width + x] = try span.sampleInterior(tile.x + @as(i32, @intCast(x)));
+    }
+    const png = try conic_png.encodeOpaqueTile(a, pixels, r.width, r.height);
+    defer a.free(png);
+    const encoder = std.base64.standard.Encoder;
+    const encoded = try a.alloc(u8, encoder.calcSize(png.len));
+    defer a.free(encoded);
+    _ = encoder.encode(encoded, png);
+    try w.print("<image data-kind=\"owned-rgb8-background\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n",
+        .{ r.x, r.y, r.width, r.height, encoded });
+}
+
 fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_canvas: [4]f32, plate: OrderedPlate, rects: []const Instance, draws: []const PaintEvent, fonts: *const TrustedFonts, active_group: bool) !void {
     if (active_group or opaque_canvas[3] != 1 or rects.len+draws.len > 510) return error.UnprovedNativePlate;
     const box = plate.bounds;
@@ -2635,6 +2668,10 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     defer allocator.free(encoded);
                     _ = encoder.encode(encoded, png);
                     try w.print("<image data-kind=\"native-layered-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{ rect.x, rect.y, rect.width, rect.height, encoded });
+                },
+                .owned_rgb8 => |entry| {
+                    if (in_group or in_scroll_clip or options.scroll_y != 0) return error.UnprovedOwnedRgb8Background;
+                    try writeOwnedRgb8(w, allocator, entry.paint.rect, entry.page.rgb8_background_source[0..entry.page.rgb8_background_size]);
                 },
                 .ordered_plate => |plate| try writeOrderedPlate(w,allocator,canvas,plate,rects[0..i],placed[0..p],fonts orelse return error.UnprovedNativePlate,in_group),
                 .conic => |c| {

@@ -136,10 +136,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             _ = std.fmt.hexToBytes(&digest, args[i + 1]) catch return error.UnprovedBackgroundCaptureSource;
             image_digest = digest;
             i += 2;
-        } else if ((std.mem.eql(u8, args[i], "--expect-image-svg") or std.mem.eql(u8, args[i], "--expect-image-png") or std.mem.eql(u8, args[i], "--expect-image-jpeg-header")) and i + 3 < args.len) {
+        } else if ((std.mem.eql(u8, args[i], "--expect-image-svg") or std.mem.eql(u8, args[i], "--expect-image-png") or std.mem.eql(u8, args[i], "--expect-image-rgb8-png") or std.mem.eql(u8, args[i], "--expect-image-jpeg-header")) and i + 3 < args.len) {
             const route = args[i + 1];
             const is_jpeg_header = std.mem.eql(u8, args[i], "--expect-image-jpeg-header");
-            const is_png = std.mem.eql(u8, args[i], "--expect-image-png");
+            const is_rgb8_png = std.mem.eql(u8, args[i], "--expect-image-rgb8-png");
+            const is_png = is_rgb8_png or std.mem.eql(u8, args[i], "--expect-image-png");
             if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
                 return error.UnprovedBackgroundImageRoute;
             for (image_routes[0..image_route_count]) |row| if (std.mem.eql(u8, route, row.path))
@@ -152,7 +153,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             image_routes[image_route_count] = if (is_jpeg_header)
                 .{ .path = route, .jpeg_header = .{ .sha256 = digest, .size = len } }
             else if (is_png)
-                .{ .path = route, .png = .{ .sha256 = digest, .size = len } }
+                .{ .path = route, .png = .{ .sha256 = digest, .size = len }, .png_rgb8 = is_rgb8_png }
             else
                 .{ .path = route, .svg = .{ .sha256 = digest, .size = len } };
             image_route_count += 1;
@@ -561,7 +562,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                         };
                         var jpeg_count: usize = 0;
                         for (scope.routes) |row| jpeg_count += @intFromBool(row.jpeg_header != null and row.bytes != null);
-                        if (jpeg_count != 0) {
+                        var rgb8_count: usize = 0;
+                        for (scope.routes) |row| rgb8_count += @intFromBool(row.png_rgb8 and row.bytes != null);
+                        if (rgb8_count != 0) {
+                            diagnostics.print("Archive CSS images: {d} authenticated RGB8 PNG routes, {d} other authenticated routes, {d} confirmed unavailable routes\n", .{ rgb8_count, available - rgb8_count, scope.routes.len - available }) catch {};
+                        } else if (jpeg_count != 0) {
                             diagnostics.print("Archive images: {d} authenticated SVGs, {d} authenticated indexed PNGs, {d} authenticated JPEG headers (paint not certified), {d} confirmed unavailable routes\n", .{ available - png_count - jpeg_count, png_count, jpeg_count, scope.routes.len - available }) catch {};
                         } else if (png_count == 0) {
                             diagnostics.print("Archive CSS images: {d} authenticated available SVGs, {d} confirmed unavailable routes\n", .{ available, scope.routes.len - available }) catch {};

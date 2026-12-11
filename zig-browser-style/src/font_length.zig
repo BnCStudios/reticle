@@ -407,6 +407,10 @@ fn add(left: Term, right: Term, subtract: bool) ExpressionError!Term {
 fn multiply(left: Term, right: Term, divide: bool) ExpressionError!Term {
     if (divide) {
         if (right != .number or right.number == 0) return error.UnsupportedSyntax;
+        // Evaluate scalar division directly. Multiplying by a rounded
+        // reciprocal introduces a second rounding before the property can
+        // consume the number (e.g. line-height: calc(1.25 / .875)).
+        if (left == .number) return .{ .number = try finite(left.number / right.number) };
         return scale(left, try finite(1 / right.number));
     }
     if (right == .number) return scale(left, right.number);

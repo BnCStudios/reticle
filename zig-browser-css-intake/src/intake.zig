@@ -447,7 +447,12 @@ pub const SvgGraphic = struct {
     count: u8,
 };
 
+pub const OwnedRgb8Background = struct {
+    owner: u32,
+    rect: layout.Rect,
+};
 pub const SvgBackground = union(enum) {
+    owned_rgb8: OwnedRgb8Background,
     svg: struct { graphic: SvgGraphic, rect: layout.Rect },
     diagonal: static_svg_background.RepeatDiagonal,
     conic: ConicPaint,
@@ -512,6 +517,10 @@ pub const Frame = struct {
     /// Never sufficient by itself to admit mask, effect or compositing.
     positioned_svg_origins: positioned_svg_origin.Store = .{},
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
+    // One immutable, bounded authenticated image in the published frame.
+    // Render replay never borrows the capture session or reloads the route.
+    rgb8_background_source: [cascade.StaticBackground.IndexedPng.max_input_bytes]u8 = undefined,
+    rgb8_background_size: u16 = 0,
     diagonal_gradients: [max_diagonal_gradients]cascade.StaticBackground.DiagonalLinear.Gradient = undefined,
     diagonal_gradient_count: u8 = 0,
     local_polygon: ?LocalPolygonPaint = null,
@@ -2644,6 +2653,37 @@ fn hasOrdinaryBlockChildren(doc: dom.Document, i: usize) bool {
         }
     }
     return found;
+}
+
+fn ordinaryRgb8Tokens(raw: []const u8, expected: []const []const u8) bool {
+    var tokens = std.mem.tokenizeAny(u8, raw, cascade.StaticBackground.ws);
+    for (expected) |want| {
+        if (!std.ascii.eqlIgnoreCase(tokens.next() orelse return false, want)) return false;
+    }
+    return tokens.next() == null;
+}
+
+fn safeRgb8PaintStyles(style: cascade.Style) bool {
+    return !hasTranslation(style) and (style.opacity orelse 1) == 1 and
+        (style.filter == null or style.filter.? == .none) and
+        (style.backdrop_filter == null or style.backdrop_filter.? == .none) and
+        (style.clip_path == null or style.clip_path.? == .none) and
+        style.isolation == null and style.mix_blend_mode == null and style.contain == null and
+        (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible and
+        style.box_shadow == null and (style.outline_style orelse .none) == .none;
+}
+
+fn ownedRgb8Placement(box: layout.Box, options: layout.Options) bool {
+    const r = box.rect;
+    const vis = box.visible orelse return false;
+    if (!std.meta.eql(r, vis) or r.width == 0 or r.height == 0 or r.width > 128 or r.height > 128 or
+        r.width * r.height > 4096 or @as(u64, r.x) + r.width > options.width or
+        @as(u64, r.y) + r.height > options.height or r.x > 32768 or r.y > 32768 or
+        box.continuations != null or box.visible_text_overflow) return false;
+    if (box.horizontal) |h| if (h.x_px64 != r.x * 64 or h.width_px64 != r.width * 64) return false;
+    if (box.precise) |v| if (!std.meta.eql(v, layout.VerticalGeometry.fromRect(r))) return false;
+    if (box.visible_precise) |v| if (!std.meta.eql(v, layout.VerticalGeometry.fromRect(r))) return false;
+    return true;
 }
 
 fn isDirectBodyChild(doc: dom.Document, i: usize, body_index: ?usize) bool {
@@ -14082,6 +14122,41 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 .left = plan.style.border_width orelse 0,
             };
             const background = plan.style.background_image.?;
+            if (background.hosted_rgb8_png) |bytes| {
+                const used_padding = box.resolved_percent_padding orelse block.padding orelse
+                    layout.Insets{ .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding };
+                const id = plan.id;
+                if (id == 0 or id > doc.nodes.len or !isDirectBodyChild(doc, id - 1, frontier.body_index) or
+                    !dom.eq(doc.nodes[id - 1].value, "div") or
+                    (id < doc.nodes.len and doc.nodes[id].parent == @as(u16, @intCast(id - 1))) or
+                    plan.flow_parent != null or plan.grid_template != null or plan.grid_owner != null or plan.grid_item != null or
+                    plan.flex_row != null or plan.flex_item or plan.columns != null or plan.inline_svg_line != null or
+                    plan.navigation_href != null or plan.first_letter != null or plan.card_pseudos != null or
+                    placements[i].position != .static or (plan.style.display orelse .block) != .block or
+                    box.line_count != 0 or
+                    !std.meta.eql(border, layout.Insets{}) or !std.meta.eql(used_padding, layout.Insets{}) or
+                    !ownedRgb8Placement(box, options) or !safeRgb8PaintStyles(plan.style) or plan.style.hasCornerPaint() or
+                    (plan.style.background_clip orelse .border_box) != .border_box or
+                    (plan.style.background_attachment orelse .scroll) != .scroll or
+                    (if (plan.style.background_color) |color| color.a != 0 else false))
+                    return error.UnprovedOwnedRgb8Background;
+                var ancestor = doc.nodes[id - 1].parent;
+                while (ancestor) |n| : (ancestor = doc.nodes[n].parent) {
+                    if (!safeRgb8PaintStyles(states[n].computed.style)) return error.UnprovedOwnedRgb8Background;
+                }
+                const raw_size = (plan.style.background_size orelse return error.UnprovedOwnedRgb8Background).raw;
+                const raw_pos = (plan.style.background_position orelse return error.UnprovedOwnedRgb8Background).raw;
+                const raw_repeat = (plan.style.background_repeat orelse return error.UnprovedOwnedRgb8Background).raw;
+                if (!ordinaryRgb8Tokens(raw_size, &.{ "100%", "100%" }) or
+                    !(ordinaryRgb8Tokens(raw_pos, &.{"center"}) or ordinaryRgb8Tokens(raw_pos, &.{ "center", "center" })) or
+                    !ordinaryRgb8Tokens(raw_repeat, &.{"no-repeat"}) or options.scroll_y != 0 or
+                    bytes.len == 0 or bytes.len > next.rgb8_background_source.len or next.rgb8_background_size != 0)
+                    return error.UnprovedOwnedRgb8Background;
+                @memcpy(next.rgb8_background_source[0..bytes.len], bytes);
+                next.rgb8_background_size = @intCast(bytes.len);
+                next.background_svgs[i] = .{ .owned_rgb8 = .{ .owner = id, .rect = box.rect } };
+                break :bg null;
+            }
             if (background.horizontal == .diagonal_authored or background.horizontal == .diagonal_computed) {
                 const area = @as(u64, box.rect.width) * box.rect.height;
                 if (!std.meta.eql(border, layout.Insets{}) or plan.style.hasCornerPaint() or
