@@ -6904,6 +6904,29 @@ fn fontWeightCanonical(raw: []const u8) Fault!Serial {
     return out;
 }
 
+/// The stock CSS-pixel profile floors the magnitude of a nonzero
+/// outline length, retaining at least one pixel with the original sign.
+pub fn computedOutlineLength(raw: []const u8, context: LengthContext, width: bool) Fault!Serial {
+    if (width) {
+        if (word(raw, "thin medium thick")) |keyword| {
+            return one(if (same(keyword, "thin")) "1px" else if (same(keyword, "medium")) "3px" else "5px");
+        }
+    }
+    try noPercent(raw);
+    const math = try calc(raw);
+    const expr = math orelse atom(raw) orelse return if (deferred(raw)) error.Unsupported else error.Invalid;
+    if (expr.tag == .number) return if (math == null and expr.coeff[0] == 0) one("0px") else error.Invalid;
+    if (width and math == null and expr.coeff[@backingInt(expr.first_unit)] < 0) return error.Invalid;
+    const resolved = try resolveExpr(expr, context, null, 0);
+    if (resolved.percent != null or !std.math.isFinite(resolved.px)) return error.Unsupported;
+    const px = if (width) @max(0, resolved.px) else resolved.px;
+    const magnitude = if (px == 0) 0 else @max(1, @floor(@abs(px)));
+    var out: Serial = .{};
+    try out.num(if (px < 0) -magnitude else magnitude);
+    try out.add("px");
+    return out;
+}
+
 // Closed computed shorthand: all three longhands explicit. Omitted or
 // context-derived outline color/style require a separate cascade profile.
 pub fn computedOutline(raw: []const u8, context: LengthContext) Fault!Serial {
@@ -6914,7 +6937,7 @@ pub fn computedOutline(raw: []const u8, context: LengthContext) Fault!Serial {
     if (values.len != 3) return error.Unsupported;
     const style = word(values[1], border_styles ++ " auto") orelse return error.Unsupported;
     if (word(style, "none hidden auto") != null or word(values[0], "auto currentcolor") != null) return error.Unsupported;
-    const width = if (same(values[2], "thin")) try one("1px") else if (same(values[2], "medium")) try one("3px") else if (same(values[2], "thick")) try one("5px") else try noPercentLength(values[2], context, "");
+    const width = try computedOutlineLength(values[2], context, true);
     const color = switch (@import("color_cssom.zig").computed(values[0], .{ .font_px = context.em })) {
         .valid => |v| v,
         .invalid => return error.Invalid,

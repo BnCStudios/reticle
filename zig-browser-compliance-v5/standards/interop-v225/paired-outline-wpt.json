@@ -1,0 +1,2732 @@
+{
+  "/css/css-ui/parsing/outline-color-computed.html": {
+    "source_sha256": "3e8d1eb3338a2e73d42151bd6fb1213d1bfbef51e2790b6ac772b272862698d0",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-color-computed.html",
+        "3e8d1eb3338a2e73d42151bd6fb1213d1bfbef51e2790b6ac772b272862698d0"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "Property outline-color value 'currentColor'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-color value 'red'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "auto computes to itself or to currentColor depending on the value of outline-style",
+          "status": 1,
+          "message": "assert_equals: expected \"auto\" but got \"rgb(0, 0, 255)\""
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-color",
+          "currentColor",
+          "rgb(0, 0, 255)"
+        ],
+        "native": {
+          "status": "unsupported",
+          "supported": false,
+          "computed_property_exposed": false,
+          "computed": "",
+          "computed_roundtrip": ""
+        },
+        "match": false
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-color",
+          "red",
+          "rgb(255, 0, 0)"
+        ],
+        "native": {
+          "status": "unsupported",
+          "supported": false,
+          "computed_property_exposed": false,
+          "computed": "",
+          "computed_roundtrip": ""
+        },
+        "match": false
+      }
+    ],
+    "setups": [
+      [
+        {
+          "selector": "#target",
+          "property": "color",
+          "value": "blue"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "auto"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "color",
+          "value": "blue"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "auto"
+        }
+      ]
+    ],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-color-invalid.html": {
+    "source_sha256": "0fa0ad51e0e63ad1da0c515e68c2a9f19cea9cc97820befd76cb66b66888a34a",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-color-invalid.html",
+        "0fa0ad51e0e63ad1da0c515e68c2a9f19cea9cc97820befd76cb66b66888a34a"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline-color'] = \"invert\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-color'] = \"none\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-color'] = \"50%\" should not set the property value",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-color",
+          "invert"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-color",
+          "none"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-color",
+          "50%"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-color-valid.html": {
+    "source_sha256": "eb306fda3e3467b3c444c1975f0b2e973ae547f373ade3d061a2b052fe88b7d5",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-color-valid.html",
+        "eb306fda3e3467b3c444c1975f0b2e973ae547f373ade3d061a2b052fe88b7d5"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline-color'] = \"rgba(10, 20, 30, 0.4)\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-color'] = \"auto\" should set the property value",
+          "status": 1,
+          "message": "assert_not_equals: property should be set got disallowed value \"\""
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-color",
+          "rgba(10, 20, 30, 0.4)"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "rgba(10, 20, 30, 0.4)"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-color",
+          "auto"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": false
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-computed.html": {
+    "source_sha256": "bf3fa7ec771361d51ecf008ed067d00de8a92b55e2c8652f64073291d594c234",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-computed.html",
+        "bf3fa7ec771361d51ecf008ed067d00de8a92b55e2c8652f64073291d594c234"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "Property outline value '4px dotted blue'",
+          "status": 1,
+          "message": "assert_equals: expected \"4px dotted rgb(0, 0, 255)\" but got \"rgb(0, 0, 255) dotted 4px\""
+        },
+        {
+          "name": "Property outline value '4px blue dotted'",
+          "status": 1,
+          "message": "assert_equals: expected \"4px dotted rgb(0, 0, 255)\" but got \"rgb(0, 0, 255) dotted 4px\""
+        },
+        {
+          "name": "Property outline value 'dotted 4px blue'",
+          "status": 1,
+          "message": "assert_equals: expected \"4px dotted rgb(0, 0, 255)\" but got \"rgb(0, 0, 255) dotted 4px\""
+        },
+        {
+          "name": "Property outline value 'dotted blue 4px'",
+          "status": 1,
+          "message": "assert_equals: expected \"4px dotted rgb(0, 0, 255)\" but got \"rgb(0, 0, 255) dotted 4px\""
+        },
+        {
+          "name": "Property outline value 'blue 4px dotted'",
+          "status": 1,
+          "message": "assert_equals: expected \"4px dotted rgb(0, 0, 255)\" but got \"rgb(0, 0, 255) dotted 4px\""
+        },
+        {
+          "name": "Property outline value 'blue dotted 4px'",
+          "status": 1,
+          "message": "assert_equals: expected \"4px dotted rgb(0, 0, 255)\" but got \"rgb(0, 0, 255) dotted 4px\""
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline",
+          "4px dotted blue",
+          "4px dotted rgb(0, 0, 255)"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "rgb(0, 0, 255) dotted 4px",
+          "computed_roundtrip": "rgb(0, 0, 255) dotted 4px"
+        },
+        "match": false
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline",
+          "4px blue dotted",
+          "4px dotted rgb(0, 0, 255)"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "rgb(0, 0, 255) dotted 4px",
+          "computed_roundtrip": "rgb(0, 0, 255) dotted 4px"
+        },
+        "match": false
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline",
+          "dotted 4px blue",
+          "4px dotted rgb(0, 0, 255)"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "rgb(0, 0, 255) dotted 4px",
+          "computed_roundtrip": "rgb(0, 0, 255) dotted 4px"
+        },
+        "match": false
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline",
+          "dotted blue 4px",
+          "4px dotted rgb(0, 0, 255)"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "rgb(0, 0, 255) dotted 4px",
+          "computed_roundtrip": "rgb(0, 0, 255) dotted 4px"
+        },
+        "match": false
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline",
+          "blue 4px dotted",
+          "4px dotted rgb(0, 0, 255)"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "rgb(0, 0, 255) dotted 4px",
+          "computed_roundtrip": "rgb(0, 0, 255) dotted 4px"
+        },
+        "match": false
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline",
+          "blue dotted 4px",
+          "4px dotted rgb(0, 0, 255)"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "rgb(0, 0, 255) dotted 4px",
+          "computed_roundtrip": "rgb(0, 0, 255) dotted 4px"
+        },
+        "match": false
+      }
+    ],
+    "setups": [
+      [],
+      [],
+      [],
+      [],
+      [],
+      []
+    ],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-invalid.html": {
+    "source_sha256": "4920e724cf318f14c1aeffefd539e75eecf9167446363c2bc3c6a6f23a0301d6",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-invalid.html",
+        "4920e724cf318f14c1aeffefd539e75eecf9167446363c2bc3c6a6f23a0301d6"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline'] = \"invert solid rgba(10, 20, 30, 0.4)\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"invert solid\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"double invert groove\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"thin outset thick\" should not set the property value",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline",
+          "invert solid rgba(10, 20, 30, 0.4)"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline",
+          "invert solid"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline",
+          "double invert groove"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline",
+          "thin outset thick"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-offset-computed.html": {
+    "source_sha256": "975ea715ecc6fbf3488506e29723981fc6084ac5c8dcb7b6623a784ecf40f49e",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-offset-computed.html",
+        "975ea715ecc6fbf3488506e29723981fc6084ac5c8dcb7b6623a784ecf40f49e"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "Property outline-offset value '2.5px'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-offset value '10px'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-offset value '0.5em'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-offset value 'calc(10px + 0.5em)'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-offset value 'calc(10px - 0.5em)'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-offset value 'inset'",
+          "status": 1,
+          "message": "assert_true: 'inset' is a supported value for outline-offset. expected true got false"
+        },
+        {
+          "name": "outline-offset is independent of the value of outline-style",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-offset",
+          "2.5px",
+          [
+            "2.5px",
+            "2px"
+          ]
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "2px",
+          "computed_roundtrip": "2px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-offset",
+          "10px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-offset",
+          "0.5em",
+          "20px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "20px",
+          "computed_roundtrip": "20px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-offset",
+          "calc(10px + 0.5em)",
+          "30px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "30px",
+          "computed_roundtrip": "30px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-offset",
+          "calc(10px - 0.5em)",
+          "-10px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "-10px",
+          "computed_roundtrip": "-10px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-offset",
+          "inset"
+        ],
+        "native": {
+          "status": "invalid",
+          "supported": false,
+          "computed_property_exposed": true,
+          "computed": "",
+          "computed_roundtrip": ""
+        },
+        "match": false
+      }
+    ],
+    "setups": [
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        }
+      ]
+    ],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-offset-invalid.html": {
+    "source_sha256": "09869d55f4e60920b2c8fa090a597558345d3e68dfe621b50a2537de54549c5b",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-offset-invalid.html",
+        "09869d55f4e60920b2c8fa090a597558345d3e68dfe621b50a2537de54549c5b"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline-offset'] = \"auto\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-offset'] = \"1%\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-offset'] = \"2px 3px\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-offset'] = \"inset 3px\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-offset'] = \"3px inset\" should not set the property value",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-offset",
+          "auto"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-offset",
+          "1%"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-offset",
+          "2px 3px"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-offset",
+          "inset 3px"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-offset",
+          "3px inset"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-offset-valid.html": {
+    "source_sha256": "2447e73fde1881c0d82ff70d930236575bf05331fef1a8fa1a893c163bf9d271",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-offset-valid.html",
+        "2447e73fde1881c0d82ff70d930236575bf05331fef1a8fa1a893c163bf9d271"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline-offset'] = \"0\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-offset'] = \"1px\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-offset'] = \"2em\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-offset'] = \"calc(3rem + 4vw)\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-offset'] = \"inset\" should set the property value",
+          "status": 1,
+          "message": "assert_not_equals: property should be set got disallowed value \"\""
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-offset",
+          "0",
+          "0px"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "0px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-offset",
+          "1px"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "1px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-offset",
+          "2em"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "2em"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-offset",
+          "calc(3rem + 4vw)"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "calc(3rem + 4vw)"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-offset",
+          "inset"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": false
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-style-computed.html": {
+    "source_sha256": "68b49e15d6d3623232167fdffeab55c01cee43f7c08093226eb3b5dfe91ce80e",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-style-computed.html",
+        "68b49e15d6d3623232167fdffeab55c01cee43f7c08093226eb3b5dfe91ce80e"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "Property outline-style value 'auto'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'none'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'dotted'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'dashed'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'solid'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'double'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'groove'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'ridge'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'inset'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-style value 'outset'",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "auto"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "auto",
+          "computed_roundtrip": "auto"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "none"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "none",
+          "computed_roundtrip": "none"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "dotted"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "dotted",
+          "computed_roundtrip": "dotted"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "dashed"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "dashed",
+          "computed_roundtrip": "dashed"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "solid"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "solid",
+          "computed_roundtrip": "solid"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "double"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "double",
+          "computed_roundtrip": "double"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "groove"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "groove",
+          "computed_roundtrip": "groove"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "ridge"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "ridge",
+          "computed_roundtrip": "ridge"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "inset"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "inset",
+          "computed_roundtrip": "inset"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-style",
+          "outset"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "outset",
+          "computed_roundtrip": "outset"
+        },
+        "match": true
+      }
+    ],
+    "setups": [
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      []
+    ],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-style-invalid.html": {
+    "source_sha256": "3ad8c1e501b2a23933e5f39e34869c2246a900db3201fab910a819e914fe42e0",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-style-invalid.html",
+        "3ad8c1e501b2a23933e5f39e34869c2246a900db3201fab910a819e914fe42e0"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline-style'] = \"hidden\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"dotted dashed\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"solid double groove ridge\" should not set the property value",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-style",
+          "hidden"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-style",
+          "dotted dashed"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-style",
+          "solid double groove ridge"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-style-valid.html": {
+    "source_sha256": "8d4a41de5e639a884474e574e11ecdf059603acc94735caf447f40c6624c0672",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-style-valid.html",
+        "8d4a41de5e639a884474e574e11ecdf059603acc94735caf447f40c6624c0672"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline-style'] = \"auto\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"none\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"dotted\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"dashed\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"solid\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"double\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"groove\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"ridge\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"inset\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-style'] = \"outset\" should set the property value",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "auto"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "auto"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "none"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "none"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "dotted"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "dotted"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "dashed"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "dashed"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "solid"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "solid"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "double"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "double"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "groove"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "groove"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "ridge"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "ridge"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "inset"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "inset"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-style",
+          "outset"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "outset"
+        },
+        "match": true
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-valid.html": {
+    "source_sha256": "600340e6b4870af42537c15b0a38e92338a4a57abd46c2339515b29fd4b1b6e6",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-valid.html",
+        "600340e6b4870af42537c15b0a38e92338a4a57abd46c2339515b29fd4b1b6e6"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline'] = \"rgba(10, 20, 30, 0.4)\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"auto\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"none\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"dotted\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"dashed\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"solid\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"double\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"groove\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"ridge\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"inset\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"outset\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"0\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"1px\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"calc(2em + 3ex)\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"thin\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"medium\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"thick\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline'] = \"dashed thin\" should set the property value",
+          "status": 1,
+          "message": "assert_equals: serialization should be canonical expected \"thin dashed\" but got \"dashed thin\""
+        },
+        {
+          "name": "e.style['outline'] = \"medium rgba(10, 20, 30, 0.4)\" should set the property value",
+          "status": 1,
+          "message": "assert_in_array: serialization should be sound value \"rgba(10, 20, 30, 0.4) medium\" not in array [\"medium rgba(10, 20, 30, 0.4)\", \"rgba(10, 20, 30, 0.4)\"]"
+        },
+        {
+          "name": "e.style['outline'] = \"3px ridge rgba(10, 20, 30, 0.4)\" should set the property value",
+          "status": 1,
+          "message": "assert_equals: serialization should be canonical expected \"3px ridge rgba(10, 20, 30, 0.4)\" but got \"rgba(10, 20, 30, 0.4) ridge 3px\""
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "rgba(10, 20, 30, 0.4)"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "rgba(10, 20, 30, 0.4)"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "auto"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "auto"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "none",
+          [
+            "currentcolor",
+            "none",
+            "medium"
+          ]
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "none"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "dotted"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "dotted"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "dashed"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "dashed"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "solid"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "solid"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "double"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "double"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "groove"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "groove"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "ridge"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "ridge"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "inset"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "inset"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "outset"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "outset"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "0",
+          "0px"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "0px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "1px"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "1px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "calc(2em + 3ex)"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "calc(2em + 3ex)"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "thin"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "thin"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "medium",
+          [
+            "currentcolor",
+            "none",
+            "medium"
+          ]
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "medium"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "thick"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "thick"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "dashed thin",
+          "thin dashed"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "dashed thin"
+        },
+        "match": false
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "medium rgba(10, 20, 30, 0.4)",
+          [
+            "medium rgba(10, 20, 30, 0.4)",
+            "rgba(10, 20, 30, 0.4)"
+          ]
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "rgba(10, 20, 30, 0.4) medium"
+        },
+        "match": false
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline",
+          "3px ridge rgba(10, 20, 30, 0.4)",
+          "3px ridge rgba(10, 20, 30, 0.4)"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "rgba(10, 20, 30, 0.4) ridge 3px"
+        },
+        "match": false
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-width-computed.html": {
+    "source_sha256": "182154784a0348b877de95463821411d0600c628b45e6af3c82a44c8dad903d0",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-width-computed.html",
+        "182154784a0348b877de95463821411d0600c628b45e6af3c82a44c8dad903d0"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/computed-testcommon.js",
+        "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "Property outline-width value '2.5px'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-width value '10px'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-width value '0.5em'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-width value 'calc(10px + 0.5em)'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-width value 'calc(10px - 0.5em)'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-width value 'thin'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-width value 'medium'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "Property outline-width value 'thick'",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "outline-width is independent of the value of outline-style",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-width",
+          "2.5px",
+          "2px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "2px",
+          "computed_roundtrip": "2px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-width",
+          "10px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-width",
+          "0.5em",
+          "20px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "20px",
+          "computed_roundtrip": "20px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-width",
+          "calc(10px + 0.5em)",
+          "30px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "30px",
+          "computed_roundtrip": "30px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-width",
+          "calc(10px - 0.5em)",
+          "0px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "0px",
+          "computed_roundtrip": "0px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-width",
+          "thin",
+          "1px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "1px",
+          "computed_roundtrip": "1px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-width",
+          "medium",
+          "3px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "3px",
+          "computed_roundtrip": "3px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_computed_value",
+        "args": [
+          "outline-width",
+          "thick",
+          "5px"
+        ],
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "5px",
+          "computed_roundtrip": "5px"
+        },
+        "match": true
+      }
+    ],
+    "setups": [
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-left-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-width",
+          "value": "thin"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-width",
+          "value": "medium"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-width",
+          "value": "thick"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "dotted"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-left-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-width",
+          "value": "thin"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-width",
+          "value": "medium"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-width",
+          "value": "thick"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "dotted"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-left-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-width",
+          "value": "thin"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-width",
+          "value": "medium"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-width",
+          "value": "thick"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "dotted"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-left-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-width",
+          "value": "thin"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-width",
+          "value": "medium"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-width",
+          "value": "thick"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "dotted"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-left-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-width",
+          "value": "thin"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-width",
+          "value": "medium"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-width",
+          "value": "thick"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "dotted"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-left-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-width",
+          "value": "thin"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-width",
+          "value": "medium"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-width",
+          "value": "thick"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "dotted"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-left-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-width",
+          "value": "thin"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-width",
+          "value": "medium"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-width",
+          "value": "thick"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "dotted"
+        }
+      ],
+      [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "40px"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-left-style",
+          "value": "dotted"
+        },
+        {
+          "selector": "#target",
+          "property": "border-top-width",
+          "value": "thin"
+        },
+        {
+          "selector": "#target",
+          "property": "border-right-width",
+          "value": "medium"
+        },
+        {
+          "selector": "#target",
+          "property": "border-bottom-width",
+          "value": "thick"
+        },
+        {
+          "selector": "#target",
+          "property": "outline-style",
+          "value": "dotted"
+        }
+      ]
+    ],
+    "direct": [
+      {
+        "op": "outline-width is independent of the value of outline-style",
+        "context": {
+          "setup": [
+            {
+              "selector": "#target",
+              "property": "font-size",
+              "value": "40px"
+            },
+            {
+              "selector": "#target",
+              "property": "border-top-style",
+              "value": "dotted"
+            },
+            {
+              "selector": "#target",
+              "property": "border-right-style",
+              "value": "dotted"
+            },
+            {
+              "selector": "#target",
+              "property": "border-bottom-style",
+              "value": "dotted"
+            },
+            {
+              "selector": "#target",
+              "property": "border-left-style",
+              "value": "dotted"
+            },
+            {
+              "selector": "#target",
+              "property": "border-top-width",
+              "value": "thin"
+            },
+            {
+              "selector": "#target",
+              "property": "border-right-width",
+              "value": "medium"
+            },
+            {
+              "selector": "#target",
+              "property": "border-bottom-width",
+              "value": "thick"
+            },
+            {
+              "selector": "#target",
+              "property": "outline-style",
+              "value": "dotted"
+            },
+            {
+              "selector": "#target",
+              "property": "outline-style",
+              "value": "none",
+              "inline": true
+            }
+          ]
+        },
+        "native": {
+          "status": "valid",
+          "supported": true,
+          "computed_property_exposed": true,
+          "computed": "10px",
+          "computed_roundtrip": "10px"
+        },
+        "match": true
+      }
+    ]
+  },
+  "/css/css-ui/parsing/outline-width-invalid.html": {
+    "source_sha256": "1a443c7af97cea7765b83feac446a2b2197941eb0e402f1634d45d0061a5dd76",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-width-invalid.html",
+        "1a443c7af97cea7765b83feac446a2b2197941eb0e402f1634d45d0061a5dd76"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline-width'] = \"auto\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-width'] = \"1%\" should not set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-width'] = \"thin medium thick medium thin\" should not set the property value",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-width",
+          "auto"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-width",
+          "1%"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      },
+      {
+        "op": "test_invalid_value",
+        "args": [
+          "outline-width",
+          "thin medium thick medium thin"
+        ],
+        "native": {
+          "status": "invalid",
+          "serialized": ""
+        },
+        "match": true
+      }
+    ],
+    "setups": [],
+    "direct": []
+  },
+  "/css/css-ui/parsing/outline-width-valid.html": {
+    "source_sha256": "58c4599da5422a3edaf7e8b8b0d9561a5b9030eb9e504b6cf5752096b5f6f533",
+    "expected_requests": [
+      [
+        "/css/css-ui/parsing/outline-width-valid.html",
+        "58c4599da5422a3edaf7e8b8b0d9561a5b9030eb9e504b6cf5752096b5f6f533"
+      ],
+      [
+        "/resources/testharness.js",
+        "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+      ],
+      [
+        "/resources/testharnessreport.js",
+        "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+      ],
+      [
+        "/css/support/parsing-testcommon.js",
+        "ac482e1e1908e9b98f8f1c4b2c457ec77ae5ad2baa074205c4b0f7812f4024b5"
+      ]
+    ],
+    "reference": {
+      "status": 0,
+      "results": [
+        {
+          "name": "e.style['outline-width'] = \"0\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-width'] = \"1px\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-width'] = \"2em\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-width'] = \"calc(2em + 3ex)\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-width'] = \"thin\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-width'] = \"medium\" should set the property value",
+          "status": 0,
+          "message": null
+        },
+        {
+          "name": "e.style['outline-width'] = \"thick\" should set the property value",
+          "status": 0,
+          "message": null
+        }
+      ]
+    },
+    "operations": [
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-width",
+          "0",
+          "0px"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "0px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-width",
+          "1px"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "1px"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-width",
+          "2em"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "2em"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-width",
+          "calc(2em + 3ex)"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "calc(2em + 3ex)"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-width",
+          "thin"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "thin"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-width",
+          "medium"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "medium"
+        },
+        "match": true
+      },
+      {
+        "op": "test_valid_value",
+        "args": [
+          "outline-width",
+          "thick"
+        ],
+        "native": {
+          "status": "valid",
+          "serialized": "thick"
+        },
+        "match": true
+      }
+    ],
+    "setups": [],
+    "direct": []
+  }
+}

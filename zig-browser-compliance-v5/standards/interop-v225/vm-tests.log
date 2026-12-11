@@ -1,0 +1,218 @@
+soft_kib=65536 hard_kib=unlimited
+1/216 vm.test.failed scripts cannot move a committed binding and successful retry is clean...OK
+2/216 vm.test.inner declarations are scoped and never modify same-name outer bindings...OK
+3/216 vm.test.dotted typed host calls, syntax preflight and short circuit never invoke skipped effects...OK
+4/216 vm.test.explicit execution fuel fails without committing earlier assignments...OK
+5/216 vm.test.leading-dot decimals share exponent rules without accepting a standalone dot...OK
+6/216 vm.test.escaped line terminators consume LF CRLF and CR without inserting bytes...OK
+7/216 vm.test.Unicode line continuation elides raw U+2028 and U+2029 but preserves unescaped literals...OK
+8/216 vm.test.decimal separators are only allowed between digits within each component...OK
+9/216 vm.test.typeof distinguishes unresolvable reference from TDZ and compound evaluation...OK
+10/216 vm.test.void yields undefined but still evaluates the operand...OK
+11/216 vm.test.radix integers round ties to even and preserve separator boundaries...OK
+12/216 vm.test.primitive numeric intrinsics distinguish signed zero and reject invalid strings...OK
+13/216 vm.test.parseFloat and parseInt consume only a valid prefix; lexical bindings shadow intrinsics...OK
+14/216 vm.test.primitive operators follow JavaScript coercion, UTF-16 ordering and power grammar...OK
+15/216 vm.test.script var is hoisted out of inactive blocks and retains lexical early errors...OK
+16/216 vm.test.token trivia separates restricted postfix update and supports grouped prefix references...OK
+17/216 vm.test.legacy numeric and escape grammar is bounded by directive prologue strictness...OK
+18/216 vm.test.engine diagnostic establishes actual failure phase rather than error-name inference...OK
+19/216 vm.test.arbitrary precision values have exact signed semantics...OK
+20/216 vm.test.transactions preserve BigInts on exhaustion and discard dead storage on commit...OK
+21/216 vm.test.ordinary host callbacks cannot receive transaction BigInts...OK
+22/216 vm.test.width wrapping uses finite ToIndex and primitive ToBigInt semantics...OK
+23/216 vm.test.bounded math builtins cover signed results and exceptional conversions...OK
+24/216 vm.test.native exp and log variants preserve domain and tiny deltas...OK
+25/216 vm.test.primitive string methods use UTF-16 offsets and distinguish relative and clamped indexes...OK
+26/216 vm.test.string member dispatch targets only represented primitives and preserves the transaction...OK
+27/216 vm.test.large failed scan is fuel-budgeted and rolls back earlier assignments...OK
+28/216 vm.test.primitive assignment is right associative, snapshots compound left values and respects grouping...OK
+29/216 vm.test.logical assignments skip effects and writes to immutable short-circuited bindings...OK
+30/216 vm.test.compound reads unresolved or TDZ left binding before right host effects...OK
+31/216 vm.test.logical assignment dispatches selected host exactly once; inactive and parse-invalid paths are inert...OK
+32/216 vm.test.nullish binary grammar rejects both mixed chain directions before any host evaluation...OK
+33/216 vm.test.classic loops preserve head binding scope and distinguish break from continue updates...OK
+34/216 vm.test.while and do-while honor condition order and consume abrupt controls only in inner loop...OK
+35/216 vm.test.loop exhaustion refuses to commit prior state and parse-invalid inactive branches stay inert...OK
+36/216 vm.test.switch searches past default and falls through without reevaluating selectors...OK
+37/216 vm.test.switch strict matching distinguishes Number and BigInt, matches signed zero, and misses NaN...OK
+38/216 vm.test.switch consumes break but preserves continuation for its enclosing loop...OK
+39/216 vm.test.switch scope begins after discriminant and spans selectors and fallthrough bodies...OK
+40/216 vm.test.hoisted functions use a fresh lexical frame and do not inherit caller locals...OK
+41/216 vm.test.defaults are sequential with TDZ and body locals begin after the parameter phase...OK
+42/216 vm.test.return leaves nested loop and switch before any subsequent host callback...OK
+43/216 vm.test.recursion is bounded by the actual lexical call frame and rolls back mutations...OK
+44/216 vm.test.strict directives are scoped to the function body and reject non-simple lists...OK
+45/216 vm.test.try uses lexical catch and propagates primitive throw across call frames...OK
+46/216 vm.test.finally preserves pending completion unless it completes abruptly...OK
+47/216 vm.test.try controls unwind loops and retain nested caught throw payloads...OK
+48/216 vm.test.uncaught throw rolls back; budgets and host rejection are never catchable...OK
+49/216 vm.test.throw restricted production and catch lexical early errors precede any effects...OK
+50/216 vm.test.array holes and explicit undefined differ across large sparse indexes and lengths...OK
+51/216 vm.test.ordinary object own properties alias with reference identity, computed keys, and shallow writes...OK
+52/216 vm.test.property writes capture receiver and key before the right side and roll back on failure...OK
+53/216 vm.test.heap BigInt properties survive transaction compaction and preserve aliasing...OK
+54/216 vm.test.heap limits are explicit and no object capability reaches either host callback...OK
+55/216 vm.test.blocked object coercions, method dispatch and magic proto writes cannot become host effects...OK
+56/216 vm.test.delete preserves array length and refuses nonconfigurable length in strict mode...OK
+57/216 vm.test.ordinary Error constructor brands and throws an actual record...OK
+58/216 vm.test.legacy Test262Error is confined to isolation and an entered throw cannot pass...OK
+59/216 vm.test.array lookup covers tagged equality, holes, NaN and explicit optional positions...OK
+60/216 vm.test.array methods construct and copy sparse results without flattening records or mutating input...OK
+61/216 vm.test.array mutations preserve aliases, hole shape and overlap order...OK
+62/216 vm.test.borrowed array lookups support own-data array-like records without crossing the host seam...OK
+63/216 vm.test.failed greedy mutation and unsupported dispatch are transactional...OK
+64/216 vm.test.disabled fixture global cannot evaluate an argument in the real host...OK
+65/216 vm.test.first-class closure identity and shared lexical cells survive return and shadow caller locals...OK
+66/216 vm.test.callables from prior transactions cannot access recycled source or local callback capabilities...OK
+67/216 vm.test.function expressions recurse by internal name and strict this is caller-selected...OK
+68/216 vm.test.let loop callback captures get a different cell per iteration...OK
+69/216 vm.test.array callbacks snapshot length and observe mutations with correct hole treatment...OK
+70/216 vm.test.array early exits, reducers and callback throw behavior stay internal to the VM...OK
+71/216 vm.test.canonical UTF-16 preserves isolated halves, joins pairs and never leaks to ordinary host...OK
+72/216 vm.test.String static construction and well-formed projection operate on real code units...OK
+73/216 vm.test.String padding truncates and joins surrogate units without altering empty fills...OK
+74/216 vm.test.fixture array comparisons see holes and SameValue but expose no heap object...OK
+75/216 vm.test.function-body declarations hoist with lexical captures and sibling recursion...OK
+76/216 vm.test.direct arguments reads match mapped sloppy parameters and strict unmapped arguments...OK
+77/216 vm.test.sloppy array callback treats callable thisArg as the supplied object identity...OK
+78/216 vm.test.combined wrapper, String built-in and callable identities use genuine semantics...OK
+79/216 vm.test.sloppy observable primitive this is a fresh native wrapper per invocation...OK
+80/216 vm.test.an unused sloppy thisArg does not exhaust object storage...OK
+81/216 vm.test.array copy-by-change densifies holes but splice preserves them...OK
+82/216 vm.test.sort is stable, notices neither newly gathered values nor holes during comparisons...OK
+83/216 vm.test.flat handles actual nested arrays, and flatMap flattens exactly one level...OK
+84/216 vm.test.borrowed array iteration reads virtual String code units, not code points...OK
+85/216 vm.test.isolated assert.throws tests actual exact brands and does not turn fuel refusal into a pass...OK
+86/216 vm.test.own data descriptor defaults, partial updates, copy independence and own-only observation...OK
+87/216 vm.test.ordinary nonwritable writes and nonconfigurable deletes differ in strict/sloppy mode...OK
+88/216 vm.test.descriptor transition boundaries use ECMAScript SameValue without mutation on failure...OK
+89/216 vm.test.descriptor scope refuses accessors and array exotics with transactional rollback...OK
+90/216 vm.test.ordinary prototype chains preserve inherited data, native identity, and owner attributes...OK
+91/216 vm.test.prototype mutation rejects cycles, non-extensible changes, and Object prototype changes...OK
+92/216 vm.test.array methods are genuine native callable identities that can be borrowed or stored...OK
+93/216 vm.test.Object.create descriptors find inherited fields and new properties keep their specified attributes...OK
+94/216 vm.test.Array.from distinguishes iterator code points from indexed UTF16 and snapshots only array-likes...OK
+95/216 vm.test.Object values and entries enumerate own keys in integer and insertion order...OK
+96/216 vm.test.intrinsic instanceof checks actual prototypes rather than Array brand...OK
+97/216 vm.test.literal split uses UTF-16 units, explicit limits and real own-array holes...OK
+98/216 vm.test.literal replacements use UTF-16 positions, exact substitutions and VM callback values...OK
+99/216 vm.test.default case conversion is culture independent and respects full Unicode mappings...OK
+100/216 vm.test.String method metadata carries alias names and specified arities...OK
+101/216 vm.test.Number decimal formatting coerces live own methods before nonfinite selection...OK
+102/216 vm.test.own accessor descriptors preserve callable identity, receiver, and a setter-free strict TypeError...OK
+103/216 vm.test.configurable accessor to data conversions and descriptor getter observation use normal execution...OK
+104/216 vm.test.inherited accessor preserves receiver and own check is side-effect free...OK
+105/216 vm.test.Reflect ordinary get and set use the real target and explicit receiver...OK
+106/216 vm.test.Reflect ordinary internal refusals are false without swallowing abrupt conversion...OK
+107/216 vm.test.Reflect namespace properties are real mutable ordinary own properties...OK
+108/216 vm.test.property key coercion invokes ordinary methods at the correct time...OK
+109/216 vm.test.Reflect methods expose genuine independently mutable own descriptors...OK
+110/216 vm.test.Map and Set SameValueZero distinguish string and object identity and normalize signed zero...OK
+111/216 vm.test.Map forEach uses live order, preserves updated slots, and revisits re-added keys...OK
+112/216 vm.test.collection state rolls back and live BigInt key and value rebase between evaluations...OK
+113/216 vm.test.native collection methods require the correct internal brand...OK
+114/216 vm.test.for-of rechecks live array length, reads sparse holes, and preserves loop completion...OK
+115/216 vm.test.for-of iterates strings by code point and keeps lone UTF-16 units...OK
+116/216 vm.test.for-in combines ordered own and prototype properties without revealing a shadowed name...OK
+117/216 vm.test.for bindings create fresh per-iteration lexical closures and replay live member references...OK
+118/216 vm.test.for-of rejects noniterables and preserves break and return boundaries...OK
+119/216 vm.test.for lexical RHS resolves the new uninitialized binding, not a same-named outer binding...OK
+120/216 vm.test.destructuring declaration consumes real iterator order with nesting defaults holes and rest...OK
+121/216 vm.test.destructuring object defaults remain ordered with computed exclusions and own enumerable rest...OK
+122/216 vm.test.destructuring assignment commits real values preserves original RHS and guards TDZ...OK
+123/216 vm.test.destructuring array rest is dense and copies undefined after the built-in iterator ends...OK
+124/216 vm.test.destructuring loop declarations bind new nested values and capture fresh iteration cells...OK
+125/216 vm.test.destructuring loop RHS head names remain in temporal dead zone...OK
+126/216 vm.test.patterned formals run actual nested defaults and rest in declaration, expression, and arrow...OK
+127/216 vm.test.all nonsimple formals use unmapped arguments and later bindings are native TDZ...OK
+128/216 vm.test.default initializer captures parameter cell, body var has independent shadow...OK
+129/216 vm.test.nonsimple formals reject duplicate names, rest initializer, trailing commas and own strict directives...OK
+130/216 vm.test.ordinary object methods accept patterned formals and do not bind their property name locally...OK
+131/216 vm.test.spread uses live Array and String iteration and call evaluation order...OK
+132/216 vm.test.noniterable spread throws and bounded spread refuses atomically...OK
+133/216 vm.test.ordinary classes use actual prototype methods, receiver, length and property flags...OK
+134/216 vm.test.derived default constructor forwards real args and uses derived prototype and inheritance...OK
+135/216 vm.test.class binding TDZ, internal name, no bare call, constructor return and class expressions...OK
+136/216 vm.test.Object.assign observes own enumerability mutations and inherited setters in source order...OK
+137/216 vm.test.Object.fromEntries creates data properties and Object.groupBy uses live default Array iteration...OK
+138/216 vm.test.JSON reviver uses holder, post-order traversal and original primitive source text...OK
+139/216 vm.test.JSON boxed primitive conversions cannot overwrite the receiver tag in place...OK
+140/216 vm.test.static methods own descriptors, receive subclasses, and shadow class metadata...OK
+141/216 vm.test.URI intrinsic objects expose own metadata and work as ordinary function arguments...OK
+142/216 vm.test.URI coercion calls in hint order and observes catchable failures...OK
+143/216 vm.test.Set algebra preserves selected order, keyed equality and native collection iteration...OK
+144/216 vm.test.Set-like protocol normalizes sizes, captures getters and closes early iterators...OK
+145/216 vm.test.Map insertion methods validate callback, normalize negative zero and respect re-entry...OK
+146/216 vm.test.String.raw reads raw length once, accesses each value in order and skips excess substitutions...OK
+147/216 vm.test.Object.prototype.toString uses receiver brands independent of constructor names...OK
+148/216 vm.test.Object.prototype.valueOf preserves receiver identity and distinct wrapper methods...OK
+149/216 vm.test.sequence expressions preserve operand order and keep argument separator grammar...OK
+150/216 vm.test.own-property predicates read exotic own descriptors without invoking accessors...OK
+151/216 vm.test.string prototype methods are native function values, brand-aware and non-constructible...OK
+152/216 vm.test.string algorithms coerce inputs in spec order and do not convert irrelevant arguments...OK
+153/216 vm.test.Math native identity and live descriptor operations share known namespace properties...OK
+154/216 vm.test.Array Number and Boolean detached intrinsics carry real native identity and brands...OK
+155/216 vm.test.generic array length and position coercion follow observable order and keep sparse properties...OK
+156/216 vm.test.shared static intrinsic identities and live metadata on admitted namespaces...OK
+157/216 vm.test.JSON namespace methods preserve identity when borrowed or reflected...OK
+158/216 vm.test.generic Array mutations use setters, holes, and abrupt deletion with JavaScript order...OK
+159/216 vm.test.String exotic key order and immutable UTF-16 own indices...OK
+160/216 vm.test.Array exotic uses two length coercions and preserves mutations from an abrupt setter...OK
+161/216 vm.test.Classic function constructor live prototype, default fallback and overriding return...OK
+162/216 vm.test.optional chains preserve property receivers and skip the remainder only on nullish bases...OK
+163/216 vm.test.logical assignments throw language brands and infer names without evaluating skipped operands...OK
+164/216 vm.test.symbol identity and registry survive committed runs but roll back failed allocations...OK
+165/216 vm.test.symbol property reflection does not expose symbol keys as strings...OK
+166/216 vm.test.object literal accessors keep symbolic names, paired descriptors and definition order...OK
+167/216 vm.test.object iterable consumers close only on entry or key processing abrupt completion...OK
+168/216 vm.test.legacy accessor definitions and lookups use true symbol keys and ordinary descriptors...OK
+169/216 vm.test.legacy accessor validation precedes key coercion and definition respects integrity...OK
+170/216 vm.test.array cursor uses live array-like length, Get and final exhaustion...OK
+171/216 vm.test.array iterator prototype and alias are actual owned intrinsic identities...OK
+172/216 vm.test.constructor members evaluate keys, accessors and arguments before construction...OK
+173/216 vm.test.ordinary iterable consumers share native array iterator position...OK
+174/216 vm.test.Map iterator alias uses real ordered pair cursor and observes deletion...OK
+175/216 vm.test.Set iterator alias shares values method and real prototype identity...OK
+176/216 vm.test.String iterator advances by canonical code point and keeps standalone surrogate halves...OK
+177/216 vm.test.Object locale dispatch uses live inherited getter and passes original receiver and zero args...OK
+178/216 vm.test.Object locale dispatch keeps genuine exceptions, exact nonconstructor status, and distinct own builtins...OK
+179/216 vm.test.generic Object locale dispatch reaches live Array join including fallback...OK
+180/216 vm.test.Iterator join distinguishes separator coercion, next acquisition, and close...OK
+181/216 vm.test.Iterator join consumes nullish slots and closes only on content conversion...OK
+182/216 vm.test.Iterator join bounded native dispatch restores its counter on nested calls...OK
+183/216 vm.test.Iterator join leaves implementation and budget refusal uncatchable...OK
+184/216 vm.test.Iterator includes validates without coercion and observes skipped values...OK
+185/216 vm.test.Iterator includes shares SameValueZero and drains Infinity without close...OK
+186/216 vm.test.Iterator concat survives transactions and lazily drains ordered captured openers...OK
+187/216 vm.test.Iterator concat unstarted return never opens and started return closes once...OK
+188/216 vm.test.Iterator dispose retrieves inherited return once with the exact live receiver...OK
+189/216 vm.test.Iterator dispose restores guarded dispatch after native nesting and a script throw...OK
+190/216 vm.test.Iterator flatMap carries stable inner ownership across transactions...OK
+191/216 vm.test.Iterator flatMap closes active inner before outer and preserves first script throw...OK
+192/216 vm.test.Iterator zip longest keeps captured padding and live column progress across transactions...OK
+193/216 vm.test.Iterator zip strict unequal tail checks done without value...OK
+194/216 vm.test.object literal prototype setter defines only a fresh prototype edge...OK
+195/216 vm.test.object literal duplicate prototype setter fails initial validation in dead code...OK
+196/216 vm.test.ordinary computed method retains its canonical name and live receiver...OK
+197/216 vm.test.ordinary computed method does not generalize super writes or inherited setter writes...OK
+198/216 vm.test.ordinary literal super keeps the home and exact getter and call receiver...OK
+199/216 vm.test.ordinary literal super reads live base before observable computed key coercion...OK
+200/216 vm.test.ordinary literal super leaves separate method scopes unavailable...OK
+201/216 bigint.test.seeded arithmetic stays canonical and replays exactly...OK
+202/216 object_heap.test.canonical array index keys do not confuse named leading zeros or sentinel...OK
+203/216 object_heap.test.sparse array length, holes and explicit undefined stay distinct...OK
+204/216 object_heap.test.object identity and scratch commits do not leak writes on refusal...OK
+205/216 object_heap.test.property overflow cannot expand an array or mutate earlier slots...OK
+206/216 object_heap.test.named properties are preserved across sparse max-index shortening...OK
+207/216 uri_codec.test.URI codec: bounded bytes, case-preserved reserved escapes and strict percent UTF-8...OK
+208/216 uri_codec.test.Annex B codecs use UTF-16 units and leave malformed escapes in place...OK
+209/216 string_units.test.code units and points disagree intentionally inside astral scalars...OK
+210/216 string_units.test.one-code-unit string output preserves BMP scalars and isolated surrogates...OK
+211/216 string_units.test.malformed storage is not turned into replacement characters...OK
+212/216 string_units.test.canonical join and bounded serialization preserve all units...OK
+213/216 unicode_case.test.default case uses unconditional expansion and contextual final sigma...OK
+214/216 number_decimal.test.exact digits rather than reformatting a shortest decimal...OK
+215/216 json_lex.test.JSON grammar does not consume non-JSON escapes, digits, and whitespace...OK
+216/216 math_exact_sum.test.exact sum rounds once after cancellation, including at the overflow frontier...OK
+All 216 tests passed.

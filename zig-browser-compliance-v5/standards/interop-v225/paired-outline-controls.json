@@ -1,0 +1,1778 @@
+[
+  {
+    "property": "outline-width",
+    "value": "0",
+    "style": "none",
+    "specified": "0px",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0",
+    "style": "dotted",
+    "specified": "0px",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0",
+    "style": "auto",
+    "specified": "0px",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.001px",
+    "style": "none",
+    "specified": "0.001px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.001px",
+    "style": "dotted",
+    "specified": "0.001px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.001px",
+    "style": "auto",
+    "specified": "0.001px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.5px",
+    "style": "none",
+    "specified": "0.5px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.5px",
+    "style": "dotted",
+    "specified": "0.5px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.5px",
+    "style": "auto",
+    "specified": "0.5px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.99px",
+    "style": "none",
+    "specified": "0.99px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.99px",
+    "style": "dotted",
+    "specified": "0.99px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.99px",
+    "style": "auto",
+    "specified": "0.99px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "1px",
+    "style": "none",
+    "specified": "1px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "1px",
+    "style": "dotted",
+    "specified": "1px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "1px",
+    "style": "auto",
+    "specified": "1px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "1.9px",
+    "style": "none",
+    "specified": "1.9px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "1.9px",
+    "style": "dotted",
+    "specified": "1.9px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "1.9px",
+    "style": "auto",
+    "specified": "1.9px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "2.5px",
+    "style": "none",
+    "specified": "2.5px",
+    "supported": true,
+    "computed": "2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "2px",
+      "computed_roundtrip": "2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "2.5px",
+    "style": "dotted",
+    "specified": "2.5px",
+    "supported": true,
+    "computed": "2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "2px",
+      "computed_roundtrip": "2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "2.5px",
+    "style": "auto",
+    "specified": "2.5px",
+    "supported": true,
+    "computed": "2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "2px",
+      "computed_roundtrip": "2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "-1px",
+    "style": "none",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "-1px",
+    "style": "dotted",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "-1px",
+    "style": "auto",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(2px - 3px)",
+    "style": "none",
+    "specified": "calc(-1px)",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(2px - 3px)",
+    "style": "dotted",
+    "specified": "calc(-1px)",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(2px - 3px)",
+    "style": "auto",
+    "specified": "calc(-1px)",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(3px - 2.9px)",
+    "style": "none",
+    "specified": "calc(0.1px)",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(3px - 2.9px)",
+    "style": "dotted",
+    "specified": "calc(0.1px)",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(3px - 2.9px)",
+    "style": "auto",
+    "specified": "calc(0.1px)",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.5em",
+    "style": "none",
+    "specified": "0.5em",
+    "supported": true,
+    "computed": "20px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "20px",
+      "computed_roundtrip": "20px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.5em",
+    "style": "dotted",
+    "specified": "0.5em",
+    "supported": true,
+    "computed": "20px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "20px",
+      "computed_roundtrip": "20px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "0.5em",
+    "style": "auto",
+    "specified": "0.5em",
+    "supported": true,
+    "computed": "20px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "20px",
+      "computed_roundtrip": "20px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(-1px + 0.5em)",
+    "style": "none",
+    "specified": "calc(0.5em - 1px)",
+    "supported": true,
+    "computed": "19px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "19px",
+      "computed_roundtrip": "19px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(-1px + 0.5em)",
+    "style": "dotted",
+    "specified": "calc(0.5em - 1px)",
+    "supported": true,
+    "computed": "19px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "19px",
+      "computed_roundtrip": "19px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(-1px + 0.5em)",
+    "style": "auto",
+    "specified": "calc(0.5em - 1px)",
+    "supported": true,
+    "computed": "19px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "19px",
+      "computed_roundtrip": "19px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "thin",
+    "style": "none",
+    "specified": "thin",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "thin",
+    "style": "dotted",
+    "specified": "thin",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "thin",
+    "style": "auto",
+    "specified": "thin",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "medium",
+    "style": "none",
+    "specified": "medium",
+    "supported": true,
+    "computed": "3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "3px",
+      "computed_roundtrip": "3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "medium",
+    "style": "dotted",
+    "specified": "medium",
+    "supported": true,
+    "computed": "3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "3px",
+      "computed_roundtrip": "3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "medium",
+    "style": "auto",
+    "specified": "medium",
+    "supported": true,
+    "computed": "3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "3px",
+      "computed_roundtrip": "3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "thick",
+    "style": "none",
+    "specified": "thick",
+    "supported": true,
+    "computed": "5px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "5px",
+      "computed_roundtrip": "5px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "thick",
+    "style": "dotted",
+    "specified": "thick",
+    "supported": true,
+    "computed": "5px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "5px",
+      "computed_roundtrip": "5px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "thick",
+    "style": "auto",
+    "specified": "thick",
+    "supported": true,
+    "computed": "5px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "5px",
+      "computed_roundtrip": "5px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "inherit",
+    "style": "none",
+    "specified": "inherit",
+    "supported": true,
+    "computed": "4px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "4px",
+      "computed_roundtrip": "4px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "inherit",
+    "style": "dotted",
+    "specified": "inherit",
+    "supported": true,
+    "computed": "4px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "4px",
+      "computed_roundtrip": "4px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "inherit",
+    "style": "auto",
+    "specified": "inherit",
+    "supported": true,
+    "computed": "4px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "4px",
+      "computed_roundtrip": "4px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "initial",
+    "style": "none",
+    "specified": "initial",
+    "supported": true,
+    "computed": "3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "3px",
+      "computed_roundtrip": "3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "initial",
+    "style": "dotted",
+    "specified": "initial",
+    "supported": true,
+    "computed": "3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "3px",
+      "computed_roundtrip": "3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "initial",
+    "style": "auto",
+    "specified": "initial",
+    "supported": true,
+    "computed": "3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "3px",
+      "computed_roundtrip": "3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "5%",
+    "style": "none",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "5%",
+    "style": "dotted",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "5%",
+    "style": "auto",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(2px + 0%)",
+    "style": "none",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(2px + 0%)",
+    "style": "dotted",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-width",
+    "value": "calc(2px + 0%)",
+    "style": "auto",
+    "specified": "",
+    "supported": false,
+    "computed": "3px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0",
+    "style": "none",
+    "specified": "0px",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0",
+    "style": "dotted",
+    "specified": "0px",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0",
+    "style": "auto",
+    "specified": "0px",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.001px",
+    "style": "none",
+    "specified": "0.001px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.001px",
+    "style": "dotted",
+    "specified": "0.001px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.001px",
+    "style": "auto",
+    "specified": "0.001px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.5px",
+    "style": "none",
+    "specified": "0.5px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.5px",
+    "style": "dotted",
+    "specified": "0.5px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.5px",
+    "style": "auto",
+    "specified": "0.5px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.99px",
+    "style": "none",
+    "specified": "0.99px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.99px",
+    "style": "dotted",
+    "specified": "0.99px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.99px",
+    "style": "auto",
+    "specified": "0.99px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "1.9px",
+    "style": "none",
+    "specified": "1.9px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "1.9px",
+    "style": "dotted",
+    "specified": "1.9px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "1.9px",
+    "style": "auto",
+    "specified": "1.9px",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "2.5px",
+    "style": "none",
+    "specified": "2.5px",
+    "supported": true,
+    "computed": "2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "2px",
+      "computed_roundtrip": "2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "2.5px",
+    "style": "dotted",
+    "specified": "2.5px",
+    "supported": true,
+    "computed": "2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "2px",
+      "computed_roundtrip": "2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "2.5px",
+    "style": "auto",
+    "specified": "2.5px",
+    "supported": true,
+    "computed": "2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "2px",
+      "computed_roundtrip": "2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-0.5px",
+    "style": "none",
+    "specified": "-0.5px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-0.5px",
+    "style": "dotted",
+    "specified": "-0.5px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-0.5px",
+    "style": "auto",
+    "specified": "-0.5px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-0.99px",
+    "style": "none",
+    "specified": "-0.99px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-0.99px",
+    "style": "dotted",
+    "specified": "-0.99px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-0.99px",
+    "style": "auto",
+    "specified": "-0.99px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-1.9px",
+    "style": "none",
+    "specified": "-1.9px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-1.9px",
+    "style": "dotted",
+    "specified": "-1.9px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-1.9px",
+    "style": "auto",
+    "specified": "-1.9px",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-2.5px",
+    "style": "none",
+    "specified": "-2.5px",
+    "supported": true,
+    "computed": "-2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-2px",
+      "computed_roundtrip": "-2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-2.5px",
+    "style": "dotted",
+    "specified": "-2.5px",
+    "supported": true,
+    "computed": "-2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-2px",
+      "computed_roundtrip": "-2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "-2.5px",
+    "style": "auto",
+    "specified": "-2.5px",
+    "supported": true,
+    "computed": "-2px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-2px",
+      "computed_roundtrip": "-2px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(2px - 3px)",
+    "style": "none",
+    "specified": "calc(-1px)",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(2px - 3px)",
+    "style": "dotted",
+    "specified": "calc(-1px)",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(2px - 3px)",
+    "style": "auto",
+    "specified": "calc(-1px)",
+    "supported": true,
+    "computed": "-1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-1px",
+      "computed_roundtrip": "-1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(3px - 2.9px)",
+    "style": "none",
+    "specified": "calc(0.1px)",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(3px - 2.9px)",
+    "style": "dotted",
+    "specified": "calc(0.1px)",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(3px - 2.9px)",
+    "style": "auto",
+    "specified": "calc(0.1px)",
+    "supported": true,
+    "computed": "1px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "1px",
+      "computed_roundtrip": "1px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.5em",
+    "style": "none",
+    "specified": "0.5em",
+    "supported": true,
+    "computed": "20px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "20px",
+      "computed_roundtrip": "20px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.5em",
+    "style": "dotted",
+    "specified": "0.5em",
+    "supported": true,
+    "computed": "20px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "20px",
+      "computed_roundtrip": "20px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "0.5em",
+    "style": "auto",
+    "specified": "0.5em",
+    "supported": true,
+    "computed": "20px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "20px",
+      "computed_roundtrip": "20px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "thin",
+    "style": "none",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "thin",
+    "style": "dotted",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "thin",
+    "style": "auto",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "inherit",
+    "style": "none",
+    "specified": "inherit",
+    "supported": true,
+    "computed": "-3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-3px",
+      "computed_roundtrip": "-3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "inherit",
+    "style": "dotted",
+    "specified": "inherit",
+    "supported": true,
+    "computed": "-3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-3px",
+      "computed_roundtrip": "-3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "inherit",
+    "style": "auto",
+    "specified": "inherit",
+    "supported": true,
+    "computed": "-3px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "-3px",
+      "computed_roundtrip": "-3px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "initial",
+    "style": "none",
+    "specified": "initial",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "initial",
+    "style": "dotted",
+    "specified": "initial",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "initial",
+    "style": "auto",
+    "specified": "initial",
+    "supported": true,
+    "computed": "0px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0px",
+      "computed_roundtrip": "0px"
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "5%",
+    "style": "none",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "5%",
+    "style": "dotted",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "5%",
+    "style": "auto",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(2px + 0%)",
+    "style": "none",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(2px + 0%)",
+    "style": "dotted",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  },
+  {
+    "property": "outline-offset",
+    "value": "calc(2px + 0%)",
+    "style": "auto",
+    "specified": "",
+    "supported": false,
+    "computed": "0px",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "match": true
+  }
+]

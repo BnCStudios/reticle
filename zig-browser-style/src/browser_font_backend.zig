@@ -946,6 +946,20 @@ pub const FontSet = struct {
             .cap_height_64 = if (font.cap_height) |metric| @intFromFloat(@floor(@as(f64, @floatFromInt(metric)) * scale * 64)) else null,
             .advances_64 = @splat(0),
         };
+        if (req.measure_nominal_vertical_ink and !req.allow_latin and (id == 1 or id == 2) and req.text.len <= 256) nominal: {
+            var above: u32 = 0;
+            var below: u32 = 0;
+            for (req.text) |c| {
+                const glyph = font.glyphForCodepoint(c) orelse break :nominal;
+                const ink = (face.outlines.designBounds(glyph) catch break :nominal) orelse {
+                    if (c == ' ') continue;
+                    break :nominal;
+                };
+                above = @max(above,@as(u32,@intFromFloat(@ceil(@max(0,@as(f64,@floatFromInt(ink.y_max))*scale*64)))));
+                below = @max(below,@as(u32,@intFromFloat(@ceil(@max(0,-@as(f64,@floatFromInt(ink.y_min))*scale*64)))));
+            }
+            out.nominal_vertical_ink = .{ .above=above,.below=below };
+        }
         if (self.captured) |fonts| {
             const slot = id - CapturedFonts.first_id;
             if (fonts.inline_band_strut[slot] and req.font_px == 16) out.capture_inline_band_role = .strut;

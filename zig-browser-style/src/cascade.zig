@@ -77,7 +77,20 @@ pub const ParseError = error{
 pub const Float = enum { none, left, right };
 pub const Clear = enum { none, left, right, both };
 
-pub const Display = enum { block, inline_box, inline_block, none, flex, inline_flex, grid, inline_grid, flow_root, contents };
+pub const TableDisplayRole = enum { table, row, data_cell };
+pub const Display = enum {
+    block, inline_box, inline_block, none, flex, inline_flex, grid, inline_grid, flow_root, contents,
+    table, table_row, table_cell,
+
+    pub fn tableRole(self: Display) ?TableDisplayRole {
+        return switch (self) {
+            .table => .table,
+            .table_row => .row,
+            .table_cell => .data_cell,
+            else => null,
+        };
+    }
+};
 pub const Grid = @import("grid_values.zig");
 const Flex = @import("flex_values.zig");
 pub const FlexDirection = Flex.Direction;
@@ -3598,6 +3611,16 @@ pub fn supportsDeclaration(raw: []const u8) bool {
         } else |_| {}
     }
     if (std.ascii.eqlIgnoreCase(name, "box-shadow")) return false;
+    // Typed table roles are available to a proved table formatter, not
+    // a blanket capability claim for the existing layout profiles.
+    if (std.ascii.eqlIgnoreCase(name, "display")) {
+        const raw_value = trim(raw[sep + 1 ..]);
+        const bang = declarationImportantAt(raw_value) catch return false;
+        const value = if (bang) |i| trim(raw_value[0..i]) else raw_value;
+        if (renderDisplay(value)) |display| {
+            if (display.tableRole() != null) return false;
+        } else |_| {}
+    }
     if (std.ascii.eqlIgnoreCase(name, "padding")) {
         const form = @import("conditional_value.zig").inspect(trim(raw[sep + 1 ..])) catch return false;
         if (form.has_var) return false;
@@ -3832,6 +3855,7 @@ fn renderDisplay(value: []const u8) ParseError!Display {
         .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none },
         .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid },
         .{ "flow-root", .flow_root }, .{ "flow", .block },
+        .{ "table", .table }, .{ "table-row", .table_row }, .{ "table-cell", .table_cell },
     });
     if (tokens.next() != null) return error.UnsupportedValue;
     const left = std.ascii.eqlIgnoreCase(first, "block") or std.ascii.eqlIgnoreCase(first, "inline");

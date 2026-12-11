@@ -65,7 +65,7 @@ pub fn build(
         if (style.display) |display| switch (display) {
             .none => continue,
             .block => {},
-            .inline_box, .inline_block => return error.UnsupportedDisplay,
+            else => return error.UnsupportedDisplay,
         };
         if (style.white_space) |white_space| switch (white_space) {
             .pre, .pre_wrap, .nowrap => return error.UnsupportedWhiteSpace,

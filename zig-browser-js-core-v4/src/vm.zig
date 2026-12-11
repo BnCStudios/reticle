@@ -1194,7 +1194,7 @@ const Parser = struct {
     state: *State,
     host: ?Host,
     tok: Token = undefined,
-    member_this: ?Value = null,
+    member_this: ?MemberReceiver = null,
     depth: usize = 0,
     declarations: *Declarations,
     validating: bool = false,
@@ -1225,6 +1225,9 @@ const Parser = struct {
     // Owned canonical keys for names first requested by reflection. Each
     // callable slot is initialized on creation just like its closure.
     computed_method_keys: [max_callables]?heap.Key = undefined,
+    literal_method_homes: [max_callables]?heap.Ref = undefined,
+    validating_literal_method: bool = false,
+    literal_home: ?heap.Ref = null,
 
     this_value: ?Value = null,
     this_needs_box: bool = false,
@@ -1350,6 +1353,7 @@ const Parser = struct {
         const lexical_this = if (func.arrow) try self.materializeThis() else null;
         self.callables[index] = .{ .function = func, .begin = first, .end = self.capture_count, .lexical_this = lexical_this };
         self.computed_method_keys[index] = null;
+        self.literal_method_homes[index] = null;
         self.callable_count += 1;
         const ref: CallableRef = .{ .index = index, .epoch = self.state.callable_epoch };
         if (top) self.top_callables[template_index] = ref;
@@ -2473,7 +2477,7 @@ const Parser = struct {
                 if (inherited) return error.UnsupportedSyntax;
                 seen_constructor = true;
             }
-            const callable = try self.functionSyntax(offset, member.bytes, false, false, false, true, active);
+            const callable = try self.functionSyntax(offset, member.bytes, false, false, false, .opaque_method, active);
             if (active) {
                 if (is_constructor) {
                     record.initializer = callable.callable;
@@ -2618,21 +2622,27 @@ const Parser = struct {
                     return error.UnsupportedSyntax;
             }
         }
-        return self.functionSyntax(offset, name, true, false, false, false, false);
+        return self.functionSyntax(offset, name, true, false, false, .plain, false);
     }
 
     fn functionExpression(self: *Parser, token: Token, active: bool) Error!Value {
         const offset = @intFromPtr(token.bytes.ptr) - @intFromPtr(self.tokens.source.ptr);
         const name = if (self.tok.kind == .name) (try self.advance()).bytes else "";
-        return self.functionSyntax(offset, name, false, false, false, false, active);
+        return self.functionSyntax(offset, name, false, false, false, .plain, active);
     }
 
-    fn functionSyntax(self: *Parser, offset: usize, name: []const u8, declaration: bool, arrow: bool, bare: bool, method: bool, active: bool) Error!Value {
+    const MethodFlavor = enum { plain, opaque_method, literal_method };
+
+    fn functionSyntax(self: *Parser, offset: usize, name: []const u8, declaration: bool, arrow: bool, bare: bool, flavor: MethodFlavor, active: bool) Error!Value {
         if (!self.validating) {
             const func = self.declarations.templateAt(offset) orelse return error.InvalidSyntax;
             self.rewind(func.after);
             return if (active) .{ .callable = try self.closure(func, false) } else .undefined;
         }
+        const method = flavor != .plain;
+        const outer_literal_method = self.validating_literal_method;
+        self.validating_literal_method = flavor == .literal_method;
+        defer self.validating_literal_method = outer_literal_method;
         if (self.declarations.function_count == max_functions) return error.CallableLimit;
         const template_index = self.declarations.function_count;
         self.declarations.function_count += 1;
@@ -2938,6 +2948,7 @@ const Parser = struct {
         const old_flow = self.loop_flow;
         const old_return = self.return_value;
         const old_this = self.this_value;
+        const old_literal_home = self.literal_home;
         const old_this_needs_box = self.this_needs_box;
         const old_arguments = self.arguments_view;
         defer {
@@ -2951,12 +2962,14 @@ const Parser = struct {
             self.loop_flow = old_flow;
             self.return_value = old_return;
             self.this_value = old_this;
+            self.literal_home = old_literal_home;
             self.this_needs_box = old_this_needs_box;
             self.arguments_view = old_arguments;
         }
         self.locals_bottom = old_len;
         self.scope = 0;
         self.function_scope = func.scope;
+        self.literal_home = self.literal_method_homes[ref.index];
         self.break_depth = 0;
         self.loop_depth = 0;
         self.loop_flow = .normal;
@@ -3346,7 +3359,7 @@ const Parser = struct {
         try self.enter();
         defer self.depth -= 1;
         if (min == 1) {
-            if (try self.arrowHead()) |bare| return self.functionSyntax(self.tokenOffset(), "", false, true, bare, false, active);
+            if (try self.arrowHead()) |bare| return self.functionSyntax(self.tokenOffset(), "", false, true, bare, .plain, active);
             if (try self.assignmentTarget()) |target| {
                 defer self.member_this = null;
                 return self.assignment(target, active);
@@ -3486,7 +3499,8 @@ const Parser = struct {
             .radix_num => self.valuePostfix(.{ .number = parseRadix(tok.bytes) }, active),
             .bigint_literal => if (active) .{ .bigint = try self.literalBigInt(tok.bytes) } else .undefined,
             .legacy_octal => .{ .number = parseIntegerRadix(tok.bytes, 3) },
-            .reserved, .escaped_name, .template_start => error.UnsupportedSyntax,
+            .reserved => if (std.mem.eql(u8, tok.bytes, "super")) self.literalSuperRead(active) else error.UnsupportedSyntax,
+            .escaped_name, .template_start => error.UnsupportedSyntax,
             .num => self.valuePostfix(.{ .number = std.fmt.parseFloat(f64, tok.bytes) catch return error.InvalidSyntax }, active),
             .function => self.valuePostfix(try self.functionExpression(tok, active), active),
             .class => self.valuePostfix(try self.classExpression(active, @intFromPtr(tok.bytes.ptr) - @intFromPtr(self.tokens.source.ptr)), active),
@@ -3576,6 +3590,36 @@ const Parser = struct {
             else => error.InvalidSyntax,
         };
     }
+    noinline fn literalSuperRead(self: *Parser, active: bool) Error!Value {
+        if (self.parser_dom_syntax or (self.validating and !self.validating_literal_method)) return error.UnsupportedSyntax;
+        if (self.tok.kind != .dot and self.tok.kind != .lbracket) return error.UnsupportedSyntax;
+        const actual = if (active) (try self.materializeThis()) orelse return error.UnsupportedSyntax else .undefined;
+        const home = if (active) self.literal_home orelse return error.UnsupportedSyntax else undefined;
+        const bracket = try self.eat(.lbracket);
+        const raw_key = if (bracket) blk: {
+            const value = try self.sequenceExpression(active);
+            _ = try self.need(.rbracket);
+            break :blk value;
+        } else .undefined;
+        const dot_key = if (!bracket) try self.nextPropertyKey(false) else undefined;
+        const next = self.tok.kind;
+        if (next == .assign or next == .and_assign or next == .or_assign or next == .nullish_assign or compoundOperation(next) != null or
+            ((next == .inc or next == .dec) and !self.tok.newline_before)) return error.UnsupportedSyntax;
+        if (!active) return self.valuePostfix(.undefined, false);
+
+        // Snapshot the live prototype after the bracket expression, but
+        // before ToPropertyKey can run user code. A null base fails first.
+        const base = try self.currentPrototype(home);
+        if (base == .null) return self.raiseNative(.TypeError);
+        const key = if (bracket) try self.propertyKey(raw_key) else dot_key;
+        const lookup: Property = .{ .object = base.object, .key = key, .primitive_receiver = actual };
+        // Exclude native virtual collection accessors from this initial
+        // ordinary-object reference path; their brand uses a special store.
+        if (try self.collectionSizeBrand(lookup) != null) return error.UnsupportedSyntax;
+        const value = try self.propertyGet(lookup);
+        return self.valuePostfixWithReceiver(value, true, .{ .value = actual, .super_read = true });
+    }
+
     fn deletePrefix(self: *Parser, active: bool) Error!Value {
         var look = self.tokens;
         var token = self.tok;
@@ -8328,7 +8372,7 @@ const Parser = struct {
             };
             if (accessor) |kind| {
                 if (self.tok.kind != .lparen) return error.InvalidSyntax;
-                const fn_value = try self.functionSyntax(accessor_offset, "", false, false, false, true, active);
+                const fn_value = try self.functionSyntax(accessor_offset, "", false, false, false, .opaque_method, active);
                 const template = self.declarations.templateAt(accessor_offset) orelse return error.InvalidSyntax;
                 if ((kind == .get and template.param_count != 0) or
                     (kind == .set and (template.param_count != 1 or template.params[0].rest)))
@@ -8368,15 +8412,17 @@ const Parser = struct {
                 }
                 break :blk try self.expression(1, active);
             } else if (computed and self.tok.kind == .lparen) blk: {
-                // Reuse the ordinary method closure with non-constructor
-                // semantics. No HomeObject or super binding is synthesized.
-                const method = try self.functionSyntax(accessor_offset, "", false, false, false, true, active);
-                if (active) self.computed_method_keys[method.callable.index] = key;
+                const method = try self.functionSyntax(accessor_offset, "", false, false, false, .literal_method, active);
+                if (active) {
+                    self.computed_method_keys[method.callable.index] = key;
+                    self.literal_method_homes[method.callable.index] = ref;
+                }
                 break :blk method;
             } else if (!computed and identifierName(token) and self.tok.kind == .lparen) blk: {
-                // HomeObject/super and generators remain out of scope.
                 const offset = @intFromPtr(token.bytes.ptr) - @intFromPtr(self.tokens.source.ptr);
-                break :blk try self.functionSyntax(offset, token.bytes, false, false, false, true, active);
+                const method = try self.functionSyntax(offset, token.bytes, false, false, false, .literal_method, active);
+                if (active) self.literal_method_homes[method.callable.index] = ref;
+                break :blk method;
             } else if (!computed and token.kind == .name and (self.tok.kind == .comma or self.tok.kind == .rbrace))
                 if (active) try self.bindingValue(self.findBinding(token.bytes)) else .undefined
             else
@@ -9140,11 +9186,13 @@ const Parser = struct {
         };
     }
 
+    const MemberReceiver = struct { value: Value, super_read: bool = false };
+
     fn valuePostfix(self: *Parser, base: Value, active: bool) Error!Value {
         return self.valuePostfixWithReceiver(base, active, null);
     }
 
-    fn valuePostfixWithReceiver(self: *Parser, base: Value, executing: bool, initial_this: ?Value) Error!Value {
+    fn valuePostfixWithReceiver(self: *Parser, base: Value, executing: bool, initial_this: ?MemberReceiver) Error!Value {
         var receiver = base;
         var this_value = initial_this;
         var active = executing;
@@ -9165,9 +9213,9 @@ const Parser = struct {
                 const args = try self.callArgs(&arguments, active);
                 if (active) {
                     if (receiver != .callable)
-                        return if (entered_optional) self.raiseNative(.TypeError) else error.InvalidOperands;
+                        return if (entered_optional or (this_value != null and this_value.?.super_read)) self.raiseNative(.TypeError) else error.InvalidOperands;
                     const ref = receiver.callable;
-                    receiver = try self.callFunction(ref, args, this_value orelse .undefined);
+                    receiver = try self.callFunction(ref, args, if (this_value) |original| original.value else .undefined);
                 }
                 this_value = null;
                 continue;
@@ -9208,13 +9256,13 @@ const Parser = struct {
                     if (member != .callable) return self.raiseNative(.TypeError);
                     receiver = try self.callFunction(member.callable, args, receiver);
                 } else {
-                    this_value = receiver;
+                    this_value = .{ .value = receiver };
                     receiver = member;
                 }
                 continue;
             }
             if (active and receiver == .string and key == .symbol and key.symbol == @backingInt(SymbolName.iterator)) {
-                this_value = receiver;
+                this_value = .{ .value = receiver };
                 receiver = if (self.state.string_prototype) |proto|
                     try self.propertyGet(.{ .object = proto, .key = key, .primitive_receiver = receiver })
                 else
@@ -9433,7 +9481,7 @@ const Parser = struct {
                 var arguments: [max_args]Value = undefined;
                 _ = try self.callArgs(&arguments, false);
             } else if (active) {
-                this_value = receiver;
+                this_value = .{ .value = receiver };
                 if (receiver == .object) {
                     const ref = receiver.object;
                     receiver = try self.propertyGet(.{ .object = ref, .key = key });
@@ -13731,13 +13779,41 @@ test "ordinary computed method retains its canonical name and live receiver" {
     try std.testing.expect(result.boolean);
 }
 
-test "ordinary computed method does not generalize super or inherited setter writes" {
+test "ordinary computed method does not generalize super writes or inherited setter writes" {
     var vm: State = .{};
-    try std.testing.expectError(error.UnsupportedSyntax, vm.run("let x={['m'](){return super.m()}};", null));
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("let x={['m'](){super.m=1}};", null));
     const result = try vm.run(
         "let n=0;let p={x:6,set m(v){n++}};let o={__proto__:p,['m'](){return this.x}};" ++
             "Object.getPrototypeOf(o)===p&&n===0&&o.m()===6",
         null,
     );
     try std.testing.expect(result.boolean);
+}
+
+test "ordinary literal super keeps the home and exact getter and call receiver" {
+    var vm: State = .{};
+    const v = try vm.run(
+        "let a={get x(){return this.n},m(){return this.n+1}};let o={__proto__:a,['m'](x=super.x){return x+':'+(super.m)()}};" ++
+            "let b={n:8,m:o.m};b.m()",
+        null,
+    );
+    try std.testing.expectEqualStrings("8:9", v.string.slice());
+}
+
+test "ordinary literal super reads live base before observable computed key coercion" {
+    var vm: State = .{};
+    const v = try vm.run(
+        "let a={x:1},b={x:2},c={x:3};let o={__proto__:a,m(){return super[(Object.setPrototypeOf(o,b),key)]}};" ++
+            "let key={toString(){Object.setPrototypeOf(o,c);return 'x'}};o.m()",
+        null,
+    );
+    try std.testing.expectEqual(@as(f64, 2), v.number);
+}
+
+test "ordinary literal super leaves separate method scopes unavailable" {
+    var vm: State = .{};
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("let o={m(){super()}};", null));
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("let o={m(){return (()=>super.x)()}};", null));
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("let o={m(){return delete super.x}};", null));
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("class A{m(){return super.x}}", null));
 }

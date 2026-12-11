@@ -15,6 +15,8 @@ const none: u16 = std.math.maxInt(u16);
 pub const Policy = struct {
     ctx: *const anyopaque,
     admit: *const fn (*const anyopaque, u16, Role) bool,
+    // Computed CSS layout roles, never new HTML element identities.
+    css_role: ?*const fn (*const anyopaque, u16) ?Role = null,
 };
 
 pub const Cell = struct {
@@ -39,6 +41,14 @@ fn sectionRole(tag: []const u8) ?GroupKind {
     return null;
 }
 
+fn hasRole(policy: Policy, id: u16, tag: []const u8, expected: Role, html: []const u8) bool {
+    if (policy.css_role) |classify| return switch (expected) {
+        .table, .row, .data_cell => classify(policy.ctx, id) == expected,
+        else => false,
+    };
+    return dom.eq(tag, html);
+}
+
 fn finishRow(shape: *Shape, row_start: usize) Error!void {
     const n = shape.cell_count - row_start;
     if (n == 0) return error.UnsupportedTableShape;
@@ -50,7 +60,7 @@ fn finishRow(shape: *Shape, row_start: usize) Error!void {
 /// Accepting an attribute-safe grid does not itself admit rendering.
 pub fn lower(doc: dom.Document, root: u16, policy: Policy) Error!Shape {
     if (root >= doc.nodes.len or doc.nodes.len >= none) return error.UnsupportedTableShape;
-    if (doc.nodes[root].kind != .element or !dom.eq(doc.nodes[root].value, "table") or !policy.admit(policy.ctx, root, .table))
+    if (doc.nodes[root].kind != .element or !hasRole(policy, root, doc.nodes[root].value, .table, "table") or !policy.admit(policy.ctx, root, .table))
         return error.UnsupportedTableShape;
 
     var shape: Shape = .{ .table_node = root };
@@ -78,14 +88,14 @@ pub fn lower(doc: dom.Document, root: u16, policy: Policy) Error!Shape {
             active_group = none;
             active_row = none;
             active_leaf = none;
-            if (dom.eq(node.value, "caption")) {
+            if (policy.css_role == null and dom.eq(node.value, "caption")) {
                 if (shape.caption != null or !policy.admit(policy.ctx, id, .caption))
                     return error.UnsupportedTableShape;
                 shape.caption = id;
                 active_leaf = id;
                 continue;
             }
-            if (sectionRole(node.value)) |g| {
+            if (if (policy.css_role == null) sectionRole(node.value) else null) |g| {
                 if (direct_seen or (previous_section != null and @backingInt(g.section) < @backingInt(previous_section.?)) or
                     (previous_section == g.section and g.section != .body) or !policy.admit(policy.ctx, id, g.role))
                     return error.UnsupportedTableShape;
@@ -95,13 +105,13 @@ pub fn lower(doc: dom.Document, root: u16, policy: Policy) Error!Shape {
                 previous_section = g.section;
                 continue;
             }
-            if (group_seen or !dom.eq(node.value, "tr")) return error.UnsupportedTableShape;
+            if (group_seen or !hasRole(policy, id, node.value, .row, "tr")) return error.UnsupportedTableShape;
             direct_seen = true;
             section = .body;
         }
 
         if (parent == root or parent == active_group) {
-            if (!dom.eq(node.value, "tr") or !policy.admit(policy.ctx, id, .row))
+            if (!hasRole(policy, id, node.value, .row, "tr") or !policy.admit(policy.ctx, id, .row))
                 return error.UnsupportedTableShape;
             if (shape.row_count == table.max_rows) return error.TableShapeLimit;
             if (active_row != none) try finishRow(&shape, row_start);
@@ -111,8 +121,8 @@ pub fn lower(doc: dom.Document, root: u16, policy: Policy) Error!Shape {
             active_row = id;
             active_leaf = none;
         } else if (parent == active_row) {
-            const header = dom.eq(node.value, "th");
-            if ((!header and !dom.eq(node.value, "td")) or !policy.admit(policy.ctx, id, if (header) .header_cell else .data_cell))
+            const header = policy.css_role == null and dom.eq(node.value, "th");
+            if ((!header and !hasRole(policy, id, node.value, .data_cell, "td")) or !policy.admit(policy.ctx, id, if (header) .header_cell else .data_cell))
                 return error.UnsupportedTableShape;
             if (shape.cell_count - row_start == table.max_columns) return error.TableShapeLimit;
             shape.cells[shape.cell_count] = .{ .node = id, .kind = if (header) .header else .data };
@@ -163,4 +173,30 @@ test "ragged, nested, reordered and ambiguous table trees remain outside the pro
         defer tree.deinit(a);
         try std.testing.expectError(error.UnsupportedTableShape, lower(tree, 0, .{ .ctx = &none, .admit = testPolicy }));
     }
+}
+
+fn testCssRole(ctx: *const anyopaque, id: u16) ?Role {
+    const roles: *const [6]?Role = @ptrCast(@alignCast(ctx));
+    return if (id < roles.len) roles[id] else null;
+}
+
+fn testPermitCss(_: *const anyopaque, _: u16, _: Role) bool {
+    return true;
+}
+
+test "typed CSS grid keeps source tags and refuses unproved or non-data roles" {
+    const a = std.testing.allocator;
+    const tree = try dom.parse(a, "<div><div><div>A</div><div>B</div></div></div>", .{});
+    defer tree.deinit(a);
+    var roles: [6]?Role = .{ .table,.row,.data_cell,null,.data_cell,null };
+    const policy: Policy = .{ .ctx = &roles, .admit = testPermitCss, .css_role = testCssRole };
+    const shape = try lower(tree, 0, policy);
+    try std.testing.expectEqual(@as(usize, 2), shape.columns);
+    try std.testing.expectEqual(@as(u16, 4), shape.cells[1].node);
+    try std.testing.expectEqualStrings("div", tree.nodes[shape.cells[1].node].value);
+    roles[4] = .header_cell;
+    try std.testing.expectError(error.UnsupportedTableShape, lower(tree, 0, policy));
+    roles[4] = null;
+    try std.testing.expectError(error.UnsupportedTableShape, lower(tree, 0, policy));
+    try std.testing.expectError(error.UnsupportedTableShape, lower(tree, 0, .{ .ctx = &roles, .admit = testPermitCss }));
 }

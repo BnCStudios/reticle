@@ -1,0 +1,102 @@
+{
+  "test/language/expressions/super/prop-dot-obj-null-proto.js": [
+    {
+      "path": "test/language/expressions/super/prop-dot-obj-null-proto.js",
+      "blob": "49f6fe37a1059c69407461dd9fe924a3933f484b",
+      "strict": false,
+      "expected_negative": null,
+      "chromium": {
+        "kind": "undefined"
+      },
+      "reference_expected": true,
+      "baseline": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "native": {
+        "error_name": "HostRejected",
+        "assertions": 2,
+        "assertion_failed": true,
+        "phase": "runtime"
+      },
+      "eligible": true,
+      "passing": false
+    },
+    {
+      "path": "test/language/expressions/super/prop-dot-obj-null-proto.js",
+      "blob": "49f6fe37a1059c69407461dd9fe924a3933f484b",
+      "strict": true,
+      "expected_negative": null,
+      "chromium": {
+        "kind": "undefined"
+      },
+      "reference_expected": true,
+      "baseline": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "native": {
+        "error_name": "HostRejected",
+        "assertions": 2,
+        "assertion_failed": true,
+        "phase": "runtime"
+      },
+      "eligible": true,
+      "passing": false
+    }
+  ],
+  "test/language/expressions/super/prop-expr-obj-null-proto.js": [
+    {
+      "path": "test/language/expressions/super/prop-expr-obj-null-proto.js",
+      "blob": "fe0bbf5596c07011014ee772a08d18df7f82a090",
+      "strict": false,
+      "expected_negative": null,
+      "chromium": {
+        "kind": "undefined"
+      },
+      "reference_expected": true,
+      "baseline": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "native": {
+        "error_name": "HostRejected",
+        "assertions": 2,
+        "assertion_failed": true,
+        "phase": "runtime"
+      },
+      "eligible": true,
+      "passing": false
+    },
+    {
+      "path": "test/language/expressions/super/prop-expr-obj-null-proto.js",
+      "blob": "fe0bbf5596c07011014ee772a08d18df7f82a090",
+      "strict": true,
+      "expected_negative": null,
+      "chromium": {
+        "kind": "undefined"
+      },
+      "reference_expected": true,
+      "baseline": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "native": {
+        "error_name": "HostRejected",
+        "assertions": 2,
+        "assertion_failed": true,
+        "phase": "runtime"
+      },
+      "eligible": true,
+      "passing": false
+    }
+  ]
+}

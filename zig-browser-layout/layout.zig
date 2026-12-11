@@ -257,6 +257,7 @@ pub const FaceMetrics = struct {
     /// Rounded outward design-outline extents for the exact approved run.
     ordinary_cell_extents_64: ?struct { above: u32, below: u32 } = null,
     /// Whole-run proof; valid only when publishing one uninterrupted line.
+    nominal_vertical_ink: ?struct { above: u32, below: u32 } = null,
     ordinary_single_line_ink: ?struct { above: u32, below: u32 } = null,
     /// Outward right edge of the exact verified positioned glyph run.
     clipped_run_right_ink_64: ?u32 = null,
@@ -378,6 +379,12 @@ pub const TextMetrics = struct {
         if (!self.face.ordinary_cell_ink) return false;
         const y = self.baseline(0);
         return y >= ink.above and y + ink.below <= self.advanceY();
+    }
+
+    pub fn canFitNominalVerticalInkInLine(self: *const TextMetrics) bool {
+        const ink = self.face.nominal_vertical_ink orelse return false;
+        const base = self.baseline(0);
+        return self.trim == null and base >= ink.above and base + ink.below <= self.advanceY();
     }
 
     pub fn canFitWholeRunInkInLine(self: *const TextMetrics) bool {

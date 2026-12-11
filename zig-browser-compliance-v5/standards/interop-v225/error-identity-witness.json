@@ -1,0 +1,38 @@
+[
+  {
+    "name": "ordinary-null-base-typeerror",
+    "strict": false,
+    "chromium": "TypeError",
+    "native": "TypeError"
+  },
+  {
+    "name": "ordinary-null-base-typeerror",
+    "strict": true,
+    "chromium": "TypeError",
+    "native": "TypeError"
+  },
+  {
+    "name": "error-constructor-identity-independent-of-super",
+    "strict": false,
+    "chromium": true,
+    "native": false
+  },
+  {
+    "name": "error-constructor-identity-independent-of-super",
+    "strict": true,
+    "chromium": true,
+    "native": false
+  },
+  {
+    "name": "null-base-error-constructor-identity",
+    "strict": false,
+    "chromium": true,
+    "native": false
+  },
+  {
+    "name": "null-base-error-constructor-identity",
+    "strict": true,
+    "chromium": true,
+    "native": false
+  }
+]

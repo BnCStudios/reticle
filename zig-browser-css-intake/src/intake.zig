@@ -61,6 +61,7 @@ pub const FontRequest = struct {
     measure_clip_ink: bool = false,
     measure_outline_run_ink: bool = false,
     measure_positioned_inline_ink: bool = false,
+    measure_nominal_vertical_ink: bool = false,
 };
 pub const PositionedAsciiGlyph = struct {
     layout_advance_64: u32,
@@ -5329,14 +5330,14 @@ fn compatibleTextRun(owner: cascade.Computed, descendant: cascade.Computed) !voi
 }
 
 fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, allow_breaks: bool, allow_ahem: bool) !layout.TextMetrics {
-    return resolveTrustedMetricsWithPunctuation(provider, computed, text, allow_breaks, allow_ahem, false);
+    return resolveTrustedMetricsWithPunctuation(provider, computed, text, allow_breaks, allow_ahem, false, false);
 }
 
 fn directPunctuationScalar(cp: u21) bool {
     return cascade.directPunctuation(cp) != null;
 }
 
-fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, allow_breaks: bool, allow_ahem: bool, allow_punctuation: bool) !layout.TextMetrics {
+fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, allow_breaks: bool, allow_ahem: bool, allow_punctuation: bool, nominal_vertical_ink: bool) !layout.TextMetrics {
     if ((computed.style.letter_spacing orelse 0) != 0) return error.UnsupportedLetterSpacingScope;
     // Optional-feature suppression must enter a verified shaping callback
     // on multi-character runs, rather than be ignored by advance-only text.
@@ -5383,6 +5384,7 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
         .font_px = computed.font_px,
         .weight = weightFor(computed),
         .text = run,
+        .measure_nominal_vertical_ink = nominal_vertical_ink and !has_latin and !contains_break,
         .allow_latin = has_latin,
         .punctuation = if (allow_punctuation) directPunctuationScalar else null,
         .allow_punctuation_fallback = if (computed.style.line_height) |height|
@@ -8128,6 +8130,37 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // and action ID, but no destination paint operation.
                     }
                 }
+                // No ordinary element or flex/grid item may silently use
+                // a typed table role before the table source is lowered.
+                if (computed.style.display) |display| if (display.tableRole()) |role| {
+                    if (role != .table or !standards_body or receipt == null or !trusted or !loaded_ahem or
+                        !prefs.recovered_static_xhtml or attrs == null or options.scroll_y != 0 or
+                        prefs.reference_runtime != .chromium_158_linux_headless_stock or !isDirectBodyChild(doc, i, frontier.body_index) or
+                        container_stage != null or frontier.nested_table != null or frontier.count != 1 or flex_item or grid_item or
+                        generated.active() or generated.first_letter != null or node_attrs.hidden or unproved_direction or
+                        plans[0].id == 0 or !dom.eq(doc.nodes[plans[0].id - 1].value, "p") or
+                        !isDirectBodyChild(doc, plans[0].id - 1, frontier.body_index))
+                        return error.UnsupportedTableStyle;
+                    const width = computed.style.width orelse return error.UnsupportedTableStyle;
+                    if (width != .px or width.px == 0 or width.px > options.width) return error.UnsupportedTableStyle;
+                    var local = options;
+                    local.width = width.px;
+                    const picture = try proof_storage.allocator().create(Frame);
+                    initRenderFrame(picture);
+                    picture.fallback_text_color = .{ .r=0,.g=0,.b=0 };
+                    if (!try composeStaticTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), local, prefs.text_metrics.?,
+                        true, true, prefs.html_character_reference, true, picture, @intCast(i), computed, 0, 0, 0, 0, null, true))
+                        return error.UnsupportedTableStyle;
+                    if (picture.result.document_height == 0 or picture.result.document_height_64 != null)
+                        return error.UnsupportedTablePaintPrecision;
+                    const marker = try addPlan(plans, &frontier.count, i, state, false, .{
+                        .width = width, .height = .{ .px = picture.result.document_height },
+                    });
+                    frontier.nested_table = .{ .plan = marker, .leading_body_paragraph = 0, .picture = picture, .width_px = width.px };
+                    state.paint_clipped = true;
+                    states[i] = state;
+                    continue;
+                };
                 if (computed.style.display == .contents) {
                     if (!fixed_stock_interaction or !standards_body or !sheet.checked_capture_values or attrs != null or
                         prefs.navigation_links or grid_item or node_attrs.hidden or !dom.eq(tag, "div") or frontier.body_index == null or
@@ -8470,7 +8503,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const picture = try proof_storage.allocator().create(Frame);
                     picture.* = .{};
                     picture.fallback_text_color = .{ .r = 0, .g = 0, .b = 0 };
-                    if (!try composeStaticTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), local, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, true, picture, @intCast(i), computed, 0, 0, 0, 0, null))
+                    if (!try composeStaticTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), local, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, true, picture, @intCast(i), computed, 0, 0, 0, 0, null, false))
                         return error.UnsupportedTableStyle;
                     if (picture.result.document_height == 0 or picture.result.document_height_64 != null)
                         return error.UnsupportedTablePaintPrecision;
@@ -12452,7 +12485,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     }
                 }
             }
-            stored.* = try resolveTrustedMetricsWithPunctuation(provider, strut, text, allow_breaks, loaded_ahem, mixed != null);
+            const measure_table_lead = if (frontier.nested_table) |table| table.leading_body_paragraph == plan_index else false;
+            stored.* = try resolveTrustedMetricsWithPunctuation(provider, strut, text, allow_breaks, loaded_ahem, mixed != null, measure_table_lead);
             break :metrics stored;
         } else null;
         const advances: []const u32 = override: {
@@ -12532,7 +12566,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 positioned_runs[plan_index] = pos;
                 break :shaped dense;
             } else unshaped: {
-                alternate.* = resolveTrustedMetricsWithPunctuation(prefs.text_metrics.?, run.computed.*, next.labels[run.start..run.end], false, loaded_ahem, true) catch |err| switch (err) {
+                alternate.* = resolveTrustedMetricsWithPunctuation(prefs.text_metrics.?, run.computed.*, next.labels[run.start..run.end], false, loaded_ahem, true, false) catch |err| switch (err) {
                     error.UnsupportedFontFamilyMetrics => return error.UnsupportedMixedFontRun,
                     else => return err,
                 };
@@ -12541,7 +12575,21 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             const order = try variable_storage.allocator().alloc(layout.InlineMetricRun, 1);
             const raise_64: i32 = switch (run.computed.style.vertical_align orelse .baseline) {
                 .baseline => 0,
-                .top, .bottom => return error.UnsupportedVerticalAlign,
+                .top, .bottom => aligned: {
+                    // A single unbroken ordinary line has exactly the
+                    // parent strut and this one independently measured run
+                    // as contributors. Align that run to the resulting
+                    // line edge by holding the corresponding strut edge.
+                    // Multiple/nested runs and trimmed line boxes still
+                    // need a line-relative alignment phase.
+                    if (receipt == null or !standards_body or !loaded_ahem or
+                        (!prefs.recovered_static_xhtml and !prefs.recovered_static_html) or
+                        plan.generated or plan.owned_positioned_inline_band or metrics.?.trim != null or alternate.trim != null)
+                        return error.UnsupportedVerticalAlign;
+                    const base = metrics.?.strutExtents() orelse return error.UnsupportedVerticalAlign;
+                    const local = alternate.strutExtents() orelse return error.UnsupportedVerticalAlign;
+                    break :aligned if (run.computed.style.vertical_align.? == .top) base[0] - local[0] else local[1] - base[1];
+                },
                 .px => |v| v * layout.subpixels_per_px,
                 .px64 => |v| v,
                 .middle => middle: {
@@ -18471,6 +18519,15 @@ const auto_table = layout.AutoTable;
 const table_unit = layout.subpixels_per_px;
 const TableScope = struct {
     indexes: []const NodeInfo,
+    computed: ?[]const cascade.Computed = null,
+
+    fn roleFor(ctx: *const anyopaque, node: u16) ?table_shape.Role {
+        const self: *const TableScope = @ptrCast(@alignCast(ctx));
+        const display = self.computed.?[node].style.display orelse return null;
+        return switch (display.tableRole() orelse return null) {
+            .table=>.table, .row=>.row, .data_cell=>.data_cell,
+        };
+    }
 
     fn permit(ctx: *const anyopaque, node: u16, role: table_shape.Role) bool {
         const self: *const TableScope = @ptrCast(@alignCast(ctx));
@@ -18492,6 +18549,7 @@ const TableCaption = struct {
     paint: ?cascade.Color,
     node: u16,
 };
+const TableBoundary = struct { edge: BorderEdge, node: u16 };
 const TableText = struct {
     block: layout.Block,
     paint: ?cascade.Color,
@@ -20222,7 +20280,7 @@ const ResponsiveTable = struct {
         const frame = try scratch.create(Frame);
         frame.* = .{};
         frame.fallback_text_color = .{ .r = 0, .g = 0, .b = 0 };
-        if (!try composeStaticTable(alloc, doc, indexes, sheet, shell, arena, opt, provider, ahem, decoded, resolver, true, frame, self.source, self.computed orelse return error.UnsupportedResponsiveTableScope, 0, 0, 0, 0, at))
+        if (!try composeStaticTable(alloc, doc, indexes, sheet, shell, arena, opt, provider, ahem, decoded, resolver, true, frame, self.source, self.computed orelse return error.UnsupportedResponsiveTableScope, 0, 0, 0, 0, at, false))
             return error.UnsupportedResponsiveTableScope;
         return frame;
     }
@@ -20271,7 +20329,10 @@ const ResponsiveTable = struct {
 
 const NestedTable = struct {
     plan: usize,
-    parent: usize,
+    parent: ?usize = null,
+    // The caller proved authored siblings in ordinary body flow. This
+    // paragraph is an actual retained layout box, never a table wrapper.
+    leading_body_paragraph: ?usize = null,
     picture: *const Frame,
     width_px: u32,
 
@@ -20305,19 +20366,33 @@ const NestedTable = struct {
     }
 
     fn publish(self: NestedTable, out: *Frame, placed: []const layout.Box, blocks: []const layout.Block, opt: layout.Options) !void {
-        const marker = placed[self.plan];
-        const enclosing = placed[self.parent];
-        if (marker.precise != null or marker.horizontal != null or marker.actionable or marker.line_count != 0 or
-            enclosing.precise != null or enclosing.horizontal != null or enclosing.actionable or enclosing.line_count != 0 or
-            marker.rect.width != self.width_px or marker.rect.height != self.picture.result.document_height or
-            marker.rect.x < enclosing.rect.x or marker.rect.y < enclosing.rect.y or
-            marker.rect.x + marker.rect.width > enclosing.rect.x + enclosing.rect.width or
-            marker.rect.y + marker.rect.height > enclosing.rect.y + enclosing.rect.height)
+        if (self.plan >= placed.len or (self.parent == null) == (self.leading_body_paragraph == null))
             return error.UnsupportedNestedTableScope;
+        const marker = placed[self.plan];
+        if (marker.precise != null or marker.horizontal != null or marker.actionable or marker.line_count != 0 or
+            marker.rect.width != self.width_px or marker.rect.height != self.picture.result.document_height)
+            return error.UnsupportedNestedTableScope;
+        if (self.parent) |parent| {
+            const enclosing = placed[parent];
+            if (enclosing.precise != null or enclosing.horizontal != null or enclosing.actionable or enclosing.line_count != 0 or
+                marker.rect.x < enclosing.rect.x or marker.rect.y < enclosing.rect.y or
+                marker.rect.x + marker.rect.width > enclosing.rect.x + enclosing.rect.width or
+                marker.rect.y + marker.rect.height > enclosing.rect.y + enclosing.rect.height)
+                return error.UnsupportedNestedTableScope;
+        } else {
+            const paragraph = self.leading_body_paragraph.?;
+            if (placed.len != 2 or paragraph != 0 or self.plan != 1 or
+                blocks[paragraph].flow_parent != null or blocks[self.plan].flow_parent != null or
+                blocks[paragraph].kind != .text or blocks[self.plan].kind != .text or
+                placed[paragraph].actionable or placed[paragraph].line_count != 1 or
+                placed[paragraph].rect.x != marker.rect.x or
+                placed[paragraph].rect.y + placed[paragraph].rect.height > marker.rect.y)
+                return error.UnsupportedNestedTableScope;
+        }
         // Isolated siblings may appear before or after the table. An
         // overlap would need insertion into a richer scoped paint tree.
         for (placed, blocks, 0..) |box, block, i| {
-            if (i == self.plan or i == self.parent) continue;
+            if (i == self.plan or (self.parent != null and i == self.parent.?)) continue;
             const ink = out.boxes[i];
             if (overlaps(marker.rect, box.rect) or box.visible_text_overflow or box.continuations != null or
                 ink.outline != null or ink.exterior_shadow != null or
@@ -20325,7 +20400,12 @@ const NestedTable = struct {
                 return error.UnsupportedNestedTableScope;
             if (box.line_count != 0) {
                 const font = block.font orelse return error.UnsupportedNestedTableScope;
-                if (!font.face.tight_cell_ink or
+                if (self.leading_body_paragraph != null) {
+                    // Non-overlapping box bounds are not enough: exact
+                    // shaped glyph ink must fit inside this native line.
+                    if (!font.canFitNominalVerticalInkInLine() or block.inline_metric_runs.len != 0 or block.inline_advances_64.len != 0)
+                        return error.UnsupportedNestedTableScope;
+                } else if (!font.face.tight_cell_ink or
                     (font.line_height_64 orelse font.line_height * table_unit) < font.face.ascent_64 + font.face.descent_64)
                     return error.UnsupportedNestedTableScope;
             }
@@ -20571,20 +20651,29 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
     next.canvas_color = root_bg orelse body_bg orelse cascade.Color{ .r = 255, .g = 255, .b = 255 };
     next.fallback_text_color = .{ .r = 0, .g = 0, .b = 0 };
 
-    return composeStaticTable(alloc, doc, indexes, sheet, shell, arena, opt, provider, ahem, decoded, resolver, pinned_stock, next, ti, table_cs, left, right, top, bottom, null);
+    return composeStaticTable(alloc, doc, indexes, sheet, shell, arena, opt, provider, ahem, decoded, resolver, pinned_stock, next, ti, table_cs, left, right, top, bottom, null, false);
 }
 
 /// Shared native intrinsic/track/paint compiler. A nested caller supplies a
 /// proved local containing width and later confirms its final placement.
-fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, opt: layout.Options, provider: TextMetricsProvider, ahem: bool, decoded: bool, resolver: ?CharacterReferenceResolver, pinned_stock: bool, next: *Frame, ti: u16, table_cs: cascade.Computed, left: u32, right: u32, top: u32, bottom: u32, location: ?TableAt) !bool {
+fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, opt: layout.Options, provider: TextMetricsProvider, ahem: bool, decoded: bool, resolver: ?CharacterReferenceResolver, pinned_stock: bool, next: *Frame, ti: u16, table_cs: cascade.Computed, left: u32, right: u32, top: u32, bottom: u32, location: ?TableAt, css_roles: bool) !bool {
     const authored_precision = if (table_cs.style.width) |width| switch (width) {
         .percent, .fractional_px, .fractional_percent => pinned_stock,
         else => false,
     } else false;
-    const scopes: TableScope = .{ .indexes = indexes };
-    const shape = try table_shape.lower(doc, ti, .{ .ctx = &scopes, .admit = TableScope.permit });
-    if (shape.cell_count + 2 * shape.row_count + 2 > layout.max_blocks) return error.UnsupportedTableShape;
     const computed = try arena.alloc(cascade.Computed, doc.nodes.len);
+    const scopes: TableScope = .{ .indexes = indexes, .computed = if (css_roles) computed else null };
+    if (css_roles) {
+        for (doc.nodes[ti..], ti..) |node, j| {
+            if (j != ti and !isDescendant(doc, j, ti)) break;
+            if (node.kind != .element) continue;
+            computed[j] = if (j == ti) table_cs else try tableCompute(alloc, doc, indexes, sheet, shell, arena, j, computed[node.parent.?]);
+        }
+    }
+    const shape = try table_shape.lower(doc, ti, .{ .ctx = &scopes, .admit = TableScope.permit, .css_role = if (css_roles) TableScope.roleFor else null });
+    if (shape.cell_count + 2 * shape.row_count + 2 > layout.max_blocks) return error.UnsupportedTableShape;
+    const row_boundary = if (css_roles) try arena.alloc(?TableBoundary, shape.row_count) else null;
+    if (row_boundary) |bounds| @memset(bounds, null);
     const cells = try arena.alloc(TableText, shape.cell_count);
     const intrinsic = try arena.alloc(auto_table.Intrinsic, shape.cell_count);
     const row_paint = try arena.alloc(?cascade.Color, shape.row_count);
@@ -20599,11 +20688,12 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
     for (doc.nodes[ti..], ti..) |node, i| {
         if (i != ti and !isDescendant(doc, i, ti)) break;
         if (node.kind != .element) continue;
-        const cs = if (i == ti) table_cs else try tableCompute(alloc, doc, indexes, sheet, shell, arena, i, computed[node.parent.?]);
+        const cs = if (i == ti) table_cs else if (css_roles) computed[i] else try tableCompute(alloc, doc, indexes, sheet, shell, arena, i, computed[node.parent.?]);
         if (hiddenVisibility(cs.style)) return error.UnsupportedVisibilityScope;
         computed[i] = cs;
         var unmodeled = cs.style;
         try checkTableTypography(&unmodeled);
+        if (css_roles) unmodeled.display = null; // checked by typed shape
         if (i == ti) {
             if (unmodeled.border_collapse != .collapse) return error.UnsupportedTableStyle;
             unmodeled.border_collapse = null;
@@ -20683,6 +20773,22 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
         } else if (r < shape.row_count and shape.rows[r].node == i) {
             row_paint[r] = try tableOpaque(unmodeled.background_color);
             unmodeled.background_color = null;
+            if (row_boundary) |bounds| {
+                if (unmodeled.vertical_align != null) return error.UnsupportedTableStyle;
+                if (unmodeled.borders) |edges| {
+                    const winners = resolveBorderEdges(edges, cs.style.color orelse next.fallback_text_color.?);
+                    if (winners.left.width != 0 or winners.right.width != 0 or winners.bottom.width != 0 or
+                        winners.left.style == .hidden or winners.right.style == .hidden or winners.bottom.style == .hidden or winners.top.style == .hidden)
+                        return error.UnsupportedTableStyle;
+                    if (winners.top.width != 0) {
+                        if (r == 0 or winners.top.style != .solid or winners.top.color == null or
+                            (try tableOpaque(winners.top.color)) == null) return error.UnsupportedTableStyle;
+                        for (bounds) |candidate| if (candidate != null) return error.UnsupportedTableStyle;
+                        bounds[r-1] = .{ .edge=winners.top,.node=@intCast(i) };
+                    }
+                }
+                unmodeled.borders = null;
+            }
             if (unmodeled.vertical_align) |v| if (v != .top and v != .bottom) return error.UnsupportedTableStyle;
             unmodeled.vertical_align = null;
             r += 1;
@@ -20691,7 +20797,7 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
             const owner = doc.nodes[row].parent orelse unreachable;
             const group = if (owner == ti) null else computed[owner].style.vertical_align;
             const vertical = unmodeled.vertical_align orelse computed[row].style.vertical_align orelse group orelse .baseline;
-            if (vertical != .top and vertical != .bottom) return error.UnsupportedTableStyle;
+            if (if (css_roles) vertical != .baseline else vertical != .top and vertical != .bottom) return error.UnsupportedTableStyle;
             const shadow = if (unmodeled.box_shadow) |value| switch (value) {
                 .none => null,
                 .inset => |v| if (pinned_stock) v else return error.UnsupportedInsetShadowScope,
@@ -20732,6 +20838,8 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
                 if (border.width != 0 and (try tableOpaque(border.color)) == null) return error.UnsupportedTableStyle;
             }
             unmodeled.borders = null;
+            if (css_roles and (border.width != 0 or shadow != null or !std.meta.eql(pad, layout.Insets{})))
+                return error.UnsupportedTableStyle;
             var span: Span = .{ .start = next.used };
             for (doc.nodes[i + 1 ..]) |child| {
                 if (child.parent != @as(u16, @intCast(i))) break;
@@ -20741,12 +20849,19 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
             next.used += span.len;
             const label = next.labels[span.start..][0..span.len];
             for (label) |ch| if (ch < ' ' or ch > '~') return error.UnsupportedTableStyle;
+            if (css_roles and label.len != 1) return error.UnsupportedTableStyle;
             var shapes: []const PositionedAsciiGlyph = &.{};
             var line_base: u32 = 0;
             var shaped_width: u32 = 0;
             const metrics = if (label.len == 0) null else m: {
                 const result = try arena.create(layout.TextMetrics);
                 result.* = try resolveTrustedMetrics(provider, cell_typography, label, false, ahem);
+                if (css_roles and !result.face.tight_cell_ink) return error.UnsupportedTableStyle;
+                if (css_roles and c != 0) {
+                    const base = cells[0].block.font.?;
+                    if (result.face.face_id != base.face.face_id or result.font_px != base.font_px or
+                        !std.meta.eql(result.strutExtents(), base.strutExtents())) return error.UnsupportedTableStyle;
+                }
                 if (result.face.tight_cell_ink) {
                     if (result.advanceY() < result.face.ascent_64 + result.face.descent_64) return error.UnsupportedTableStyle;
                     break :m result;
@@ -20830,10 +20945,10 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
         .cells = intrinsic,
         .caption_min = if (caption) |cap| cap.min_width else 0,
     });
-    return try emitStandaloneTable(next, &shape, tracks, cells, row_paint, table_bg, caption, left, right, top, bottom, opt, snap_pinned, table_margin_after, location);
+    return try emitStandaloneTable(next, &shape, tracks, cells, row_paint, table_bg, caption, left, right, top, bottom, opt, snap_pinned, table_margin_after, location, row_boundary);
 }
 
-fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: auto_table.Tracks, cells: []TableText, row_paint: []const ?cascade.Color, table_bg: ?cascade.Color, caption: ?TableCaption, left: u32, right: u32, top: u32, bottom: u32, opt: layout.Options, snap_pinned: bool, table_margin_after: u32, location: ?TableAt) !bool {
+fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: auto_table.Tracks, cells: []TableText, row_paint: []const ?cascade.Color, table_bg: ?cascade.Color, caption: ?TableCaption, left: u32, right: u32, top: u32, bottom: u32, opt: layout.Options, snap_pinned: bool, table_margin_after: u32, location: ?TableAt, row_boundary: ?[]const ?TableBoundary) !bool {
     const limit = if (location) |where| where.width_64 else (opt.width - left - right) * table_unit;
     if (tracks.width() == 0 or tracks.width() > limit) return error.UnsupportedTablePaintPrecision;
     if (location != null and !snap_pinned) return error.UnsupportedTablePaintPrecision;
@@ -20893,7 +21008,8 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
             cell.used_height = measured.document_height_64 orelse measured.document_height * table_unit;
             tallest = @max(tallest, cell.used_height);
         }
-        rows[r] = .{ .inner_height = tallest, .bottom_border = edge.width * table_unit };
+        const boundary = if (row_boundary) |bounds| bounds[r] else null;
+        rows[r] = .{ .inner_height = tallest, .bottom_border = (if (boundary) |b| b.edge.width else edge.width) * table_unit };
     }
     const g = try auto_table.resolveBlock(tracks, rows[0..shape.row_count], if (caption) |cap| cap.geometry else null);
     // Do not infer zero range from the clipped or snapped paint boxes.
@@ -20992,8 +21108,11 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
         };
         next.result.boxes_written += 1;
     }
-    for (0..shape.row_count) |r| if (g.bottomEdge(r)) |rect|
-        try tableBackground(next, rect, left, top, 0, cells[r * shape.columns].edge.color, opt, snap_pinned, location);
+    for (0..shape.row_count) |r| if (g.bottomEdge(r)) |rect| {
+        const boundary = if (row_boundary) |bounds| bounds[r] else null;
+        try tableBackground(next, rect, left, top, if (boundary) |b| @as(u32,b.node)+1 else 0,
+            if (boundary) |b| b.edge.color else cells[r * shape.columns].edge.color, opt, snap_pinned, location);
+    };
     return true;
 }
 

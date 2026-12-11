@@ -577,6 +577,13 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
         // against the child; a parent resolved matrix is not that value.
         if (transform and (values.isTransformList(d.property) or values.isTransformOrigin(d.property)) and path.nodeFor(d.selector).? + 1 < path.count) return error.Unsupported;
         if (!same(d.property, prop.name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) {
+            // Outline thickness and offset are distinct from the border
+            // box, and neither computed value depends on outline-style.
+            // A shorthand outline can write the queried width, so it is
+            // deliberately not admitted as independent setup.
+            if (word(prop.name, "outline-width outline-offset") != null and
+                word(d.property, "outline-style border-top-style border-right-style border-bottom-style border-left-style " ++
+                    "border-top-width border-right-width border-bottom-width border-left-width") != null) continue;
             if (word(prop.name, "rule-width row-rule-width column-rule-width") != null and
                 word(d.property, "row-rule-style column-rule-style") != null and path.nodeFor(d.selector).? + 1 == path.count and
                 word(d.value, "solid dotted dashed double groove ridge inset outset") != null) continue;
@@ -1119,4 +1126,31 @@ test "overscroll computed values retain explicit physical and logical axes" {
     try check("overscroll-behavior-block", "none", .{}, "none");
     const mixed: Context = .{ .setup = &.{.{ .selector = "#target", .property = "overscroll-behavior-inline", .value = "none" }} };
     try std.testing.expectEqual(Status.unsupported, computed("overscroll-behavior-x", "contain", mixed).status);
+}
+
+test "outline lengths use signed CSS-pixel snapping independent of the paint style" {
+    const c: Context = .{ .setup = &.{
+        .{ .selector = "body", .property = "outline-width", .value = "4.9px" },
+        .{ .selector = "body", .property = "outline-offset", .value = "-3.9px" },
+        .{ .selector = "#target", .property = "font-size", .value = "40px" },
+        .{ .selector = "#target", .property = "outline-style", .value = "none" },
+        .{ .selector = "#target", .property = "border-left-width", .value = "7px" },
+    } };
+    const width: Context = .{ .setup = &.{ c.setup[0], c.setup[2], c.setup[3], c.setup[4] } };
+    const offset: Context = .{ .setup = &.{ c.setup[1], c.setup[2], c.setup[3], c.setup[4] } };
+    try check("outline-width", "inherit", width, "4px");
+    try check("outline-width", "0.01px", width, "1px");
+    try check("outline-width", "calc(0.5em + 0.99px)", width, "20px");
+    try check("outline-width", "calc(10px - 0.5em)", width, "0px");
+    try check("outline-width", "initial", width, "3px");
+    try check("outline-offset", "inherit", offset, "-3px");
+    try check("outline-offset", "-0.01px", offset, "-1px");
+    try check("outline-offset", "calc(0.1px - 0.5em)", offset, "-19px");
+    try check("outline-offset", "initial", offset, "0px");
+    try check("outline", "0.2px dotted blue", .{}, "rgb(0, 0, 255) dotted 1px");
+    try std.testing.expectEqual(Status.invalid, computed("outline-width", "-1px", width).status);
+    try std.testing.expectEqual(Status.invalid, computed("outline-offset", "calc(5px + 0%)", offset).status);
+    try std.testing.expectEqual(Status.unsupported, computed("outline-width", "2px", .{ .setup = &.{
+        .{ .selector = "#target", .property = "zoom", .value = "2" },
+    } }).status);
 }

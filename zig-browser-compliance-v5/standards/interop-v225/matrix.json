@@ -1,0 +1,626 @@
+[
+  {
+    "path": "test/language/computed-property-names/object/method/super.js",
+    "blob": "3ac744c339b919081362850f3faebdc5ec5f40df",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/super.js",
+    "blob": "3ac744c339b919081362850f3faebdc5ec5f40df",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-prop-body.js",
+    "blob": "2b15a2aa18196ba2c708a67598baff068639b705",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-prop-body.js",
+    "blob": "2b15a2aa18196ba2c708a67598baff068639b705",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-prop-param.js",
+    "blob": "8734b8ee2c12bf175941bed43e20b062be48e84d",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-prop-param.js",
+    "blob": "8734b8ee2c12bf175941bed43e20b062be48e84d",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-dot-obj-null-proto.js",
+    "blob": "49f6fe37a1059c69407461dd9fe924a3933f484b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/super/prop-dot-obj-null-proto.js",
+    "blob": "49f6fe37a1059c69407461dd9fe924a3933f484b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/super/prop-dot-obj-ref-this.js",
+    "blob": "da880ceef8f119ff0825a3996fbe7fdcd77c52a7",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-dot-obj-ref-this.js",
+    "blob": "da880ceef8f119ff0825a3996fbe7fdcd77c52a7",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-dot-obj-val.js",
+    "blob": "7714ea8f710c2857058d97524eeea91e0d6f1ca7",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-dot-obj-val.js",
+    "blob": "7714ea8f710c2857058d97524eeea91e0d6f1ca7",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-getsuperbase-before-topropertykey-getvalue.js",
+    "blob": "a79f87c9122c81e0f856f254a7ee8ad85c8f9c4b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-getsuperbase-before-topropertykey-getvalue.js",
+    "blob": "a79f87c9122c81e0f856f254a7ee8ad85c8f9c4b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-err.js",
+    "blob": "2a01f497a5890cbebd252ea10ca185219f15d848",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-err.js",
+    "blob": "2a01f497a5890cbebd252ea10ca185219f15d848",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-key-err.js",
+    "blob": "fd28b794375c55e5c17c9faf8eb89fcb9f2b6a6a",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-key-err.js",
+    "blob": "fd28b794375c55e5c17c9faf8eb89fcb9f2b6a6a",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-null-proto.js",
+    "blob": "fe0bbf5596c07011014ee772a08d18df7f82a090",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-null-proto.js",
+    "blob": "fe0bbf5596c07011014ee772a08d18df7f82a090",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-ref-this.js",
+    "blob": "170d623dd13a37865fd46ed85fe5395c3fd3c96c",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-ref-this.js",
+    "blob": "170d623dd13a37865fd46ed85fe5395c3fd3c96c",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-val.js",
+    "blob": "397547cc6ab2bc61d068ca53bad3493ba7d8079e",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-expr-obj-val.js",
+    "blob": "397547cc6ab2bc61d068ca53bad3493ba7d8079e",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-poisoned-underscore-proto.js",
+    "blob": "c96e21a578b8b7a860f1c5697ac3f4d9d64ef07a",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/super/prop-poisoned-underscore-proto.js",
+    "blob": "c96e21a578b8b7a860f1c5697ac3f4d9d64ef07a",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  }
+]
