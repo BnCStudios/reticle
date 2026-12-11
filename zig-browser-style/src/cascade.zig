@@ -256,7 +256,8 @@ pub const SvgStrokeWidth = struct {
 };
 pub const Clip = enum { auto, empty_rect };
 pub const OrthogonalClip = @import("orthogonal_clip.zig");
-pub const ClipPath = union(enum) { none, empty_border_box, polygon: OrthogonalClip.Shape };
+pub const GroupPolygon = @import("group_polygon.zig");
+pub const ClipPath = union(enum) { none, empty_border_box, polygon: OrthogonalClip.Shape, local_polygon: []const u8 };
 pub const Position = enum {
     static,
     relative,
@@ -3681,8 +3682,11 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     if (comptime std.mem.eql(u8, field, "text_indent")) return signedPixels(value);
     if (comptime @FieldType(Style, field) == ?ClipPath) {
         if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
-        if (std.ascii.startsWithIgnoreCase(value, "polygon("))
-            return .{ .polygon = OrthogonalClip.Shape.parse(value) catch return error.UnsupportedValue };
+        if (std.ascii.startsWithIgnoreCase(value, "polygon(")) {
+            if (OrthogonalClip.Shape.parse(value)) |shape| return .{ .polygon = shape } else |_| {}
+            _ = GroupPolygon.Shape.parse(value) catch return error.UnsupportedValue;
+            return .{ .local_polygon = value };
+        }
         if (value.len > 7 and std.ascii.startsWithIgnoreCase(value, "inset(") and value[value.len - 1] == ')' and
             std.mem.eql(u8, trim(value[6 .. value.len - 1]), "50%")) return .empty_border_box;
         return error.UnsupportedValue;
@@ -4968,6 +4972,14 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     };
+    if (comptime @FieldType(Style, field) == ?ClipPath) {
+        // Never return a borrowed polygon slice from resolver scratch.
+        if (std.ascii.startsWithIgnoreCase(value, "polygon(")) {
+            const typed = try parseLonghand(field, value);
+            if (typed == .local_polygon) return error.UncertifiedComputedValue;
+            return typed;
+        }
+    }
     if (comptime @FieldType(Style, field) == ?StaticBackground.Decl) {
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return @field(parent.style, field);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return null;

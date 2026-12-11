@@ -268,6 +268,14 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     for (painted) |box_index| {
         const item = page.boxes[box_index];
         const box = item.geometry;
+        if (page.local_polygon) |local_clip| if (local_clip.owner == box_index) {
+            if (page.result.boxes_written != 1 or options.scroll_y != 0 or page.backdrops.count != 0 or
+                instances.count != 0 or events.items.len != 0 or !std.meta.eql(local_clip.rect,box.rect))
+                return error.UnsupportedClipPathGeometry;
+            try addEvent(&events, allocator, 0, .{ .local_polygon = &page.local_polygon.? });
+            decorated = true;
+            continue;
+        };
         if (barriers.visit(box_index, item.source_node) catch return error.UnsupportedBackdropFilterPaint) |effect| {
             // Only the current ordered prefix is available here. Vector
             // material or groups may affect it; no guessed bound for them.
@@ -794,6 +802,7 @@ const PaintMaterial = union(enum) {
     repeat_diagonal: struct { clip: layout.Rect, x: i64, y: i64, scroll: u32, tint: [4]f32 },
     layered: intake.LayeredPaint,
     diagonal_linear: struct { paint: intake.DiagonalLinearPaint, page: *const intake.Frame },
+    local_polygon: *const intake.LocalPolygonPaint,
     conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
     underline: Underline,
@@ -1816,7 +1825,7 @@ fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_can
                 },
                 .ordered_plate => |p| if (intersectsInk(box,p.bounds)) return error.UnprovedNativePlate,
                 // A standalone tiled gradient is not an authenticated ordered plate prefix.
-                .diagonal_linear, .repeat_diagonal => return error.UnprovedNativePlate,
+                .diagonal_linear, .repeat_diagonal, .local_polygon => return error.UnprovedNativePlate,
                 else => return error.UnprovedNativePlate,
             }
         }
@@ -2002,6 +2011,23 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,");
                     try w.writeAll(b64);
                     try w.writeAll("\"/>\n");
+                },
+                .local_polygon => |clip| {
+                    if (in_group) return error.UnsupportedClipPathGeometry;
+                    const rect = clip.rect;
+                    if (canvas[3] != 1) return error.UnsupportedClipPathGeometry;
+                    const backdrop: [3]u8 = .{
+                        @intFromFloat(@round(canvas[0]*255)),
+                        @intFromFloat(@round(canvas[1]*255)),
+                        @intFromFloat(@round(canvas[2]*255)),
+                    };
+                    const png = try conic_png.encodeLocalPolygon(allocator,clip.geometry,.{clip.ink.r,clip.ink.g,clip.ink.b},backdrop,rect.width,rect.height);
+                    defer allocator.free(png);
+                    const encoder=std.base64.standard.Encoder;
+                    const b64=try allocator.alloc(u8,encoder.calcSize(png.len));
+                    defer allocator.free(b64);
+                    _=encoder.encode(b64,png);
+                    try w.print("<image data-kind=\"native-local-polygon\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{rect.x,rect.y,rect.width,rect.height,b64});
                 },
                 .diagonal_linear => |event| {
                     if (in_group or event.paint.index >= event.page.diagonal_gradient_count) return error.LayeredRasterLimit;

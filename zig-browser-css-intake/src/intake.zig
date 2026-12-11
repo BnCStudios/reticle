@@ -369,6 +369,12 @@ pub const SvgBackground = union(enum) {
     diagonal_linear: DiagonalLinearPaint,
 };
 pub const DiagonalLinearPaint = struct { index: u8, rect: layout.Rect };
+pub const LocalPolygonPaint = struct {
+    owner: usize,
+    geometry: cascade.OrthogonalClip.Geometry,
+    rect: layout.Rect,
+    ink: cascade.Color,
+};
 const max_diagonal_gradients = 8;
 pub const LayeredPaint = struct { value: cascade.StaticBackground.Layered.Resolved, rect: layout.Rect };
 pub const ConicPaint = struct { gradient: cascade.StaticBackground.Conic.Gradient, rect: layout.Rect, radius: u32 };
@@ -412,6 +418,7 @@ pub const Frame = struct {
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
     diagonal_gradients: [max_diagonal_gradients]cascade.StaticBackground.DiagonalLinear.Gradient = undefined,
     diagonal_gradient_count: u8 = 0,
+    local_polygon: ?LocalPolygonPaint = null,
     card_decorations: [32]CardDecoration = undefined,
     card_decoration_count: u8 = 0,
     card_rasters: [4]CardRaster = undefined,
@@ -1932,7 +1939,7 @@ fn addGeneratedPlan(plans: []Plan, count: *usize, index: usize, after: bool, sty
     rest.width = null;
     rest.height = null;
     rest.background_color = null;
-    if (hasBoxStyle(rest) or style.isolation == .isolate or clipTag(style.clip_path) == .empty_border_box or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
+    if (hasBoxStyle(rest) or style.isolation == .isolate or clipTag(style.clip_path) == .empty_border_box or clipTag(style.clip_path) == .local_polygon or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
         return error.UnsupportedGeneratedBox;
     const ordinal: u32 = @intCast(index + 1);
     plans[count.*] = .{
@@ -6250,13 +6257,29 @@ fn validateRelativeSubgridPaint(plans: []const Plan, placements: []const positio
                     return error.UnsupportedRelativeSubgridPaint;
                 detached = true;
             } else {
-                const grid_parent = child.grid_owner orelse return error.UnsupportedRelativeSubgridPaint;
-                const owned_child_row = plans[grid_parent].centered_independent_subgrid_child and plans[grid_parent].grid_owner == carrier_index;
-                if (detached or child_place.position != .static or (grid_parent != carrier_index and !owned_child_row) or
-                    (child.grid_template != null and !centered) or box.text.len != 0)
-                    return error.UnsupportedRelativeSubgridPaint;
-                if (centered and (grid_parent != carrier_index or child.style.isolation != .isolate))
-                    return error.UnsupportedRelativeSubgridPaint;
+                if (detached or child_place.position != .static) return error.UnsupportedRelativeSubgridPaint;
+                if (child.grid_owner) |grid_parent| {
+                    const owned_child_row = plans[grid_parent].centered_independent_subgrid_child and plans[grid_parent].grid_owner == carrier_index;
+                    if ((grid_parent != carrier_index and !owned_child_row) or (child.grid_template != null and !centered) or box.text.len != 0)
+                        return error.UnsupportedRelativeSubgridPaint;
+                    if (centered and (grid_parent != carrier_index or child.style.isolation != .isolate))
+                        return error.UnsupportedRelativeSubgridPaint;
+                } else {
+                    // Only the independently sized child grid's own plain
+                    // flow descendants can carry text. Source ancestry and
+                    // every intermediate layout edge remain explicit.
+                    if (!child.owned_grid_flow_leaf) return error.UnsupportedRelativeSubgridPaint;
+                    var at = child.flow_parent;
+                    while (at) |owner| : (at = plans[owner].flow_parent) {
+                        if (owner <= carrier_index) return error.UnsupportedRelativeSubgridPaint;
+                        const link = plans[owner];
+                        if (!link.owned_grid_flow_leaf) break;
+                    }
+                    const root = at orelse return error.UnsupportedRelativeSubgridPaint;
+                    const g = plans[root].grid_owner orelse return error.UnsupportedRelativeSubgridPaint;
+                    if (!plans[root].owned_grid_flow_root or !plans[g].centered_independent_subgrid_child or plans[g].grid_owner != carrier_index)
+                        return error.UnsupportedRelativeSubgridPaint;
+                }
             }
         }
     }
@@ -7222,6 +7245,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     // Document-owned bounded storage avoids scaling the process stack with the style record.
     const plans = try allocator.alloc(Plan, planCapacity(prefs, options, authenticated_archive, fixed_stock_interaction, container_stage != null));
     defer allocator.free(plans);
+    var local_polygon_host: ?usize = null;
     var isolation_hosts: [16]usize = undefined;
     var isolation_host_count: usize = 0;
     var fixed_subtree_node: ?usize = null;
@@ -7252,8 +7276,9 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             if (html_style.style.isolation == .isolate or
                 (fragment_state.computed.style.display != .none and fragment_state.computed.style.isolation == .isolate))
                 return error.UnsupportedIsolationScope;
-            if (clipTag(html_style.style.clip_path) == .empty_border_box or
-                (fragment_state.computed.style.display != .none and clipTag(fragment_state.computed.style.clip_path) == .empty_border_box))
+            if (clipTag(html_style.style.clip_path) == .empty_border_box or clipTag(html_style.style.clip_path) == .local_polygon or
+                (fragment_state.computed.style.display != .none and (clipTag(fragment_state.computed.style.clip_path) == .empty_border_box or
+                    clipTag(fragment_state.computed.style.clip_path) == .local_polygon)))
                 return error.UnsupportedClipPathGeometry;
             if (html_style.style.text_overflow == .ellipsis or
                 (fragment_state.computed.style.display != .none and fragment_state.computed.style.text_overflow == .ellipsis))
@@ -7552,6 +7577,26 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                if (clipTag(style.clip_path) == .local_polygon and !node_attrs.hidden and style.display != .none) {
+                    if (!fixed_stock_interaction or !standards_body or container_stage != null or
+                        local_polygon_host != null or !dom.eq(tag, "div") or !isDirectBodyChild(doc, i, body_index) or
+                        (style.position orelse .static) != .static or (style.display orelse .block) != .block or
+                        state.owner != null or generated.active() or generated.first_letter != null or
+                        hasTranslation(style) or hasBackgroundImage(style) or
+                        style.background_color == null or style.background_color.?.a != 255 or
+                        (style.opacity orelse 1) != 1 or style.z_index != null or style.isolation != null or
+                        style.clip != null or style.filter != null or style.backdrop_filter != null or
+                        (style.mix_blend_mode orelse .normal) != .normal or
+                        style.hasCornerPaint() or hasPhysicalBorder(style) or style.box_shadow != null or
+                        style.outline_style != null or !stickyViewportVisible(style))
+                        return error.UnsupportedClipPathGeometry;
+                    for (doc.nodes[i+1..], i+1..) |child, j| {
+                        if (!isDescendant(doc,j,i)) break;
+                        if (child.kind == .element or (child.kind == .text and dom.trim(child.value).len != 0))
+                            return error.UnsupportedClipPathGeometry;
+                    }
+                    local_polygon_host = i;
+                }
                 if (style.isolation == .isolate and !node_attrs.hidden and style.display != .none) {
                     if (container_stage != null or !fixed_stock_interaction or !standards_body or isolation_host_count == isolation_hosts.len)
                         return error.UnsupportedIsolationScope;
@@ -8699,8 +8744,9 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         overflow_x == .visible and overflow_y == .visible and !hasTranslation(style) and
                         (style.flex_direction orelse .row) == .row and (style.flex_wrap orelse .nowrap) == .nowrap;
                     const clipped_before: ?OrthogonalOverlayPlan = isolated: {
-                        if (generated.after) |after| if (clipTag(after.clip_path) == .polygon) return error.UnsupportedClipPathGeometry;
+                        if (generated.after) |after| if (clipTag(after.clip_path) == .polygon or clipTag(after.clip_path) == .local_polygon) return error.UnsupportedClipPathGeometry;
                         const before = generated.before orelse break :isolated null;
+                        if (clipTag(before.clip_path) == .local_polygon) return error.UnsupportedClipPathGeometry;
                         if (clipTag(before.clip_path) != .polygon) break :isolated null;
                         const ordinary_parent = if (state.owner) |owner| ordinaryFixedPaintOwner(doc, node.parent, &plans[owner], false) else true;
                         const proof = fixed_stock_interaction and fixed_capture_attributes and standards_body and
@@ -9339,7 +9385,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             break :owned_grid null;
                         if (!host.owned_grid_flow_leaf) {
                             const grid = host.grid_owner orelse break :owned_grid null;
-                            if (host.grid_item == null or !plans[grid].owned_zero_offset_grid)
+                            if (host.grid_item == null or (!plans[grid].owned_zero_offset_grid and !plans[grid].centered_independent_subgrid_child))
                                 break :owned_grid null;
                         }
                         break :owned_grid owner;
@@ -12871,7 +12917,53 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     // Fast paths consuming an entire subtree must not accidentally erase
     // a nested authored blend effect they have not independently proved.
     if (inline_blend_pending != 0) return error.UnsupportedBlendPaintSource;
+    if (local_polygon_host) |host|
+        try bindLocalPolygon(doc, states, next, plans[0..count], host, options);
     out.* = next.*;
+}
+
+fn bindLocalPolygon(doc: dom.Document, states: []const State, next: *Frame, plans: []const Plan, node: usize, options: layout.Options) !void {
+    // The first raster lane has only one ordinary opaque leaf. There is
+    // no omitted paint, hidden child or independent group in its prefix.
+    if (next.result.boxes_written != 1 or plans.len != 1 or plans[0].generated or
+        next.backdrops.count != 0 or options.scroll_y != 0 or next.body_paint != null)
+        return error.UnsupportedClipPathGeometry;
+    var parent = doc.nodes[node].parent;
+    while (parent) |n| : (parent=doc.nodes[n].parent) {
+        const s=states[n].computed.style;
+        if (hasTranslation(s) or s.filter != null or s.backdrop_filter != null or
+            (s.opacity orelse 1) != 1 or s.clip != null or
+            (s.clip_path != null and clipTag(s.clip_path) != .none) or
+            !stickyViewportVisible(s) or s.hasCornerPaint() or s.isolation != null)
+            return error.UnsupportedClipPathGeometry;
+    }
+    const item = next.boxes[0];
+    const b = item.geometry;
+    const r = b.rect;
+    if (item.source_node != node+1 or b.actionable or b.line_count != 0 or item.opacity != 1 or
+        b.precise != null or b.horizontal != null or b.continuations != null or item.control or
+        item.border_width != 0 or item.border_edges != null or item.border_image != null or
+        item.outline != null or item.exterior_shadow != null or item.inset_shadow != null or
+        item.background_clip != .border_box or item.hidden_box_paint or
+        next.background_svgs[0] != null or next.svg_graphics[0] != null or
+        r.width == 0 or r.height == 0 or @as(u64,r.width)*r.height > 80_000 or
+        @as(u64,r.x)+r.width > options.width or @as(u64,r.y)+r.height > options.height)
+        return error.UnsupportedClipPathGeometry;
+    const clip = plans[0].style.clip_path orelse return error.UnsupportedClipPathGeometry;
+    if (clip != .local_polygon) return error.UnsupportedClipPathGeometry;
+    const shape = cascade.GroupPolygon.Shape.parse(clip.local_polygon) catch return error.UnsupportedClipPathGeometry;
+    const g = shape.resolve(.{.x=0,.y=0,.width=r.width*64,.height=r.height*64}) catch return error.UnsupportedClipPathGeometry;
+    for (g.points[0..g.count],0..) |pt,i| {
+        const q=g.points[(i+1)%g.count];
+        if (@mod(pt.x_640000,640000)!=0 or @mod(pt.y_640000,640000)!=0)
+            return error.UnsupportedClipPathGeometry;
+        const dx=@abs(q.x_640000-pt.x_640000);
+        const dy=@abs(q.y_640000-pt.y_640000);
+        if (dx!=0 and dy!=0 and dx!=dy) return error.UnsupportedClipPathGeometry;
+    }
+    const ink=item.background_color orelse return error.UnsupportedClipPathGeometry;
+    if (ink.a!=255) return error.UnsupportedClipPathGeometry;
+    next.local_polygon=.{.owner=0,.geometry=g,.rect=r,.ink=ink};
 }
 
 fn inFixedGroup(group: anytype, i: usize) bool {
@@ -16539,7 +16631,7 @@ fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const No
         (result.style.text_wrap_style != null and (result.style.white_space orelse .normal) != .normal)))
         return error.UnsupportedTextWrapBalance;
     if (gen.active() or gen.first_letter != null or sizeContainer(result.style) or
-        (result.style.display != .none and (result.style.appearance != null or result.style.isolation == .isolate or clipTag(result.style.clip_path) == .empty_border_box or hasBackgroundImage(result.style))))
+        (result.style.display != .none and (result.style.appearance != null or result.style.isolation == .isolate or clipTag(result.style.clip_path) == .empty_border_box or clipTag(result.style.clip_path) == .local_polygon or hasBackgroundImage(result.style))))
         return error.UnsupportedTableStyle;
     return result;
 }

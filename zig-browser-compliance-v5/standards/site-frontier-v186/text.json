@@ -1,0 +1,232 @@
+{
+  "renderer": "1c413c23d0cdc71b159bc565b4d5631a2dbc61102e72286663f08e198320e2c3",
+  "positive": {
+    "448": {
+      "geometry": {
+        "main": [
+          0,
+          0,
+          448,
+          237
+        ],
+        "section": [
+          32,
+          13,
+          400,
+          224
+        ],
+        "article": [
+          82,
+          13,
+          300,
+          224
+        ],
+        "#flow": [
+          91,
+          18,
+          288,
+          178
+        ],
+        "#p1": [
+          115,
+          25,
+          240,
+          24
+        ],
+        "h3": [
+          115,
+          57,
+          240,
+          24
+        ],
+        "#p2": [
+          115,
+          91,
+          240,
+          96
+        ],
+        "#tail": [
+          91,
+          204,
+          288,
+          20
+        ]
+      },
+      "wrapped_lines": 4,
+      "native_rgb": "a75bf043a7479efaf81969b24783e582c019f13d680c7c0c69bfe35d715d4f9f",
+      "chromium_rgb": "869b2be85ae93f9a93beefb1fdda2021d5e3edcb2462801099ef1eff0806e98a"
+    },
+    "320": {
+      "geometry": {
+        "main": [
+          0,
+          0,
+          320,
+          261
+        ],
+        "section": [
+          32,
+          13,
+          272,
+          248
+        ],
+        "article": [
+          32,
+          13,
+          272,
+          248
+        ],
+        "#flow": [
+          41,
+          18,
+          260,
+          202
+        ],
+        "#p1": [
+          65,
+          25,
+          212,
+          24
+        ],
+        "h3": [
+          65,
+          57,
+          212,
+          24
+        ],
+        "#p2": [
+          65,
+          91,
+          212,
+          120
+        ],
+        "#tail": [
+          41,
+          228,
+          260,
+          20
+        ]
+      },
+      "wrapped_lines": 5,
+      "native_rgb": "9b0ff56d1afb581ef4eded394dd669a676f4d79a22fb2744db09e79f74a091e6",
+      "chromium_rgb": "b77a91d145755afcb7380e3d86bbe4df233d1a77f0bea0e643602706b2f8bf47"
+    },
+    "239": {
+      "geometry": {
+        "main": [
+          0,
+          0,
+          239,
+          333
+        ],
+        "section": [
+          32,
+          13,
+          191,
+          320
+        ],
+        "article": [
+          32,
+          13,
+          191,
+          320
+        ],
+        "#flow": [
+          41,
+          18,
+          179,
+          274
+        ],
+        "#p1": [
+          65,
+          25,
+          131,
+          24
+        ],
+        "h3": [
+          65,
+          57,
+          131,
+          24
+        ],
+        "#p2": [
+          65,
+          91,
+          131,
+          192
+        ],
+        "#tail": [
+          41,
+          300,
+          179,
+          20
+        ]
+      },
+      "wrapped_lines": 8,
+      "native_rgb": "dc0c9459aa9f45c0bb97006b0397db7cb87df04acdddd18ee3bbd9625d47a949",
+      "chromium_rgb": "c9334659506dbb5854008c6885ed4a34289b5f1694cbb70cfc0e74b2d586cc3b"
+    },
+    "680": {
+      "geometry": {
+        "main": [
+          0,
+          0,
+          680,
+          213
+        ],
+        "section": [
+          32,
+          13,
+          632,
+          200
+        ],
+        "article": [
+          133,
+          13,
+          430,
+          200
+        ],
+        "#flow": [
+          142,
+          18,
+          418,
+          154
+        ],
+        "#p1": [
+          166,
+          25,
+          370,
+          24
+        ],
+        "h3": [
+          166,
+          57,
+          370,
+          24
+        ],
+        "#p2": [
+          166,
+          91,
+          370,
+          72
+        ],
+        "#tail": [
+          142,
+          180,
+          418,
+          20
+        ]
+      },
+      "wrapped_lines": 3,
+      "native_rgb": "e5d73ef76a2a8415146dc1d79700b8678dcb013341b296b78261a64b2781292f",
+      "chromium_rgb": "94252cf857ab1da199037ad461ec2269278562e59c81373b592a73a65b0b72f6"
+    }
+  },
+  "negative": {
+    "unsupported_fixed_wrapper_block_size": "zig-styled-browser: UnsupportedGridScope",
+    "wrapper_padded_beyond_track": "zig-styled-browser: UnsupportedGridScope",
+    "transform": "zig-styled-browser: UnsupportedTranslationScope",
+    "overflowing_word": "zig-styled-browser: UnsupportedGridScope",
+    "isolation_spill": "zig-styled-browser: UnsupportedIsolationOverlap"
+  }
+}

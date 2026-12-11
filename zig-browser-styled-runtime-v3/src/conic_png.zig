@@ -100,6 +100,29 @@ pub fn encodeDiagonalLinear(a: std.mem.Allocator, value: cascade.StaticBackgroun
     return encodeRows(a, raw, w, h, 3);
 }
 
+pub fn encodeLocalPolygon(a: std.mem.Allocator, g: cascade.OrthogonalClip.Geometry, ink: [3]u8, canvas: [3]u8, w:u32, h:u32) ![]u8 {
+    if (w==0 or h==0 or @as(u64,w)*h>80_000) return error.LocalPolygonRasterLimit;
+    const stride=w*3+1;
+    const raw=try a.alloc(u8,stride*h);
+    defer a.free(raw);
+    const coverage=@import("polygon_coverage.zig");
+    for (0..h) |y| {
+        const row=raw[y*stride..][0..stride];
+        row[0]=0;
+        for (0..w) |x| {
+            const a8 = coverage.alpha(g.points[0..g.count], @intCast(x), @intCast(y));
+            const rgb = switch (a8) {
+                0 => canvas,
+                128 => [3]u8{coverage.opaqueHalf(ink[0],canvas[0]),coverage.opaqueHalf(ink[1],canvas[1]),coverage.opaqueHalf(ink[2],canvas[2])},
+                255 => ink,
+                else => return error.LocalPolygonRasterLimit,
+            };
+            row[1+x*3..][0..3].*=rgb;
+        }
+    }
+    return encodeRows(a,raw,w,h,3);
+}
+
 fn encodeRows(a: std.mem.Allocator, raw: []const u8, w: u32, h: u32, channels: u32) ![]u8 {
     const byte_count = raw.len;
     const z = try a.alloc(u8, 2 + byte_count + 5 * ((byte_count + 65534) / 65535) + 4);

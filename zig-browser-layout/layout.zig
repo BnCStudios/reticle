@@ -1133,6 +1133,23 @@ fn subgridEmptyMeasure(ctx: *const anyopaque, _: u32) ?u32 {
     return std.math.mul(u32, height, subpixels_per_px) catch null;
 }
 
+const SubgridFlowProbe = struct {
+    block: *const Block,
+    opt: Options,
+    scratch: *[max_blocks]Prepared,
+
+    fn measure(ctx: *const anyopaque, area_64: u32) ?u32 {
+        const self: *const SubgridFlowProbe = @ptrCast(@alignCast(ctx));
+        const pad = self.block.padding orelse Insets{};
+        const edge = pad.horizontal() * subpixels_per_px;
+        if (area_64 <= edge) return null;
+        const measured = ownedGridFlowLayout(self.block.grid_flow_contents, area_64 - edge, self.opt, self.scratch) catch return null;
+        if (measured.visible_child_overflow_end_64 != null) return null;
+        const height = measured.document_height_64 orelse measured.document_height * subpixels_per_px;
+        return std.math.add(u32, height, pad.vertical() * subpixels_per_px) catch null;
+    }
+};
+
 fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!Result {
     // Until general nested flow is wired into this scheduler, this is one
     // lexical body-root grid forest. Every descendant is an actual grid item.
@@ -1149,8 +1166,14 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
         root_geom.height_bounds.max != null)
         return error.UnsupportedGridScope;
     var nodes: [64]subgrid_scene.Node = undefined;
+    var flow_probes: [64]SubgridFlowProbe = undefined;
     for (blocks, 0..) |*block, i| {
         const centered = block.centered_independent_subgrid_child;
+        const block_flow = block.grid_flow_contents.len != 0;
+        if (block_flow and (i == 0 or block.grid_template != null or block.owned_grid_column or block.content_height != null or
+            (if (block.grid_owner) |owner| owner >= i or !blocks[owner].centered_independent_subgrid_child else true) or
+            (block.padding != null and !block.padding.?.bounded())))
+            return error.UnsupportedGridScope;
         if (centered and (i == 0 or block.relative_width != 100 or block.box_sizing != .border_box or
             !block.auto_margin.left or !block.auto_margin.right or block.grid_template == null or block.grid_template.?.subgrid_columns or
             (block.min_width != null and (block.min_width.? != .px or block.min_width.?.px > max_viewport_axis)) or
@@ -1163,7 +1186,7 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
             block.relative_height != null or block.max_height != null or
             (i != 0 and block.min_height != null) or (!centered and (block.min_width != null or block.max_width != null)) or
             block.fractional_width != null or block.intrinsic_width != null or block.aspect_ratio != null or block.stretch.any() or
-            (i != 0 and !centered and block.padding != null and (block.padding.?.horizontal() != 0 or block.padding.?.vertical() != 0)) or
+            (i != 0 and !centered and !block_flow and block.padding != null and (block.padding.?.horizontal() != 0 or block.padding.?.vertical() != 0)) or
             block.percent_padding.any() or block.border_width != 0 or block.border_edges != null or
             block.margin.left != 0 or block.margin.right != 0 or block.margin.top != 0 or block.margin.bottom != 0 or
             (!centered and (block.auto_margin.left or block.auto_margin.right)) or block.percent_margin.left != 0 or
@@ -1219,6 +1242,12 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
                 .block_start_padding = if (i == 0) root_geom.content_inset.top * subpixels_per_px else if (centered) pad.top * subpixels_per_px else 0,
                 .block_end_padding = if (i == 0) root_geom.content_inset.bottom * subpixels_per_px else if (centered) pad.bottom * subpixels_per_px else 0,
             } };
+        } else if (block_flow) leaf: {
+            // The scene keeps all rectangle outputs private until every row
+            // passes. Reuse the caller's idle preparation buffer for this
+            // first, non-publishing ordinary flow measurement.
+            flow_probes[i] = .{ .block = block, .opt = opt, .scratch = prepared };
+            break :leaf .{ .leaf = .{ .ctx = &flow_probes[i], .measure = SubgridFlowProbe.measure } };
         } else .{ .leaf = .{ .ctx = block, .measure = subgridEmptyMeasure } } };
     }
     var rects: [64]grid.Rect = undefined;
@@ -1239,7 +1268,7 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
         const delta: u6 = @intCast(rect.x % subpixels_per_px);
         // The line compositor is not invoked on this empty leaf path, but
         // retain the geometry lattice for raster coverage and hit bounds.
-        const inset = if (block.centered_independent_subgrid_child) block.padding orelse Insets{} else Insets{};
+        const inset = if (block.centered_independent_subgrid_child or block.grid_flow_contents.len != 0) block.padding orelse Insets{} else Insets{};
         const content_width = rect.width - inset.horizontal() * subpixels_per_px;
         out.* = .{
             .model = .{
@@ -2802,7 +2831,12 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
             if (parent >= i) return error.UnsupportedGridScope;
             next.admitted_flex_owner = outer_for[parent] orelse return error.UnsupportedGridScope;
         }
+        if (block.grid_owner) |parent| {
+            if (parent >= i) return error.UnsupportedGridScope;
+            next.grid_owner = outer_for[parent] orelse return error.UnsupportedGridScope;
+        }
         if (block.owned_grid_flow_root) {
+            const subgrid_owner = if (block.grid_owner) |parent| blocks[parent].centered_independent_subgrid_child else false;
             if (roots == 8 or block.grid_item == null or !block.flex_item or block.flow_parent != null or
                 block.kind != .text or block.text.len != 0 or (block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null) or block.content_width != null or
                 block.relative_width != null or block.fractional_width != null or block.min_width != null or block.max_width != null or
@@ -2810,7 +2844,7 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
                 block.columns != null or block.percent_padding.any() or block.stretch.any() or block.rtl_containing or
                 (block.grid_inline_self != null and block.grid_inline_self != .stretch) or
                 (block.grid_block_self != null and block.grid_block_self != .stretch) or
-                !std.meta.eql(block.padding orelse Insets{}, Insets{}) or block.border_width != 0 or block.border_edges != null)
+                (!subgrid_owner and !std.meta.eql(block.padding orelse Insets{}, Insets{})) or block.border_width != 0 or block.border_edges != null)
                 return error.UnsupportedGridScope;
             roots += 1;
             const first = inner_count;
@@ -2847,7 +2881,7 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
         else
             try ownedGridFlowLayout(contents, parent.model.exactWidth(), opt, &scratch);
         const height = reflow.document_height_64 orelse reflow.document_height * subpixels_per_px;
-        if (height > parent.height_64 or reflow.visible_child_overflow_end_64 != null)
+        if (@as(u64, height) + parent.model.content_inset.vertical() * subpixels_per_px > parent.height_64 or reflow.visible_child_overflow_end_64 != null)
             return error.UnsupportedGridScope;
         result.lines_written = std.math.add(usize, result.lines_written, reflow.lines_written) catch return error.InputLimit;
         var used: usize = 0;
@@ -2856,9 +2890,9 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
             var item = scratch[used];
             used += 1;
             const res = @as(u32, item.inline_offset_px64) + parent.inline_offset_px64;
-            item.x += parent.x + res / subpixels_per_px;
+            item.x += parent.x + parent.model.content_inset.left + res / subpixels_per_px;
             item.inline_offset_px64 = @intCast(res % subpixels_per_px);
-            item.y_64 += parent.y_64;
+            item.y_64 += parent.y_64 + parent.model.content_inset.top * subpixels_per_px;
             if (@as(u64, item.x) * subpixels_per_px + item.inline_offset_px64 + item.model.exactWidth() +
                 item.model.content_inset.horizontal() * subpixels_per_px > @as(u64, opt.width) * subpixels_per_px or
                 @as(u64, item.y_64) + item.height_64 > max_document_height * subpixels_per_px)
