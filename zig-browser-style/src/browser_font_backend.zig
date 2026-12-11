@@ -907,6 +907,8 @@ pub const FontSet = struct {
             if (fonts.inline_band_ink[slot] and (req.font_px == 24 or req.font_px == 32)) out.capture_inline_band_role = .ink;
             if (fonts.body_bolder_ink[slot] and req.font_px == 24 and req.weight == 700)
                 out.capture_inline_band_role = .bolder_24_authentic_700;
+            if (fonts.body_bolder_ink[slot] and req.font_px == 14 and req.weight == 700)
+                out.capture_inline_band_role = .badge_14_authentic_700;
         }
         if (id == ahem_face_id) {
             // The SHA-pinned Ahem's ASCII alphanumerics fill their exact

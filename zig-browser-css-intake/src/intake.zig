@@ -1883,6 +1883,7 @@ const Plan = struct {
     owned_grid_column_order: ?i32 = null,
     owned_column_heading: ?ColumnHeading = null,
     owned_column_picture: ?ColumnPicture = null,
+    ordered_positioned_badge: ?*const OrderedBadge = null,
     owned_raster_figure: ?RasterFigure = null,
     owned_column_summary: bool = false,
     owned_summary_paragraph: bool = false,
@@ -6202,6 +6203,80 @@ noinline fn attachCheckedRasterFigure(plans: []Plan, count: *usize, doc: dom.Doc
     return true;
 }
 
+const badge_geometry = @import("ordered_badge_geometry.zig");
+const OrderedBadge = struct {
+    source: u16,
+    geometry: badge_geometry.Spec,
+    // Retain both active author colors; omission is allowed only after
+    // the positioned box and the admitted text ink are proved invisible.
+    background: cascade.Color,
+    text_color: cascade.Color,
+};
+
+noinline fn measureOrderedBadge(doc: dom.Document, i: usize, element: cascade.Element, style: *const cascade.Style,
+    computed: *const cascade.Computed, ink: ?cascade.Color, provider: TextMetricsProvider) !OrderedBadge
+{
+    if (!dom.eq(doc.nodes[i].value, "div") or !ordinaryGridHolderPaint(style.*) or
+        style.position != .absolute or style.display != .flex or
+        style.left == null or style.left.? != .px or style.left.?.px < 1 or style.left.?.px > 64 or
+        style.top == null or style.top.? != .px or style.top.?.px < 1 or style.top.?.px > 64 or
+        !isAutoPositionInset(style.right) or !isAutoPositionInset(style.bottom) or
+        !zeroRowMargins(style.*) or hasPhysicalBorder(style.*) or style.border_image_source != null or
+        (style.mix_blend_mode orelse .normal) != .normal or percentagePaddingFor(style.*).any() or
+        style.width != null or style.min_width != null or style.max_width != null or
+        style.min_height != null or style.max_height != null or style.aspect_ratio != null or
+        style.background_color == null or style.background_color.?.a != 255 or
+        ink == null or ink.?.a != 255 or hasBackgroundImage(style.*) or
+        style.outline_style != null or (style.text_decoration_line orelse .none) != .none or
+        (style.pointer_events orelse .auto) != .auto or (style.white_space orelse .normal) != .normal or
+        (style.text_transform orelse .none) != .none or (style.text_align orelse .start) != .start or
+        style.text_indent != null or style.text_box_trim != null or style.animation_effect == .possible or
+        (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+        style.align_items != .center or (style.justify_content != null and style.justify_content != .normal and
+            style.justify_content != .start and style.justify_content != .flex_start) or
+        style.letter_spacing != null or (style.font_variant_ligatures orelse .normal) != .normal or
+        (style.row_gap orelse 0) != 0 or style.flexGridColumnGap() != 0 or
+        computed.font_px != 14 or weightFor(computed.*) != 700 or !usedFontFeatures(computed.*).isNormal())
+        return error.UnsupportedOrderedBadgeStyle;
+    const height = fixedHeight(style.height) orelse return error.UnsupportedOrderedBadgeStyle;
+    if (height < 18 or height > 80) return error.UnsupportedOrderedBadgeStyle;
+    const pad = try rowPadding(style.*);
+    if (pad.top != 0 or pad.bottom != 0 or pad.left == 0 or pad.left > 64 or pad.right == 0 or pad.right > 64)
+        return error.UnsupportedOrderedBadgeStyle;
+    for (element.attributes) |attr| if (!isAny(attr.name, &.{ "id", "class" }))
+        return error.UnsupportedOrderedBadgeStyle;
+    if (i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or doc.nodes[i + 1].kind != .text or
+        (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i))))
+        return error.UnsupportedOrderedBadgeText;
+    const word = dom.trim(doc.nodes[i + 1].value);
+    if (word.len < 2 or word.len > 24) return error.UnsupportedOrderedBadgeText;
+    for (word) |c| if (!std.ascii.isAlphabetic(c)) return error.UnsupportedOrderedBadgeText;
+    const place = provider.position_ascii orelse return error.UnsupportedOrderedBadgeText;
+    var positions: [24]PositionedAsciiGlyph = undefined;
+    const face = place(provider.ctx, .{
+        .family = style.font_family, .font_px = computed.font_px, .weight = weightFor(computed.*),
+        .text = word, .measure_outline_run_ink = true,
+    }, positions[0..word.len]) orelse return error.UnsupportedOrderedBadgeText;
+    if (face.capture_inline_band_role != .badge_14_authentic_700) return error.UnsupportedOrderedBadgeText;
+    const line = try metricsWithLineHeight(computed.*, face);
+    if (line.advanceY() != 1120) return error.UnsupportedOrderedBadgeText;
+    const strut = try measuredAtomicStrut(line);
+    var advance: u32 = 0;
+    for (positions[0..word.len]) |slot| {
+        if (slot.substitute_glyph != 0) return error.UnsupportedOrderedBadgeText;
+        advance = std.math.add(u32, advance, slot.layout_advance_64) catch return error.UnsupportedOrderedBadgeText;
+    }
+    const bounds = face.measured_outline_run_ink orelse return error.UnsupportedOrderedBadgeText;
+    if (@as(i64, bounds.left_64) < -@as(i64, pad.left)*64 or @as(i64, bounds.right_64) > @as(i64, advance) + @as(i64, pad.right)*64 or
+        -@as(i64, bounds.top_64) > strut.above or bounds.bottom_64 > strut.below)
+        return error.UnsupportedOrderedBadgeText;
+    return .{ .source = @intCast(i), .geometry = .{
+        .left = @as(u32, @intCast(style.left.?.px))*64, .top = @as(u32, @intCast(style.top.?.px))*64,
+        .padding_left = pad.left*64, .padding_right = pad.right*64, .block = height*64,
+        .word = advance, .strut = line.advanceY(), .baseline = strut.above,
+    }, .background = style.background_color.?, .text_color = ink.? };
+}
+
 const ColumnPicture = struct {
     source_img: u16,
     fit: layout.OrderedGridPicture,
@@ -9392,8 +9467,26 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // Any real positioned child needs its own paint/interaction
                         // proof; do not let generic absolute intake detach it
                         // before this bounded column validates its membership.
-                        if (plans[owner].owned_grid_column and position != .static)
-                            return error.UnsupportedOrderedGridColumnMember;
+                        if (plans[owner].owned_grid_column and position != .static) {
+                            if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
+                                prefs.navigation_links or options.scroll_y != 0 or container_stage != null or
+                                !state.english_default_latin or unproved_direction or node.parent == null or
+                                plans[owner].id != node.parent.? + 1 or state.positioned_parent != owner or
+                                plans[owner].ordered_positioned_badge != null or generated.active() or
+                                generated.first_letter != null or generated_scope_count != 0)
+                                return error.UnsupportedOrderedGridColumnMember;
+                            const badge = try measureOrderedBadge(doc, i, element, &style, &computed,
+                                style.color orelse state.color orelse state.ua_text_color, prefs.text_metrics.?);
+                            const slot = try variable_storage.allocator().create(OrderedBadge);
+                            slot.* = badge;
+                            plans[owner].ordered_positioned_badge = slot;
+                            // This real box is out of flow. Reserve no flex
+                            // contribution and consume its sole source text
+                            // only after storing metrics for late placement.
+                            state.paint_clipped = true;
+                            states[i] = state;
+                            continue;
+                        }
                     }
                     // A detached ordered column is still the positioned Grid item
                     // from the DOM. Only its width/height contribution takes
@@ -13087,6 +13180,20 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (plan.summary_label_source != null and (box.line_count != 1 or
                 next.lines[box.first_line].byte_start != 0 or next.lines[box.first_line].byte_end != block.text.len))
                 return error.UnsupportedOrderedGridSummary;
+        }
+        if (plan.ordered_positioned_badge) |badge| {
+            const inline_x = if (box.horizontal) |axis| axis.x_px64 else box.rect.x * layout.subpixels_per_px;
+            const inline_w = if (box.horizontal) |axis| axis.width_px64 else box.rect.width * layout.subpixels_per_px;
+            const inline_content = if (box.horizontal) |axis| axis.content_px64 else inline_w;
+            const block_axis = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            if (!plan.owned_grid_column or options.scroll_y != 0 or prefs.navigation_links or !fixed_stock_interaction or
+                box.actionable or inline_w != inline_content or
+                badge.source >= doc.nodes.len or doc.nodes[badge.source].parent != @as(u16, @intCast(plan.id - 1)))
+                return error.UnsupportedOrderedBadgeGeometry;
+            const used = try badge.geometry.resolve(.{ .x = inline_x, .y = block_axis.y_64,
+                .w = inline_w, .h = block_axis.height_64 });
+            if (used.border.y < options.height * layout.subpixels_per_px)
+                return error.UnprovedOrderedBadgePaint;
         }
         if (plan.owned_column_picture) |picture| {
             const parent = plan.flow_parent orelse return error.UnprovedOrderedGridPicturePaint;

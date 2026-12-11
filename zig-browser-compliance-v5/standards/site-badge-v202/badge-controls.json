@@ -1,0 +1,884 @@
+{
+  "off-edge": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 1233,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"108\"/></clipPath>",
+      "<rect width=\"1280\" height=\"108\" fill=\"#ffffff\"/>",
+      "<rect x=\"24.000\" y=\"0.000\" width=\"1232.000\" height=\"100.000\" fill=\"#ff0000\"/>",
+      "<rect x=\"24.000\" y=\"100.000\" width=\"610.000\" height=\"8.000\" fill=\"#118899\"/>"
+    ],
+    "red": [
+      "<rect x=\"24.000\" y=\"0.000\" width=\"1232.000\" height=\"100.000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "offset-padding": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          40032,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          40032,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2368,
+          7104,
+          4864,
+          2048
+        ],
+        [
+          3136,
+          7568,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          80832,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "13646eb704cf3ec417d24caf860e9dd7c585a7857a51468e76d5ad8dc3e45a58",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 1234,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1311\" height=\"111\"/></clipPath>",
+      "<rect width=\"1311\" height=\"111\" fill=\"#ffffff\"/>",
+      "<rect x=\"24.000\" y=\"0.000\" width=\"1263.000\" height=\"100.000\" fill=\"#ff0000\"/>",
+      "<rect x=\"24.000\" y=\"100.000\" width=\"626.000\" height=\"11.000\" fill=\"#118899\"/>"
+    ],
+    "red": [
+      "<rect x=\"24.000\" y=\"0.000\" width=\"1263.000\" height=\"100.000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "other-word": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4032,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3008,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 1233,
+    "actions": 0,
+    "underlines": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"108\"/></clipPath>",
+      "<rect width=\"1280\" height=\"108\" fill=\"#ffffff\"/>",
+      "<rect x=\"24.000\" y=\"0.000\" width=\"1232.000\" height=\"100.000\" fill=\"#ff0000\"/>",
+      "<rect x=\"24.000\" y=\"100.000\" width=\"610.000\" height=\"8.000\" fill=\"#118899\"/>"
+    ],
+    "red": [
+      "<rect x=\"24.000\" y=\"0.000\" width=\"1232.000\" height=\"100.000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "one-row": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "0e23b16803c76108457432afaee556043ff9480a6645a5aebe9e35caf3dba131",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedOrderedBadgePaint\nCSS admission progress: 8 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedOrderedBadgePaint\n",
+    "native_stdout_bytes": 0
+  },
+  "too-narrow": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          3616,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          5056,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          8000,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "353765c4f9ed82a0e56765cae40e7d210d6a5aceef746832649e225bc16da7e5",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeGeometry\nCSS admission progress: 8 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeGeometry\n",
+    "native_stdout_bytes": 0
+  },
+  "overflowing": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          9216
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          10496,
+          4544,
+          5120
+        ],
+        [
+          2560,
+          12496,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeGeometry\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeGeometry\n",
+    "native_stdout_bytes": 0
+  },
+  "center-mut": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          6912,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeStyle\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeStyle\n",
+    "native_stdout_bytes": 0
+  },
+  "wrap": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          6656,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          5632,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeText\nCSS admission progress: 8 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeText\n",
+    "native_stdout_bytes": 0
+  },
+  "nested": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1120
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeText\nCSS admission progress: 8 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeText\n",
+    "native_stdout_bytes": 0
+  },
+  "outline": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "4c7c1b6a127e17bc6a78d1a206c5471e88939e0036bd5a79f36a89aaed829550",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeStyle\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeStyle\n",
+    "native_stdout_bytes": 0
+  },
+  "position": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          38272,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeStyle\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeStyle\n",
+    "native_stdout_bytes": 0
+  },
+  "duration": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7392,
+          3520,
+          1088
+        ],
+        "19px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeText\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeText\n",
+    "native_stdout_bytes": 0
+  },
+  "wrong-font": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeStyle\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeStyle\n",
+    "native_stdout_bytes": 0
+  },
+  "button-like": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedBadgeStyle\nCSS admission progress: 8 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedBadgeStyle\n",
+    "native_stdout_bytes": 0
+  },
+  "blend-effect": {
+    "chromium": [
+      [
+        "div",
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        [
+          1536,
+          6400,
+          39040,
+          6144
+        ],
+        "20px"
+      ],
+      [
+        "div",
+        [
+          2048,
+          6912,
+          4544,
+          2048
+        ],
+        [
+          2560,
+          7376,
+          3520,
+          1088
+        ],
+        "17.5px"
+      ],
+      [
+        "div",
+        [
+          1536,
+          12544,
+          78848,
+          768
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "20px"
+      ]
+    ],
+    "png_sha256": "1665e15a970ac2bcb89c6c179491a2e91ddbc868eebdb1c7379173d2d60e9c20",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 3 of 3 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedBlendPaintSource\nCSS admission progress: 9 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBlendPaintSource\n",
+    "native_stdout_bytes": 0
+  }
+}

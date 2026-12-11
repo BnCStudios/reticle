@@ -232,7 +232,7 @@ pub const FaceMetrics = struct {
     /// Only consumers with the initial pinned Chromium profile may use it.
     pinned_capture_integral_baseline: bool = false,
     /// Exact captured metrics policy for a calibrated mixed-font inline box.
-    capture_inline_band_role: enum { none, strut, strut_24_regular_for_500, ink, bolder_24_authentic_700 } = .none,
+    capture_inline_band_role: enum { none, strut, strut_24_regular_for_500, ink, bolder_24_authentic_700, badge_14_authentic_700 } = .none,
     /// Whole shaped run, not isolated nominal advances. Left edge is
     /// proved nonnegative by the producer before it sets this witness.
     positioned_inline_ink: ?struct { above: u32, below: u32, right: u32 } = null,
