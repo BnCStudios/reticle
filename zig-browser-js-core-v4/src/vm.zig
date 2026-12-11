@@ -114,6 +114,7 @@ pub const CallableRef = struct {
     const object_native_base: u16 = 0x9000;
     const array_native_base: u16 = 0xa000;
     const class_base: u16 = 0x4000;
+    const bound_base: u16 = 0x5000;
     const reflect_native_base: u16 = 0xb000;
     const collection_native_base: u16 = 0xc000;
     const uri_native_base: u16 = 0xd000;
@@ -127,6 +128,7 @@ pub const CallableRef = struct {
     const parser_dom_native_base: u16 = 0xe700;
     const iterator_native_base: u16 = 0xe800;
     const disposal_native_base: u16 = 0xe900;
+    const function_native_base: u16 = 0xea00;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -392,6 +394,7 @@ pub const State = struct {
     object_prototype: ?heap.Ref = null,
     error_prototypes: [@typeInfo(heap.ErrorClass).@"enum".field_names.len]?heap.Ref = @splat(null),
     error_functions: [@typeInfo(heap.ErrorClass).@"enum".field_names.len]?heap.Ref = @splat(null),
+    function_owners: [@typeInfo(Parser.FunctionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     array_prototype: ?heap.Ref = null,
     reflect_namespace: ?heap.Ref = null,
     reflect_functions: [@typeInfo(Parser.ReflectOperation).@"enum".field_names.len]?heap.Ref = @splat(null),
@@ -1227,6 +1230,7 @@ const Parser = struct {
     capture_storage: [max_captures]Capture = undefined,
     capture_count: u16 = 0,
     callables: [max_callables]Closure = undefined,
+    bound_functions: [max_callables]?BoundFunction = @splat(null),
     callable_count: u16 = 0,
     call_depth: usize = 0,
     native_dispatch_depth: NativeDispatchDepth = .{},
@@ -2574,6 +2578,187 @@ const Parser = struct {
         return null;
     }
 
+    const FunctionOp = enum {
+        ctor, proto, bind, call, apply, toString, throw_type,
+
+        fn callable(op: FunctionOp) Value {
+            return .{ .callable = CallableRef.method(FunctionOp, op, CallableRef.function_native_base) };
+        }
+    };
+
+    const BoundFunction = struct {
+        target: CallableRef,
+        parent: CallableRef,
+        inputs: heap.Ref,
+        properties: heap.Ref,
+        prefix_count: u8,
+    };
+
+    fn isBoundFunction(ref: CallableRef) bool {
+        return ref.index >= CallableRef.bound_base and ref.index < CallableRef.bound_base + max_callables;
+    }
+
+    fn boundFunction(self: *const Parser, ref: CallableRef) Error!BoundFunction {
+        if (!isBoundFunction(ref) or ref.epoch != self.state.callable_epoch) return error.ExpiredCallable;
+        const index = ref.index - CallableRef.bound_base;
+        if (index >= self.callable_count) return error.ExpiredCallable;
+        return self.bound_functions[index] orelse error.ExpiredCallable;
+    }
+
+    fn functionOwner(self: *Parser, op: FunctionOp) Error!heap.Ref {
+        const slot = &self.state.function_owners[@backingInt(op)];
+        if (slot.*) |owner| return owner;
+        const name: []const u8 = switch (op) { .ctor => "Function", .proto, .throw_type => "", else => @tagName(op) };
+        const arity: f64 = switch (op) { .proto, .toString, .throw_type => 0, .apply => 2, else => 1 };
+        const owner = try self.nativeFunctionProperties(slot, name, arity);
+        if (op == .ctor) {
+            try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = FunctionOp.callable(.proto) });
+        } else if (op == .proto) {
+            try self.state.objects.setPrototype(owner, .{ .object = try self.prototypeRoot(.ordinary) });
+            try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("constructor"), FunctionOp.callable(.ctor));
+            inline for (.{ FunctionOp.bind, FunctionOp.call, FunctionOp.apply, FunctionOp.toString }) |member|
+                try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii(@tagName(member)), FunctionOp.callable(member));
+            inline for (.{ "caller", "arguments" }) |restricted| {
+                const thrower = FunctionOp.callable(.throw_type);
+                try self.applyOwnDescriptor(owner, try heap.Key.fromAscii(restricted), .{ .getter = thrower, .setter = thrower, .configurable = true });
+            }
+        }
+        return owner;
+    }
+
+    fn callableParent(self: *Parser, ref: CallableRef) Error!?CallableRef {
+        if (ref.methodAs(FunctionOp, CallableRef.function_native_base) == .proto) return null;
+        if (isBoundFunction(ref)) return (try self.boundFunction(ref)).parent;
+        if (isClassCallable(ref)) {
+            if ((try self.classRecord(ref)).parent) |parent| return parent;
+        } else if (classNativeErrorParent(ref)) |class| {
+            if (class != .Error) return CallableRef.errorConstructor(.Error);
+        }
+        return FunctionOp.callable(.proto).callable;
+    }
+
+    fn virtualClosureMetadata(self: *Parser, ref: CallableRef, key: heap.Key) Error!?Value {
+        if (ref.epoch == 0 or isClassCallable(ref) or isBoundFunction(ref)) return null;
+        const closure_value = try self.getClosure(ref);
+        if (self.callable_properties[ref.index] != null or key != .name) return null;
+        const func = closure_value.function;
+        if (key.isLength()) return .{ .number = @floatFromInt(func.formal_length) };
+        if (!std.mem.eql(u8, key.name.slice(), "name")) return null;
+        return .{ .string = if (self.computed_method_keys[ref.index]) |computed|
+            try self.computedMethodName(computed)
+        else
+            try String.init(if (func.name.len != 0) func.name else closure_value.inferred_name) };
+    }
+
+    fn functionOwnValue(self: *Parser, ref: CallableRef, key: heap.Key, receiver: Value, materialize: bool) Error!?Value {
+        if (try self.virtualClosureMetadata(ref, key)) |value| return value;
+        if (materialize) {
+            const owner = (try self.reflectFunctionProperties(ref)) orelse return error.UnsupportedSyntax;
+            const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
+            return try self.concatReadCallableSpreadDescriptor(own, receiver);
+        }
+        const own = (try self.concatCallableOwn(ref, key)) orelse return null;
+        return try self.concatReadCallableSpreadDescriptor(own, receiver);
+    }
+
+    noinline fn ordinaryCallableMember(self: *Parser, ref: CallableRef, key: heap.Key, materialize_own: bool) Error!Value {
+        const receiver: Value = .{ .callable = ref };
+        var next: ?CallableRef = ref;
+        for (0..max_call_depth) |_| {
+            const current = next orelse break;
+            try self.charge(true);
+            if (current.methodAs(FunctionOp, CallableRef.function_native_base) == .proto)
+                return self.propertyGet(.{ .object = try self.functionOwner(.proto), .key = key, .primitive_receiver = receiver });
+            if (try self.functionOwnValue(current, key, receiver, (current.index == ref.index and materialize_own) or current.methodAs(FunctionOp, CallableRef.function_native_base) != null)) |own|
+                return own;
+            next = try self.callableParent(current);
+        } else return error.DepthLimit;
+        return .undefined;
+    }
+
+    noinline fn makeBoundFunction(self: *Parser, receiver: Value, args: []const Value) Error!Value {
+        if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+        if (receiver != .callable) return self.raiseNative(.TypeError);
+        const target = receiver.callable;
+        const parent = (try self.callableParent(target)) orelse return error.UnsupportedSyntax;
+        const count = args.len - @min(args.len, 1);
+        const length = (try self.functionOwnValue(target, try heap.Key.fromAscii("length"), receiver, true)) orelse .undefined;
+        const bound_len = if (length != .number or std.math.isNan(length.number) or length.number <= 0)
+            0
+        else
+            @max(@trunc(length.number) - @as(f64, @floatFromInt(count)), 0);
+        const target_name = try self.ordinaryCallableMember(target, try heap.Key.fromAscii("name"), true);
+        var name = try String.init("bound ");
+        if (target_name == .string) try name.append(target_name.string.slice());
+
+        if (self.callable_count == max_callables) return error.CallableLimit;
+        const inputs = try self.state.objects.create(.ordinary);
+        for (args, 0..) |value, i|
+            try self.state.objects.put(inputs, .{ .index = @intCast(i) }, value);
+        const properties = try self.state.objects.create(.ordinary);
+        try self.applyOwnDescriptor(properties, try heap.Key.fromAscii("length"), .{ .value = .{ .number = bound_len }, .configurable = true });
+        try self.applyOwnDescriptor(properties, try heap.Key.fromAscii("name"), .{ .value = .{ .string = name }, .configurable = true });
+        const index = self.callable_count;
+        self.bound_functions[index] = .{ .target = target, .parent = parent, .inputs = inputs, .properties = properties, .prefix_count = @intCast(count) };
+        self.callable_count += 1;
+        return .{ .callable = .{ .index = CallableRef.bound_base + index, .epoch = self.state.callable_epoch } };
+    }
+
+    fn boundArguments(self: *Parser, bound: BoundFunction, args: []const Value, storage: *[max_args]Value) Error![]const Value {
+        if (args.len > storage.len - bound.prefix_count) return error.ArgumentLimit;
+        for (0..bound.prefix_count) |i|
+            storage[i] = (try self.state.objects.get(bound.inputs, .{ .index = @intCast(i + 1) })).?;
+        @memcpy(storage[bound.prefix_count..][0..args.len], args);
+        return storage[0..bound.prefix_count + args.len];
+    }
+
+    noinline fn callBoundFunction(self: *Parser, ref: CallableRef, args: []const Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        try self.charge(true);
+        const record = try self.boundFunction(ref);
+        var storage: [max_args]Value = undefined;
+        const merged = try self.boundArguments(record, args, &storage);
+        const this = (try self.state.objects.get(record.inputs, .{ .index = 0 })) orelse .undefined;
+        return self.callFunction(record.target, merged, this);
+    }
+
+    noinline fn constructBoundFunction(self: *Parser, ref: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        try self.charge(true);
+        const record = try self.boundFunction(ref);
+        if (nonConstructibleIntrinsic(record.target)) return self.raiseNative(.TypeError);
+        var storage: [max_args]Value = undefined;
+        const merged = try self.boundArguments(record, args, &storage);
+        const actual = if (std.meta.eql(ref, new_target)) record.target else new_target;
+        return self.instantiateCallable(record.target, merged, actual);
+    }
+
+    noinline fn functionCall(self: *Parser, op: FunctionOp, receiver: Value, args: []const Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        try self.charge(true);
+        switch (op) {
+            .proto => return .undefined,
+            .throw_type => return self.raiseNative(.TypeError),
+            .toString => {
+                if (receiver != .callable) return self.raiseNative(.TypeError);
+                return error.UnsupportedSyntax; // Actual function source text is not retained in this profile.
+            },
+            .ctor => return error.UnsupportedSyntax,
+            .bind => return self.makeBoundFunction(receiver, args),
+            .call, .apply => {
+                if (receiver != .callable) return self.raiseNative(.TypeError);
+                const this = if (args.len > 0) args[0] else .undefined;
+                if (op == .call) return self.callFunction(receiver.callable, args[@min(1, args.len)..], this);
+                var storage: [max_args]Value = undefined;
+                const list = try self.applyArguments(if (args.len > 1) args[1] else .undefined, &storage);
+                return self.callFunction(receiver.callable, list, this);
+            },
+        }
+    }
+
     fn weakCollectionKind(name: []const u8) ?CollectionKind {
         const kind = std.meta.stringToEnum(CollectionKind, name) orelse return null;
         return if (kind.weak()) kind else null;
@@ -2586,6 +2771,20 @@ const Parser = struct {
     }
 
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
+        if (isBoundFunction(callable)) {
+            var target = callable;
+            for (0..max_call_depth) |_| {
+                if (!isBoundFunction(target)) {
+                    if (nonConstructibleIntrinsic(target)) return self.raiseNativeException(.TypeError);
+                    return self.requireConstructor(target);
+                }
+                try self.charge(true);
+                target = (try self.boundFunction(target)).target;
+            }
+            return error.DepthLimit;
+        }
+        if (callable.methodAs(FunctionOp, CallableRef.function_native_base)) |op|
+            if (op != .ctor) return self.raiseNativeException(.TypeError);
         if (weakConstructor(callable) != null) return;
         if (callable.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor) return;
         if (callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) return;
@@ -2610,6 +2809,7 @@ const Parser = struct {
     }
 
     fn instantiateCallable(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
+        if (isBoundFunction(target)) return self.constructBoundFunction(target, args, new_target);
         if (isClassCallable(target) and isClassCallable(new_target))
             return self.instantiateClass(target, args, new_target);
         if (isClassCallable(target)) return error.UnsupportedSyntax;
@@ -2911,6 +3111,8 @@ const Parser = struct {
     }
 
     fn callFunction(self: *Parser, ref: CallableRef, args: []const Value, receiver: Value) Error!Value {
+        if (isBoundFunction(ref)) return self.callBoundFunction(ref, args);
+        if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| return self.functionCall(op, receiver, args);
         if (ref.methodAs(ParserDomMethod, CallableRef.parser_dom_native_base)) |method| {
             try self.charge(true);
             return self.domInvoke(method, receiver, args);
@@ -3325,6 +3527,8 @@ const Parser = struct {
                 try self.bindingValue(index)
             else if (self.declarations.findFunction(name)) |fun|
                 .{ .callable = try self.closure(fun, true) }
+            else if (std.mem.eql(u8, name, "Function") and !self.parser_dom_syntax)
+                FunctionOp.callable(.ctor)
             else if (weakCollectionKind(name)) |kind|
                 collectionIntrinsic(kind.constructor())
             else
@@ -3498,7 +3702,7 @@ const Parser = struct {
         if (tok.kind != .name or self.findBinding(tok.bytes) != null or numberConstant(tok.bytes) != null) return null;
         const root = tok.bytes;
         if (std.mem.eql(u8, root, "Reflect") or std.mem.eql(u8, root, "Math") or std.mem.eql(u8, root, "JSON") or
-            globalStaticMember(root) != null) return null;
+            globalStaticMember(root) != null or (std.mem.eql(u8, root, "Function") and !self.parser_dom_syntax)) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
         is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "DisposableStack");
@@ -3937,11 +4141,20 @@ const Parser = struct {
                 if (candidate == .callable) return error.UnsupportedSyntax;
                 return .{ .boolean = false };
             }
-            const proto = try self.functionPrototypeValue(target.callable);
+            var ctor = target.callable;
+            var hops: usize = 0;
+            while (isBoundFunction(ctor)) : (hops += 1) {
+                if (hops == max_call_depth) return error.DepthLimit;
+                try self.charge(true);
+                ctor = (try self.boundFunction(ctor)).target;
+            }
+            const proto = try self.functionPrototypeValue(ctor);
             if (proto == .callable) return error.UnsupportedSyntax;
             if (proto != .object) return self.raiseNative(.TypeError);
             return self.objectIntrinsic(.isPrototypeOf, proto, &.{candidate});
         }
+        if (std.mem.eql(u8, known.bytes, "Function") and !self.parser_dom_syntax)
+            return .{ .boolean = candidate == .callable and candidate.callable.methodAs(FunctionOp, CallableRef.function_native_base) != .proto };
         if (std.mem.eql(u8, known.bytes, "Symbol")) {
             if (candidate != .object) return .{ .boolean = false };
             return self.objectIntrinsic(.isPrototypeOf, .{ .object = try self.symbolPrototype() }, &.{candidate});
@@ -6484,6 +6697,12 @@ const Parser = struct {
                 const base = (try self.classRecord(first.callable)).parent orelse return error.UnsupportedSyntax;
                 return .{ .callable = base };
             }
+            if (first == .callable and (self.state.function_owners[@backingInt(FunctionOp.proto)] != null or
+                isBoundFunction(first.callable) or first.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null))
+            {
+                if (try self.callableParent(first.callable)) |parent| return .{ .callable = parent };
+                return .{ .object = try self.prototypeRoot(.ordinary) };
+            }
             if (first == .symbol) return .{ .object = try self.symbolPrototype() };
             if (first != .object) return error.UnsupportedSyntax;
             return try self.currentPrototype(first.object);
@@ -6742,7 +6961,12 @@ const Parser = struct {
         return .{ .bigint = try bigint_core.apply(store, kind, try store.get(a.bigint), try store.get(b.bigint), &self.budget) };
     }
 
-    const Property = struct { object: heap.Ref, key: heap.Key, primitive_receiver: ?Value = null };
+    const Property = struct {
+        object: heap.Ref,
+        key: heap.Key,
+        primitive_receiver: ?Value = null,
+        callable_receiver: ?CallableRef = null,
+    };
 
     fn identifierName(tok: Token) bool {
         if (tok.bytes.len == 0 or std.ascii.isDigit(tok.bytes[0])) return false;
@@ -6967,6 +7191,17 @@ const Parser = struct {
             .hasOwnProperty, .propertyIsEnumerable => self.ownPropertyPredicate(receiver, try self.propertyKey(first), op == .propertyIsEnumerable),
             .__defineGetter__, .__defineSetter__, .__lookupGetter__, .__lookupSetter__ => self.legacyAccessor(op, receiver, args),
             .isPrototypeOf => blk: {
+                if (first == .callable and receiver == .callable and
+                    (isBoundFunction(first.callable) or self.state.function_owners[@backingInt(FunctionOp.proto)] != null))
+                {
+                    var target = first.callable;
+                    for (0..max_call_depth) |_| {
+                        try self.charge(true);
+                        target = (try self.callableParent(target)) orelse break :blk .{ .boolean = false };
+                        if (std.meta.eql(target, receiver.callable)) break :blk .{ .boolean = true };
+                    }
+                    return error.DepthLimit;
+                }
                 if (first != .object) break :blk .{ .boolean = false };
                 const ref = try self.arrayReceiver(receiver);
                 var current = first.object;
@@ -7335,6 +7570,7 @@ const Parser = struct {
     }
 
     fn propertyGet(self: *Parser, p: Property) Error!Value {
+        if (p.callable_receiver) |ref| return self.ordinaryCallableMember(ref, p.key, false);
         if (self.domBrand(p.object)) |owner| return self.domMember(owner, p.key);
         if (try self.locateProperty(p, false)) |present| {
             if (p.key == .name and std.mem.eql(u8, p.key.name.slice(), "valueOf") and
@@ -7708,7 +7944,8 @@ const Parser = struct {
     }
 
     fn nonConstructibleIntrinsic(ref: CallableRef) bool {
-        return ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
+        return (if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| op != .ctor else false) or
+            ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
             ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
             (if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op| op != .ctor else false) or
             (if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op| op != .ctor else false) or
@@ -7739,6 +7976,8 @@ const Parser = struct {
     }
 
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (isBoundFunction(ref)) return (try self.boundFunction(ref)).properties;
+        if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| return try self.functionOwner(op);
         if (ref.errorClass()) |class| {
             if (class == .Test262Error) return null;
             const slot = &self.state.error_functions[@backingInt(class)];
@@ -7986,6 +8225,24 @@ const Parser = struct {
         return !own and (try self.standardMember(p) != null or try self.propertyInherits(p));
     }
 
+    noinline fn callableSetDescriptor(self: *Parser, start_ref: CallableRef, key: heap.Key) Error!?LocatedProperty {
+        // Only first and prototype owners of mutable modeled callables are
+        // visited. Unsupported callable inheritance edges are not fabricated.
+        var next: ?CallableRef = start_ref;
+        for (0..max_call_depth) |_| {
+            const ref = next orelse return null;
+            try self.charge(true);
+            if (ref.methodAs(FunctionOp, CallableRef.function_native_base) == .proto) {
+                const root = try self.functionOwner(.proto);
+                return self.locateProperty(.{ .object = root, .key = key }, false);
+            }
+            const owner = (try self.reflectFunctionProperties(ref)) orelse return error.UnsupportedSyntax;
+            if (try self.locateProperty(.{ .object = owner, .key = key }, true)) |part| return part;
+            next = try self.callableParent(ref);
+        }
+        return error.DepthLimit;
+    }
+
     fn propertySet(self: *Parser, p: Property, value: Value) Error!void {
         if (self.domBrand(p.object)) |owner| {
             if (owner != .element or p.key != .name or !std.mem.eql(u8, p.key.name.slice(), "id")) return error.HostRejected;
@@ -8022,14 +8279,15 @@ const Parser = struct {
             };
             return;
         }
-        const existing = try self.locateProperty(p, false);
+        const existing = if (p.callable_receiver) |ref| try self.callableSetDescriptor(ref, p.key) else try self.locateProperty(p, false);
         if (existing) |found| {
             if (found.accessor) {
                 if (found.setter == .undefined) {
                     if (self.tokens.strict) return self.raiseNativeException(.TypeError);
                     return;
                 }
-                _ = try self.callFunction(found.setter.callable, &.{value}, .{ .object = p.object });
+                const receiver: Value = if (p.callable_receiver) |ref| .{ .callable = ref } else .{ .object = p.object };
+                _ = try self.callFunction(found.setter.callable, &.{value}, receiver);
                 return;
             }
             if (!found.owner.identity(p.object)) {
@@ -8533,7 +8791,7 @@ const Parser = struct {
     const IntegrityOperation = enum { preventExtensions, isExtensible, seal, freeze, isSealed, isFrozen };
 
     fn objectIntegrity(self: *Parser, value: Value, operation: IntegrityOperation) Error!Value {
-        if (value != .object) {
+        if (value != .object and !(value == .callable and isBoundFunction(value.callable))) {
             if (value == .callable) return error.UnsupportedSyntax;
             return switch (operation) {
                 .preventExtensions, .seal, .freeze => value,
@@ -8776,8 +9034,15 @@ const Parser = struct {
                 try self.symbolPrototype()
             else
                 return error.UnsupportedSyntax;
-            const property: Property = .{ .object = owner, .key = key, .primitive_receiver = if (receiver == .symbol) receiver else null };
-            if (receiver == .callable) {
+            const managed = receiver == .callable and (isBoundFunction(receiver.callable) or
+                receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null);
+            const property: Property = .{
+                .object = owner,
+                .key = key,
+                .primitive_receiver = if (receiver == .symbol) receiver else null,
+                .callable_receiver = if (managed) receiver.callable else null,
+            };
+            if (receiver == .callable and !managed) {
                 if (try self.locateProperty(property, false)) |found| if (found.accessor) return error.UnsupportedSyntax;
             }
             if (i + 1 == count) return property;
@@ -9211,6 +9476,9 @@ const Parser = struct {
     // builtin here would allocate an observable heap budget slot per element.
     fn concatCallableOwn(self: *Parser, ref: CallableRef, key: heap.Key) Error!?LocatedProperty {
         const owner: ?heap.Ref = blk: {
+            if (isClassCallable(ref)) break :blk (try self.classRecord(ref)).properties;
+            if (isBoundFunction(ref)) break :blk (try self.boundFunction(ref)).properties;
+            if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| break :blk self.state.function_owners[@backingInt(op)];
             if (ref.epoch != 0) {
                 _ = try self.getClosure(ref);
                 break :blk self.callable_properties[ref.index];
@@ -9761,7 +10029,11 @@ const Parser = struct {
     fn arrayCallbacks(self: *Parser, receiver: heap.Ref, method: ArrayMember, length: u32, args: []const Value) Error!Value {
         if (args.len == 0 or args[0] != .callable) return self.raiseNative(.TypeError);
         const ref = args[0].callable;
-        if (ref.epoch != 0) _ = try self.getClosure(ref);
+        if (ref.epoch != 0) {
+            if (isBoundFunction(ref)) {
+                _ = try self.boundFunction(ref);
+            } else _ = try self.getClosure(ref);
+        }
         const reducing = method == .reduce or method == .reduceRight;
         const backward = method == .reduceRight or method == .findLast or method == .findLastIndex;
         const visits_holes = method == .find or method == .findIndex or method == .findLast or method == .findLastIndex;
@@ -9886,6 +10158,24 @@ const Parser = struct {
                 const name = try self.advance();
                 break :blk try optionalPropertyIdentifier(name);
             } else try self.nextPropertyKey(active);
+            if (active and receiver == .callable and !self.parser_dom_syntax and
+                (isBoundFunction(receiver.callable) or receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
+                    (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
+                    (self.state.function_owners[@backingInt(FunctionOp.proto)] != null and
+                        (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))))))
+            {
+                const method = try self.ordinaryCallableMember(receiver.callable, key, false);
+                if (try self.eat(.lparen)) {
+                    var storage: [max_args]Value = undefined;
+                    const args = try self.callArgs(&storage, true);
+                    if (method != .callable) return self.raiseNative(.TypeError);
+                    receiver = try self.callFunction(method.callable, args, receiver);
+                } else {
+                    this_value = .{ .value = receiver };
+                    receiver = method;
+                }
+                continue;
+            }
             if (active and (receiver == .symbol or (receiver == .callable and receiver.callable.methodAs(SymbolOp, CallableRef.symbol_native_base) != null and
                 !(key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"))))))
             {
@@ -11014,6 +11304,8 @@ const Parser = struct {
                 return self.valuePostfix(try self.reflectNamespace(), true);
             if (std.meta.stringToEnum(CollectionKind, initial)) |kind|
                 return self.valuePostfix(collectionIntrinsic(kind.constructor()), true);
+            if (std.mem.eql(u8, initial, "Function") and !self.parser_dom_syntax)
+                return self.valuePostfix(FunctionOp.callable(.ctor), true);
             if (std.mem.eql(u8, initial, "Iterator")) return self.valuePostfix(iteratorCallable(.ctor), true);
             if (std.mem.eql(u8, initial, "DisposableStack")) return self.valuePostfix(disposalCallable(.ctor), true);
             const ctor: ?ObjectIntrinsic = if (std.mem.eql(u8, initial, "Object")) .Object else if (std.mem.eql(u8, initial, "Array")) .Array else null;

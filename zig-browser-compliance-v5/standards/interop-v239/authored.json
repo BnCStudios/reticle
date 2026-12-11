@@ -1,0 +1,282 @@
+[
+  {
+    "name": "bound first receiver and ordered prefix across an alias and rebind",
+    "source": "\nconst bind=Function.prototype.bind;\nfunction f(a,b,c){return this.label+a+b+c;}\nconst first=bind.call(f,{label:'A'},'1');\nconst second=first.bind({label:'B'},'2');\nassert.sameValue(second('3'),'A123');\nassert.sameValue(second.length,1);\nassert.sameValue(second.name,'bound bound f');\nassert.sameValue(second.hasOwnProperty('prototype'),false);\nassert.sameValue(Object.getPrototypeOf(second),Function.prototype);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound first receiver and ordered prefix across an alias and rebind",
+    "source": "\"use strict\";\n\nconst bind=Function.prototype.bind;\nfunction f(a,b,c){return this.label+a+b+c;}\nconst first=bind.call(f,{label:'A'},'1');\nconst second=first.bind({label:'B'},'2');\nassert.sameValue(second('3'),'A123');\nassert.sameValue(second.length,1);\nassert.sameValue(second.name,'bound bound f');\nassert.sameValue(second.hasOwnProperty('prototype'),false);\nassert.sameValue(Object.getPrototypeOf(second),Function.prototype);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound metadata is one live Get each with original callable receiver",
+    "source": "\nfunction f(a,b){}\nlet log='';\nObject.defineProperty(f,'length',{get(){if(this===f)log+='L';return 2.8;}});\nObject.defineProperty(f,'name',{get(){if(this===f)log+='N';return 'n';}});\nconst b=f.bind(null,12);\nassert.sameValue(log,'LN');\nassert.sameValue(b.length,1);\nassert.sameValue(b.name,'bound n');\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound metadata is one live Get each with original callable receiver",
+    "source": "\"use strict\";\n\nfunction f(a,b){}\nlet log='';\nObject.defineProperty(f,'length',{get(){if(this===f)log+='L';return 2.8;}});\nObject.defineProperty(f,'name',{get(){if(this===f)log+='N';return 'n';}});\nconst b=f.bind(null,12);\nassert.sameValue(log,'LN');\nassert.sameValue(b.length,1);\nassert.sameValue(b.name,'bound n');\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "constructor ignores stored this, rebind prefixes before live and preserves prototype",
+    "source": "\nfunction C(a,b,c){this.label=a+b+c;}\nconst receiver={};\nconst b=C.bind(receiver,'a').bind(null,'b');\nconst x=new b('c');\nassert.sameValue(x.label,'abc');\nassert.sameValue(receiver.label,undefined);\nassert.sameValue(x instanceof C,true);\nassert.sameValue(x instanceof b,true);\nassert.sameValue(Object.getPrototypeOf(x),C.prototype);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "constructor ignores stored this, rebind prefixes before live and preserves prototype",
+    "source": "\"use strict\";\n\nfunction C(a,b,c){this.label=a+b+c;}\nconst receiver={};\nconst b=C.bind(receiver,'a').bind(null,'b');\nconst x=new b('c');\nassert.sameValue(x.label,'abc');\nassert.sameValue(receiver.label,undefined);\nassert.sameValue(x instanceof C,true);\nassert.sameValue(x instanceof b,true);\nassert.sameValue(Object.getPrototypeOf(x),C.prototype);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "inherited bind, call, and caller accessor use actual descriptor receiver",
+    "source": "\nfunction f(){}\nconst b=f.bind(null);\nconst saved=b.call;\nObject.defineProperty(Function.prototype,'call',{get(){return this===b ? 12 : 0;}});\nassert.sameValue(b.call,12);\nassert.sameValue(f.call,0);\nassert.sameValue(typeof saved,'function');\nassert.throws(TypeError,()=>b.caller);\nassert.throws(TypeError,()=>{b.arguments=1;});\nassert.sameValue(b.hasOwnProperty('caller'),false);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "inherited bind, call, and caller accessor use actual descriptor receiver",
+    "source": "\"use strict\";\n\nfunction f(){}\nconst b=f.bind(null);\nconst saved=b.call;\nObject.defineProperty(Function.prototype,'call',{get(){return this===b ? 12 : 0;}});\nassert.sameValue(b.call,12);\nassert.sameValue(f.call,0);\nassert.sameValue(typeof saved,'function');\nassert.throws(TypeError,()=>b.caller);\nassert.throws(TypeError,()=>{b.arguments=1;});\nassert.sameValue(b.hasOwnProperty('caller'),false);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "Function native source held, not an Object.prototype fallback",
+    "source": "\nfunction f(){}const b=f.bind(null);\nassert.sameValue(Object.prototype.toString.call(b),'[object Function]');\nassert.sameValue(typeof b.toString(),'string');\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "Function native source held, not an Object.prototype fallback",
+    "source": "\"use strict\";\n\nfunction f(){}const b=f.bind(null);\nassert.sameValue(Object.prototype.toString.call(b),'[object Function]');\nassert.sameValue(typeof b.toString(),'string');\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "bound arrow still not constructable",
+    "source": "\nconst b=(()=>42).bind({value:0});\nassert.sameValue(b(),42);\nassert.throws(TypeError,()=>{new b();});\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "bound arrow still not constructable",
+    "source": "\"use strict\";\n\nconst b=(()=>42).bind({value:0});\nassert.sameValue(b(),42);\nassert.throws(TypeError,()=>{new b();});\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "argument ceiling is a hold, not a truncated invocation",
+    "source": "\nfunction all(){return arguments.length;}\nconst b=all.bind(null,1,2,3,4,5,6,7);\nassert.sameValue(b(8,9),9);\n",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "ArgumentLimit",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "argument ceiling is a hold, not a truncated invocation",
+    "source": "\"use strict\";\n\nfunction all(){return arguments.length;}\nconst b=all.bind(null,1,2,3,4,5,6,7);\nassert.sameValue(b(8,9),9);\n",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": "ArgumentLimit",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]

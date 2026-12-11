@@ -1,0 +1,1200 @@
+{
+  "scope": "Integrated VM plus independent parser-writer View helper, exact re-execution of all credited new modes",
+  "source_sha256": "cd5e2d4d06efdf5fdf5027e9438e174116f064ed6dee87d38ab1cebddf65b951",
+  "binary_sha256": "61391eb81bc4783a2ef6a830ae4c296fbc377f5baec8d0616dcd23ed2b454454",
+  "test262_source_commit": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "files": 85,
+  "modes": 170,
+  "results": [
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-0-1.js",
+      "strict": false,
+      "blob": "6a5c1ec34663e4c3762fb38a331ae70bc0ff4cd9",
+      "source_sha256": "b09a2b95debbe40997f9f641ee15866d2d3c21a281e7e7ba3c40de7912564e33",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-0-1.js",
+      "strict": true,
+      "blob": "6a5c1ec34663e4c3762fb38a331ae70bc0ff4cd9",
+      "source_sha256": "b09a2b95debbe40997f9f641ee15866d2d3c21a281e7e7ba3c40de7912564e33",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-10-1.js",
+      "strict": false,
+      "blob": "757d27d50b08ffd0e23f65874b84b60c8ba4b90d",
+      "source_sha256": "ae0568623ae85ea2b6c9e81a39c003beb36bc4d5ea44baf1076e1395434a61fd",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-10-1.js",
+      "strict": true,
+      "blob": "757d27d50b08ffd0e23f65874b84b60c8ba4b90d",
+      "source_sha256": "ae0568623ae85ea2b6c9e81a39c003beb36bc4d5ea44baf1076e1395434a61fd",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-11-1.js",
+      "strict": false,
+      "blob": "cc302b88d06215896ff95811d8c1cfce32a5127c",
+      "source_sha256": "c3a47986c7c092c79572770bafc533d6dc7c3acef180926ec6c4e5e498c4726d",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-11-1.js",
+      "strict": true,
+      "blob": "cc302b88d06215896ff95811d8c1cfce32a5127c",
+      "source_sha256": "c3a47986c7c092c79572770bafc533d6dc7c3acef180926ec6c4e5e498c4726d",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-16-1.js",
+      "strict": false,
+      "blob": "ddec313c683671058d68247025c5cbaf267788e5",
+      "source_sha256": "c66792cf827994631697a63aa7a2250ac164f7ad3072c2566405de5a01f8af95",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-16-1.js",
+      "strict": true,
+      "blob": "ddec313c683671058d68247025c5cbaf267788e5",
+      "source_sha256": "c66792cf827994631697a63aa7a2250ac164f7ad3072c2566405de5a01f8af95",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-16-2.js",
+      "strict": false,
+      "blob": "2bb3449a64f75412ac7dcf83b837ad947a358254",
+      "source_sha256": "03a28c82120f4a5eef74c39055342eae7a105e85281cf133b6f5a08eb066f35c",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-16-2.js",
+      "strict": true,
+      "blob": "2bb3449a64f75412ac7dcf83b837ad947a358254",
+      "source_sha256": "03a28c82120f4a5eef74c39055342eae7a105e85281cf133b6f5a08eb066f35c",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-10.js",
+      "strict": false,
+      "blob": "d351a8085961b98c9dac0615fac9b8a58cb2684a",
+      "source_sha256": "f71cfcc9ebf9a8dc4b2716ee239e9899ad7b2e0bc201722a88180961daec06d7",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-10.js",
+      "strict": true,
+      "blob": "d351a8085961b98c9dac0615fac9b8a58cb2684a",
+      "source_sha256": "f71cfcc9ebf9a8dc4b2716ee239e9899ad7b2e0bc201722a88180961daec06d7",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-11.js",
+      "strict": false,
+      "blob": "cb8b5bb005a76efaf56612db9445fe05dbff3db5",
+      "source_sha256": "95f1bf319caa998a379a9a642e45f7699cfa76821691a83c500315934239b64b",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-11.js",
+      "strict": true,
+      "blob": "cb8b5bb005a76efaf56612db9445fe05dbff3db5",
+      "source_sha256": "95f1bf319caa998a379a9a642e45f7699cfa76821691a83c500315934239b64b",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-12.js",
+      "strict": false,
+      "blob": "bb5299cb69226101a77f2d6ed7faea40faa76f0b",
+      "source_sha256": "6cba318db4c2dfccaba39a8334de2b8f4d750dec733a755e4fc6ab9f7b55a5fb",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-12.js",
+      "strict": true,
+      "blob": "bb5299cb69226101a77f2d6ed7faea40faa76f0b",
+      "source_sha256": "6cba318db4c2dfccaba39a8334de2b8f4d750dec733a755e4fc6ab9f7b55a5fb",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-13.js",
+      "strict": false,
+      "blob": "8e99cd6f6caeb7f654c13052cc45350a94c9601b",
+      "source_sha256": "52ba9b66e9f6d09a0daa4d72ab2175d80ae2088b9a2de5cea6393c45bb7e2513",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-13.js",
+      "strict": true,
+      "blob": "8e99cd6f6caeb7f654c13052cc45350a94c9601b",
+      "source_sha256": "52ba9b66e9f6d09a0daa4d72ab2175d80ae2088b9a2de5cea6393c45bb7e2513",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-14.js",
+      "strict": false,
+      "blob": "48710b1df86fd2edafcdaded8a50b716bc961e69",
+      "source_sha256": "23f40347656c4ab9c74596d54de8a20e1c33e2aca19e2f511fb07979ff4b06ae",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-14.js",
+      "strict": true,
+      "blob": "48710b1df86fd2edafcdaded8a50b716bc961e69",
+      "source_sha256": "23f40347656c4ab9c74596d54de8a20e1c33e2aca19e2f511fb07979ff4b06ae",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-15.js",
+      "strict": false,
+      "blob": "83c763a9575d05eb1739c6cec9704e9923ab72b5",
+      "source_sha256": "1b1723872541fe017c7fb54a76f5c395415bd6442329b96c4a887be4bfd1f46f",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-15.js",
+      "strict": true,
+      "blob": "83c763a9575d05eb1739c6cec9704e9923ab72b5",
+      "source_sha256": "1b1723872541fe017c7fb54a76f5c395415bd6442329b96c4a887be4bfd1f46f",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-2.js",
+      "strict": false,
+      "blob": "83f9770a8838ebd9d739b840ae1854af6d5c2085",
+      "source_sha256": "e8bc3ba1c0c64550de41135d824359a4248f293427e48774a861e7312f0ec645",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-2-2.js",
+      "strict": true,
+      "blob": "83f9770a8838ebd9d739b840ae1854af6d5c2085",
+      "source_sha256": "e8bc3ba1c0c64550de41135d824359a4248f293427e48774a861e7312f0ec645",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-20-2.js",
+      "strict": false,
+      "blob": "ce141fdab658830d1d95b3c035311e35312c72da",
+      "source_sha256": "88ce23aa1474c119e6e7a7b1553e19d707695c63e7f0ff497e8b731e2337737d",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-20-2.js",
+      "strict": true,
+      "blob": "ce141fdab658830d1d95b3c035311e35312c72da",
+      "source_sha256": "88ce23aa1474c119e6e7a7b1553e19d707695c63e7f0ff497e8b731e2337737d",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-20-3.js",
+      "strict": false,
+      "blob": "b3f830dbb57bf6a668daa7f115974bc304c0c4be",
+      "source_sha256": "c7a10c346ebc0b509d020ba89150b7291bc72496242d0e310db1f6dc1fed93cb",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-20-3.js",
+      "strict": true,
+      "blob": "b3f830dbb57bf6a668daa7f115974bc304c0c4be",
+      "source_sha256": "c7a10c346ebc0b509d020ba89150b7291bc72496242d0e310db1f6dc1fed93cb",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-21-2.js",
+      "strict": false,
+      "blob": "2d7c5dfcaf67733233d01bfc03cf14aebc41159d",
+      "source_sha256": "cb0221aa79c657c32f58bf537c547f2885c663a5607aa0083b215da6c8e49abe",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-21-2.js",
+      "strict": true,
+      "blob": "2d7c5dfcaf67733233d01bfc03cf14aebc41159d",
+      "source_sha256": "cb0221aa79c657c32f58bf537c547f2885c663a5607aa0083b215da6c8e49abe",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-21-3.js",
+      "strict": false,
+      "blob": "34bf7d6f21e169f83231305b78b6ecb331a57f3f",
+      "source_sha256": "5cd585d795f40c3f1f98652b812d598c41baa739dbf972f2f5d99b3f3ca36488",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-21-3.js",
+      "strict": true,
+      "blob": "34bf7d6f21e169f83231305b78b6ecb331a57f3f",
+      "source_sha256": "5cd585d795f40c3f1f98652b812d598c41baa739dbf972f2f5d99b3f3ca36488",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-3-1.js",
+      "strict": false,
+      "blob": "f6aab4e45044832e83011578df71a4db381f8776",
+      "source_sha256": "2067a59bac45087ff99c7394193645ea8ef09c744377c9947910c4f612ed8e77",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-3-1.js",
+      "strict": true,
+      "blob": "f6aab4e45044832e83011578df71a4db381f8776",
+      "source_sha256": "2067a59bac45087ff99c7394193645ea8ef09c744377c9947910c4f612ed8e77",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-1.js",
+      "strict": false,
+      "blob": "5a242739922129dc3a4b7c2715389f581f5b5293",
+      "source_sha256": "15b8f2ba7a393b645baa2825e2db34f129d768804019431f3e7ae2c0e459a9d7",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-1.js",
+      "strict": true,
+      "blob": "5a242739922129dc3a4b7c2715389f581f5b5293",
+      "source_sha256": "15b8f2ba7a393b645baa2825e2db34f129d768804019431f3e7ae2c0e459a9d7",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-10.js",
+      "strict": false,
+      "blob": "7d46c866edd5f2c73dc47a2ba9981bf5c89886ac",
+      "source_sha256": "f879d38627087bca4a6ad4b4fd06cf1fdc67e15ae10d525fe75e0692c4536a60",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-10.js",
+      "strict": true,
+      "blob": "7d46c866edd5f2c73dc47a2ba9981bf5c89886ac",
+      "source_sha256": "f879d38627087bca4a6ad4b4fd06cf1fdc67e15ae10d525fe75e0692c4536a60",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-11.js",
+      "strict": false,
+      "blob": "3febd3790f5d448ad19019e3750260c0b724ebdb",
+      "source_sha256": "b53832adc6689e49850c14fac7274f5f766474653b200ee833ee22ab1c393d0e",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-11.js",
+      "strict": true,
+      "blob": "3febd3790f5d448ad19019e3750260c0b724ebdb",
+      "source_sha256": "b53832adc6689e49850c14fac7274f5f766474653b200ee833ee22ab1c393d0e",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-12.js",
+      "strict": false,
+      "blob": "8ac9fab502ab2c6863cba749799210360872860b",
+      "source_sha256": "d83bb2cd8e297870ed0d735d651c99ab92c96cba41555c48ec378e802c449fea",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-12.js",
+      "strict": true,
+      "blob": "8ac9fab502ab2c6863cba749799210360872860b",
+      "source_sha256": "d83bb2cd8e297870ed0d735d651c99ab92c96cba41555c48ec378e802c449fea",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-2.js",
+      "strict": false,
+      "blob": "b770d4876ea03d87c20ac0a022ad6e16febf6fbe",
+      "source_sha256": "c5b87972f6fe5729a8bd5afa92fda72a1eac546774a14124251b5f3368c7e6cd",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-2.js",
+      "strict": true,
+      "blob": "b770d4876ea03d87c20ac0a022ad6e16febf6fbe",
+      "source_sha256": "c5b87972f6fe5729a8bd5afa92fda72a1eac546774a14124251b5f3368c7e6cd",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-3.js",
+      "strict": false,
+      "blob": "ea79e26d2170719b3fed071271a9a8757973d8d6",
+      "source_sha256": "abf3dfe8e68ca6888c9d7b2c1ca1af6401a4b4c5ac6490e0dac9c8e7d3645544",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-3.js",
+      "strict": true,
+      "blob": "ea79e26d2170719b3fed071271a9a8757973d8d6",
+      "source_sha256": "abf3dfe8e68ca6888c9d7b2c1ca1af6401a4b4c5ac6490e0dac9c8e7d3645544",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-4.js",
+      "strict": false,
+      "blob": "f1c1bdb024a339fbd70c93e8bf94386f5695496c",
+      "source_sha256": "83150e544c623296569b28005a8eb577d24e3421e26b33395eefe7a308a4b1b9",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-4.js",
+      "strict": true,
+      "blob": "f1c1bdb024a339fbd70c93e8bf94386f5695496c",
+      "source_sha256": "83150e544c623296569b28005a8eb577d24e3421e26b33395eefe7a308a4b1b9",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-5.js",
+      "strict": false,
+      "blob": "4f12d470a40d00db922d5b3bb7630a6c7139ff06",
+      "source_sha256": "ecc957003d642082297d7e7c24341a7a2ea976d954de78edc1cfc70b773d1941",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-5.js",
+      "strict": true,
+      "blob": "4f12d470a40d00db922d5b3bb7630a6c7139ff06",
+      "source_sha256": "ecc957003d642082297d7e7c24341a7a2ea976d954de78edc1cfc70b773d1941",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-6.js",
+      "strict": false,
+      "blob": "d327415301dc3f5e5fa3494ac5083ae75914b393",
+      "source_sha256": "6b8bdb216941330ddd112fe33151d464d16a0297a05e2a68aef91164edfb0864",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-6.js",
+      "strict": true,
+      "blob": "d327415301dc3f5e5fa3494ac5083ae75914b393",
+      "source_sha256": "6b8bdb216941330ddd112fe33151d464d16a0297a05e2a68aef91164edfb0864",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-7.js",
+      "strict": false,
+      "blob": "a5037a2f49d484847343160cf6e4fad667a25222",
+      "source_sha256": "6b53fdedad3dc05f9c6c62e4ba058999ac5971089b8ab862895b05a49d8ef770",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-7.js",
+      "strict": true,
+      "blob": "a5037a2f49d484847343160cf6e4fad667a25222",
+      "source_sha256": "6b53fdedad3dc05f9c6c62e4ba058999ac5971089b8ab862895b05a49d8ef770",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-8.js",
+      "strict": false,
+      "blob": "8ccd3143fd575e6e416902cd1055c89d531dfbe7",
+      "source_sha256": "9198303d3ef898f9077005581026153103ac79b9fbded93399b1d51e3208c808",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-8.js",
+      "strict": true,
+      "blob": "8ccd3143fd575e6e416902cd1055c89d531dfbe7",
+      "source_sha256": "9198303d3ef898f9077005581026153103ac79b9fbded93399b1d51e3208c808",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-9.js",
+      "strict": false,
+      "blob": "6f2465005c1fb8b5fe8e7afb4f6f355d55e29374",
+      "source_sha256": "10d805f12df1ba5998ee35a1692fd845c5a74454a6fd1f0e44f28c6052e0d83b",
+      "assertions": 2
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-6-9.js",
+      "strict": true,
+      "blob": "6f2465005c1fb8b5fe8e7afb4f6f355d55e29374",
+      "source_sha256": "10d805f12df1ba5998ee35a1692fd845c5a74454a6fd1f0e44f28c6052e0d83b",
+      "assertions": 2
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-8-1.js",
+      "strict": false,
+      "blob": "71eda47c4b18da09ebb9c980bd1fddef03648bdb",
+      "source_sha256": "2fde9acb6efd98545704527e3b9253d4352c4d0566d1506956b7fa0e00f95eeb",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-8-1.js",
+      "strict": true,
+      "blob": "71eda47c4b18da09ebb9c980bd1fddef03648bdb",
+      "source_sha256": "2fde9acb6efd98545704527e3b9253d4352c4d0566d1506956b7fa0e00f95eeb",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-8-2.js",
+      "strict": false,
+      "blob": "7edffd174ca3287f9734a00104dd85ccb0ca06b8",
+      "source_sha256": "a6e91ea2802babd95807dff884e4bd85da2ab1a80660389d014a3b7fc162cdab",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-8-2.js",
+      "strict": true,
+      "blob": "7edffd174ca3287f9734a00104dd85ccb0ca06b8",
+      "source_sha256": "a6e91ea2802babd95807dff884e4bd85da2ab1a80660389d014a3b7fc162cdab",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-9-1.js",
+      "strict": false,
+      "blob": "b2e9a05b66231539eba91c0f4776f1b5c2974ce1",
+      "source_sha256": "77dba70f1cb683fed5095ec5342d2cfdc7a1eb7d52eaa5147ffcefee0dc056fc",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-9-1.js",
+      "strict": true,
+      "blob": "b2e9a05b66231539eba91c0f4776f1b5c2974ce1",
+      "source_sha256": "77dba70f1cb683fed5095ec5342d2cfdc7a1eb7d52eaa5147ffcefee0dc056fc",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-9-2.js",
+      "strict": false,
+      "blob": "e8f93ad8daa2826300e25421c0892312fad9d1ab",
+      "source_sha256": "024573978e311f6e859bc81728f1fba2a397d6835a9e4f409b7622c88e5de9d2",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5-9-2.js",
+      "strict": true,
+      "blob": "e8f93ad8daa2826300e25421c0892312fad9d1ab",
+      "source_sha256": "024573978e311f6e859bc81728f1fba2a397d6835a9e4f409b7622c88e5de9d2",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-1.js",
+      "strict": false,
+      "blob": "d29e6ada97693b76a53587745e097127a88b032d",
+      "source_sha256": "4b8b95cad487496cc12651b34416cecd8ee7bf2cc59e53107413ef36cf8c973c",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-1.js",
+      "strict": true,
+      "blob": "d29e6ada97693b76a53587745e097127a88b032d",
+      "source_sha256": "4b8b95cad487496cc12651b34416cecd8ee7bf2cc59e53107413ef36cf8c973c",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-10.js",
+      "strict": false,
+      "blob": "48116b915ade7154af2b9353fd76c969c808a7f0",
+      "source_sha256": "557047aaa3736134a170e895172bfdfed909cb9fc35b3060f50cebff8541d3d1",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-10.js",
+      "strict": true,
+      "blob": "48116b915ade7154af2b9353fd76c969c808a7f0",
+      "source_sha256": "557047aaa3736134a170e895172bfdfed909cb9fc35b3060f50cebff8541d3d1",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-11.js",
+      "strict": false,
+      "blob": "5f9e6167e9e427cfc8a2d837a7366f7e104b7b9c",
+      "source_sha256": "fbd6757e1c411553f387be8fe88407e2bf71b662b884c0d0556fee128b365c66",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-11.js",
+      "strict": true,
+      "blob": "5f9e6167e9e427cfc8a2d837a7366f7e104b7b9c",
+      "source_sha256": "fbd6757e1c411553f387be8fe88407e2bf71b662b884c0d0556fee128b365c66",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-12.js",
+      "strict": false,
+      "blob": "c2ac2a3dd2286b40a97d990cd34f2019868af332",
+      "source_sha256": "d1f10e3173c57d250ebfd9c65bf3e5a2e174ba361dcfe15f105395175d10cbf8",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-12.js",
+      "strict": true,
+      "blob": "c2ac2a3dd2286b40a97d990cd34f2019868af332",
+      "source_sha256": "d1f10e3173c57d250ebfd9c65bf3e5a2e174ba361dcfe15f105395175d10cbf8",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-13.js",
+      "strict": false,
+      "blob": "5bf79256557515bed195654d2b1e12b0bae18e41",
+      "source_sha256": "f0a98dfd494b01bc8052bc6a8c89ea5996c63acd134573c1bd581d3c28056932",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-13.js",
+      "strict": true,
+      "blob": "5bf79256557515bed195654d2b1e12b0bae18e41",
+      "source_sha256": "f0a98dfd494b01bc8052bc6a8c89ea5996c63acd134573c1bd581d3c28056932",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-14.js",
+      "strict": false,
+      "blob": "8090b28f309b3834d34f89c72fef0b644bc397c4",
+      "source_sha256": "b60c999981080abb774f9334ccf469a3ae459269686772083aa06ef4df6567aa",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-14.js",
+      "strict": true,
+      "blob": "8090b28f309b3834d34f89c72fef0b644bc397c4",
+      "source_sha256": "b60c999981080abb774f9334ccf469a3ae459269686772083aa06ef4df6567aa",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-15.js",
+      "strict": false,
+      "blob": "d10b5a53bedd9ee0fe7cd0c5506cb8099ec8e2f3",
+      "source_sha256": "1ba68be815ca80b1efc56ab1353b9098d8985933a73fc2a1c2fe4a907f38bfac",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-15.js",
+      "strict": true,
+      "blob": "d10b5a53bedd9ee0fe7cd0c5506cb8099ec8e2f3",
+      "source_sha256": "1ba68be815ca80b1efc56ab1353b9098d8985933a73fc2a1c2fe4a907f38bfac",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-2.js",
+      "strict": false,
+      "blob": "77ad477162a22af0029d8b60377b7e827389bc90",
+      "source_sha256": "ba0267b70773376e1e6a8e7832cfecd6b7c9c7e2d351186bbfe6d81458015feb",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-2.js",
+      "strict": true,
+      "blob": "77ad477162a22af0029d8b60377b7e827389bc90",
+      "source_sha256": "ba0267b70773376e1e6a8e7832cfecd6b7c9c7e2d351186bbfe6d81458015feb",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-3.js",
+      "strict": false,
+      "blob": "138e22f6cb0263e67fd9e3e8d0ef26be84a35702",
+      "source_sha256": "0ec96d935cd80ded317fc1e420109bdc119333a6804aa3d859fc5ba1992a3824",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-3.js",
+      "strict": true,
+      "blob": "138e22f6cb0263e67fd9e3e8d0ef26be84a35702",
+      "source_sha256": "0ec96d935cd80ded317fc1e420109bdc119333a6804aa3d859fc5ba1992a3824",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-4.js",
+      "strict": false,
+      "blob": "c7575ddc387d221b783b2d6a2dc5b01788e0695e",
+      "source_sha256": "95f57a9d5e37927eedab9fec9f79dfb1b55560680fdcd13f63317a94d266f228",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-4.js",
+      "strict": true,
+      "blob": "c7575ddc387d221b783b2d6a2dc5b01788e0695e",
+      "source_sha256": "95f57a9d5e37927eedab9fec9f79dfb1b55560680fdcd13f63317a94d266f228",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-5.js",
+      "strict": false,
+      "blob": "40f2188b484efe0d3b32bcb1f993770539a5b401",
+      "source_sha256": "883a936fe58b2ff620ed6211237578ed8dac19bca28b7f03a4786d41c0d07be1",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-5.js",
+      "strict": true,
+      "blob": "40f2188b484efe0d3b32bcb1f993770539a5b401",
+      "source_sha256": "883a936fe58b2ff620ed6211237578ed8dac19bca28b7f03a4786d41c0d07be1",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-6.js",
+      "strict": false,
+      "blob": "4188a07b6f99ce202f79cf7fcd5f816c67dd8ad4",
+      "source_sha256": "1ba4402436222e59d894982f060897df9644ad44642302ae2388a8a60bd39789",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-6.js",
+      "strict": true,
+      "blob": "4188a07b6f99ce202f79cf7fcd5f816c67dd8ad4",
+      "source_sha256": "1ba4402436222e59d894982f060897df9644ad44642302ae2388a8a60bd39789",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-7.js",
+      "strict": false,
+      "blob": "a541eaaadc92ed69fb05b5fe884f0ec1a6220d8c",
+      "source_sha256": "de9b9902e1f36a03e62f43ad9fcf45563163cfffa1e740d45dee1ea8dd1994f6",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-7.js",
+      "strict": true,
+      "blob": "a541eaaadc92ed69fb05b5fe884f0ec1a6220d8c",
+      "source_sha256": "de9b9902e1f36a03e62f43ad9fcf45563163cfffa1e740d45dee1ea8dd1994f6",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-8.js",
+      "strict": false,
+      "blob": "405ece18fa28d68ab1d538ca002011c4017f529e",
+      "source_sha256": "3cc6c8555c751f05e0c2e0a349dd5524d56b9cb34e14f76e624bb1351f59cb19",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-8.js",
+      "strict": true,
+      "blob": "405ece18fa28d68ab1d538ca002011c4017f529e",
+      "source_sha256": "3cc6c8555c751f05e0c2e0a349dd5524d56b9cb34e14f76e624bb1351f59cb19",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-9.js",
+      "strict": false,
+      "blob": "d3c13c4e48629ec04ffabcf9b8c8ea8d24cd9cd4",
+      "source_sha256": "6c2251c45579b2915e81bb9e750209d48cf4b03d26c92dd081002a61fd5f28a9",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.1-4-9.js",
+      "strict": true,
+      "blob": "d3c13c4e48629ec04ffabcf9b8c8ea8d24cd9cd4",
+      "source_sha256": "6c2251c45579b2915e81bb9e750209d48cf4b03d26c92dd081002a61fd5f28a9",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-1.js",
+      "strict": false,
+      "blob": "b71c21678274ad86d9bdd8b0e35ae3ce796ba962",
+      "source_sha256": "fd5f36ca5d44e671908ecfd73f675eef9d7b1154f9a60de7c960e2ef60554f5c",
+      "assertions": 4
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-1.js",
+      "strict": true,
+      "blob": "b71c21678274ad86d9bdd8b0e35ae3ce796ba962",
+      "source_sha256": "fd5f36ca5d44e671908ecfd73f675eef9d7b1154f9a60de7c960e2ef60554f5c",
+      "assertions": 4
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-10.js",
+      "strict": false,
+      "blob": "182b4bcec585520612b10be568a03519f4c86b34",
+      "source_sha256": "8b44468aaa7125aa9d0d95c68951fc87eefc5c56d6f257a3c97b3dee53ab76c4",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-10.js",
+      "strict": true,
+      "blob": "182b4bcec585520612b10be568a03519f4c86b34",
+      "source_sha256": "8b44468aaa7125aa9d0d95c68951fc87eefc5c56d6f257a3c97b3dee53ab76c4",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-11.js",
+      "strict": false,
+      "blob": "7588ba3c666e1351845fc8a372e64e86442a1519",
+      "source_sha256": "8f4a68e81c4100f8fc2daa889f9a8e5c59b2429c3c14f054fcc081c809c34310",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-11.js",
+      "strict": true,
+      "blob": "7588ba3c666e1351845fc8a372e64e86442a1519",
+      "source_sha256": "8f4a68e81c4100f8fc2daa889f9a8e5c59b2429c3c14f054fcc081c809c34310",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-12.js",
+      "strict": false,
+      "blob": "cc813fe58d02d619c7c30bc113a66edc01e75bf1",
+      "source_sha256": "f77c4fb91272c064ec8812f6e999ebf34ba757e0b8164279807734aca364862a",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-12.js",
+      "strict": true,
+      "blob": "cc813fe58d02d619c7c30bc113a66edc01e75bf1",
+      "source_sha256": "f77c4fb91272c064ec8812f6e999ebf34ba757e0b8164279807734aca364862a",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-13.js",
+      "strict": false,
+      "blob": "d31433b28aaa7c8c8779ee27e08cd4a496d84c22",
+      "source_sha256": "af6469b862a355e5bf9adc811005d7c70aa8414aa09c7a3d1ac9164bbdcbd0ba",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-13.js",
+      "strict": true,
+      "blob": "d31433b28aaa7c8c8779ee27e08cd4a496d84c22",
+      "source_sha256": "af6469b862a355e5bf9adc811005d7c70aa8414aa09c7a3d1ac9164bbdcbd0ba",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-14.js",
+      "strict": false,
+      "blob": "2650b236fb5762082d5d58dfa2e85a7329eb9e72",
+      "source_sha256": "c87bfeb08bc83c829258c804224605f3532dd4a24409d97e9290b114bf97b02e",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-14.js",
+      "strict": true,
+      "blob": "2650b236fb5762082d5d58dfa2e85a7329eb9e72",
+      "source_sha256": "c87bfeb08bc83c829258c804224605f3532dd4a24409d97e9290b114bf97b02e",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-2.js",
+      "strict": false,
+      "blob": "4109332f158a6c027c3645ef28b7abb2ce4fee37",
+      "source_sha256": "259ba1cd6308cce9cc0bfe1128a7d13f5bd6ae6fde1f95a37805ad90c7c4687d",
+      "assertions": 4
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-2.js",
+      "strict": true,
+      "blob": "4109332f158a6c027c3645ef28b7abb2ce4fee37",
+      "source_sha256": "259ba1cd6308cce9cc0bfe1128a7d13f5bd6ae6fde1f95a37805ad90c7c4687d",
+      "assertions": 4
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-3.js",
+      "strict": false,
+      "blob": "4e191f160f1aedd31a1b5feef86e6c4e1f35cec0",
+      "source_sha256": "a6f46fef155925f6bbb6babb57967275dd0c7fe01d38ad3624c68f9df9791663",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-3.js",
+      "strict": true,
+      "blob": "4e191f160f1aedd31a1b5feef86e6c4e1f35cec0",
+      "source_sha256": "a6f46fef155925f6bbb6babb57967275dd0c7fe01d38ad3624c68f9df9791663",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-4.js",
+      "strict": false,
+      "blob": "c668db2aceeb613517ac9b7ba2397a84151fcaa2",
+      "source_sha256": "1956de1f31f2a393f3ecfb4563e5c0568c69ca338d188a2d9f494f7f9f1f3b91",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-4.js",
+      "strict": true,
+      "blob": "c668db2aceeb613517ac9b7ba2397a84151fcaa2",
+      "source_sha256": "1956de1f31f2a393f3ecfb4563e5c0568c69ca338d188a2d9f494f7f9f1f3b91",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-6.js",
+      "strict": false,
+      "blob": "90fe291b08dab6c2cac19cfc2914749d848478fa",
+      "source_sha256": "0aac4c42adb44a3a7109bf8231fc7f23282956082227fbfc2fd78db56fa01714",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-6.js",
+      "strict": true,
+      "blob": "90fe291b08dab6c2cac19cfc2914749d848478fa",
+      "source_sha256": "0aac4c42adb44a3a7109bf8231fc7f23282956082227fbfc2fd78db56fa01714",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-7.js",
+      "strict": false,
+      "blob": "217c01c90126c25d846c95bb4f92d85a66290dc0",
+      "source_sha256": "83c4744c7bf0e569d816f14847f1762482fbbd6de49b226ef0a3e43333ea4740",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-7.js",
+      "strict": true,
+      "blob": "217c01c90126c25d846c95bb4f92d85a66290dc0",
+      "source_sha256": "83c4744c7bf0e569d816f14847f1762482fbbd6de49b226ef0a3e43333ea4740",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-8.js",
+      "strict": false,
+      "blob": "2dc27e06cfd138e022403d849dd77139a3f6e7e6",
+      "source_sha256": "0d755cacc3cd04a1a7fa0641f50f45cfe8bc8e2d0a6a56c0f1acd8b2a5cdf47a",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-8.js",
+      "strict": true,
+      "blob": "2dc27e06cfd138e022403d849dd77139a3f6e7e6",
+      "source_sha256": "0d755cacc3cd04a1a7fa0641f50f45cfe8bc8e2d0a6a56c0f1acd8b2a5cdf47a",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-9.js",
+      "strict": false,
+      "blob": "ff53ee6128f983a7633063301b7eb36105213a53",
+      "source_sha256": "f8a5899a9896678374465d85c9d65c85995fa85e1d95ab15113f4120607014b6",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/15.3.4.5.2-4-9.js",
+      "strict": true,
+      "blob": "ff53ee6128f983a7633063301b7eb36105213a53",
+      "source_sha256": "f8a5899a9896678374465d85c9d65c85995fa85e1d95ab15113f4120607014b6",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/BoundFunction_restricted-properties.js",
+      "strict": false,
+      "blob": "770022302489cc59cc81b97208ef679de3bca4a8",
+      "source_sha256": "9f930c869d9b8e00e6e480e0229fcfd18442242ccf850c81fa2b03f46ecb9729",
+      "assertions": 6
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/BoundFunction_restricted-properties.js",
+      "strict": true,
+      "blob": "770022302489cc59cc81b97208ef679de3bca4a8",
+      "source_sha256": "9f930c869d9b8e00e6e480e0229fcfd18442242ccf850c81fa2b03f46ecb9729",
+      "assertions": 6
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A1.js",
+      "strict": false,
+      "blob": "a0973e52b25926257d95ead1cf7ea631dd56633f",
+      "source_sha256": "5e0fe845001fe9751d4987e2c6213d77f10b8daaa41551ac2fb7b10175fe7b7d",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A1.js",
+      "strict": true,
+      "blob": "a0973e52b25926257d95ead1cf7ea631dd56633f",
+      "source_sha256": "5e0fe845001fe9751d4987e2c6213d77f10b8daaa41551ac2fb7b10175fe7b7d",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A13.js",
+      "strict": false,
+      "blob": "544b743a77ad7794e7522347c1404f6dd1bb7f8d",
+      "source_sha256": "99edb07ed22f97e28c24c9095fefd0dec012bf266dc53d9638f214d3058d21b1",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A13.js",
+      "strict": true,
+      "blob": "544b743a77ad7794e7522347c1404f6dd1bb7f8d",
+      "source_sha256": "99edb07ed22f97e28c24c9095fefd0dec012bf266dc53d9638f214d3058d21b1",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A14.js",
+      "strict": false,
+      "blob": "021c01e13a051893fd7a510a61dfc9dcca75a7c6",
+      "source_sha256": "3dea7e9048b21bab4775f9930c3aeb8bf47ed3c15619e4d78473f47dcf293f0a",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A14.js",
+      "strict": true,
+      "blob": "021c01e13a051893fd7a510a61dfc9dcca75a7c6",
+      "source_sha256": "3dea7e9048b21bab4775f9930c3aeb8bf47ed3c15619e4d78473f47dcf293f0a",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A15.js",
+      "strict": false,
+      "blob": "10858c2d646aa3e60acc58366d59c612cde868a0",
+      "source_sha256": "de1d81bcb5bbd32f56529ce11b4661cfbef737a62afc16f6dc4e52a7dc9d4c66",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A15.js",
+      "strict": true,
+      "blob": "10858c2d646aa3e60acc58366d59c612cde868a0",
+      "source_sha256": "de1d81bcb5bbd32f56529ce11b4661cfbef737a62afc16f6dc4e52a7dc9d4c66",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A2.js",
+      "strict": false,
+      "blob": "26c4607a62d6af1359b6048bff562091b990bae7",
+      "source_sha256": "0dd46b8f53715b5bb6dfbf0ffdf6440ae5da4fa209d7805d57fe3dc9990036e7",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/S15.3.4.5_A2.js",
+      "strict": true,
+      "blob": "26c4607a62d6af1359b6048bff562091b990bae7",
+      "source_sha256": "0dd46b8f53715b5bb6dfbf0ffdf6440ae5da4fa209d7805d57fe3dc9990036e7",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-length-exceeds-int32.js",
+      "strict": false,
+      "blob": "744628a6eb98b07a4ff58fe6503e5eac4c54b436",
+      "source_sha256": "685b02c797996fa0183f43e7a63e328e12906e1510545352169de1a79d6e466c",
+      "assertions": 2
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-length-exceeds-int32.js",
+      "strict": true,
+      "blob": "744628a6eb98b07a4ff58fe6503e5eac4c54b436",
+      "source_sha256": "685b02c797996fa0183f43e7a63e328e12906e1510545352169de1a79d6e466c",
+      "assertions": 2
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-length-prop-desc.js",
+      "strict": false,
+      "blob": "5b930bb365a62a42b405cf2942683af73e83f1c0",
+      "source_sha256": "6bdc06429babbc85abaee664a0672f41d3a249c6e13f77156d1eb27fd1f8217e",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-length-prop-desc.js",
+      "strict": true,
+      "blob": "5b930bb365a62a42b405cf2942683af73e83f1c0",
+      "source_sha256": "6bdc06429babbc85abaee664a0672f41d3a249c6e13f77156d1eb27fd1f8217e",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-length-remaining-args.js",
+      "strict": false,
+      "blob": "d2406b8ca9066c60b9bee1975290c71166b79c0f",
+      "source_sha256": "cd498c99e1400534a0b12e5db95c2d8e9bc8c56032f89716e9b6190e3ae1713b",
+      "assertions": 6
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-length-remaining-args.js",
+      "strict": true,
+      "blob": "d2406b8ca9066c60b9bee1975290c71166b79c0f",
+      "source_sha256": "cd498c99e1400534a0b12e5db95c2d8e9bc8c56032f89716e9b6190e3ae1713b",
+      "assertions": 6
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-name-chained.js",
+      "strict": false,
+      "blob": "2b8ce18d66333e1c06bd02b8a7c2c86527fc1110",
+      "source_sha256": "fefd6a9a8daee9990cb5eac4ff31d2b10e1108f3f05a821e88656d389667b54e",
+      "assertions": 4
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-name-chained.js",
+      "strict": true,
+      "blob": "2b8ce18d66333e1c06bd02b8a7c2c86527fc1110",
+      "source_sha256": "fefd6a9a8daee9990cb5eac4ff31d2b10e1108f3f05a821e88656d389667b54e",
+      "assertions": 4
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-name-error.js",
+      "strict": false,
+      "blob": "dc0a86b0bcfd0a881f83d09afc93515a23ee2c2d",
+      "source_sha256": "f2ddd71c22212f1134e73794c53efe79f91d8d443b8d3e34e98e484e174db8e3",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-name-error.js",
+      "strict": true,
+      "blob": "dc0a86b0bcfd0a881f83d09afc93515a23ee2c2d",
+      "source_sha256": "f2ddd71c22212f1134e73794c53efe79f91d8d443b8d3e34e98e484e174db8e3",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-name.js",
+      "strict": false,
+      "blob": "b69f8c655713dacc8f06c104f780230d1c399dfc",
+      "source_sha256": "a9d78345cd23aea975df095ff2d0936f643f742d05cbc6d5a36920443e218f17",
+      "assertions": 4
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/instance-name.js",
+      "strict": true,
+      "blob": "b69f8c655713dacc8f06c104f780230d1c399dfc",
+      "source_sha256": "a9d78345cd23aea975df095ff2d0936f643f742d05cbc6d5a36920443e218f17",
+      "assertions": 4
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/length.js",
+      "strict": false,
+      "blob": "65ca9973c54084f03fae55e85056f60222a47644",
+      "source_sha256": "a9ccb2cf15b97e57a02b474c7ef67d7ace1b33f308079af7f57922273b0bf964",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/length.js",
+      "strict": true,
+      "blob": "65ca9973c54084f03fae55e85056f60222a47644",
+      "source_sha256": "a9ccb2cf15b97e57a02b474c7ef67d7ace1b33f308079af7f57922273b0bf964",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/name.js",
+      "strict": false,
+      "blob": "8c49dbb2a56de5d4a0ab26aaf346c508a5742ed2",
+      "source_sha256": "784a7e99e5c7e4b9549960d6e3fa495a1281a30adf97fc8f379c4e6be1351d3e",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/bind/name.js",
+      "strict": true,
+      "blob": "8c49dbb2a56de5d4a0ab26aaf346c508a5742ed2",
+      "source_sha256": "784a7e99e5c7e4b9549960d6e3fa495a1281a30adf97fc8f379c4e6be1351d3e",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/apply/S15.3.4.3_A12.js",
+      "strict": false,
+      "blob": "13c21f3ed07db8fe09fa6b831d70711c598670ab",
+      "source_sha256": "421e25375561a9de13f8d92cd32ee8226c428128f4d7a7aa28c04ce52d7688a5",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/apply/S15.3.4.3_A12.js",
+      "strict": true,
+      "blob": "13c21f3ed07db8fe09fa6b831d70711c598670ab",
+      "source_sha256": "421e25375561a9de13f8d92cd32ee8226c428128f4d7a7aa28c04ce52d7688a5",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/apply/length.js",
+      "strict": false,
+      "blob": "1e264405dff887b96796767700f36973736795d2",
+      "source_sha256": "d225273905912c6a10701056e77a4664b1098a1fe029699b13e8768e3ef18eb3",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/apply/length.js",
+      "strict": true,
+      "blob": "1e264405dff887b96796767700f36973736795d2",
+      "source_sha256": "d225273905912c6a10701056e77a4664b1098a1fe029699b13e8768e3ef18eb3",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/apply/name.js",
+      "strict": false,
+      "blob": "3ada0789e386e3ba91d942b0eb031cc9bff43ef4",
+      "source_sha256": "198c41399e52bab5597320527c9ed9a62638eb4c7e693e881be832a879b58ca9",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/apply/name.js",
+      "strict": true,
+      "blob": "3ada0789e386e3ba91d942b0eb031cc9bff43ef4",
+      "source_sha256": "198c41399e52bab5597320527c9ed9a62638eb4c7e693e881be832a879b58ca9",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A10.js",
+      "strict": false,
+      "blob": "1e6fdf6042f90796e4be67fe62aa395ce5a6b9a5",
+      "source_sha256": "ce1c7ca2f07277b68687023a0f405f88da5c20b8558fa70af662efd6bf7351bf",
+      "assertions": 3
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A10.js",
+      "strict": true,
+      "blob": "1e6fdf6042f90796e4be67fe62aa395ce5a6b9a5",
+      "source_sha256": "ce1c7ca2f07277b68687023a0f405f88da5c20b8558fa70af662efd6bf7351bf",
+      "assertions": 3
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A12.js",
+      "strict": false,
+      "blob": "57e32fe8795ca20a459929a71943eff6a652ad75",
+      "source_sha256": "563fa8d6a9cdb72fa77e607825d4de365c0f7fa64a8cf06336e6ae5a14dc868e",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A12.js",
+      "strict": true,
+      "blob": "57e32fe8795ca20a459929a71943eff6a652ad75",
+      "source_sha256": "563fa8d6a9cdb72fa77e607825d4de365c0f7fa64a8cf06336e6ae5a14dc868e",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A13.js",
+      "strict": false,
+      "blob": "adbe505c2a0fad3ba7889eeea563bdf9101ffd30",
+      "source_sha256": "af65afd0c0650a970d042f9024b14924d25b1f609a19423c3499cd77c4468878",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A13.js",
+      "strict": true,
+      "blob": "adbe505c2a0fad3ba7889eeea563bdf9101ffd30",
+      "source_sha256": "af65afd0c0650a970d042f9024b14924d25b1f609a19423c3499cd77c4468878",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A14.js",
+      "strict": false,
+      "blob": "0461f03ba65b2bcbce34b2880b632101b5076565",
+      "source_sha256": "684af92f88f7e7bffb6dfabffb15a75ce7a0a76e71270e57ea77cbd0744112f5",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A14.js",
+      "strict": true,
+      "blob": "0461f03ba65b2bcbce34b2880b632101b5076565",
+      "source_sha256": "684af92f88f7e7bffb6dfabffb15a75ce7a0a76e71270e57ea77cbd0744112f5",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A15.js",
+      "strict": false,
+      "blob": "fa61fd5fcbf36306c9cb4e6bd26e68dc6b0a9d80",
+      "source_sha256": "ec40ccf8c6fcdde1b1d0fc90fe2cf3805b0107187e2d5b59e12e1ce2917f2c08",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A15.js",
+      "strict": true,
+      "blob": "fa61fd5fcbf36306c9cb4e6bd26e68dc6b0a9d80",
+      "source_sha256": "ec40ccf8c6fcdde1b1d0fc90fe2cf3805b0107187e2d5b59e12e1ce2917f2c08",
+      "assertions": 1
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A2_T1.js",
+      "strict": false,
+      "blob": "b9fb0e3ef9eb03286df1f5982f64eb30bf7ad5dd",
+      "source_sha256": "5bfe30bd2ebd8f1f268470a00b5a1b954a0d3d084d98a6464772cb7c00f7958c",
+      "assertions": 3
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/S15.3.4.4_A2_T1.js",
+      "strict": true,
+      "blob": "b9fb0e3ef9eb03286df1f5982f64eb30bf7ad5dd",
+      "source_sha256": "5bfe30bd2ebd8f1f268470a00b5a1b954a0d3d084d98a6464772cb7c00f7958c",
+      "assertions": 3
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/name.js",
+      "strict": false,
+      "blob": "40c7ace39ce68a667e2e65421157b190406c322e",
+      "source_sha256": "4fc65aeb0009dc5acfd67deb7b1ce07482fa14e77589fc0309b55e50f2882f88",
+      "assertions": 8
+    },
+    {
+      "path": "test/built-ins/Function/prototype/call/name.js",
+      "strict": true,
+      "blob": "40c7ace39ce68a667e2e65421157b190406c322e",
+      "source_sha256": "4fc65aeb0009dc5acfd67deb7b1ce07482fa14e77589fc0309b55e50f2882f88",
+      "assertions": 8
+    }
+  ]
+}

@@ -1,0 +1,274 @@
+[
+  {
+    "name": "multilevel actual ErrorData, inherited static, prototype and constructor",
+    "strict": false,
+    "previous": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "multilevel actual ErrorData, inherited static, prototype and constructor",
+    "strict": true,
+    "previous": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "actual message coercion then cause access with correct receiver",
+    "strict": false,
+    "previous": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "actual message coercion then cause access with correct receiver",
+    "strict": true,
+    "previous": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "AggregateError owns authentic errors and same leaf prototype",
+    "strict": false,
+    "previous": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "AggregateError owns authentic errors and same leaf prototype",
+    "strict": true,
+    "previous": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "SuppressedError owns genuine separate payload and inherited native identity",
+    "strict": false,
+    "previous": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "SuppressedError owns genuine separate payload and inherited native identity",
+    "strict": true,
+    "previous": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "native static inheritance uses real subclass receiver and live native descriptor",
+    "strict": false,
+    "previous": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "native static inheritance uses real subclass receiver and live native descriptor",
+    "strict": true,
+    "previous": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "DisposableStack multilevel actual brand survives method and move is base",
+    "strict": false,
+    "previous": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "DisposableStack multilevel actual brand survives method and move is base",
+    "strict": true,
+    "previous": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "constructor and ErrorData are distinct; thrown subclass identity preserved",
+    "strict": false,
+    "previous": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "constructor and ErrorData are distinct; thrown subclass identity preserved",
+    "strict": true,
+    "previous": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "unchanged": true
+  },
+  {
+    "name": "explicit derived constructor remains unsupported",
+    "strict": false,
+    "previous": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "candidate": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "unchanged": true
+  },
+  {
+    "name": "explicit derived constructor remains unsupported",
+    "strict": true,
+    "previous": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "candidate": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "unchanged": true
+  }
+]
