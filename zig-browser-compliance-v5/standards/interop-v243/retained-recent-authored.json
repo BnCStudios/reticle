@@ -1,0 +1,1262 @@
+[
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "multilevel actual ErrorData, inherited static, prototype and constructor",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "multilevel actual ErrorData, inherited static, prototype and constructor",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "actual message coercion then cause access with correct receiver",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "actual message coercion then cause access with correct receiver",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "AggregateError owns authentic errors and same leaf prototype",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "AggregateError owns authentic errors and same leaf prototype",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "SuppressedError owns genuine separate payload and inherited native identity",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "SuppressedError owns genuine separate payload and inherited native identity",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "native static inheritance uses real subclass receiver and live native descriptor",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "native static inheritance uses real subclass receiver and live native descriptor",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "DisposableStack multilevel actual brand survives method and move is base",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "DisposableStack multilevel actual brand survives method and move is base",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "constructor and ErrorData are distinct; thrown subclass identity preserved",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "constructor and ErrorData are distinct; thrown subclass identity preserved",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "explicit derived constructor remains unsupported",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "group": "browser-native-default-subclass-v269",
+    "name": "explicit derived constructor remains unsupported",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "bound first receiver and ordered prefix across an alias and rebind",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "bound first receiver and ordered prefix across an alias and rebind",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "bound metadata is one live Get each with original callable receiver",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "bound metadata is one live Get each with original callable receiver",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "constructor ignores stored this, rebind prefixes before live and preserves prototype",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "constructor ignores stored this, rebind prefixes before live and preserves prototype",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "inherited bind, call, and caller accessor use actual descriptor receiver",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "inherited bind, call, and caller accessor use actual descriptor receiver",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "Function native source held, not an Object.prototype fallback",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "Function native source held, not an Object.prototype fallback",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "bound arrow still not constructable",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "bound arrow still not constructable",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "argument ceiling is a hold, not a truncated invocation",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "group": "browser-real-bind-v237",
+    "name": "argument ceiling is a hold, not a truncated invocation",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "ArgumentLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "declaration preserves raw UTF-8 comments and real delimiters",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "declaration preserves raw UTF-8 comments and real delimiters",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "anonymous function keeps own source independent of inferred or rewritten name",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "anonymous function keeps own source independent of inferred or rewritten name",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "bare concise arrow excludes lookahead comment",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "bare concise arrow excludes lookahead comment",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "nested concise arrow ends at right paren",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "nested concise arrow ends at right paren",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "block arrow preserves inside braces",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "block arrow preserves inside braces",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "concise arrow template retains final backtick",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "concise arrow template retains final backtick",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "literal plain method exact span",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "literal plain method exact span",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "computed method uses original expression not evaluated key",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "computed method uses original expression not evaluated key",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "object getter captures get token with source comments",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "object getter captures get token with source comments",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "computed object setter captures set and original key expression",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "computed object setter captures set and original key expression",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "class declaration keeps all bytes including original heritage",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "class declaration keeps all bytes including original heritage",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "anonymous class and actual constructor source span",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "anonymous class and actual constructor source span",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "source code CRLF preserved verbatim",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "source code CRLF preserved verbatim",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "source code CR preserved verbatim",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "source code CR preserved verbatim",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "native representation is intrinsic identity, not configurable name",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "native representation is intrinsic identity, not configurable name",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "noncallable receiver raises genuine TypeError",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "noncallable receiver raises genuine TypeError",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "ordinary Object type tag remains distinct",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "ordinary Object type tag remains distinct",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "dynamic Function constructor stays held",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "dynamic Function constructor stays held",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "long source remains executable without requested conversion",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "long source remains executable without requested conversion",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "source copying respects full String limit",
+    "strict": false,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "StringLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "StringLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "group": "browser-function-source-v239",
+    "name": "source copying respects full String limit",
+    "strict": true,
+    "unchanged": true,
+    "baseline-harness": {
+      "error_name": "StringLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "StringLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]

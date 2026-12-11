@@ -1,0 +1,187 @@
+{
+  "scope": "Authored loopback diagnostic fixture; no Three.js original/frame parity or Web API admission.",
+  "renderer_sha256": "48ddb74914622a7fa960aca3a826a713bbf92565e526ad642bb628a29d6a5e5e",
+  "fixture": {
+    "css_path": "/fixture/style.css",
+    "css_sha256": "2676021c9570d916d75e0e19ec2a7fb8d9ea3402f95de6cb259bcd958045ef67",
+    "linked_html_sha256": "94c0b77f064d87165ff18f35686c2a354283c4ee5beb8874fc213014de7fd821",
+    "linked_rejected_html_sha256": "e470e5881c3b6931d6393779c34a6242382939237d57da2e56ffc12639e3523a"
+  },
+  "controls": {
+    "legacy_linked_script_refuses": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "zig-styled-browser: UnsupportedExternalStylesheet\n",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ]
+      ],
+      "generation": null,
+      "fills": {},
+      "linked_green": 0,
+      "action_names": []
+    },
+    "linked_stylesheet_alone": {
+      "exit": 0,
+      "stdout_bytes": 6346,
+      "stderr": "",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ],
+        [
+          "/fixture/style.css",
+          200
+        ]
+      ],
+      "generation": 1,
+      "fills": {},
+      "linked_green": 5,
+      "action_names": []
+    },
+    "old_script_action_alone": {
+      "exit": 0,
+      "stdout_bytes": 6172,
+      "stderr": "",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ]
+      ],
+      "generation": 2,
+      "fills": {},
+      "linked_green": 0,
+      "action_names": [
+        "Saved"
+      ]
+    },
+    "candidate_first": {
+      "exit": 0,
+      "stdout_bytes": 6431,
+      "stderr": "",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ],
+        [
+          "/fixture/style.css",
+          200
+        ]
+      ],
+      "generation": 1,
+      "fills": {},
+      "linked_green": 5,
+      "action_names": [
+        "Go"
+      ]
+    },
+    "candidate_action_reuses_sealed_css": {
+      "exit": 0,
+      "stdout_bytes": 6171,
+      "stderr": "",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ],
+        [
+          "/fixture/style.css",
+          200
+        ]
+      ],
+      "generation": 2,
+      "fills": {},
+      "linked_green": 5,
+      "action_names": [
+        "Saved"
+      ]
+    },
+    "candidate_invalid_action_no_publication": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "zig-styled-browser: HostRejected\n",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ],
+        [
+          "/fixture/style.css",
+          200
+        ]
+      ],
+      "generation": null,
+      "fills": {},
+      "linked_green": 0,
+      "action_names": []
+    },
+    "wrong_document_digest_before_css": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "zig-styled-browser: StylesheetIntegrityMismatch\n",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ]
+      ],
+      "generation": null,
+      "fills": {},
+      "linked_green": 0,
+      "action_names": []
+    },
+    "wrong_css_digest": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "zig-styled-browser: StylesheetIntegrityMismatch\n",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ],
+        [
+          "/fixture/style.css",
+          200
+        ]
+      ],
+      "generation": null,
+      "fills": {},
+      "linked_green": 0,
+      "action_names": []
+    },
+    "startup_module_not_run": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "zig-styled-browser: UnboundScriptedStartup\n",
+      "wire": [
+        [
+          "/fixture/index.html",
+          200
+        ],
+        [
+          "/fixture/style.css",
+          200
+        ]
+      ],
+      "generation": null,
+      "fills": {},
+      "linked_green": 0,
+      "action_names": []
+    },
+    "foreign_route_never_fetched": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "zig-styled-browser: StylesheetOriginMismatch\n",
+      "wire": [],
+      "generation": null,
+      "fills": {},
+      "linked_green": 0,
+      "action_names": []
+    }
+  }
+}

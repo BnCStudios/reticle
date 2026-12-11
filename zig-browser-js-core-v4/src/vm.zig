@@ -2588,7 +2588,7 @@ const Parser = struct {
     }
 
     const FunctionOp = enum {
-        ctor, proto, bind, call, apply, toString, throw_type,
+        ctor, proto, bind, call, apply, toString, has_instance, throw_type,
 
         fn callable(op: FunctionOp) Value {
             return .{ .callable = CallableRef.method(FunctionOp, op, CallableRef.function_native_base) };
@@ -2617,7 +2617,12 @@ const Parser = struct {
     fn functionOwner(self: *Parser, op: FunctionOp) Error!heap.Ref {
         const slot = &self.state.function_owners[@backingInt(op)];
         if (slot.*) |owner| return owner;
-        const name: []const u8 = switch (op) { .ctor => "Function", .proto, .throw_type => "", else => @tagName(op) };
+        const name: []const u8 = switch (op) {
+            .ctor => "Function",
+            .proto, .throw_type => "",
+            .has_instance => "[Symbol.hasInstance]",
+            else => @tagName(op),
+        };
         const arity: f64 = switch (op) { .proto, .toString, .throw_type => 0, .apply => 2, else => 1 };
         const owner = try self.nativeFunctionProperties(slot, name, arity);
         if (op == .ctor) {
@@ -2627,6 +2632,9 @@ const Parser = struct {
             try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("constructor"), FunctionOp.callable(.ctor));
             inline for (.{ FunctionOp.bind, FunctionOp.call, FunctionOp.apply, FunctionOp.toString }) |member|
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii(@tagName(member)), FunctionOp.callable(member));
+            try self.applyOwnDescriptor(owner, .{ .symbol = @backingInt(SymbolName.hasInstance) }, .{
+                .value = FunctionOp.callable(.has_instance),
+            });
             inline for (.{ "caller", "arguments" }) |restricted| {
                 const thrower = FunctionOp.callable(.throw_type);
                 try self.applyOwnDescriptor(owner, try heap.Key.fromAscii(restricted), .{ .getter = thrower, .setter = thrower, .configurable = true });
@@ -2752,6 +2760,7 @@ const Parser = struct {
             .proto => return .undefined,
             .throw_type => return self.raiseNative(.TypeError),
             .toString => return self.functionSourceString(receiver),
+            .has_instance => return self.ordinaryHasInstance(receiver, if (args.len > 0) args[0] else .undefined),
             .ctor => return error.UnsupportedSyntax,
             .bind => return self.makeBoundFunction(receiver, args),
             .call, .apply => {
@@ -2779,6 +2788,7 @@ const Parser = struct {
                 .ctor => "Function",
                 .proto => "",
                 .throw_type => null, // Legacy accessor render names vary by runtime.
+                .has_instance => "[Symbol.hasInstance]",
                 else => @tagName(op),
             };
         }
@@ -2842,7 +2852,10 @@ const Parser = struct {
         }
         if (callable.methodAs(FunctionOp, CallableRef.function_native_base)) |op|
             if (op != .ctor) return self.raiseNativeException(.TypeError);
-        if (weakConstructor(callable) != null) return;
+        if (weakConstructor(callable) != null or classNativeErrorParent(callable) != null) return;
+        if (callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |op| {
+            if (op == .Object or op == .Array) return;
+        }
         if (callable.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor) return;
         if (callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) return;
         if (isClassCallable(callable)) {
@@ -2855,14 +2868,22 @@ const Parser = struct {
     }
 
     fn functionPrototypeValue(self: *Parser, callable: CallableRef) Error!Value {
-        if (callable.epoch == 0 and !isClassCallable(callable) and weakConstructor(callable) == null and
-            callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != .ctor) return error.UnsupportedSyntax;
-        const props = (try self.reflectFunctionProperties(callable)).?;
-        const key = try heap.Key.fromAscii("prototype");
-        const found = (try self.locateProperty(.{ .object = props, .key = key }, true)) orelse return .undefined;
-        if (!found.accessor) return found.value;
-        if (found.getter == .undefined) return .undefined;
-        return self.callFunction(found.getter.callable, &.{}, .{ .callable = callable });
+        if (callable.methodAs(StaticBuiltin, CallableRef.static_native_base)) |op| {
+            // Their primitive constructors exist, but these function owners
+            // do not yet carry the actual Number/Boolean instance prototype.
+            if (op == .Number or op == .Boolean) return error.UnsupportedSyntax;
+        }
+        return self.ordinaryCallableMember(callable, try heap.Key.fromAscii("prototype"), true);
+    }
+
+    // Known ordinary same-realm newTarget only. A primitive prototype uses
+    // the target constructor's intrinsic default, not the newTarget's brand.
+    noinline fn explicitConstructionPrototype(self: *Parser, target: CallableRef, new_target: CallableRef) Error!?heap.Ref {
+        if (std.meta.eql(target, new_target)) return null;
+        try self.requireConstructor(new_target);
+        const value = try self.functionPrototypeValue(new_target);
+        if (value == .callable) return error.UnsupportedSyntax;
+        return if (value == .object) value.object else null;
     }
 
     fn instantiateCallable(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
@@ -2870,9 +2891,20 @@ const Parser = struct {
         if (isClassCallable(target) and isClassCallable(new_target))
             return self.instantiateClass(target, args, new_target);
         if (isClassCallable(target)) return error.UnsupportedSyntax;
-        if (target.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor) {
-            if (!std.meta.eql(target, new_target)) return error.UnsupportedSyntax;
-            return self.makeDisposableStack();
+        if (target.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor)
+            return self.makeDisposableStackWithPrototype(try self.explicitConstructionPrototype(target, new_target));
+        if (classNativeErrorParent(target)) |class| {
+            const prototype = try self.explicitConstructionPrototype(target, new_target);
+            // An explicit Error prototype uses real property lookup even
+            // when the realm's default Error graph had been lazy so far.
+            // Do not expose the old default-name/message shortcuts there.
+            if (prototype != null) _ = try self.errorPrototype(.Error);
+            return self.makeErrorWithPrototype(class, args, prototype);
+        }
+        // Object and Array are admitted as newTarget, but their base-target
+        // allocating algorithms are not interchangeable with ordinary user constructors.
+        if (target.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |op| {
+            if (op == .Object or op == .Array) return error.UnsupportedSyntax;
         }
         try self.requireConstructor(target);
         try self.requireConstructor(new_target);
@@ -4174,6 +4206,62 @@ const Parser = struct {
         return std.meta.stringToEnum(BoxConstructor, name);
     }
 
+    noinline fn instanceOfWithConstructor(self: *Parser, candidate: Value, constructor_value: Value) Error!Value {
+        if (constructor_value == .object) {
+            // A non-callable object can still provide the operator's real
+            // Symbol method, even for a primitive left operand.
+            const method = try self.propertyGet(.{
+                .object = constructor_value.object,
+                .key = .{ .symbol = @backingInt(SymbolName.hasInstance) },
+            });
+            if (method != .callable) return self.raiseNative(.TypeError);
+            return .{ .boolean = (try self.callFunction(method.callable, &.{candidate}, constructor_value)).truthy() };
+        }
+        if (constructor_value != .callable) return self.raiseNative(.TypeError);
+        // An untouched Symbol method stays virtual. This avoids forcing a
+        // prototype owner into every existing default instanceof path.
+        if (self.state.function_owners[@backingInt(FunctionOp.proto)] != null or self.state.symbol_prototype != null) {
+            const method = try self.ordinaryCallableMember(constructor_value.callable, .{ .symbol = @backingInt(SymbolName.hasInstance) }, false);
+            if (method != .undefined and method != .null and
+                !(method == .callable and method.callable.methodAs(FunctionOp, CallableRef.function_native_base) == .has_instance))
+            {
+                if (method != .callable) return self.raiseNative(.TypeError);
+                return .{ .boolean = (try self.callFunction(method.callable, &.{candidate}, constructor_value)).truthy() };
+            }
+        }
+        return self.ordinaryHasInstance(constructor_value, candidate);
+    }
+
+    noinline fn ordinaryHasInstance(self: *Parser, constructor_value: Value, candidate: Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        if (constructor_value != .callable) return .{ .boolean = false };
+        if (isBoundFunction(constructor_value.callable)) {
+            try self.charge(true);
+            const record = try self.boundFunction(constructor_value.callable);
+            return self.instanceOfWithConstructor(candidate, .{ .callable = record.target });
+        }
+        if (candidate != .object and candidate != .callable) return .{ .boolean = false };
+        const prototype = try self.functionPrototypeValue(constructor_value.callable);
+        if (prototype != .object and prototype != .callable) return self.raiseNative(.TypeError);
+        if (candidate == .object) {
+            // A callable parent edge has no representation in the ordinary
+            // object store yet. Do not substitute its descriptor owner.
+            if (prototype == .callable) return error.UnsupportedSyntax;
+            return self.objectIntrinsic(.isPrototypeOf, prototype, &.{candidate});
+        }
+        var next: ?CallableRef = candidate.callable;
+        for (0..max_call_depth) |_| {
+            const current = next orelse break;
+            try self.charge(true);
+            next = try self.callableParent(current);
+            if (next) |parent| {
+                if (prototype == .callable and std.meta.eql(prototype.callable, parent)) return .{ .boolean = true };
+            }
+        } else return error.DepthLimit;
+        return .{ .boolean = prototype == .object and prototype.object.identity(try self.prototypeRoot(.ordinary)) };
+    }
+
     fn intrinsicInstanceOf(self: *Parser, candidate: Value, active: bool) Error!Value {
         // The right operand must be an identifier in the bounded grammar.
         // User functions walk their live prototype; Symbol.hasInstance and
@@ -4193,24 +4281,7 @@ const Parser = struct {
             .{ .callable = try self.closure(fun, true) }
         else
             null;
-        if (bound) |target| {
-            if (target != .callable) return self.raiseNative(.TypeError);
-            if (candidate != .object) {
-                if (candidate == .callable) return error.UnsupportedSyntax;
-                return .{ .boolean = false };
-            }
-            var ctor = target.callable;
-            var hops: usize = 0;
-            while (isBoundFunction(ctor)) : (hops += 1) {
-                if (hops == max_call_depth) return error.DepthLimit;
-                try self.charge(true);
-                ctor = (try self.boundFunction(ctor)).target;
-            }
-            const proto = try self.functionPrototypeValue(ctor);
-            if (proto == .callable) return error.UnsupportedSyntax;
-            if (proto != .object) return self.raiseNative(.TypeError);
-            return self.objectIntrinsic(.isPrototypeOf, proto, &.{candidate});
-        }
+        if (bound) |target| return self.instanceOfWithConstructor(candidate, target);
         if (std.mem.eql(u8, known.bytes, "Function") and !self.parser_dom_syntax)
             return .{ .boolean = candidate == .callable and candidate.callable.methodAs(FunctionOp, CallableRef.function_native_base) != .proto };
         if (std.mem.eql(u8, known.bytes, "Symbol")) {
@@ -4229,7 +4300,9 @@ const Parser = struct {
         if (error_class) |class| {
             if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
             if (candidate != .object) return .{ .boolean = false };
-            if (class != .Test262Error and self.errorRealmObserved()) {
+            const custom_error_edge = (try self.state.objects.errorClass(candidate.object)) != null and
+                (try self.state.objects.prototype(candidate.object)) != .standard;
+            if (class != .Test262Error and (self.errorRealmObserved() or custom_error_edge)) {
                 const prototype = try self.errorPrototype(class);
                 return self.objectIntrinsic(.isPrototypeOf, .{ .object = prototype }, &.{candidate});
             }
@@ -7607,7 +7680,8 @@ const Parser = struct {
         const key = p.key.name.slice();
         const roots = try self.actualPrototypeRoots(p.object);
         if (try self.state.objects.errorClass(p.object)) |class| {
-            if (class != .Test262Error and (std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "message"))) return true;
+            if (class != .Test262Error and (try self.state.objects.prototype(p.object)) == .standard and
+                (std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "message"))) return true;
         }
         if (roots.object) for ([_][]const u8{
             "__proto__",        "constructor",      "toString",             "valueOf",
@@ -8179,7 +8253,7 @@ const Parser = struct {
         if (operation == .construct) {
             const list = if (args.len > 1) args[1] else .undefined;
             const new_target = if (args.len > 2) args[2] else target;
-            if (target != .callable or new_target != .callable or list != .object) return self.raiseNative(.TypeError);
+            if (target != .callable or new_target != .callable) return self.raiseNative(.TypeError);
             if (nonConstructibleIntrinsic(target.callable) or nonConstructibleIntrinsic(new_target.callable))
                 return self.raiseNative(.TypeError);
             for ([_]CallableRef{ target.callable, new_target.callable }) |ref| if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| {
@@ -8189,6 +8263,7 @@ const Parser = struct {
             // CreateListFromArrayLike can start invoking user getters.
             try self.requireConstructor(target.callable);
             try self.requireConstructor(new_target.callable);
+            if (list != .object and list != .callable) return self.raiseNative(.TypeError);
             var storage: [max_args]Value = undefined;
             return self.instantiateCallable(target.callable, try self.applyArguments(list, &storage), new_target.callable);
         }
@@ -8196,7 +8271,7 @@ const Parser = struct {
             if (target != .callable) return self.raiseNative(.TypeError);
             const receiver = if (args.len > 1) args[1] else .undefined;
             const list = if (args.len > 2) args[2] else .undefined;
-            if (list != .object) return self.raiseNative(.TypeError);
+            if (list != .object and list != .callable) return self.raiseNative(.TypeError);
             var storage: [max_args]Value = undefined;
             return self.callFunction(target.callable, try self.applyArguments(list, &storage), receiver);
         }
@@ -10146,12 +10221,19 @@ const Parser = struct {
 
     fn applyArguments(self: *Parser, list: Value, storage: *[max_args]Value) Error![]const Value {
         if (list == .undefined or list == .null) return storage[0..0];
-        if (list != .object) return self.raiseNativeException(.TypeError);
-        const n = try self.arrayLikeLength(list.object);
+        if (list != .object and list != .callable) return self.raiseNativeException(.TypeError);
+        const n = if (list == .object) try self.arrayLikeLength(list.object) else blk: {
+            const value = try self.ordinaryCallableMember(list.callable, try heap.Key.fromAscii("length"), true);
+            const len = try self.ordinaryNumber(value);
+            break :blk @min(@max(@trunc(len), 0), 9007199254740991);
+        };
         if (n > storage.len) return error.ArgumentLimit;
         const count: usize = @intFromFloat(n);
         for (storage[0..count], 0..) |*arg, index|
-            arg.* = (try self.arrayElement(list.object, @intCast(index))) orelse .undefined;
+            arg.* = if (list == .object)
+                (try self.arrayElement(list.object, @intCast(index))) orelse .undefined
+            else
+                try self.ordinaryCallableMember(list.callable, .{ .index = @intCast(index) }, false);
         return storage[0..count];
     }
 
@@ -10218,6 +10300,7 @@ const Parser = struct {
             } else try self.nextPropertyKey(active);
             if (active and receiver == .callable and !self.parser_dom_syntax and
                 (isBoundFunction(receiver.callable) or receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
+                    (key == .symbol and key.symbol == @backingInt(SymbolName.hasInstance)) or
                     (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
                     std.mem.eql(u8, key.name.slice(), "toString") or
                     (self.state.function_owners[@backingInt(FunctionOp.proto)] != null and
