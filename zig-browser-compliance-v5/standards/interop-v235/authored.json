@@ -1,0 +1,282 @@
+[
+  {
+    "name": "DisposableStack captures live methods, moves ownership and calls in LIFO order once",
+    "source": "let log='',reads=0;const s=new DisposableStack();\nconst r={get [Symbol.dispose](){reads++;return function(){if(this===r)log+='u'}}};\ns.use(r);s.adopt('a',v=>{log+=v});s.defer(()=>{log+='d'});\nconst t=s.move();s.dispose();\nObject.defineProperty(r,Symbol.dispose,{value:function(){throw 8}});\nt[Symbol.dispose]();t.dispose();\ns.disposed&&t.disposed&&reads===1&&log==='dau'&&t instanceof DisposableStack&&\nDisposableStack.prototype[Symbol.dispose]===DisposableStack.prototype.dispose;",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "DisposableStack captures live methods, moves ownership and calls in LIFO order once",
+    "source": "\"use strict\";\nlet log='',reads=0;const s=new DisposableStack();\nconst r={get [Symbol.dispose](){reads++;return function(){if(this===r)log+='u'}}};\ns.use(r);s.adopt('a',v=>{log+=v});s.defer(()=>{log+='d'});\nconst t=s.move();s.dispose();\nObject.defineProperty(r,Symbol.dispose,{value:function(){throw 8}});\nt[Symbol.dispose]();t.dispose();\ns.disposed&&t.disposed&&reads===1&&log==='dau'&&t instanceof DisposableStack&&\nDisposableStack.prototype[Symbol.dispose]===DisposableStack.prototype.dispose;",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "DisposableStack premarks disposed and creates genuine nested suppression with exact values",
+    "source": "const s=new DisposableStack();let log='',caught;\ns.defer(()=>{if(s.disposed)log+='1';throw 1});\ns.defer(()=>{log+='2';s.dispose();throw 2});\ns.defer(()=>{log+='3';throw 3});\ntry{s.dispose()}catch(e){caught=e}\nlog==='321'&&caught instanceof SuppressedError&&caught.error===1&&\ncaught.suppressed instanceof SuppressedError&&caught.suppressed.error===2&&caught.suppressed.suppressed===3;",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "DisposableStack premarks disposed and creates genuine nested suppression with exact values",
+    "source": "\"use strict\";\nconst s=new DisposableStack();let log='',caught;\ns.defer(()=>{if(s.disposed)log+='1';throw 1});\ns.defer(()=>{log+='2';s.dispose();throw 2});\ns.defer(()=>{log+='3';throw 3});\ntry{s.dispose()}catch(e){caught=e}\nlog==='321'&&caught instanceof SuppressedError&&caught.error===1&&\ncaught.suppressed instanceof SuppressedError&&caught.suppressed.error===2&&caught.suppressed.suppressed===3;",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "DisposableStack branding rejects prototypes and preserves one abrupt completion verbatim",
+    "source": "const s=new DisposableStack();let a,b;\ntry{DisposableStack.prototype.dispose.call(Object.create(s))}catch(e){a=e instanceof TypeError}\nconst marker={};s.defer(()=>{throw marker});try{s.dispose()}catch(e){b=e}\na&&b===marker&&s.disposed&&s.dispose()===undefined;",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "DisposableStack branding rejects prototypes and preserves one abrupt completion verbatim",
+    "source": "\"use strict\";\nconst s=new DisposableStack();let a,b;\ntry{DisposableStack.prototype.dispose.call(Object.create(s))}catch(e){a=e instanceof TypeError}\nconst marker={};s.defer(()=>{throw marker});try{s.dispose()}catch(e){b=e}\na&&b===marker&&s.disposed&&s.dispose()===undefined;",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "direct suppressed error real descriptor",
+    "source": "const e=new SuppressedError(1,2,\"x\");let d=Object.getOwnPropertyDescriptor(e,\"error\");e.error===1&&e.suppressed===2&&e.message===\"x\"&&e instanceof Error&&Error.isError(e)&&d.writable&&!d.enumerable&&d.configurable",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "direct suppressed error real descriptor",
+    "source": "\"use strict\";\nconst e=new SuppressedError(1,2,\"x\");let d=Object.getOwnPropertyDescriptor(e,\"error\");e.error===1&&e.suppressed===2&&e.message===\"x\"&&e instanceof Error&&Error.isError(e)&&d.writable&&!d.enumerable&&d.configurable",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "stacks keep independent ownership",
+    "source": "const a=new DisposableStack(),b=new DisposableStack();let order=\"\";a.defer(()=>{order+=\"a\";b.dispose()});b.defer(()=>{order+=\"b\";a.dispose()});a.dispose();order===\"ab\"&&a.disposed&&b.disposed",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "stacks keep independent ownership",
+    "source": "\"use strict\";\nconst a=new DisposableStack(),b=new DisposableStack();let order=\"\";a.defer(()=>{order+=\"a\";b.dispose()});b.defer(()=>{order+=\"b\";a.dispose()});a.dispose();order===\"ab\"&&a.disposed&&b.disposed",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "disposed brand wins before callback check",
+    "source": "const s=new DisposableStack();s.dispose();let caught;try{s.adopt(null,0)}catch(e){caught=e}caught instanceof ReferenceError",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "disposed brand wins before callback check",
+    "source": "\"use strict\";\nconst s=new DisposableStack();s.dispose();let caught;try{s.adopt(null,0)}catch(e){caught=e}caught instanceof ReferenceError",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "nullish use does not register or coerce",
+    "source": "const s=new DisposableStack();let r=s.use(null)===null&&s.use(undefined)===undefined;s.dispose();r&&s.disposed",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "nullish use does not register or coerce",
+    "source": "\"use strict\";\nconst s=new DisposableStack();let r=s.use(null)===null&&s.use(undefined)===undefined;s.dispose();r&&s.disposed",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "returncode": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    }
+  }
+]

@@ -126,6 +126,7 @@ pub const CallableRef = struct {
     const symbol_native_base: u16 = 0xe600;
     const parser_dom_native_base: u16 = 0xe700;
     const iterator_native_base: u16 = 0xe800;
+    const disposal_native_base: u16 = 0xe900;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -413,6 +414,9 @@ pub const State = struct {
     iterator_zips: [heap.max_objects]?Parser.ZipCursor = @splat(null),
     iterator_wrappers: [heap.max_objects]?Parser.IteratorRecord = @splat(null),
     iterator_functions: [@typeInfo(Parser.IteratorIntrinsic).@"enum".field_names.len]?heap.Ref = @splat(null),
+    disposal_prototype: ?heap.Ref = null,
+    disposal_cursors: [heap.max_objects]?Parser.DisposalCursor = @splat(null),
+    disposal_functions: [@typeInfo(Parser.DisposalOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     collection_function_properties: [@typeInfo(CollectionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     collections: [heap.max_objects]?CollectionState = @splat(null),
     collection_entries: [collection_capacity]?CollectionEntry = @splat(null),
@@ -2542,6 +2546,7 @@ const Parser = struct {
 
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
         if (weakConstructor(callable) != null) return;
+        if (callable.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor) return;
         if (callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) return;
         if (isClassCallable(callable)) {
             _ = try self.classRecord(callable);
@@ -2567,6 +2572,10 @@ const Parser = struct {
         if (isClassCallable(target) and isClassCallable(new_target))
             return self.instantiateClass(target, args, new_target);
         if (isClassCallable(target)) return error.UnsupportedSyntax;
+        if (target.methodAs(DisposalOp, CallableRef.disposal_native_base) == .ctor) {
+            if (!std.meta.eql(target, new_target)) return error.UnsupportedSyntax;
+            return self.makeDisposableStack();
+        }
         try self.requireConstructor(target);
         try self.requireConstructor(new_target);
         const proto = try self.functionPrototypeValue(new_target);
@@ -2900,6 +2909,10 @@ const Parser = struct {
         if (ref.methodAs(StringMember, CallableRef.string_native_base)) |native| {
             try self.charge(true);
             return self.stringIntrinsic(native, receiver, args);
+        }
+        if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op| {
+            try self.charge(true);
+            return self.disposalIntrinsic(op, receiver, args);
         }
         if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |native| {
             try self.charge(true);
@@ -3440,7 +3453,7 @@ const Parser = struct {
             globalStaticMember(root) != null) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
-        is_function = is_function or std.mem.eql(u8, root, "Symbol");
+        is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "DisposableStack");
         if (std.meta.stringToEnum(heap.ErrorClass, tok.bytes)) |class|
             is_function = is_function or class != .Test262Error or self.hasTest262Errors();
         if (self.function_scope != 0 and std.mem.eql(u8, tok.bytes, "arguments"))
@@ -3885,6 +3898,10 @@ const Parser = struct {
             if (candidate != .object) return .{ .boolean = false };
             return self.objectIntrinsic(.isPrototypeOf, .{ .object = try self.symbolPrototype() }, &.{candidate});
         }
+        if (std.mem.eql(u8, known.bytes, "DisposableStack")) {
+            if (candidate != .object) return .{ .boolean = false };
+            return self.objectIntrinsic(.isPrototypeOf, .{ .object = try self.disposalPrototype() }, &.{candidate});
+        }
         if (constructor_kind == null and error_class == null and !array and collection == null) return error.UnsupportedSyntax;
         if (collection) |kind| {
             if (candidate != .object) return .{ .boolean = false };
@@ -4084,7 +4101,7 @@ const Parser = struct {
         if (self.tok.kind == .optional_dot) return error.InvalidSyntax;
         const starts_member = self.tok.kind == .dot or self.tok.kind == .lbracket;
         if (starts_member and (!active or self.findBinding(name) != null or self.declarations.findFunction(name) != null or
-            std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Iterator")))
+            std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack")))
         {
             return self.constructMember(name, active);
         }
@@ -4122,6 +4139,7 @@ const Parser = struct {
             if (nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
             return self.instantiateCallable(target.callable, args, target.callable);
         }
+        if (std.mem.eql(u8, name, "DisposableStack")) return self.makeDisposableStack();
         if (std.mem.eql(u8, name, "Iterator")) return self.raiseNative(.TypeError); // Abstract base constructor.
         if (std.meta.stringToEnum(uri.Operation, name) != null) return self.raiseNative(.TypeError);
         if (class == null and box_kind == null and !is_array and collection == null) return error.UnsupportedSyntax;
@@ -4144,6 +4162,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "Set")) break :blk collectionIntrinsic(.Set);
             if (std.mem.eql(u8, name, "String")) break :blk staticCallable(.String);
             if (std.mem.eql(u8, name, "Iterator")) break :blk iteratorCallable(.ctor);
+            if (std.mem.eql(u8, name, "DisposableStack")) break :blk disposalCallable(.ctor);
             return error.UnsupportedSyntax;
         } else .undefined;
         while (self.tok.kind == .dot or self.tok.kind == .lbracket) {
@@ -4400,6 +4419,184 @@ const Parser = struct {
         try self.putOwn(result, try heap.Key.fromAscii("value"), next orelse .undefined);
         try self.putOwn(result, try heap.Key.fromAscii("done"), .{ .boolean = next == null });
         return .{ .object = result };
+    }
+
+    const DisposalOp = enum {
+        ctor, use, adopt, defer_, dispose, disposed, move,
+
+        fn name(self: DisposalOp) []const u8 {
+            return switch (self) {
+                .ctor => "DisposableStack",
+                .defer_ => "defer",
+                .disposed => "get disposed",
+                else => @tagName(self),
+            };
+        }
+
+        fn arity(self: DisposalOp) f64 {
+            return switch (self) {
+                .use, .defer_ => 1,
+                .adopt => 2,
+                else => 0,
+            };
+        }
+    };
+    const DisposalKind = enum(u8) { use, adopt, defer_ };
+    const DisposalCursor = struct {
+        entries: ?heap.Ref = null,
+        count: u32 = 0,
+        disposed: bool = false,
+    };
+
+    fn disposalCallable(op: DisposalOp) Value {
+        return .{ .callable = CallableRef.method(DisposalOp, op, CallableRef.disposal_native_base) };
+    }
+
+    fn disposalPrototype(self: *Parser) Error!heap.Ref {
+        if (self.state.disposal_prototype) |known| return known;
+        const ref = try self.state.objects.create(.ordinary);
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), disposalCallable(.ctor));
+        inline for (.{ DisposalOp.adopt, DisposalOp.defer_, DisposalOp.dispose }) |op|
+            try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(op.name()), disposalCallable(op));
+        try self.applyOwnDescriptor(ref, try heap.Key.fromAscii("disposed"), .{
+            .getter = disposalCallable(.disposed),
+            .configurable = true,
+        });
+        inline for (.{ DisposalOp.move, DisposalOp.use }) |op|
+            try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(op.name()), disposalCallable(op));
+        try self.state.objects.seedIntrinsic(ref, .{ .symbol = @backingInt(SymbolName.dispose) }, disposalCallable(.dispose));
+        try self.applyOwnDescriptor(ref, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
+            .value = .{ .string = try String.init("DisposableStack") },
+            .configurable = true,
+        });
+        self.state.disposal_prototype = ref;
+        return ref;
+    }
+
+    fn makeDisposableStack(self: *Parser) Error!Value {
+        if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+        const proto = try self.disposalPrototype();
+        const ref = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(ref, .{ .object = proto });
+        self.state.disposal_cursors[ref.slot] = .{};
+        return .{ .object = ref };
+    }
+
+    fn addDisposable(self: *Parser, cursor: *DisposalCursor, kind: DisposalKind, value: Value, callback: Value) Error!void {
+        const owner = cursor.entries orelse blk: {
+            const ref = try self.state.objects.create(.ordinary);
+            cursor.entries = ref;
+            break :blk ref;
+        };
+        // Private ordinary storage uses the existing property budget and
+        // BigInt remapping rather than introducing another inline Value arena.
+        const i = cursor.count * 3;
+        try self.state.objects.put(owner, .{ .index = i }, .{ .number = @floatFromInt(@intFromEnum(kind)) });
+        try self.state.objects.put(owner, .{ .index = i + 1 }, value);
+        try self.state.objects.put(owner, .{ .index = i + 2 }, callback);
+        cursor.count += 1;
+    }
+
+    noinline fn drainDisposable(self: *Parser, cursor: *DisposalCursor) Error!Value {
+        if (cursor.disposed) return .undefined;
+        cursor.disposed = true;
+        const owner = cursor.entries orelse return .undefined;
+        var count = cursor.count;
+        cursor.entries = null;
+        cursor.count = 0;
+        var thrown: ?Value = null;
+        while (count > 0) {
+            try self.charge(true);
+            count -= 1;
+            const i = count * 3;
+            const kind_value = (try self.state.objects.get(owner, .{ .index = i })) orelse return error.InvalidPropertyKey;
+            const value = (try self.state.objects.get(owner, .{ .index = i + 1 })) orelse return error.InvalidPropertyKey;
+            const callback = (try self.state.objects.get(owner, .{ .index = i + 2 })) orelse return error.InvalidPropertyKey;
+            const kind: DisposalKind = @enumFromInt(@as(u8, @intFromFloat(kind_value.number)));
+            _ = try self.state.objects.delete(owner, .{ .index = i });
+            _ = try self.state.objects.delete(owner, .{ .index = i + 1 });
+            _ = try self.state.objects.delete(owner, .{ .index = i + 2 });
+
+            const receiver: Value = if (kind == .use) value else .undefined;
+            const args: []const Value = if (kind == .adopt) &.{value} else &.{};
+            _ = self.callFunction(callback.callable, args, receiver) catch |err| {
+                const next = switch (err) {
+                    error.ScriptThrow => self.thrown,
+                    error.BigIntTypeError, error.SymbolTypeError => try self.makeError(.TypeError, &.{}),
+                    else => return err,
+                };
+                thrown = if (thrown) |previous| try self.makeSuppressedError(&.{ next, previous }) else next;
+                continue;
+            };
+        }
+        if (thrown) |result| {
+            self.thrown = result;
+            return error.ScriptThrow;
+        }
+        return .undefined;
+    }
+
+    noinline fn disposalIntrinsic(self: *Parser, op: DisposalOp, receiver: Value, args: []const Value) Error!Value {
+        if (op == .ctor) return self.raiseNative(.TypeError);
+        if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        _ = try self.state.objects.kind(receiver.object);
+        const slot = &self.state.disposal_cursors[receiver.object.slot];
+        if (slot.* == null) return self.raiseNative(.TypeError);
+        const cursor = &slot.*.?;
+        if (op == .disposed) return .{ .boolean = cursor.disposed };
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        if (op == .dispose) return self.drainDisposable(cursor);
+        if (cursor.disposed) return self.raiseNative(.ReferenceError);
+        const first: Value = if (args.len > 0) args[0] else .undefined;
+        switch (op) {
+            .move => {
+                const moved = try self.makeDisposableStack();
+                self.state.disposal_cursors[moved.object.slot].? = cursor.*;
+                cursor.* = .{ .disposed = true };
+                return moved;
+            },
+            .use => {
+                if (first == .undefined or first == .null) return first;
+                if (first == .callable) return error.UnsupportedSyntax;
+                if (first != .object) return self.raiseNative(.TypeError);
+                const key: heap.Key = .{ .symbol = @backingInt(SymbolName.dispose) };
+                const callback = try self.propertyGet(.{ .object = first.object, .key = key });
+                if (callback != .callable) return self.raiseNative(.TypeError);
+                // A getter can re-enter dispose/move and replace the selected
+                // capability; do not append to a different one by accident.
+                if (cursor.disposed) return error.UnsupportedSyntax;
+                try self.addDisposable(cursor, .use, first, callback);
+                return first;
+            },
+            .adopt => {
+                const callback: Value = if (args.len > 1) args[1] else .undefined;
+                if (callback != .callable) return self.raiseNative(.TypeError);
+                try self.addDisposable(cursor, .adopt, first, callback);
+                return first;
+            },
+            .defer_ => {
+                if (first != .callable) return self.raiseNative(.TypeError);
+                try self.addDisposable(cursor, .defer_, .undefined, first);
+                return .undefined;
+            },
+            else => unreachable,
+        }
+    }
+
+    noinline fn makeSuppressedError(self: *Parser, args: []const Value) Error!Value {
+        if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        const primary: Value = if (args.len > 0) args[0] else .undefined;
+        const previous: Value = if (args.len > 1) args[1] else .undefined;
+        const msg: Value = if (args.len > 2) args[2] else .undefined;
+        const ref = try self.state.objects.createError(.SuppressedError);
+        if (msg != .undefined) try self.initializeErrorFields(ref, msg, .undefined);
+        try self.defineErrorField(ref, "error", primary);
+        try self.defineErrorField(ref, "suppressed", previous);
+        return .{ .object = ref };
     }
 
     const IteratorIntrinsic = enum {
@@ -5724,6 +5921,7 @@ const Parser = struct {
 
     fn makeError(self: *Parser, class: heap.ErrorClass, args: []const Value) Error!Value {
         if (class == .AggregateError) return self.makeAggregateError(args);
+        if (class == .SuppressedError) return self.makeSuppressedError(args);
         if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
         const msg: Value = if (args.len == 0) .undefined else args[0];
         const objects = &self.state.objects;
@@ -7450,6 +7648,7 @@ const Parser = struct {
     fn nonConstructibleIntrinsic(ref: CallableRef) bool {
         return ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
             ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
+            (if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op| op != .ctor else false) or
             (if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op| op != .ctor else false) or
             ref.methodAs(StringMember, CallableRef.string_native_base) != null or
             ref.methodAs(ArrayMember, CallableRef.array_native_base) != null or
@@ -7482,10 +7681,18 @@ const Parser = struct {
             if (class == .Test262Error) return null;
             const slot = &self.state.error_functions[@backingInt(class)];
             if (slot.*) |known| return known;
-            const owner = try self.nativeFunctionProperties(slot, @tagName(class), if (class == .AggregateError) 2 else 1);
+            const owner = try self.nativeFunctionProperties(slot, @tagName(class), if (class == .SuppressedError) 3 else if (class == .AggregateError) 2 else 1);
             try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.errorPrototype(class) } });
             if (class == .Error)
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("isError"), intrinsicObject(.isError));
+            return owner;
+        }
+        if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op| {
+            const slot = &self.state.disposal_functions[@backingInt(op)];
+            if (slot.*) |known| return known;
+            const owner = try self.nativeFunctionProperties(slot, op.name(), op.arity());
+            if (op == .ctor)
+                try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.disposalPrototype() } });
             return owner;
         }
         if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op| {
@@ -8952,6 +9159,7 @@ const Parser = struct {
             }
             inline for (.{
                 .{ IteratorIntrinsic, CallableRef.iterator_native_base, "iterator_functions" },
+                .{ DisposalOp, CallableRef.disposal_native_base, "disposal_functions" },
                 .{ SymbolOp, CallableRef.symbol_native_base, "symbol_functions" },
                 .{ StaticBuiltin, CallableRef.static_native_base, "static_functions" },
                 .{ ObjectIntrinsic, CallableRef.object_native_base, "object_functions" },
@@ -9899,7 +10107,7 @@ const Parser = struct {
                     }
                     if (receiver.callable.errorClass()) |class| {
                         if (key.isLength()) {
-                            receiver = .{ .number = if (class == .AggregateError) 2 else 1 };
+                            receiver = .{ .number = if (class == .SuppressedError) 3 else if (class == .AggregateError) 2 else 1 };
                         } else if (std.mem.eql(u8, key.name.slice(), "name")) {
                             receiver = .{ .string = try String.init(@tagName(class)) };
                         } else return error.UnsupportedSyntax;
@@ -9928,7 +10136,9 @@ const Parser = struct {
                         } else return error.UnsupportedSyntax;
                         continue;
                     }
-                    if (receiver.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != null) {
+                    if (receiver.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != null or
+                        receiver.callable.methodAs(DisposalOp, CallableRef.disposal_native_base) != null)
+                    {
                         const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
                         receiver = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = receiver });
                         continue;
@@ -10743,6 +10953,7 @@ const Parser = struct {
             if (std.meta.stringToEnum(CollectionKind, initial)) |kind|
                 return self.valuePostfix(collectionIntrinsic(kind.constructor()), true);
             if (std.mem.eql(u8, initial, "Iterator")) return self.valuePostfix(iteratorCallable(.ctor), true);
+            if (std.mem.eql(u8, initial, "DisposableStack")) return self.valuePostfix(disposalCallable(.ctor), true);
             const ctor: ?ObjectIntrinsic = if (std.mem.eql(u8, initial, "Object")) .Object else if (std.mem.eql(u8, initial, "Array")) .Array else null;
             if (ctor) |native| {
                 var look = self.tokens;
@@ -14450,6 +14661,46 @@ test "array species change-by-copy-does-not-read-species" {
     var state: State = .{};
     const result = try state.run(
         \\let n=0;const a=[1,2];Object.defineProperty(a,'constructor',{get(){n++;throw 8}});const r=a.toSpliced(0,1);n===0&&r.length===1&&r[0]===2
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "DisposableStack captures live methods, moves ownership and calls in LIFO order once" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let log='',reads=0;const s=new DisposableStack();
+        \\const r={get [Symbol.dispose](){reads++;return function(){if(this===r)log+='u'}}};
+        \\s.use(r);s.adopt('a',v=>{log+=v});s.defer(()=>{log+='d'});
+        \\const t=s.move();s.dispose();
+        \\Object.defineProperty(r,Symbol.dispose,{value:function(){throw 8}});
+        \\t[Symbol.dispose]();t.dispose();
+        \\s.disposed&&t.disposed&&reads===1&&log==='dau'&&t instanceof DisposableStack&&
+        \\DisposableStack.prototype[Symbol.dispose]===DisposableStack.prototype.dispose;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "DisposableStack premarks disposed and creates genuine nested suppression with exact values" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const s=new DisposableStack();let log='',caught;
+        \\s.defer(()=>{if(s.disposed)log+='1';throw 1});
+        \\s.defer(()=>{log+='2';s.dispose();throw 2});
+        \\s.defer(()=>{log+='3';throw 3});
+        \\try{s.dispose()}catch(e){caught=e}
+        \\log==='321'&&caught instanceof SuppressedError&&caught.error===1&&
+        \\caught.suppressed instanceof SuppressedError&&caught.suppressed.error===2&&caught.suppressed.suppressed===3;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "DisposableStack branding rejects prototypes and preserves one abrupt completion verbatim" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const s=new DisposableStack();let a,b;
+        \\try{DisposableStack.prototype.dispose.call(Object.create(s))}catch(e){a=e instanceof TypeError}
+        \\const marker={};s.defer(()=>{throw marker});try{s.dispose()}catch(e){b=e}
+        \\a&&b===marker&&s.disposed&&s.dispose()===undefined;
     , null);
     try std.testing.expect(result == .boolean and result.boolean);
 }

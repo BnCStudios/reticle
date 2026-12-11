@@ -1,0 +1,1442 @@
+[
+  {
+    "source_receipt": "authored.json",
+    "name": "slice-coercion-before-species",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "slice-coercion-before-species",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "map-validates-callback-before-ctor",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "map-validates-callback-before-ctor",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "filter-live-species-before-index-get",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "filter-live-species-before-index-get",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "flat-depth-before-species",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "flat-depth-before-species",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "flatmap-callback-validation-before-species",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "flatmap-callback-validation-before-species",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "splice-species-mutation-switches-real-writes",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "splice-species-mutation-switches-real-writes",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "splice-coercions-then-species-before-mutation",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "splice-coercions-then-species-before-mutation",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "change-by-copy-does-not-read-species",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "change-by-copy-does-not-read-species",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "generic-nonarray-ignores-constructor",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "generic-nonarray-ignores-constructor",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "custom-construct-hold",
+    "strict": false,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "custom-construct-hold",
+    "strict": true,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "own-and-inherited-holes",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "own-and-inherited-holes",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "generic-ignore-constructor-and-length",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "generic-ignore-constructor-and-length",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "generic-primitive-this-is-boxed",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "generic-primitive-this-is-boxed",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "default-constructor-get-before-spread",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "default-constructor-get-before-spread",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "length-negative-suppresses-indexed-get",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "length-negative-suppresses-indexed-get",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "receiver-identity-for-inherited-getters",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "receiver-identity-for-inherited-getters",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "next-index-lookup-sees-mutation",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "next-index-lookup-sees-mutation",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "abrupt-spread-before-later-length",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "abrupt-spread-before-later-length",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "explicit-false-array",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "explicit-false-array",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "custom-species-hold",
+    "strict": false,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "authored.json",
+    "name": "custom-species-hold",
+    "strict": true,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "fresh-default",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "fresh-default",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "own-false-getter",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "own-false-getter",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "own-true-hold",
+    "strict": false,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "own-true-hold",
+    "strict": true,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "inherited-getter-and-undefined-shadow",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "inherited-getter-and-undefined-shadow",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "inherited-true-hold",
+    "strict": false,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "inherited-true-hold",
+    "strict": true,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-iterator",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-iterator",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-symbol",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-symbol",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-static",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-static",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-array-constructor",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-array-constructor",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-object-constructor",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-object-constructor",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-math",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-math",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-array-method",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-array-method",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-number-method",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-number-method",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-boolean-method",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-boolean-method",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-uri",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-uri",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-collection",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-collection",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-string-method",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-string-method",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-reflect",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-reflect",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-error-root",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-error-root",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-native-error",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-native-error",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-class",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "family-class",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "intrinsic-own-getter",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "intrinsic-own-getter",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "native-error-inherited-getter",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "native-error-inherited-getter",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "intrinsic-own-true-hold",
+    "strict": false,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "intrinsic-own-true-hold",
+    "strict": true,
+    "baseline": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "candidate": {
+      "rc": 1,
+      "stdout": "",
+      "stderr": "zig-js-core: UnsupportedSyntax"
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "virtual-array-constructor-shadows-object",
+    "strict": false,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  },
+  {
+    "source_receipt": "callable-reference.json",
+    "name": "virtual-array-constructor-shadows-object",
+    "strict": true,
+    "baseline": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "candidate": {
+      "rc": 0,
+      "stdout": "{\"kind\":\"boolean\",\"value\":true}",
+      "stderr": ""
+    },
+    "same": true
+  }
+]
