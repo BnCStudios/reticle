@@ -1,0 +1,394 @@
+[
+  {
+    "name": "ordinary-return",
+    "strict": false,
+    "source": "let f=Iterator.prototype[Symbol.dispose];let n=0;let a={return(){n++;return 5}};let r=f.call(a,9);n===1&&r===undefined",
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "ordinary-return",
+    "strict": true,
+    "source": "\"use strict\";\nlet f=Iterator.prototype[Symbol.dispose];let n=0;let a={return(){n++;return 5}};let r=f.call(a,9);n===1&&r===undefined",
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "null-and-absent",
+    "strict": false,
+    "source": "let f=Iterator.prototype[Symbol.dispose];f.call({})===undefined&&f.call({return:null})===undefined",
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "null-and-absent",
+    "strict": true,
+    "source": "\"use strict\";\nlet f=Iterator.prototype[Symbol.dispose];f.call({})===undefined&&f.call({return:null})===undefined",
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "noncallable",
+    "strict": false,
+    "source": "try{Iterator.prototype[Symbol.dispose].call({return:9})}catch(e){e.name}",
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "noncallable",
+    "strict": true,
+    "source": "\"use strict\";\ntry{Iterator.prototype[Symbol.dispose].call({return:9})}catch(e){e.name}",
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "undefined-receiver",
+    "strict": false,
+    "source": "try{let f=Iterator.prototype[Symbol.dispose];f()}catch(e){e.name}",
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "undefined-receiver",
+    "strict": true,
+    "source": "\"use strict\";\ntry{let f=Iterator.prototype[Symbol.dispose];f()}catch(e){e.name}",
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "null-receiver",
+    "strict": false,
+    "source": "try{Iterator.prototype[Symbol.dispose].call(null)}catch(e){e.name}",
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "null-receiver",
+    "strict": true,
+    "source": "\"use strict\";\ntry{Iterator.prototype[Symbol.dispose].call(null)}catch(e){e.name}",
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "descriptor",
+    "strict": false,
+    "source": "let d=Object.getOwnPropertyDescriptor(Iterator.prototype,Symbol.dispose);d.value.name+':'+d.value.length+':'+d.writable+':'+d.enumerable+':'+d.configurable",
+    "chromium": {
+      "kind": "string",
+      "value": "[Symbol.dispose]:0:true:false:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[Symbol.dispose]:0:true:false:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "descriptor",
+    "strict": true,
+    "source": "\"use strict\";\nlet d=Object.getOwnPropertyDescriptor(Iterator.prototype,Symbol.dispose);d.value.name+':'+d.value.length+':'+d.writable+':'+d.enumerable+':'+d.configurable",
+    "chromium": {
+      "kind": "string",
+      "value": "[Symbol.dispose]:0:true:false:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[Symbol.dispose]:0:true:false:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "inherited-getter-live-this-no-next",
+    "strict": false,
+    "source": "let n=0;let p={get return(){if(this===a)n++;return function(){if(this===a)n+=2;if(arguments.length===0)n+=4;return false}},get next(){throw 12}};let a=Object.create(p);let r=Iterator.prototype[Symbol.dispose].call(a);n+':'+(r===undefined)",
+    "chromium": {
+      "kind": "string",
+      "value": "7:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "7:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "inherited-getter-live-this-no-next",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0;let p={get return(){if(this===a)n++;return function(){if(this===a)n+=2;if(arguments.length===0)n+=4;return false}},get next(){throw 12}};let a=Object.create(p);let r=Iterator.prototype[Symbol.dispose].call(a);n+':'+(r===undefined)",
+    "chromium": {
+      "kind": "string",
+      "value": "7:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "7:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "throws-get",
+    "strict": false,
+    "source": "let a={get return(){throw 23}};try{Iterator.prototype[Symbol.dispose].call(a)}catch(e){e}",
+    "chromium": {
+      "kind": "number",
+      "value": 23
+    },
+    "native": {
+      "kind": "number",
+      "value": 23
+    },
+    "passing": true
+  },
+  {
+    "name": "throws-get",
+    "strict": true,
+    "source": "\"use strict\";\nlet a={get return(){throw 23}};try{Iterator.prototype[Symbol.dispose].call(a)}catch(e){e}",
+    "chromium": {
+      "kind": "number",
+      "value": 23
+    },
+    "native": {
+      "kind": "number",
+      "value": 23
+    },
+    "passing": true
+  },
+  {
+    "name": "throws-call",
+    "strict": false,
+    "source": "let a={return(){throw 29}};try{Iterator.prototype[Symbol.dispose].call(a)}catch(e){e}",
+    "chromium": {
+      "kind": "number",
+      "value": 29
+    },
+    "native": {
+      "kind": "number",
+      "value": 29
+    },
+    "passing": true
+  },
+  {
+    "name": "throws-call",
+    "strict": true,
+    "source": "\"use strict\";\nlet a={return(){throw 29}};try{Iterator.prototype[Symbol.dispose].call(a)}catch(e){e}",
+    "chromium": {
+      "kind": "number",
+      "value": 29
+    },
+    "native": {
+      "kind": "number",
+      "value": 29
+    },
+    "passing": true
+  },
+  {
+    "name": "integrated-concat",
+    "strict": false,
+    "source": "let n=0;let a={};a[Symbol.iterator]=function(){return { next(){return { value: 2 }},return(){n++;return {}}}};let it=Iterator.concat(a);it.next();it[Symbol.dispose]();n+':'+it.next().done",
+    "chromium": {
+      "kind": "string",
+      "value": "1:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "1:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "integrated-concat",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0;let a={};a[Symbol.iterator]=function(){return { next(){return { value: 2 }},return(){n++;return {}}}};let it=Iterator.concat(a);it.next();it[Symbol.dispose]();n+':'+it.next().done",
+    "chromium": {
+      "kind": "string",
+      "value": "1:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "1:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "mutable-symbol-descriptor",
+    "strict": false,
+    "source": "let p=Iterator.prototype;let n=0;p[Symbol.dispose]=function(){n++};let i=[1].values();i[Symbol.dispose]();n",
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "mutable-symbol-descriptor",
+    "strict": true,
+    "source": "\"use strict\";\nlet p=Iterator.prototype;let n=0;p[Symbol.dispose]=function(){n++};let i=[1].values();i[Symbol.dispose]();n",
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "native-nested-from-return",
+    "strict": false,
+    "source": "let n=0;let f=Iterator.prototype[Symbol.dispose];let a={return:f};let b={return(){n++;return 4}};a.return=function(){return f.call(b)};f.call(a);n",
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "native-nested-from-return",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0;let f=Iterator.prototype[Symbol.dispose];let a={return:f};let b={return(){n++;return 4}};a.return=function(){return f.call(b)};f.call(a);n",
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "exact-string-receiver-descriptor",
+    "strict": false,
+    "source": "let n=0;Object.defineProperty(String.prototype,'return',{value:function(){'use strict';if(this==='a')n++}});Iterator.prototype[Symbol.dispose].call('a');n",
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "exact-string-receiver-descriptor",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0;Object.defineProperty(String.prototype,'return',{value:function(){'use strict';if(this==='a')n++}});Iterator.prototype[Symbol.dispose].call('a');n",
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "exact-symbol-receiver-descriptor",
+    "strict": false,
+    "source": "let s=Symbol();let n=0;Object.defineProperty(Symbol.prototype,'return',{value:function(){'use strict';if(this===s)n++}});Iterator.prototype[Symbol.dispose].call(s);n",
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "exact-symbol-receiver-descriptor",
+    "strict": true,
+    "source": "\"use strict\";\nlet s=Symbol();let n=0;Object.defineProperty(Symbol.prototype,'return',{value:function(){'use strict';if(this===s)n++}});Iterator.prototype[Symbol.dispose].call(s);n",
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  }
+]

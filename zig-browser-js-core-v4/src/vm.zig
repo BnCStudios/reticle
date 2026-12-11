@@ -4371,12 +4371,14 @@ const Parser = struct {
         join,
         includes,
         concat,
+        dispose,
 
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
                 .next, .stringNext, .wrappedNext, .helperNext => "next",
                 .wrappedReturn, .helperReturn => "return",
                 .identity, .stringIterator => "[Symbol.iterator]",
+                .dispose => "[Symbol.dispose]",
                 .ctor => "Iterator",
                 else => @tagName(op),
             };
@@ -4394,6 +4396,7 @@ const Parser = struct {
         if (self.state.iterator_prototype) |known| return known;
         const ref = try self.state.objects.create(.ordinary);
         try self.state.objects.seedIntrinsic(ref, .{ .symbol = @backingInt(SymbolName.iterator) }, iteratorCallable(.identity));
+        try self.state.objects.seedIntrinsic(ref, .{ .symbol = @backingInt(SymbolName.dispose) }, iteratorCallable(.dispose));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("map"), iteratorCallable(.map));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("filter"), iteratorCallable(.filter));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("take"), iteratorCallable(.take));
@@ -4888,11 +4891,41 @@ const Parser = struct {
         return .{ .boolean = false };
     }
 
+    noinline fn iteratorDispose(self: *Parser, receiver: Value) Error!Value {
+        if (receiver == .undefined or receiver == .null) return self.raiseNative(.TypeError);
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+
+        // GetMethod observes the live return property once, with its exact
+        // receiver. This is not IteratorClose: the result is discarded even
+        // when it is primitive, and no "next" property is read.
+        const key = try heap.Key.fromAscii("return");
+        const method: Value = switch (receiver) {
+            .object => try self.propertyGet(.{ .object = receiver.object, .key = key }),
+            .string, .symbol => blk: {
+                const owner = if (receiver == .string) try self.stringPrototype() else try self.symbolPrototype();
+                break :blk try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = receiver });
+            },
+            .callable => blk: {
+                const owner = (try self.reflectFunctionProperties(receiver.callable)) orelse return error.UnsupportedSyntax;
+                const part = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return error.UnsupportedSyntax;
+                break :blk if (!part.accessor) part.value else if (part.getter == .undefined) .undefined else try self.callFunction(part.getter.callable, &.{}, receiver);
+            },
+            // These mutable primitive prototype chains are not modeled.
+            else => return error.UnsupportedSyntax,
+        };
+        if (method == .undefined or method == .null) return .undefined;
+        if (method != .callable) return self.raiseNative(.TypeError);
+        _ = try self.callFunction(method.callable, &.{}, receiver);
+        return .undefined;
+    }
+
     fn iteratorIntrinsic(self: *Parser, op: IteratorIntrinsic, receiver: Value, args: []const Value) Error!Value {
         switch (op) {
             .ctor => return self.raiseNative(.TypeError),
             .from => return self.iteratorFrom(if (args.len > 0) args[0] else .undefined),
             .concat => return self.iteratorConcat(args),
+            .dispose => return self.iteratorDispose(receiver),
             .map, .filter, .take, .drop => return self.makeIteratorHelper(op, receiver, if (args.len > 0) args[0] else .undefined),
             .some, .every, .find, .forEach, .reduce => return self.iteratorTerminal(op, receiver, args),
             .join => return self.iteratorJoin(receiver, if (args.len > 0) args[0] else .undefined),
@@ -13246,4 +13279,25 @@ test "Iterator concat unstarted return never opens and started return closes onc
         null,
     );
     try std.testing.expectEqual(@as(f64, 5), v.number);
+}
+
+test "Iterator dispose retrieves inherited return once with the exact live receiver" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let hits=0;let p={get return(){if(this===it)hits++;return function(){if(this===it)hits+=2;if(arguments.length===0)hits+=4;return false}},get next(){throw 12}};" ++
+            "let it=Object.create(p);let v=Iterator.prototype[Symbol.dispose].call(it,91);v===undefined&&hits===7",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "Iterator dispose restores guarded dispatch after native nesting and a script throw" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let f=Iterator.prototype[Symbol.dispose],hits=0;let inner={return(){hits++;throw 5}};" ++
+            "let outer={return(){return f.call(inner)}};try{f.call(outer)}catch(e){if(e===5)hits+=2};" ++
+            "inner.return=function(){hits+=4;return false};f.call(outer);hits===7",
+        null,
+    );
+    try std.testing.expect(result.boolean);
 }

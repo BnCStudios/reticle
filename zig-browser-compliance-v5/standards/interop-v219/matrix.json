@@ -1,0 +1,260 @@
+[
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/invokes-return.js",
+    "oid": "d5bdf07aa938416760b835c846842e1baed240dd",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/invokes-return.js",
+    "oid": "d5bdf07aa938416760b835c846842e1baed240dd",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/is-function.js",
+    "oid": "7e26b3f580ede07a01fecd501e53b58ba0c56845",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 1,
+      "assertion_failed": true,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/is-function.js",
+    "oid": "7e26b3f580ede07a01fecd501e53b58ba0c56845",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 1,
+      "assertion_failed": true,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/length.js",
+    "oid": "30543451848103c4744d173fe0d47a6ee747ae92",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/length.js",
+    "oid": "30543451848103c4744d173fe0d47a6ee747ae92",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/name.js",
+    "oid": "6e0c0d70fda7e4984536100dc4c22833631072c9",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/name.js",
+    "oid": "6e0c0d70fda7e4984536100dc4c22833631072c9",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/prop-desc.js",
+    "oid": "8889012af6734a68ffe71f0810892412176de518",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/prop-desc.js",
+    "oid": "8889012af6734a68ffe71f0810892412176de518",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/return-val.js",
+    "oid": "0a8024008d2dc2b69e1567b50d9f07341339184f",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/Symbol.dispose/return-val.js",
+    "oid": "0a8024008d2dc2b69e1567b50d9f07341339184f",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "passing": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]
