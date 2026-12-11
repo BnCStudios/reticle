@@ -1,0 +1,57 @@
+[
+  {
+    "source": "function f(){'use strict';var arguments;return 2;} f();",
+    "chromium": "SyntaxError",
+    "native": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "exact": true
+  },
+  {
+    "source": "function f(){'use strict';let arguments;return 2;} f();",
+    "chromium": "SyntaxError",
+    "native": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "exact": true
+  },
+  {
+    "source": "function f(){'use strict';const arguments=5;return 2;} f();",
+    "chromium": "SyntaxError",
+    "native": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "exact": true
+  },
+  {
+    "source": "'use strict'; const f=()=>{var arguments;};",
+    "chromium": "SyntaxError",
+    "native": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "exact": true
+  },
+  {
+    "source": "function outer(){'use strict';return ()=>{let arguments;};}",
+    "chromium": "SyntaxError",
+    "native": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "exact": true
+  }
+]

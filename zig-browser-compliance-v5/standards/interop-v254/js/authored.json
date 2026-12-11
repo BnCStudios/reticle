@@ -1,0 +1,402 @@
+[
+  {
+    "name": "ordinary returned nested arrows share same activation arguments object",
+    "source": "function f(a){return ()=>()=>arguments;}const x=f(9),y=f(3);const a=x()(),b=x()(),c=y()();assert.sameValue(a,b);assert.notSameValue(a,c);assert.sameValue(a[0],9);assert.sameValue(c[0],3);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary returned nested arrows share same activation arguments object",
+    "source": "\"use strict\";\nfunction f(a){return ()=>()=>arguments;}const x=f(9),y=f(3);const a=x()(),b=x()(),c=y()();assert.sameValue(a,b);assert.notSameValue(a,c);assert.sameValue(a[0],9);assert.sameValue(c[0],3);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "lexical arrow and non-arrow closure share mapped actual cell",
+    "source": "function f(a){return {read:()=>arguments[0],w(v){a=v;},args:()=>arguments};}const x=f(7);x.w(8);assert.sameValue(x.read(),8);const arg=x.args();arg[0]=9;assert.sameValue(x.read(),9);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary inner function gets own arguments independent of arrow",
+    "source": "function outside(a){const arr=()=>arguments[0];const inner=function(b){return [arr(),arguments[0]];};return inner;}const result=outside(4)(8);assert.sameValue(result[0],4);assert.sameValue(result[1],8);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary inner function gets own arguments independent of arrow",
+    "source": "\"use strict\";\nfunction outside(a){const arr=()=>arguments[0];const inner=function(b){return [arr(),arguments[0]];};return inner;}const result=outside(4)(8);assert.sameValue(result[0],4);assert.sameValue(result[1],8);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "arrow sees later rebinding, escaped alias object remains independently live",
+    "source": "function f(a){const original=arguments;const read=()=>arguments;arguments={tag:9};original[0]=8;assert.sameValue(a,8);assert.sameValue(read(),arguments);assert.notSameValue(read(),original);return read;}assert.sameValue(f(3)().tag,9);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "arrow can rebind enclosing implicit environment",
+    "source": "function f(){const read=()=>arguments;const change=(v)=>{arguments=v;};change('changed');assert.sameValue(arguments,'changed');return read;}assert.sameValue(f(2)(),'changed');",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "var not initialized keeps actual implicit arguments binding",
+    "source": "function f(){var arguments;const read=()=>arguments;assert.sameValue(read(),arguments);return read;}const o=f(4,8)();assert.sameValue(o.length,2);assert.sameValue(o[1],8);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "InvalidOperands",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "var initializer replaces shared binding once",
+    "source": "function f(){const read=()=>arguments;var arguments={token:4};return read;}assert.sameValue(f()().token,4);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "parameter expressions and body var separate implicit environments",
+    "source": "function f(a=()=>arguments){var arguments;const initial=arguments;arguments=9;assert.sameValue(a(),initial);assert.sameValue(a()[1],7);assert.sameValue(arguments,9);}f(undefined,7);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "outer parameter explicit arguments name shadows via ordinary lexical capture",
+    "source": "function f(arguments){return ()=>arguments;}assert.sameValue(f(8)(),8);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "arrow local formal arguments shadows implicit outer object",
+    "source": "function f(){return (arguments)=>()=>arguments;}assert.sameValue(f(2)(6)(),6);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "wrapped default parameter arrow captures actual own argument list",
+    "source": "function f(a=()=>arguments){return a;}const a=f(undefined,8)();assert.sameValue(a.length,2);assert.sameValue(a[0],undefined);assert.sameValue(a[1],8);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "wrapped default parameter arrow captures actual own argument list",
+    "source": "\"use strict\";\nfunction f(a=()=>arguments){return a;}const a=f(undefined,8)();assert.sameValue(a.length,2);assert.sameValue(a[0],undefined);assert.sameValue(a[1],8);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "whole binding logical and numeric updates go through actual replacement cell",
+    "source": "function f(){const read=()=>arguments;arguments&&=4;arguments+=2;const before=arguments++;assert.sameValue(before,6);assert.sameValue(read(),7);}[0].map(f);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "arrow formal default reads enclosing live binding",
+    "source": "function f(){const generic=(x=arguments)=>x;return generic;}const o=f(4)();assert.sameValue(o[0],4);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "arrow formal default reads enclosing live binding",
+    "source": "\"use strict\";\nfunction f(){const generic=(x=arguments)=>x;return generic;}const o=f(4)();assert.sameValue(o[0],4);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "destructuring writes implicit binding and arrow reads it",
+    "source": "function f(){const get=()=>arguments;[arguments]=[9];return get();}assert.sameValue(f(4),9);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "MissingBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "shorthand inside arrow uses actual implicit argument binding",
+    "source": "function f(){return ()=>({arguments});}const o=f(5)();assert.sameValue(o.arguments[0],5);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "MissingBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary enumeration assignments route to shared arguments binding",
+    "source": "function f(a){const g=()=>{for(arguments[0] of [8]){};};g();assert.sameValue(a,8);for(arguments of [3,5]){};assert.sameValue(arguments,5);}f(1);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "MissingBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  }
+]

@@ -14,6 +14,7 @@ const intake = @import("intake");
 const layout = @import("layout");
 const ExteriorShadow = @import("exterior_shadow.zig");
 const capsule_paint_owner = @import("capsule_paint_owner.zig");
+const owned_effect_stream = @import("owned_effect_stream.zig");
 const burin = @import("burin");
 const native_text = @import("trusted_text");
 const Instance = burin.instance.Instance;
@@ -567,7 +568,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             // Chromium when a separate translucent background is present.
             if (item.background_color) |bg| if (bg.a != 255) return error.UnverifiedTranslucentOpacityGroup;
             decorated = true;
-            try addEvent(&events, allocator, instances.count, .{ .open_group = item.opacity });
+            try addScopeEvent(&events, allocator, instances.count, .{ .open_group = item.opacity }, scopeOwner(.opacity, box_index, item));
         }
         const unequal_precise_horizontal = if (box.horizontal) |h|
             !dashed_border.sameIntegralHorizontal(box.rect.x, box.rect.width, h.x_px64, h.width_px64)
@@ -731,7 +732,10 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 if (close_rounded or graphic.rounded_clip_owner == null or label_slot != box_index + 1 or
                     label_slot >= page.result.boxes_written or page.boxes[label_slot].rounded_svg_text_owner != graphic.rounded_clip_owner)
                     return error.UnsupportedRoundedSvgOwner;
-                try addEvent(&events, allocator, instances.count, .{ .open_rounded_svg_group = svg_paint });
+                const clip_slot = graphic.rounded_clip_owner.?;
+                if (clip_slot >= input.boxes.len) return error.UnsupportedRoundedSvgOwner;
+                try addScopeEvent(&events, allocator, instances.count, .{ .open_rounded_svg_group = svg_paint },
+                    scopeOwner(.rounded_svg,clip_slot,input.boxes[clip_slot]));
                 pending_rounded_label = label_slot;
             }
             try addEvent(&events, allocator, instances.count, .{ .svg = svg_paint });
@@ -835,7 +839,8 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                     return error.UnsupportedOwnedScrollGlyphClip;
                 glyph_clip = .{ .box = .{ b.x * 64, b.y * 64, b.width * 64, b.height * 64 }, .radius = used[0].x };
             }
-            try addEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = glyph_clip });
+            try addScopeEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = glyph_clip },
+                scopeOwner(.glyph_clip,owned.port_slot,host));
             decorated = true;
         }
         for (page.lines[box.first_line..][0..box.line_count]) |line| {
@@ -916,7 +921,8 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 });
             }
         }
-        if (owned_clip != null) try addEvent(&events, allocator, instances.count, .close_scroll_glyph_clip);
+        if (owned_clip) |owned| try addScopeEvent(&events, allocator, instances.count, .close_scroll_glyph_clip,
+            scopeOwner(.glyph_clip,owned.port_slot,input.boxes[owned.port_slot]));
         if (item.outline) |outline| {
             if (!cascade.PaintRadius.squareAll(item.radii) or box.horizontal != null or item.control)
                 return error.UnsupportedOutlinePaint;
@@ -924,9 +930,12 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             decorated = true;
         }
         if (item.opacity != 1)
-            try addEvent(&events, allocator, instances.count, .close_group);
+            try addScopeEvent(&events, allocator, instances.count, .close_group, scopeOwner(.opacity,box_index,item));
         if (close_rounded) {
-            try addEvent(&events, allocator, instances.count, .close_group);
+            const clip_slot = item.rounded_svg_text_owner.?;
+            if (clip_slot >= input.boxes.len) return error.UnsupportedRoundedSvgOwner;
+            try addScopeEvent(&events, allocator, instances.count, .close_group,
+                scopeOwner(.rounded_svg,clip_slot,input.boxes[clip_slot]));
             pending_rounded_label = null;
         }
     }
@@ -1137,7 +1146,32 @@ const PaintMaterial = union(enum) {
     open_group: f64,
     close_group,
 };
-const PaintEvent = struct { before_rect: usize, material: PaintMaterial };
+const PaintEvent = struct {
+    before_rect: usize,
+    material: PaintMaterial,
+    owner: ?owned_effect_stream.Owner = null,
+
+    fn scopeStep(e: PaintEvent) owned_effect_stream.Step {
+        return switch (e.material) {
+            .open_group => .{ .begin=.opacity },
+            .open_rounded_svg_group => .{ .begin=.rounded_svg },
+            .open_scroll_glyph_clip => .{ .begin=.glyph_clip },
+            .close_scroll_glyph_clip => .{ .end=.glyph_clip },
+            .close_group => .{ .end=null },
+            else => .ordinary,
+        };
+    }
+};
+
+fn scopeOwner(kind: owned_effect_stream.Kind, slot: usize, item: intake.StyledBox) owned_effect_stream.Owner {
+    return .{ .kind=kind,.slot=slot,.source_node=item.source_node,.geometry_id=item.geometry.id };
+}
+
+fn addScopeEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before_rect: usize, material: PaintMaterial, owner: owned_effect_stream.Owner) !void {
+    const slot = events.items.len;
+    try addEvent(events,allocator,before_rect,material);
+    events.items[slot].owner = owner;
+}
 
 const CapsuleWitness = struct {
     event_index: usize,
@@ -1163,8 +1197,10 @@ fn completedRootCapsule(
         .b = std.math.cast(i32, options.height) orelse return error.UnprovedCapsuleOwner,
     };
     var cursor: capsule_paint_owner.Cursor = .{};
+    var scopes: owned_effect_stream.Cursor = .{};
     var witness: ?CapsuleWitness = null;
     for (placed, 0..) |event, i| {
+        _ = try scopes.visit(i,event.before_rect,rect_count,event.scopeStep(),event.owner);
         try cursor.visit(event.before_rect, rect_count, switch (event.material) {
             .open_group, .open_rounded_svg_group => .begin_group,
             .close_group => .end_group,
@@ -1179,6 +1215,7 @@ fn completedRootCapsule(
         witness = .{ .event_index = i, .before_rect = event.before_rect, .fill = fill, .viewport_clip = clip };
     }
     if (!cursor.root()) return error.UnprovedCapsuleOwner;
+    try scopes.finish(placed.len);
     return witness orelse error.UnprovedCapsuleOwner;
 }
 
@@ -2509,12 +2546,15 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     }
     try w.print("</defs>\n<rect width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n<g clip-path=\"url(#viewport)\">\n", .{ options.width, options.height, colorHex(canvas) });
     var p: usize = 0;
+    var scopes: owned_effect_stream.Cursor = .{};
     var in_group = false;
     var in_scroll_clip = false;
     var conic_pixels: u32 = 0;
     var layered_pixels: u64 = 0;
     for (0..rects.len + 1) |i| {
         while (p < placed.len and placed[p].before_rect == i) : (p += 1) {
+            const evt = placed[p];
+            _ = try scopes.visit(p,evt.before_rect,rects.len,evt.scopeStep(),evt.owner);
             if (in_scroll_clip and placed[p].material != .glyph and placed[p].material != .close_scroll_glyph_clip)
                 return error.UnsupportedOwnedScrollGlyphClip;
             switch (placed[p].material) {
@@ -2840,6 +2880,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
         try w.writeAll("/>\n");
     }
     if (p != placed.len or in_group) return error.InconsistentTrustedPaintOrder;
+    try scopes.finish(placed.len);
     try w.writeAll("</g></svg>\n");
 }
 
@@ -3008,4 +3049,27 @@ test "actual parent-owned absolute SVG snaps and hard clips only its unit viewpo
             std.debug.print("PLACED-CLIP {s} {d} {s}\n",.{case.name,width,out});
         }
     }
+}
+
+
+test "actual scope owner pairs ordinary opacity groups before writer restore" {
+    const a = std.testing.allocator;
+    const source = "<!doctype html><style>html,body{margin:0;background:white}section,aside,main{width:20px;height:10px}section{background:red;opacity:.5}aside{background:blue;opacity:.25}main{background:green}</style><section></section><aside></aside><main></main>\n";
+    const opt: layout.Options = .{.width=120,.height=100,.outer=0,.padding=0,.gap=0};
+    var normal: std.Io.Writer.Allocating = .init(a);
+    defer normal.deinit();
+    try snapshotWithPreferences(a,source,opt,.{.body_geometry=.standards_block_fixture},null,null,&normal.writer);
+    const result = normal.written();
+    try std.testing.expectEqual(@as(usize,2),std.mem.count(u8,result,"isolated-opacity"));
+    std.debug.print("OWNED-GROUP-SNAPSHOT {s}\n", .{result});
+
+    const owner: owned_effect_stream.Owner = .{.kind=.opacity,.slot=0,.source_node=2,.geometry_id=2};
+    const wrong: owned_effect_stream.Owner = .{.kind=.opacity,.slot=1,.source_node=2,.geometry_id=2};
+    const events = [_]PaintEvent{
+        .{.before_rect=0,.material=.{.open_group=0.5},.owner=owner},
+        .{.before_rect=0,.material=.close_group,.owner=wrong},
+    };
+    var bad: std.Io.Writer.Allocating = .init(a);
+    defer bad.deinit();
+    try std.testing.expectError(error.UnprovedPaintScopeOwner,writeNativePaintSvg(&bad.writer,a,opt,white,&.{},&events,null));
 }

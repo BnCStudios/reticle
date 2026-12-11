@@ -1,0 +1,46 @@
+{
+  "scope": "exact source-owned shell and line geometry; not paint",
+  "headers": 6,
+  "copy_bounds": 6,
+  "matched_bodies": [
+    {
+      "source": 870,
+      "title": "Terminal",
+      "line_count": 2,
+      "token_count": 6,
+      "shell_height": 116.0
+    },
+    {
+      "source": 917,
+      "title": "Terminal",
+      "line_count": 1,
+      "token_count": 4,
+      "shell_height": 96.0
+    },
+    {
+      "source": 1044,
+      "title": "CSS",
+      "line_count": 1,
+      "token_count": 3,
+      "shell_height": 96.0
+    },
+    {
+      "source": 1085,
+      "title": "Terminal",
+      "line_count": 1,
+      "token_count": 3,
+      "shell_height": 96.0
+    }
+  ],
+  "held": [
+    [
+      "956",
+      "UnprovedLiveCodeSource"
+    ],
+    [
+      "1125",
+      "UnprovedLiveCodeSource"
+    ]
+  ],
+  "stdout_bytes": 0
+}

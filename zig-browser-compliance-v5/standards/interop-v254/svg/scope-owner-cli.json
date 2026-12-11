@@ -1,0 +1,49 @@
+{
+  "renderer_sha256": "69450061d528804732879475962d08b8f03256295c31b711587a76011738e66e",
+  "rows": [
+    {
+      "file": "owned-groups.html",
+      "html_sha": "85e112623ae1590f6445a35a8b4bfdba3663fb993ab839a3946ed28b6518679c",
+      "width": 120,
+      "requests": [
+        "/"
+      ],
+      "exit": 0,
+      "bytes": 1555,
+      "stderr": "",
+      "snapshot": {
+        "schema": "zig-styled-browser/1",
+        "generation": 1,
+        "viewport": {
+          "width": 120,
+          "height": 100
+        },
+        "body_geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 120,
+          "height": 30
+        },
+        "typography": "trusted-noto-ascii-unhinted/1",
+        "compositing": "ordered-border-and-leaf-opacity/1",
+        "actions": [],
+        "certificate": {
+          "scope": "static-css-admission-v1/standards-body/trusted-typography/fixed-scroll-offset",
+          "source_sha256": "efc68306cac782b6bba535d913b36932a560ae9c4f170dca9211366247dbb640",
+          "document_sha256": "85e112623ae1590f6445a35a8b4bfdba3663fb993ab839a3946ed28b6518679c",
+          "rules_examined": 5,
+          "rules_proven_absent": 0,
+          "initial_pointer_outside": true,
+          "rules_admitted": 5,
+          "exact_compact_rules": 0,
+          "custom_declarations_examined": 0,
+          "custom_declarations_retained": 0,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        },
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 100\" width=\"120\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"120\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"120\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<rect x=\"0.000\" y=\"0.000\" width=\"120.000\" height=\"30.000\" fill=\"#ffffff\"/>\n<g data-kind=\"isolated-opacity\" opacity=\"0.50000000\">\n<rect x=\"0.000\" y=\"0.000\" width=\"20.000\" height=\"10.000\" fill=\"#ff0000\"/>\n</g>\n<g data-kind=\"isolated-opacity\" opacity=\"0.25000000\">\n<rect x=\"0.000\" y=\"10.000\" width=\"20.000\" height=\"10.000\" fill=\"#0000ff\"/>\n</g>\n<rect x=\"0.000\" y=\"20.000\" width=\"20.000\" height=\"10.000\" fill=\"#008000\"/>\n</g></svg>\n"
+      }
+    }
+  ]
+}

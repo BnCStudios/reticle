@@ -1,0 +1,4 @@
+1/3 owned_effect_stream.test.paired ordinary streams retain the actual kind, owner, rect anchors and restore...OK
+2/3 owned_effect_stream.test.unowned restore, related source with wrong slot, kind mismatch, overlaps and suffix fail...OK
+3/3 owned_effect_stream.test.glyph clip ownership never silently wraps an unrelated Instance range...OK
+All 3 tests passed.

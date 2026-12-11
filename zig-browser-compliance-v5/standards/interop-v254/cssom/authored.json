@@ -1,0 +1,447 @@
+[
+  {
+    "name": "inherited legacy cascades across ancestor",
+    "property": "place-items",
+    "raw": "flex-end legacy",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#grand",
+          "property": "justify-items",
+          "value": "left legacy",
+          "important": false
+        },
+        {
+          "selector": "#parent",
+          "property": "justify-items",
+          "value": "legacy",
+          "important": false
+        }
+      ]
+    },
+    "expected": "flow-end legacy left",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "flow-end legacy left",
+      "computed_roundtrip": "flow-end legacy left"
+    },
+    "pass": true
+  },
+  {
+    "name": "explicit right-side legacy alignment",
+    "property": "place-items",
+    "raw": "last baseline right legacy",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "justify-items",
+          "value": "legacy center",
+          "important": false
+        }
+      ]
+    },
+    "expected": "last baseline legacy right",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "last baseline legacy right",
+      "computed_roundtrip": "last baseline legacy right"
+    },
+    "pass": true
+  },
+  {
+    "name": "normal breaks the legacy chain",
+    "property": "justify-items",
+    "raw": "legacy",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#grand",
+          "property": "justify-items",
+          "value": "legacy center",
+          "important": false
+        },
+        {
+          "selector": "#parent",
+          "property": "justify-items",
+          "value": "normal",
+          "important": false
+        }
+      ]
+    },
+    "expected": "normal",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "normal",
+      "computed_roundtrip": "normal"
+    },
+    "pass": true
+  },
+  {
+    "name": "preserve overflow prefix during alias computation",
+    "property": "align-self",
+    "raw": "unsafe flex-start",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": []
+    },
+    "expected": "unsafe flow-start",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "unsafe flow-start",
+      "computed_roundtrip": "unsafe flow-start"
+    },
+    "pass": true
+  },
+  {
+    "name": "baseline shorthand falls back to content start",
+    "property": "place-content",
+    "raw": "baseline",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": []
+    },
+    "expected": "baseline start",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "baseline start",
+      "computed_roundtrip": "baseline start"
+    },
+    "pass": true
+  },
+  {
+    "name": "inherit canonical paired alignment",
+    "property": "place-self",
+    "raw": "inherit",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "place-self",
+          "value": "flex-start unsafe flex-end",
+          "important": false
+        }
+      ]
+    },
+    "expected": "flow-start unsafe flow-end",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "flow-start unsafe flow-end",
+      "computed_roundtrip": "flow-start unsafe flow-end"
+    },
+    "pass": true
+  },
+  {
+    "name": "specified auto remains auto",
+    "property": "justify-self",
+    "raw": "auto",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "justify-items",
+          "value": "legacy right",
+          "important": false
+        }
+      ]
+    },
+    "expected": "auto",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "auto",
+      "computed_roundtrip": "auto"
+    },
+    "pass": true
+  },
+  {
+    "name": "intrinsic real parent hint causes two used fallback parameters",
+    "property": "contain-intrinsic-size",
+    "raw": "inherit",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "contain-intrinsic-size",
+          "value": "auto 3em 4em",
+          "important": false
+        },
+        {
+          "selector": "#parent",
+          "property": "font-size",
+          "value": "13px",
+          "important": false
+        },
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "5px",
+          "important": false
+        }
+      ]
+    },
+    "expected": "auto 39px 52px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "auto 39px 52px",
+      "computed_roundtrip": "auto 39px 52px"
+    },
+    "pass": true
+  },
+  {
+    "name": "shorthand important column override",
+    "property": "contain-intrinsic-size",
+    "raw": "auto 4em auto 4px",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#target",
+          "property": "font-size",
+          "value": "6px",
+          "important": false
+        },
+        {
+          "selector": "#target",
+          "property": "contain-intrinsic-height",
+          "value": "7px",
+          "important": true
+        }
+      ]
+    },
+    "expected": "auto 24px 7px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "auto 24px 7px",
+      "computed_roundtrip": "auto 24px 7px"
+    },
+    "pass": true
+  },
+  {
+    "name": "inherit exact single intrinsic axis",
+    "property": "contain-intrinsic-height",
+    "raw": "inherit",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#parent",
+          "property": "contain-intrinsic-size",
+          "value": "auto 8px 9px",
+          "important": false
+        }
+      ]
+    },
+    "expected": "9px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "9px",
+      "computed_roundtrip": "9px"
+    },
+    "pass": true
+  },
+  {
+    "name": "canonically normalize affected finite decimal only",
+    "property": "contain-intrinsic-size",
+    "raw": "2.3vw 1.7vh",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": []
+    },
+    "expected": "29.44px 12.24px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "29.44px 12.24px",
+      "computed_roundtrip": "29.44px 12.24px"
+    },
+    "pass": true
+  },
+  {
+    "name": "retain true very fine nonzero intrinsic value",
+    "property": "contain-intrinsic-width",
+    "raw": "0.0000007px",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": []
+    },
+    "expected": "7e-07px",
+    "native": {
+      "status": "valid",
+      "supported": true,
+      "computed_property_exposed": true,
+      "computed": "0.0000007px",
+      "computed_roundtrip": "0.0000007px"
+    },
+    "pass": false
+  },
+  {
+    "name": "percent is not a fallback intrinsic length",
+    "property": "contain-intrinsic-size",
+    "raw": "20%",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": []
+    },
+    "expected": "invalid",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  },
+  {
+    "name": "layer order must not be fabricated",
+    "property": "contain-intrinsic-size",
+    "raw": "revert-layer",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": []
+    },
+    "expected": "unsupported",
+    "native": {
+      "status": "unsupported",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  },
+  {
+    "name": "logical/physical intrinsic competition requires writing mode",
+    "property": "contain-intrinsic-height",
+    "raw": "10px",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": [
+        {
+          "selector": "#target",
+          "property": "contain-intrinsic-block-size",
+          "value": "20px",
+          "important": false
+        }
+      ]
+    },
+    "expected": "unsupported",
+    "native": {
+      "status": "unsupported",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  },
+  {
+    "name": "invalid legacy side for align-content",
+    "property": "align-content",
+    "raw": "legacy left",
+    "setup": {
+      "target_ancestry": [
+        "grand",
+        "parent"
+      ],
+      "target_parent": "parent",
+      "setup": []
+    },
+    "expected": "invalid",
+    "native": {
+      "status": "invalid",
+      "supported": false,
+      "computed_property_exposed": true,
+      "computed": "",
+      "computed_roundtrip": ""
+    },
+    "pass": true
+  }
+]

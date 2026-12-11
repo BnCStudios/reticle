@@ -1095,6 +1095,7 @@ const Declarations = struct {
         parameter_names: [max_bindings][]const u8 = undefined,
         parameter_name_count: usize = 0,
         arrow: bool = false,
+        references_arguments: bool = false,
         concise: bool = false,
         params: [max_args]Parameter = undefined,
         param_count: usize = 0,
@@ -1231,6 +1232,8 @@ const Parser = struct {
     locals_bottom: usize = 0,
     arguments_local_floor: usize = 0,
     arguments_lexical_missing: bool = false,
+    arguments_lexical_cell: ?u16 = null,
+    validating_arguments_reference: bool = false,
     argument_maps: [heap.max_objects]?ArgumentMap = @splat(null),
     return_value: Value = .undefined,
     thrown: Value = .undefined,
@@ -1294,6 +1297,7 @@ const Parser = struct {
         parameters: [max_args]usize,
         callee: CallableRef,
         materialized: ?heap.Ref = null,
+        binding: ?u16 = null,
     };
     const ArgumentMap = struct {
         owner: heap.Ref,
@@ -1302,7 +1306,15 @@ const Parser = struct {
 
     const Cell = struct { value: Value, initialized: bool, enumeration_lexical: bool = false };
     const Capture = struct { name: [max_name]u8, len: usize, immutable: bool, script_var: bool, cell: u16 };
-    const Closure = struct { function: *const Declarations.Function, begin: u16, end: u16, lexical_this: ?Value, inferred_name: []const u8 = "", arguments_lexical_missing: bool = false };
+    const Closure = struct {
+        function: *const Declarations.Function,
+        begin: u16,
+        end: u16,
+        lexical_this: ?Value,
+        inferred_name: []const u8 = "",
+        arguments_lexical_missing: bool = false,
+        arguments_lexical_cell: ?u16 = null,
+    };
 
     const LoopFlow = enum { normal, breaking, continuing, returning };
     const Mark = Cursor;
@@ -1385,12 +1397,19 @@ const Parser = struct {
         }
         const index = self.callable_count;
         const lexical_this = if (func.arrow) try self.materializeThis() else null;
+        const lexical_arguments = func.arrow and self.implicitArgumentsName("arguments");
+        const lexical_arguments_cell = if (lexical_arguments and func.references_arguments and
+            (self.arguments_view != null or self.arguments_lexical_cell != null) and !formalArguments(func))
+            try self.ensureImplicitArgumentCell()
+        else
+            null;
         self.callables[index] = .{
             .function = func,
             .begin = first,
             .end = self.capture_count,
             .lexical_this = lexical_this,
-            .arguments_lexical_missing = func.arrow and self.implicitArgumentsName("arguments"),
+            .arguments_lexical_missing = lexical_arguments,
+            .arguments_lexical_cell = lexical_arguments_cell,
         };
         self.computed_method_keys[index] = null;
         self.literal_method_homes[index] = null;
@@ -1713,6 +1732,7 @@ const Parser = struct {
     fn patternLeaf(self: *Parser, binding: LoopBinding, value: Value, active: bool, prepare: bool) Error!void {
         const name = (try self.need(.name)).bytes;
         if (self.tokens.strict and strictFunctionNameForbidden(name)) return error.InvalidSyntax;
+        if (binding == .assignment) self.noteArgumentsReference(name);
         const lexical = binding == .mutable or binding == .immutable;
         if (prepare and binding == .parameter) {
             const collector = self.formal_collector orelse return error.UnsupportedSyntax;
@@ -1730,6 +1750,8 @@ const Parser = struct {
             }
         }
         if (!active) return;
+        if (binding == .assignment and self.implicitArgumentsName(name))
+            return self.setImplicitArgumentValue(value);
         const index = self.findBinding(name) orelse return error.MissingBinding;
         if (binding == .assignment) {
             _ = try self.bindingValue(index);
@@ -1970,6 +1992,7 @@ const Parser = struct {
                         continue;
                     }
                     const name = (try self.need(.name)).bytes;
+                    if (self.tokens.strict and std.mem.eql(u8, name, "arguments")) return error.InvalidSyntax;
                     if (self.validating) {
                         if (self.function_scope == 0) {
                             if (self.findBinding(name)) |i| {
@@ -1999,6 +2022,7 @@ const Parser = struct {
                         continue;
                     }
                     const name = (try self.need(.name)).bytes;
+                    if (self.tokens.strict and std.mem.eql(u8, name, "arguments")) return error.InvalidSyntax;
                     if (self.validating) {
                         if (self.scope == 0 and self.findBinding(name) != null) return error.DuplicateBinding;
                         try self.declarations.record(self.scope, self.function_scope, name, immutable, false);
@@ -2221,9 +2245,11 @@ const Parser = struct {
             try self.destructuringPattern(head.binding, value, true, false);
         } else if (head.members != 0) {
             self.rewind(member);
-            const base = try self.bindingValue(self.findBinding(head.name));
+            const base = try self.readBoundOrImplicitArgument(head.name);
             const property = (try self.memberReference(base, head.members, true)).?;
             try self.propertySet(property, value);
+        } else if (head.binding == .assignment and self.implicitArgumentsName(head.name)) {
+            try self.setImplicitArgumentValue(value);
         } else {
             const index = self.findBinding(head.name) orelse return error.MissingBinding;
             if (head.binding == .assignment) {
@@ -2250,7 +2276,10 @@ const Parser = struct {
         const at_target = self.mark();
         if (head.pattern) {
             try self.destructuringPattern(head.binding, .undefined, false, self.validating);
-        } else _ = try self.need(.name);
+        } else {
+            _ = try self.need(.name);
+            if (head.binding == .assignment) self.noteArgumentsReference(head.name);
+        }
         const member_cursor = self.mark();
         if (head.members != 0) _ = try self.memberReference(.undefined, head.members, false);
         _ = try self.advance();
@@ -3049,6 +3078,10 @@ const Parser = struct {
             self.rewind(func.after);
             return if (active) .{ .callable = try self.closure(func, false) } else .undefined;
         }
+        const prior_arguments_reference = self.validating_arguments_reference;
+        self.validating_arguments_reference = false;
+        defer self.validating_arguments_reference = prior_arguments_reference or
+            (arrow and self.validating_arguments_reference);
         const method = flavor != .plain;
         const outer_literal_method = self.validating_literal_method;
         self.validating_literal_method = flavor == .literal_method;
@@ -3140,6 +3173,7 @@ const Parser = struct {
         } else _ = try self.functionBody(false, outer_strict);
         func.after = self.mark();
         func.source_end = self.tokens.previous_end;
+        func.references_arguments = self.validating_arguments_reference;
         self.declarations.functions[template_index] = func;
         return .undefined;
     }
@@ -3370,6 +3404,7 @@ const Parser = struct {
         const old_arguments = self.arguments_view;
         const old_arguments_floor = self.arguments_local_floor;
         const old_lexical_missing = self.arguments_lexical_missing;
+        const old_lexical_arguments_cell = self.arguments_lexical_cell;
         defer {
             self.rewind(source_location);
             self.state.len = old_len;
@@ -3386,6 +3421,7 @@ const Parser = struct {
             self.arguments_view = old_arguments;
             self.arguments_local_floor = old_arguments_floor;
             self.arguments_lexical_missing = old_lexical_missing;
+            self.arguments_lexical_cell = old_lexical_arguments_cell;
         }
         self.locals_bottom = old_len;
         self.scope = 0;
@@ -3424,6 +3460,7 @@ const Parser = struct {
         const params_bottom = self.state.len;
         self.arguments_local_floor = params_bottom;
         self.arguments_lexical_missing = captured.arguments_lexical_missing;
+        self.arguments_lexical_cell = captured.arguments_lexical_cell;
         // All parameters exist but are uninitialized while defaults are
         // evaluated left-to-right. Function-body locals do not exist yet.
         var parameter_bindings: [max_args]usize = @splat(0);
@@ -3461,6 +3498,18 @@ const Parser = struct {
                 const item = &self.state.items[i];
                 if (self.state.findRange(item.name[0..item.len], params_bottom, params_end)) |param|
                     self.setBinding(i, try self.bindingValue(param));
+            }
+        }
+        if (!func.arrow and !formalArguments(func)) {
+            if (self.state.findRange("arguments", body_bottom, self.state.len)) |i| {
+                if (self.state.items[i].script_var) {
+                    if (func.has_parameter_expressions) {
+                        // Parameter initializer arrows keep their parameter environment.
+                        self.setBinding(i, try self.implicitArgumentValue());
+                    } else if (!self.bodyFunctionShadowsArguments(func)) {
+                        self.state.items[i].cell = try self.ensureImplicitArgumentCell();
+                    }
+                }
             }
         }
         // Bind all bodies first so sibling declarations capture the same cells
@@ -3676,10 +3725,9 @@ const Parser = struct {
         for (0..target.groups) |_| _ = try self.need(.lparen);
         const name = (try self.need(if (target.base_this) .this else .name)).bytes;
         if (target.members == 0 and self.tokens.strict and strictFunctionNameForbidden(name)) return error.InvalidSyntax;
+        self.noteArgumentsReference(name);
         const implicit_args = active and !target.base_this and self.implicitArgumentsName(name);
         const binding_idx = if (active and !target.base_this and !implicit_args) self.findBinding(name) else null;
-        if (target.members == 0 and implicit_args)
-            return error.UnsupportedSyntax; // Rebinding the implicit local needs a real binding record.
         var property: ?Property = null;
         if (target.members != 0) {
             const base: Value = if (!active) .undefined else if (target.base_this)
@@ -3687,7 +3735,7 @@ const Parser = struct {
             else if (binding_idx) |index|
                 try self.bindingValue(index)
             else if (implicit_args)
-                try self.materializeArguments()
+                try self.implicitArgumentValue()
             else if (self.declarations.findFunction(name)) |fun|
                 .{ .callable = try self.closure(fun, true) }
             else if (std.mem.eql(u8, name, "Function") and !self.parser_dom_syntax)
@@ -3700,12 +3748,13 @@ const Parser = struct {
         }
         for (0..target.groups) |_| _ = try self.need(.rparen);
         _ = try self.need(target.kind);
-        if (active and target.members == 0 and !target.base_this and binding_idx == null and self.declarations.findFunction(name) != null)
+        if (active and target.members == 0 and !target.base_this and !implicit_args and binding_idx == null and self.declarations.findFunction(name) != null)
             return error.UnsupportedSyntax;
         const logical = target.kind == .and_assign or target.kind == .or_assign or target.kind == .nullish_assign;
         // Compound/logical forms perform GetValue before evaluating the RHS.
         const left = if (active and target.kind != .assign) blk: {
             if (property) |p| break :blk try self.propertyGet(p);
+            if (implicit_args) break :blk try self.implicitArgumentValue();
             break :blk self.bindingValue(binding_idx) catch |err| {
                 if (logical and err == error.MissingBinding) return self.raiseNative(.ReferenceError);
                 return err;
@@ -3730,6 +3779,8 @@ const Parser = struct {
         const value = if (compoundOperation(target.kind)) |op| try self.bin(op, left, right) else right;
         if (property) |p| {
             try self.propertySet(p, value);
+        } else if (implicit_args) {
+            try self.setImplicitArgumentValue(value);
         } else {
             const i = binding_idx orelse return error.MissingBinding;
             _ = try self.bindingValue(i);
@@ -3864,7 +3915,7 @@ const Parser = struct {
         while (tok.kind == .lparen) : (groups += 1) tok = try tokens.next();
         if (tok.kind != .name) return null;
         if (self.implicitArgumentsName(tok.bytes)) {
-            if (self.arguments_view == null) return error.UnsupportedSyntax;
+            if (self.arguments_view == null and self.arguments_lexical_cell == null) return error.UnsupportedSyntax;
             return null;
         }
         if (self.findBinding(tok.bytes) != null or numberConstant(tok.bytes) != null) return null;
@@ -4074,10 +4125,11 @@ const Parser = struct {
                 defer self.depth -= groups;
                 for (0..groups) |_| _ = try self.need(.lparen);
                 const name = (try self.need(.name)).bytes;
+                self.noteArgumentsReference(name);
                 if (members == 0 and self.tokens.strict) return error.InvalidSyntax;
                 const implicit_args = active and self.implicitArgumentsName(name);
                 const base = if (!active or members == 0) .undefined else if (implicit_args)
-                    try self.materializeArguments()
+                    try self.implicitArgumentValue()
                 else
                     try self.bindingValue(self.findBinding(name));
                 const property = try self.memberReference(base, members, active);
@@ -4095,7 +4147,7 @@ const Parser = struct {
                     }
                     return .{ .boolean = removed };
                 }
-                if (implicit_args and self.arguments_view == null) return error.UnsupportedSyntax;
+                if (implicit_args and self.arguments_view == null and self.arguments_lexical_cell == null) return error.UnsupportedSyntax;
                 if (implicit_args or numberConstant(name) != null) return .{ .boolean = false };
                 return .{ .boolean = self.findBinding(name) == null and self.declarations.findFunction(name) == null };
             }
@@ -4107,22 +4159,24 @@ const Parser = struct {
 
     fn update(self: *Parser, name: []const u8, op: Kind, prefix_form: bool, active: bool) Error!Value {
         if (self.tokens.strict and strictFunctionNameForbidden(name)) return error.InvalidSyntax;
+        self.noteArgumentsReference(name);
         if (!active) return .undefined;
-        const i = self.findBinding(name) orelse return error.MissingBinding;
-        const before_value = try self.bindingValue(i);
-        if (self.state.items[i].immutable) return error.ImmutableBinding;
+        const implicit_args = self.implicitArgumentsName(name);
+        const i: ?usize = if (implicit_args) null else self.findBinding(name);
+        const before_value = if (implicit_args) try self.implicitArgumentValue() else try self.bindingValue(i);
+        if (i) |index| if (self.state.items[index].immutable) return error.ImmutableBinding;
         if (before_value == .bigint) {
             const store = &self.state.bigints;
             const result = try bigint_core.apply(store, if (op == .inc) .add else .sub, try store.get(before_value.bigint), bigint_core.one, &self.budget);
             const value: Value = .{ .bigint = result };
-            self.setBinding(i, value);
+            if (implicit_args) try self.setImplicitArgumentValue(value) else self.setBinding(i.?, value);
             return if (prefix_form) value else before_value;
         }
         if (before_value == .callable) return error.UnsupportedSyntax;
         const numeric_source = if (before_value == .object) try self.boxedCoercion(before_value, .number) else before_value;
         const before = try toNumber(numeric_source);
         const after = if (op == .inc) before + 1 else before - 1;
-        self.setBinding(i, .{ .number = after });
+        if (implicit_args) try self.setImplicitArgumentValue(.{ .number = after }) else self.setBinding(i.?, .{ .number = after });
         return .{ .number = if (prefix_form) after else before };
     }
 
@@ -9485,10 +9539,10 @@ const Parser = struct {
                 const method = try self.functionSyntax(offset, token.bytes, false, false, false, .literal_method, active);
                 if (active) self.literal_method_homes[method.callable.index] = ref;
                 break :blk method;
-            } else if (!computed and token.kind == .name and (self.tok.kind == .comma or self.tok.kind == .rbrace))
-                if (active) try self.bindingValue(self.findBinding(token.bytes)) else .undefined
-            else
-                return error.UnsupportedSyntax;
+            } else if (!computed and token.kind == .name and (self.tok.kind == .comma or self.tok.kind == .rbrace)) blk: {
+                self.noteArgumentsReference(token.bytes);
+                break :blk if (active) try self.readBoundOrImplicitArgument(token.bytes) else .undefined;
+            } else return error.UnsupportedSyntax;
             // Literal data properties replace an earlier accessor without
             // invoking it. Object literal writes are definitions, not Set.
             if (active) try self.applyOwnDescriptor(ref, key, .{
@@ -11287,6 +11341,66 @@ const Parser = struct {
         return true;
     }
 
+    fn noteArgumentsReference(self: *Parser, name: []const u8) void {
+        if (self.validating and std.mem.eql(u8, name, "arguments")) self.validating_arguments_reference = true;
+    }
+
+    fn formalArguments(func: *const Declarations.Function) bool {
+        for (func.parameter_names[0..func.parameter_name_count]) |name| {
+            if (std.mem.eql(u8, name, "arguments")) return true;
+        }
+        return false;
+    }
+
+    fn bodyFunctionShadowsArguments(self: *const Parser, func: *const Declarations.Function) bool {
+        for (self.declarations.functions[0..self.declarations.function_count]) |nested| {
+            if (nested.declaration and nested.owner == func.scope and std.mem.eql(u8, nested.name, "arguments")) return true;
+        }
+        return false;
+    }
+
+    fn allocArgumentCell(self: *Parser, value: Value) Error!u16 {
+        if (self.cell_count == max_cells) return error.CallableLimit;
+        const id = self.cell_count;
+        self.cell_count += 1;
+        self.cells[id] = .{ .value = value, .initialized = true };
+        return id;
+    }
+
+    fn readBoundOrImplicitArgument(self: *Parser, name: []const u8) Error!Value {
+        if (self.implicitArgumentsName(name)) return self.implicitArgumentValue();
+        return self.bindingValue(self.findBinding(name));
+    }
+
+    fn implicitArgumentValue(self: *Parser) Error!Value {
+        if (self.arguments_lexical_cell) |id| return self.cells[id].value;
+        const view = self.arguments_view orelse return error.UnsupportedSyntax;
+        if (view.binding) |id| return self.cells[id].value;
+        return self.materializeArguments();
+    }
+
+    fn ensureImplicitArgumentCell(self: *Parser) Error!u16 {
+        if (self.arguments_lexical_cell) |id| return id;
+        const view = self.arguments_view orelse return error.UnsupportedSyntax;
+        if (view.binding) |id| return id;
+        const id = try self.allocArgumentCell(try self.materializeArguments());
+        self.arguments_view.?.binding = id;
+        return id;
+    }
+
+    fn setImplicitArgumentValue(self: *Parser, value: Value) Error!void {
+        if (self.arguments_lexical_cell) |id| {
+            self.cells[id].value = value;
+            return;
+        }
+        const view = self.arguments_view orelse return error.UnsupportedSyntax;
+        if (view.binding) |id| {
+            self.cells[id].value = value;
+        } else {
+            self.arguments_view.?.binding = try self.allocArgumentCell(value);
+        }
+    }
+
     fn implicitArgumentsName(self: *const Parser, name: []const u8) bool {
         if (self.function_scope == 0 or !std.mem.eql(u8, name, "arguments")) return false;
         if (self.arguments_view == null and !self.arguments_lexical_missing) return self.findBinding(name) == null;
@@ -11359,10 +11473,11 @@ const Parser = struct {
     }
 
     fn argumentsProperty(self: *Parser) Error!Value {
-        const view = self.arguments_view orelse return error.UnsupportedSyntax;
-        if (view.materialized == null and try self.staticArgumentsOwnRead(view))
-            return self.virtualArgumentsIndex(view);
-        return self.valuePostfix(try self.materializeArguments(), true);
+        if (self.arguments_view) |view| {
+            if (view.binding == null and view.materialized == null and try self.staticArgumentsOwnRead(view))
+                return self.virtualArgumentsIndex(view);
+        }
+        return self.valuePostfix(try self.implicitArgumentValue(), true);
     }
 
     fn virtualArgumentsIndex(self: *Parser, view: ArgumentsView) Error!Value {
@@ -11756,6 +11871,7 @@ const Parser = struct {
     }
 
     fn reference(self: *Parser, initial: []const u8, active: bool) Error!Value {
+        self.noteArgumentsReference(initial);
         if (active and self.implicitArgumentsName(initial))
             return self.argumentsProperty();
         if (active) {

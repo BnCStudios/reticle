@@ -988,7 +988,134 @@ pub fn computedGridShorthand(name: []const u8, ctx: Context) Result {
     return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = value };
 }
 
+const CoupledAxes = struct {
+    shorthand: []const u8,
+    names: [2][]const u8,
+    initial: [2][]const u8,
+    intrinsic: bool = false,
+};
+const coupled_axes = [_]CoupledAxes{
+    .{ .shorthand = "place-content", .names = .{ "align-content", "justify-content" }, .initial = .{ "normal", "normal" } },
+    .{ .shorthand = "place-items", .names = .{ "align-items", "justify-items" }, .initial = .{ "normal", "legacy" } },
+    .{ .shorthand = "place-self", .names = .{ "align-self", "justify-self" }, .initial = .{ "auto", "auto" } },
+    .{ .shorthand = "contain-intrinsic-size", .names = .{ "contain-intrinsic-width", "contain-intrinsic-height" }, .initial = .{ "none", "none" }, .intrinsic = true },
+};
+
+fn coupledGroup(name: []const u8) ?CoupledAxes {
+    for (coupled_axes) |group| if (same(group.shorthand, name) or same(group.names[0], name) or same(group.names[1], name)) return group;
+    return null;
+}
+
+fn axisWords(group: CoupledAxes, name: []const u8, raw: []const u8) Fault![2]?S {
+    const token = input(raw);
+    if (word(token, "revert revert-layer") != null) return error.Unsupported;
+    const shared = same(name, group.shorthand);
+    if (lookupWide(token)) |kw| {
+        const value = try one(kw);
+        return .{ if (shared or same(group.names[0], name)) value else null, if (shared or same(group.names[1], name)) value else null };
+    }
+    if (shared) {
+        const result = if (group.intrinsic) try values.intrinsicSizeAxes(token, true, null) else try values.alignmentShorthandComponents(name, token);
+        return .{ result[0], result[1] };
+    }
+    const lane: usize = if (same(name, group.names[0])) 0 else 1;
+    var result: [2]?S = .{ null, null };
+    result[lane] = switch (values.specified(name, token)) {
+        .valid => |v| v,
+        .invalid => return error.Invalid,
+        .unsupported => return error.Unsupported,
+    };
+    return result;
+}
+
+fn projectAxis(group: CoupledAxes, lane: usize, raw: []const u8, previous: S, lengths: values.LengthContext) Fault!S {
+    const v = if (lookupWide(raw)) |kw| v: {
+        if (same(kw, "inherit")) return previous;
+        break :v group.initial[lane];
+    } else raw;
+    if (group.intrinsic) return values.intrinsicSize(v, false, lengths);
+    if (same(group.names[lane], "justify-items") and same(v, "legacy")) {
+        if (std.mem.startsWith(u8, previous.slice(), "legacy ")) return previous;
+        return one("normal");
+    }
+    const key = if (std.mem.lastIndexOfScalar(u8, v, ' ')) |space| space + 1 else 0;
+    if (word(v[key..], "flex-start flex-end") != null) {
+        var out = try one(v[0..key]);
+        try out.add(if (same(v[key..], "flex-start")) "flow-start" else "flow-end");
+        return out;
+    }
+    return one(v);
+}
+
+fn computedCoupled(group: CoupledAxes, name: []const u8, raw: []const u8, ctx: Context) Fault!S {
+    // A setter for either property is explicitly supplied here. Unknown
+    // inline histories must not masquerade as a clean declaration set.
+    if (ctx.inline_history.len != 0 or raw.len > values.max_input) return error.Unsupported;
+    const path = try makePath(ctx);
+    const direct = try axisWords(group, name, raw);
+    var prev: [2]S = .{ try one(if (group.intrinsic) "none" else group.initial[0]), try one(if (same(group.initial[1], "legacy")) "normal" else group.initial[1]) };
+    var font_size = try one("16px");
+    var rem: f64 = 16;
+    for (0..path.count) |node| {
+        var winners: [2]?S = .{ null, null };
+        var scores: [2]u16 = .{ 0, 0 };
+        for (ctx.setup) |decl| {
+            const subject = path.nodeFor(decl.selector) orelse return error.Unsupported;
+            if (subject != node) continue;
+            if (same(decl.property, "font-size")) {
+                if (decl.important or decl.value.len > values.max_input) return error.Unsupported;
+                continue;
+            }
+            if (coupledGroup(decl.property)) |other| {
+                if (!same(other.shorthand, group.shorthand)) continue;
+            } else return error.Unsupported;
+            if (decl.value.len > values.max_input) return error.Unsupported;
+            const parts = axisWords(group, decl.property, decl.value) catch |e| if (e == error.Invalid) continue else return e;
+            const rank = @as(u16, matchRank(decl.selector, decl.@"inline")) + (if (decl.important) @as(u16, 256) else 0);
+            for (parts, 0..) |part, i| if (part != null and rank >= scores[i]) {
+                scores[i] = rank;
+                winners[i] = part;
+            };
+        }
+        if (node + 1 == path.count) {
+            for (direct, 0..) |part, i| if (part != null and scores[i] < 256) {
+                winners[i] = part;
+            };
+        }
+        const f = font_size.slice();
+        var lengths: values.LengthContext = .{
+            .em = number(f[0 .. f.len - 2]) orelse return error.Unsupported,
+            .rem = rem,
+            .viewport_width = @floatFromInt(ctx.viewport_width),
+            .viewport_height = @floatFromInt(ctx.viewport_height),
+        };
+        if (group.intrinsic) {
+            font_size = try cascadeValue(property("font-size").?, winning(ctx, path, node, "font-size", null), font_size, lengths);
+            const np = font_size.slice();
+            lengths.em = number(np[0 .. np.len - 2]) orelse return error.Unsupported;
+            if (node == 0) rem = lengths.em;
+            lengths.rem = rem;
+        }
+        for (&prev, 0..) |*old, i| old.* = try projectAxis(group, i, if (winners[i]) |*v| v.slice() else group.initial[i], old.*, lengths);
+    }
+    if (same(group.names[0], name)) return prev[0];
+    if (same(group.names[1], name)) return prev[1];
+    var out = prev[0];
+    if (!same(prev[0].slice(), prev[1].slice())) {
+        try out.add(" ");
+        try out.add(prev[1].slice());
+    }
+    return out;
+}
+
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
+    if (coupledGroup(name)) |group| {
+        const result = computedCoupled(group, name, raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
+        // The browser helper's second assignment starts at the same source
+        // cascade, not at a reset ancestry or an oracle-sized value.
+        const again = computedCoupled(group, name, result.slice(), ctx) catch return .{ .status = .unsupported, .supported = true, .computed_property_exposed = true, .computed = result };
+        return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = result, .computed_roundtrip = again };
+    }
     // This isolated CSSOM profile does not resolve cross-axis declarations
     // against an element's writing mode. Do not invent a cascade winner.
     if (isOverscrollName(name)) {
