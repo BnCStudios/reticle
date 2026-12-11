@@ -1,0 +1,11 @@
+author-border exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+author-fill exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+author-opacity exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+author-stroke exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+author-transform exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+dark exit=0 bytes=1528 
+focus-hold exit=1 bytes=0 zig-styled-browser: UnsupportedInlineSvg
+inherited-stroke exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+light exit=0 bytes=1532 
+non-sole exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle
+open exit=1 bytes=0 zig-styled-browser: UnprovenSvgPrimitiveStyle

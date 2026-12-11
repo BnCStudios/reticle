@@ -5679,13 +5679,31 @@ fn directCurrentColorStroke(attrs: []const cascade.Attribute) bool {
     return stroke and no_fill and positive_width;
 }
 
+// The reset waiver is restricted to ordinary replaced-body layout with
+// its own fixed SVG viewport. Inherited CSS stroke is checked separately;
+// presentation stroke and per-node interactions cannot enter this scope.
+fn onlyPassiveViewBoxAttributes(attrs: []const cascade.Attribute) bool {
+    for (attrs) |attr|
+        if (!isAny(attr.name, &.{ "xmlns", "width", "height", "viewBox" })) return false;
+    return true;
+}
+
+noinline fn isClosedSourceColorPath(attrs: []const cascade.Attribute) bool {
+    var segments: [svg_shapes.max_path_segments]svg_shapes.PathSegment = undefined;
+    _ = svg_shapes.directOwnedCurrentColorFill(attrs, &segments) catch return false;
+    return true;
+}
+
+const SvgPrimitiveReset = enum { none, inline_owned, block_closed_fill };
+
 const SvgAttributes = struct {
     doc: dom.Document,
     indexes: []const NodeInfo,
     sheet: ?*const cascade.Program,
 
     support_direct_fill: ?DirectSvgFill = null,
-    support_owned_inline_zero_border: ?u16 = null,
+    owned_reset_host: ?u16 = null,
+    owned_reset: SvgPrimitiveReset = .none,
 
     fn read(ptr: *const anyopaque, i: usize) []const cascade.Attribute {
         const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
@@ -5702,14 +5720,20 @@ const SvgAttributes = struct {
             if (cloned_under_use == null and self.doc.nodes[i].parent == direct.host and dom.eq(el.tag, "path"))
                 return sheet.svgPrimitiveFillProof(el, original, true) != .unproven;
         }
-        if (cloned_under_use == null) if (self.support_owned_inline_zero_border) |host| {
+        if (cloned_under_use == null and self.owned_reset == .inline_owned) if (self.owned_reset_host) |host| {
             if (isAny(el.tag, &.{ "circle", "ellipse", "g" }))
                 return sheet.canKeepOwnedSvgOvalPaint(el, original);
             if (self.doc.nodes[i].parent == host and dom.eq(el.tag, "path") and
                 soleInlineGraphicChild(self.doc, host, "path") == @as(?usize, i) and directCurrentColorStroke(el.attributes))
-                return sheet.canKeepOwnedSvgStrokePathPaint(el, original);
+                return sheet.canKeepOwnedSvgPathZeroReset(el, original);
         };
-        if (!sheet.canKeepSvgPrimitivePaint(el, original)) return false;
+        if (!sheet.canKeepSvgPrimitivePaint(el, original)) {
+            if (cloned_under_use != null or self.owned_reset != .block_closed_fill or !dom.eq(el.tag, "path")) return false;
+            const host = self.owned_reset_host orelse return false;
+            if (self.doc.nodes[i].parent != host or soleInlineGraphicChild(self.doc, host, "path") != @as(?usize, i))
+                return false;
+            return sheet.canKeepOwnedSvgPathZeroReset(el, original) and isClosedSourceColorPath(el.attributes);
+        }
         if (cloned_under_use) |use_node| {
             // Cloned symbol is the sole child of use. Its path siblings
             // retain their complete original sequence. Rebind containing
@@ -5876,9 +5900,9 @@ fn measureInlineSvgLine(metrics: layout.TextMetrics, width: u32, height: u32, va
 }
 
 fn attachSvgPicture(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program) !*const svg_shapes.Picture {
-    return attachSvgPictureOwnedOval(allocator, doc, indexes, i, style, initial_color, sheet, false);
+    return attachSvgPictureScoped(allocator, doc, indexes, i, style, initial_color, sheet, .none);
 }
-fn attachSvgPictureOwnedOval(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, owned_reset: bool) !*const svg_shapes.Picture {
+fn attachSvgPictureScoped(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, owned_reset: SvgPrimitiveReset) !*const svg_shapes.Picture {
     if (style.width == null or style.width.? != .px or style.width.?.px == 0 or
         fixedHeight(style.height) == null or fixedHeight(style.height) == 0)
         return error.UnsupportedSvgViewport;
@@ -5910,7 +5934,7 @@ fn svgFullPercentViewport(attrs: []const cascade.Attribute) bool {
 }
 
 fn attachSvgPictureToMeasuredViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band) !*const svg_shapes.Picture {
-    return attachSvgPictureToViewport(allocator, doc, indexes, i, style, initial_color, sheet, viewport, null, false);
+    return attachSvgPictureToViewport(allocator, doc, indexes, i, style, initial_color, sheet, viewport, null, .none);
 }
 
 fn attachBlockSvgPictureWithFill(allocator: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, svg_computed: cascade.Computed, initial_color: ?cascade.Color, sheet: *const cascade.Program, viewport: svg_shapes.Band) !*const svg_shapes.Picture {
@@ -5919,10 +5943,10 @@ fn attachBlockSvgPictureWithFill(allocator: std.mem.Allocator, scratch: std.mem.
         .inherited = svg_computed,
         .allocator = allocator,
         .scratch = scratch,
-    }, false);
+    }, .none);
 }
 
-fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band, direct: ?DirectSvgFill, owned_reset: bool) !*const svg_shapes.Picture {
+fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band, direct: ?DirectSvgFill, owned_reset: SvgPrimitiveReset) !*const svg_shapes.Picture {
     // Caller has certified there are no style rules capable of reaching a
     // cloned path. An inline host declaration wins its presentation attr.
     const inherited: svg_shapes.Paint = if (style.fill) |fill| switch (fill) {
@@ -5942,7 +5966,7 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
         .rgb => |rgb| .{ .rgb = rgb },
     };
     const stroke_width = if (style.stroke_width) |value| value.scalar else 1;
-    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .support_owned_inline_zero_border = if (owned_reset) @intCast(i) else null };
+    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .owned_reset_host = if (owned_reset != .none) @intCast(i) else null, .owned_reset = owned_reset };
     const result = try allocator.create(svg_shapes.Picture);
     result.* = try svg_shapes.extract(doc, .{
         .ptr = &reader_state,
@@ -9144,7 +9168,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style, state.color orelse state.ua_text_color, sheet, .{
                                 .x = 0, .y = 0, .width = @as(f64, @floatFromInt(width)) / 64,
                                 .height = @as(f64, @floatFromInt(height)) / 64,
-                            }, null, true);
+                            }, null, .inline_owned);
                         // Only the primitive topology independently covered by
                         // this painter: no path, use, or wide-gamut semantics.
                         if (pic.items().len == 0 or pic.items().len > 4) return error.UnsupportedSvgFlexViewport;
@@ -10662,8 +10686,15 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style.min_width == null and style.max_width == null and style.min_height == null and style.max_height == null and
                             style.padding_top == null and style.padding_bottom == null and style.padding_left == null and style.padding_right == null;
                         if (!svg) return error.UnsupportedInlineSvg;
-                        const owned_reset = if (rounded_svg_owner) |parent| plans[parent].sticky_svg_anchor else false;
-                        const picture = try attachSvgPictureOwnedOval(proof_storage.allocator(), doc, indexes, i, style, state.color orelse state.ua_text_color, if (css_len != 0) sheet else null, owned_reset);
+                        const owned_reset: SvgPrimitiveReset = if (rounded_svg_owner) |parent|
+                            (if (plans[parent].sticky_svg_anchor) .inline_owned else .none)
+                        else if (standards_body and !flex_item and fixed_in_flow and position == .static and
+                            isDirectBodyChild(doc, i, frontier.body_index) and
+                            (style.stroke == null or style.stroke.? == .none) and onlyPassiveViewBoxAttributes(element.attributes))
+                            .block_closed_fill
+                        else
+                            .none;
+                        const picture = try attachSvgPictureScoped(proof_storage.allocator(), doc, indexes, i, style, state.color orelse state.ua_text_color, if (css_len != 0) sheet else null, owned_reset);
                         if (!flex_item) anonymous_body = null;
                         style.display = .block;
                         const owner = try addPlan(plans, &frontier.count, i, state, false, style);
@@ -18800,7 +18831,7 @@ const OwnedSearchPlate = struct {
         const ih=if(gs.height!=null) fixedHeight(gs.height) orelse return error.UnprovenOwnedSearch else try ownedSvgEmAttribute(indexes[fields.icon], "height",g.font_px);
         if(iw==0 or iw!=ih or iw>64) return error.UnprovenOwnedSearch;
         const shape=try attachSvgPictureToViewport(alloc,doc,indexes,fields.icon,gs,bs.color,sheet,
-            .{.x=0,.y=0,.width=@floatFromInt(iw),.height=@floatFromInt(ih)},null,true);
+            .{.x=0,.y=0,.width=@floatFromInt(iw),.height=@floatFromInt(ih)},null,.inline_owned);
         const raw=doc.nodes[fields.text].value;
         if(raw.len==0 or raw.len>64) return error.UnprovenOwnedSearch;
         for(raw) |c| if(!std.ascii.isAlphanumeric(c)) return error.UnprovenOwnedSearch;

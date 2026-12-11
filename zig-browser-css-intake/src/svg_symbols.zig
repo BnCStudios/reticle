@@ -338,6 +338,65 @@ fn parsePath(comptime capture: bool, raw: []const u8, scratch: []PathSegment) !u
     }
 }
 
+/// Narrow source predicate for an owned currentColor fill-path reset
+/// lane. It never admits style, group effects, a viewport, or an action.
+/// The caller still proves the sole direct path, absent inherited stroke,
+/// actual color and CSS zero-reset scope before extraction/publication.
+pub fn directOwnedCurrentColorFill(attributes: []const cascade.Attribute, scratch: []PathSegment) ![]const u8 {
+    var path: ?[]const u8 = null;
+    var saw_fill = false;
+    for (attributes) |attribute| {
+        if (keyword(attribute.name, "d")) {
+            if (path != null) return error.UnsupportedSvgAttribute;
+            path = attribute.value;
+        } else if (keyword(attribute.name, "fill")) {
+            if (saw_fill or !std.ascii.eqlIgnoreCase(attribute.value, "currentcolor"))
+                return error.UnsupportedSvgAttribute;
+            saw_fill = true;
+        } else {
+            return error.UnsupportedSvgAttribute;
+        }
+    }
+    const d = path orelse return error.UnsupportedSvgPath;
+    if (!saw_fill) return error.UnsupportedSvgFill;
+    const segments = try decodePath(d, scratch);
+    var contour: enum { closed, begun, drawn } = .closed;
+    var found = false;
+    for (segments) |segment| switch (segment.command) {
+        .move, .move_relative => {
+            if (contour != .closed) return error.UnsupportedSvgPath;
+            contour = .begun;
+        },
+        .close, .close_relative => {
+            if (contour != .drawn) return error.UnsupportedSvgPath;
+            contour = .closed;
+            found = true;
+        },
+        else => {
+            if (contour == .closed) return error.UnsupportedSvgPath;
+            contour = .drawn;
+        },
+    };
+    if (!found or contour != .closed) return error.UnsupportedSvgPath;
+    return d;
+}
+
+test "owned currentColor fill preserves the original translation closed contours" {
+    const source = " M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z ";
+    var scratch: [max_path_segments]PathSegment = undefined;
+    try std.testing.expectEqualStrings(source, try directOwnedCurrentColorFill(&.{
+        .{ .name = "d", .value = source },
+        .{ .name = "fill", .value = "currentColor" },
+    }, &scratch));
+    for ([_]cascade.Attribute{ .{ .name = "stroke", .value = "currentColor" }, .{ .name = "transform", .value = "translate(1 2)" }, .{ .name = "style", .value = "fill:red" } }) |unsafe_attribute|
+        try std.testing.expectError(error.UnsupportedSvgAttribute, directOwnedCurrentColorFill(&.{
+            .{ .name = "d", .value = source }, .{ .name = "fill", .value = "currentColor" }, unsafe_attribute,
+        }, &scratch));
+    try std.testing.expectError(error.UnsupportedSvgPath, directOwnedCurrentColorFill(&.{
+        .{ .name = "d", .value = "M0 0L2 2" }, .{ .name = "fill", .value = "currentColor" },
+    }, &scratch));
+}
+
 fn unlinkOtherIds(doc: dom.Document, reader: AttributeReader, id: []const u8) !?usize {
     var target: ?usize = null;
     for (doc.nodes, 0..) |node, i| {

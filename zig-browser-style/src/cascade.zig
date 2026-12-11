@@ -1300,10 +1300,10 @@ pub const Program = struct {
         return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
     }
 
-    /// A checked sole direct stroked path of an already owned SVG can
-    /// keep its source path when CSS only supplies a proved zero reset.
-    /// Unlike the direct-fill scope this never projects CSS fill/stroke.
-    pub fn canKeepOwnedSvgStrokePathPaint(self: *const Program, element: Element, ancestors: []const Element) bool {
+    /// A checked sole direct path of an already owned SVG can retain
+    /// source presentation ink when CSS only supplies a proved zero reset.
+    /// Unlike the CSS vector-fill scope, this never projects fill/stroke.
+    pub fn canKeepOwnedSvgPathZeroReset(self: *const Program, element: Element, ancestors: []const Element) bool {
         if (!std.mem.eql(u8, element.tag, "path")) return false;
         return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
     }
@@ -4407,9 +4407,12 @@ fn definitelyInvalidBorder(property: Visual.Property, raw: []const u8) bool {
         count += 1;
         invalid = invalid or count > cap;
         const literal = font.parse(part);
-        const percent = literal != null and literal.?.unit == .percent;
-        const width = percent or Visual.borderWidth(part) != null;
-        invalid = invalid or percent;
+        // A signed literal length is invalid only when numerically negative.
+        // The shared scanner knows CSS units and preserves signed zero.
+        // Do not infer validity of calc(), var(), or unknown dimensions.
+        const invalid_width = if (literal) |length| length.unit == .percent or length.magnitude < 0 else false;
+        const width = invalid_width or Visual.borderWidth(part) != null;
+        invalid = invalid or invalid_width;
         if (property.group == .width) {
             if (!width) return false;
             continue;
