@@ -7618,6 +7618,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         candidate == null and options.scroll_y == 0 and initialFocusAbsent(prefs, source) and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and prefs.capture_faces != null and
         (if (prefs.offline_images) |images| images.verified else false);
+    // The ordinary fixed linked renderer also knows its retained input
+    // after certification. Measure its rule store independently of font
+    // backend and optional image delivery. This retains the original linked
+    // value/selector policy and the existing 512-rule cap, and never grants
+    // the archive selector/compound budget or timeline-free behavior.
+    const measured_managed_linked_rules = !authenticated_archive and wide_capture_lists and
+        fixed_capture_attributes and candidate == null and linked_plan == null and options.scroll_y == 0 and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml;
     const exact_initial_archive = if (wide_capture_lists and timeline_free_archive) sized: {
         // These counts belong to the actual retained compiler source. The
         // existing document and linked-sheet transcript is authenticated
@@ -7653,7 +7661,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         try cascade.parseMeasuredQuietLinkedCapture(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, capacity)
     else if (exact_initial_archive) |capacity|
         try cascade.parseExactInitialArchiveCapture(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, capacity)
-    else if (measured_capture_rules)
+    else if (measured_capture_rules or measured_managed_linked_rules)
         try cascade.parseMeasuredCertifiedCaptureFor(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile)
     else if (wide_capture_lists)
         try cascade.parseCertifiedCaptureFor(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile)
@@ -23717,3 +23725,59 @@ const OwnedAdjacentDesktop = struct {
             box.inline_bands != null or box.orthogonal_overlay != null or box.native_plate != null;
     }
 };
+
+
+test "managed fixed linked rules measure storage without granting archive semantics" {
+    const Fixture = struct {
+        bytes: []const u8,
+        fn repeatedRed(comptime count: usize) [count * "div{background:red}".len]u8 {
+            const rule = "div{background:red}";
+            var bytes: [count * rule.len]u8 = undefined;
+            for (0..count) |i| @memcpy(bytes[i * rule.len ..][0..rule.len], rule);
+            return bytes;
+        }
+        const good = "html,body{margin:0}" ++ repeatedRed(cascade.max_archive_captured_rules - 2) ++ "div{width:24px;height:20px;background:lime}";
+        const overflow = good ++ "div{background:red}";
+        const unproved = good ++ "div{--dur:1s;transition-property:color,background-color,opacity,display,pointer-events;transition-duration:var(--missing,var(--dur));transition-timing-function:var(--ease,ease-out);transition-delay:6s}";
+        fn load(raw: *anyopaque, key: []const u8, available: usize) anyerror![]const u8 {
+            const self: *const @This() = @ptrCast(@alignCast(raw));
+            if (!std.mem.eql(u8, key, "/fixture.css")) return error.UnlistedFixture;
+            if (self.bytes.len > available) return error.StylesheetLimit;
+            return self.bytes;
+        }
+    };
+    const page = "<!doctype html><link rel=stylesheet href=/fixture.css><div></div>";
+    var fixture: Fixture = .{ .bytes = Fixture.good };
+    const loader: StylesheetLoader = .{ .ctx = &fixture, .load = Fixture.load };
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .capture_sheet_budget = true,
+    };
+    const frame = try a.create(Frame);
+    defer a.destroy(frame);
+    frame.* = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, page, body_fixture_options, prefs, loader, &receipt, frame);
+    try std.testing.expectEqual(@as(usize, cascade.max_archive_captured_rules), receipt.rules_admitted);
+    try std.testing.expect(receipt.exact_archive_capacity == null);
+    var has_green_box = false;
+    for (frame.boxes[0..frame.result.boxes_written]) |box| {
+        if (box.background_color) |color| if (color.r == 0 and color.g == 255 and color.b == 0) {
+            has_green_box = true;
+        };
+    }
+    try std.testing.expect(has_green_box);
+    const before = frame.result;
+    receipt = .{};
+    fixture.bytes = Fixture.overflow;
+    try std.testing.expectError(error.RuleLimit, buildWithPreferences(a, page, body_fixture_options, prefs, loader, &receipt, frame));
+    try std.testing.expectEqualDeep(before, frame.result);
+    receipt = .{};
+    fixture.bytes = Fixture.unproved;
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, page, body_fixture_options, prefs, loader, &receipt, frame));
+    try std.testing.expectEqualDeep(before, frame.result);
+}

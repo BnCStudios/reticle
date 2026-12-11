@@ -48,6 +48,24 @@ pub const Store = struct {
         self.views[owner.slot] = .{ .owner = owner, .buffer = target.owner, .offset = offset, .len = len };
     }
 
+    /// Copy into the beginning of a distinct buffer with a sufficiently large
+    /// backing range. Callers have already completed observable JS work.
+    pub fn copyRange(self: *Store, source_ref: heap.Ref, start: usize, destination_ref: heap.Ref, count: usize) Error!void {
+        if (source_ref.identity(destination_ref)) return error.InvalidRef;
+        const source = self.buffer(source_ref) orelse return error.InvalidRef;
+        const destination = self.buffer(destination_ref) orelse return error.InvalidRef;
+        if (start > source.len or count > source.len - start or count > destination.len) return error.Bounds;
+        const source_start = @as(usize, source.start) + start;
+        const destination_start: usize = destination.start;
+        if (source_start > self.used or count > self.used - source_start or
+            destination_start > self.used or count > self.used - destination_start)
+            return error.Bounds;
+        if (count == 0) return;
+        if (source_start < destination_start + count and destination_start < source_start + count)
+            return error.InvalidRef; // Own buffer allocations cannot overlap.
+        @memcpy(self.bytes[destination_start..][0..count], self.bytes[source_start..][0..count]);
+    }
+
     fn byteStart(self: *const Store, ref: heap.Ref, offset: usize, width: usize) Error!usize {
         const owner = self.view(ref) orelse return error.InvalidRef;
         const target = self.buffer(owner.buffer) orelse return error.InvalidRef;
@@ -212,4 +230,28 @@ test "numeric writes alias exactly and failed full ranges preserve every neighbo
     try std.testing.expectEqual(@as(u64, 0xefcdab89), try store.read(wide, 2, 4, false));
     try store.write(wide, 4, 8, false, 0x0123456789abcdef);
     try std.testing.expectEqual(@as(u64, 0x0123456789abcdef), try store.read(wide, 4, 8, false));
+}
+
+
+test "fixed slices copy actual bytes into independent targets without writing their tail" {
+    var store: Store = .{};
+    const a: heap.Ref = .{ .epoch = 1, .slot = 0 };
+    const b: heap.Ref = .{ .epoch = 1, .slot = 1 };
+    const av: heap.Ref = .{ .epoch = 1, .slot = 2 };
+    const bv: heap.Ref = .{ .epoch = 1, .slot = 3 };
+    try store.allocate(a, 9);
+    try store.allocate(b, 5);
+    try store.createView(av, a, 0, 9);
+    try store.createView(bv, b, 0, 5);
+    try store.write(av, 1, 8, false, 0x0123_4567_89ab_cdef);
+    try store.write(bv, 0, 5, false, 0xaaaa_aaaa_aa);
+    try store.copyRange(a, 3, b, 4);
+    try std.testing.expectEqual(@as(u64, 0x4567_89ab_aa), try store.read(bv, 0, 5, false));
+    try store.write(av, 3, 1, false, 0xf1);
+    try std.testing.expectEqual(@as(u64, 0x45), try store.read(bv, 0, 1, false));
+    try store.copyRange(a, 9, b, 0);
+    try std.testing.expectError(error.InvalidRef, store.copyRange(a, 0, a, 2));
+    try std.testing.expectError(error.Bounds, store.copyRange(a, 7, b, 3));
+    try std.testing.expectError(error.Bounds, store.copyRange(a, 0, b, 6));
+    try std.testing.expectEqual(@as(u64, 0x4567_89ab_aa), try store.read(bv, 0, 5, false));
 }

@@ -7228,6 +7228,18 @@ pub fn gapRuleComputedInitial(name: []const u8, c: LengthContext) Fault!?Serial 
     return try gapRuleValue(name, gapRuleInitial(name).?, c);
 }
 
+pub fn lookupBorderStyle(raw: []const u8) ?bool {
+    const style = word(raw, border_styles) orelse return null;
+    return word(style, "none hidden") == null;
+}
+
+pub fn computedBorderThickness(raw: []const u8, lengths: LengthContext) Fault!Serial {
+    // Border and gap paint widths use the same thin/medium/thick and
+    // nonnegative <length> arithmetic. Device snapping belongs to the
+    // consumer, not to this shared computed length kernel.
+    return gapWidth(raw, lengths);
+}
+
 fn gapWidth(raw: []const u8, context: ?LengthContext) Fault!Serial {
     if (word(raw, border_widths)) |w| {
         if (context == null) return one(w);

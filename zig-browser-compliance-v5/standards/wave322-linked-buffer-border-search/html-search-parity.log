@@ -1,0 +1,64 @@
+1/60 browser_tree.test.browser document supplies implied structure and leaves the strict parser unchanged...OK
+2/60 browser_tree.test.fostered text is emitted before its table and joins adjacent text...OK
+3/60 browser_tree.test.template scope isolates formatting and projects only the template element...OK
+4/60 browser_tree.test.input, node and depth budgets fail without an external document...OK
+5/60 browser_tree.test.form close generates implied ends without detaching DOM children...OK
+6/60 browser_tree.test.attributed projection preserves markup spans and normalized attribute values...OK
+7/60 browser_tree.test.SVG attribute and element namespaces survive projection and reconstructed formatting retains attributes...OK
+8/60 browser_tree.test.document blocks from the HTML in-body group close an open paragraph...OK
+9/60 browser_tree.test.formatting adoption moves a special element and preserves clone attributes...OK
+10/60 browser_tree.test.table structure clears fostered select, row and section contexts...OK
+11/60 browser_tree.test.tree budget includes formatting-adoption clones...OK
+12/60 browser_tree.test.frameset insertion modes replace only eligible implied bodies...OK
+13/60 browser_tree.test.ruby annotation starts imply prior end tags without closing rtc...OK
+14/60 browser_tree.test.foreign boundaries preserve namespace and paragraph scope...OK
+15/60 browser_tree.test.scope distinguishes generic and explicitly scoped end tags...OK
+16/60 browser_tree.test.nested select closes the previous select and out-of-context table tokens are ignored...OK
+17/60 browser_tree.test.table tree rules follow doctype compatibility and use a non-stacked form pointer...OK
+18/60 browser_tree.test.fragment starts in context mode without exposing the synthetic root...OK
+19/60 browser_tree.test.fragment limit or invalid context returns an error rather than a partial result...OK
+20/60 browser_tree.test.scripting-disabled head noscript closes before body content and preserves whitespace...OK
+21/60 browser_tree.test.initial selectedcontent clones selected option descendants and preserves original source identity...OK
+22/60 browser_tree.test.input uses effective table location and keeps its original attributes...OK
+23/60 browser_tree.test.input closes an authored select but not a synthetic select context...OK
+24/60 browser_tree.test.opt-in template projection keeps nested inert content separate from the live tree...OK
+25/60 browser_tree.test.diagnostic comments preserve document and element ordering without changing the live tree...OK
+26/60 browser_tree.test.processing instructions stay inert, distinct, and opt-in across tree projections...OK
+27/60 browser_tree.test.doctype IDs remain inert, ordered, bounded and classify the document mode...OK
+28/60 browser_tree.test.temporary after-head raw metadata does not swallow subsequent HTML comments...OK
+29/60 browser_tree.test.template fragment starts in template mode without projecting its synthetic root...OK
+30/60 browser_tree.test.virtual column mode keeps all decoded HTML whitespace and no other text...OK
+31/60 browser_tree.test.only the opt-in fragment observer includes inert nested template contents...OK
+32/60 browser_tree.test.HTML image aliases void img but authored source and foreign image stay intact...OK
+33/60 browser_tree.test.literal NUL character handling distinguishes HTML, foreign codepoints, and references...OK
+34/60 browser_tree.test.in column group keeps decoded leading whitespace and reprocesses only the remainder...OK
+35/60 browser_tree.test.parser executes explicit classic type and skips inert source at the real insertion point...OK
+36/60 browser_tree.test.parser refuses loading or unmodeled script type without invoking host...OK
+37/60 browser_tree.test.media-typed data blocks never consume the script callback budget...OK
+38/60 browser_tree.test.legacy script language uses a virtual text prefix and yields to any explicit type...OK
+39/60 browser_tree.test.parser retains script identity and inert src but rejects active external script...OK
+40/60 browser_tree.test.modern parser does not run or load classic scripts with nomodule...OK
+41/60 browser_tree.test.empty parser scripts do not claim a callback slot...OK
+42/60 browser_tree.test.known offline script preparation admits only bounded ignored branches...OK
+43/60 browser_tree.test.synthetic table fragment foster target is the root, not its open row or section...OK
+44/60 browser_tree.test.HR closes option containers only under an authored select, not a select context...OK
+45/60 browser_tree.test.Chromium search is a block but not a special adoption or generic end fence...OK
+46/60 tokenizer.test.element boundary follows HTML quoted and unquoted attribute states...OK
+47/60 tokenizer.test.data retains literal less-than and comment boundaries...OK
+48/60 tokenizer.test.RCDATA retains literal tags, and accepts correctly delimited case-insensitive end...OK
+49/60 tokenizer.test.script closes only once out of the double-escaped script state...OK
+50/60 tokenizer.test.incomplete normal tags are dropped; incomplete openers remain literal...OK
+51/60 tokenizer.test.a missing-name end tag is ignored, unlike a real or bogus comment...OK
+52/60 tokenizer.test.fixed sample corpus always consumes input in every text state...OK
+53/60 tokenizer.test.CDATA is literal only with an explicitly selected foreign namespace...OK
+54/60 tokenizer.test.comment EOF discards just the pending delimiter state...OK
+55/60 tokenizer.test.processing instruction states distinguish target, data, fallback, and EOF...OK
+56/60 tokenizer.test.DOCTYPE records preserve partial identifiers and separate EOF and bogus states...OK
+57/60 tokenizer.test.script escape-start dash-dash can return to data on the immediate closing bracket...OK
+58/60 text_refs.test.exact table completeness order and strategy...OK
+59/60 text_refs.test.numeric character references preserve scalar and consume all digits...OK
+60/60 text_refs.test.literal newline normalization and RCDATA differs from raw text...OK
+All 60 tests passed.
+changed ['search-element.dat:0004', 'search-element.dat:0005', 'search-element.dat:0008']
+all SEARCH originals {'search-element.dat:0001': [True, True], 'search-element.dat:0002': [True, True], 'search-element.dat:0003': [True, True], 'search-element.dat:0004': [True, False], 'search-element.dat:0005': [True, False], 'search-element.dat:0006': [True, False], 'search-element.dat:0007': [True, False], 'search-element.dat:0008': [True, False]}
+No shared new suite credit: 3/8 match both, 8/8 pinned Chromium; 1,970 other bytes identical

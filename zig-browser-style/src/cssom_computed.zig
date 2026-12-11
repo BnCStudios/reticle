@@ -5,6 +5,7 @@ const values = @import("cssom_values.zig");
 const Tokens = @import("visual_values.zig").Tokens;
 const Extra = @import("computed_extra.zig");
 const GridResolved = @import("cssom_grid_resolved.zig");
+const BorderEdges = @import("cssom_border_edges.zig");
 const Color = @import("color_cssom.zig");
 const Scheme = @import("color_scheme.zig");
 const S = values.Serial;
@@ -1319,7 +1320,82 @@ fn logicalSizeCore(name: []const u8, raw: []const u8, ctx: Context) Fault!S {
     return pixelCSS(explicitPx(measured.slice()) orelse return error.Unsupported);
 }
 
+fn declarationRank(d: Declaration) u16 {
+    return @as(u16, matchRank(d.selector, d.@"inline")) + (if (d.important) @as(u16, 256) else 0);
+}
+fn borderContextWinner(ctx: Context, path: Path, node: usize, name: []const u8) ?[]const u8 {
+    var result: ?[]const u8 = null;
+    var rank: u16 = 0;
+    for (ctx.setup) |d| {
+        if (!same(d.property, name) or path.nodeFor(d.selector) != node) continue;
+        const next = declarationRank(d);
+        if (next >= rank) {
+            rank = next;
+            result = input(d.value);
+        }
+    }
+    return result;
+}
+
+fn logicalBorderCore(name: []const u8, raw: ?[]const u8, ctx: Context) Fault!S {
+    const query = BorderEdges.property(name) orelse return error.Unsupported;
+    const path = try makePath(ctx);
+    if (ctx.inline_history.len != 0) return error.Unsupported;
+    var sizing = BorderEdges.State{};
+    var axes = BorderEdges.Edges{};
+    var font = try one("16px");
+    var rem: f64 = 16;
+    for (0..path.count) |node| {
+        if (borderContextWinner(ctx, path, node, "writing-mode")) |mode| {
+            if (word(mode, "horizontal-tb initial") != null) axes.writing = .horizontal else if (same(mode, "vertical-lr")) axes.writing = .vertical_lr else if (same(mode, "vertical-rl")) axes.writing = .vertical_rl else if (word(mode, "inherit unset") == null) return error.Unsupported;
+        }
+        if (borderContextWinner(ctx, path, node, "direction")) |direction| {
+            if (word(direction, "ltr initial") != null) axes.rtl = false else if (same(direction, "rtl")) axes.rtl = true else if (word(direction, "inherit unset") == null) return error.Unsupported;
+        }
+        const pf = font.slice();
+        var lengths: values.LengthContext = .{
+            .em = number(pf[0 .. pf.len - 2]) orelse return error.Unsupported,
+            .rem = rem,
+            .viewport_width = @floatFromInt(ctx.viewport_width),
+            .viewport_height = @floatFromInt(ctx.viewport_height),
+        };
+        font = try cascadeValue(property("font-size").?, borderContextWinner(ctx, path, node, "font-size"), font, lengths);
+        const nf = font.slice();
+        lengths.em = number(nf[0 .. nf.len - 2]) orelse return error.Unsupported;
+        if (node == 0) rem = lengths.em;
+        lengths.rem = rem;
+        var candidates = BorderEdges.Winners{};
+        for (ctx.setup) |d| {
+            const subject = path.nodeFor(d.selector) orelse return error.Unsupported;
+            if (subject != node) continue;
+            if (d.value.len > values.max_input) return error.Unsupported;
+            if (word(d.property, "font-size direction writing-mode") != null) continue;
+            if (same(d.property, "zoom") and word(input(d.value), "1 normal") != null) continue;
+            const field = BorderEdges.property(d.property) orelse return error.Unsupported;
+            if (word(input(d.value), "revert revert-layer") != null) return error.Unsupported;
+            candidates.apply(axes, d.property, field, d.value, declarationRank(d)) catch |e| if (e != error.Invalid) return e;
+        }
+        if (node + 1 == path.count) if (raw) |value| {
+            try candidates.apply(axes, name, query, value, 3); // Inline CSS setter.
+        };
+        try sizing.compute(candidates, lengths);
+    }
+    return sizing.serialize(query.scope, axes);
+}
+
+pub fn computedBorderWidth(name: []const u8, ctx: Context) Result {
+    const field = BorderEdges.property(name) orelse return .{ .status = .unsupported };
+    if (field.field != .width) return .{ .status = .unsupported };
+    const actual = logicalBorderCore(name, null, ctx) catch return .{ .status = .unsupported, .computed_property_exposed = true };
+    return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = actual };
+}
+
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
+    if (BorderEdges.property(name)) |desc| if (desc.field == .width) {
+        const actual = logicalBorderCore(name, raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
+        const again = logicalBorderCore(name, actual.slice(), ctx) catch return .{ .status = .unsupported, .computed = actual, .supported = true, .computed_property_exposed = true };
+        return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = actual, .computed_roundtrip = again };
+    };
     if (logicalSizeName(name)) {
         const primary = logicalSizeCore(name, raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
         const roundtrip = logicalSizeCore(name, primary.slice(), ctx) catch return .{ .status = .unsupported, .computed = primary, .supported = true, .computed_property_exposed = true };
@@ -1948,4 +2024,20 @@ test "logical readback chooses physical basis and intrinsic source according to 
     try check("min-block-size", "auto", .{}, "0px");
     try check("min-inline-size", "auto", .{ .setup = &.{.{ .selector = "body", .property = "display", .value = "grid" }} }, "auto");
     try std.testing.expectEqual(Status.unsupported, computed("block-size", "auto", .{}).status);
+}
+
+test "logical border readback maps winning physical edge and gates hidden style independently" {
+    const ctx: Context = .{ .setup = &.{
+        .{ .selector = "#target", .property = "writing-mode", .value = "vertical-rl" },
+        .{ .selector = "#target", .property = "direction", .value = "rtl" },
+        .{ .selector = "#target", .property = "border-style", .value = "solid" },
+        .{ .selector = "#target", .property = "border-width", .value = "1px 2px 3px 4px" },
+        .{ .selector = "#target", .property = "border-bottom-width", .value = "7px", .important = true },
+        .{ .selector = "#target", .property = "border-top-style", .value = "hidden" },
+    } };
+    const actual = computedBorderWidth("border-inline-width", ctx);
+    try std.testing.expectEqual(Status.valid, actual.status);
+    try std.testing.expectEqualStrings("7px 0px", actual.computed.slice());
+    try check("border-inline-width", "4px 5px", ctx, "7px 0px");
+    try check("border-block-width", "thin thick", ctx, "1px 5px");
 }

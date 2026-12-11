@@ -1684,10 +1684,7 @@ const Builder = struct {
                 self.closeImplied(i, node.value);
                 return;
             }
-            // Chromium's pinned release still traverses search here, unlike
-            // the newer upstream special-element list. Preserve that measured
-            // divergence without weakening other ordinary scope boundaries.
-            if (special(node) and !(node.ns == .html and one(node.value, &.{ "address", "div", "p", "search" }))) return;
+            if (special(node) and !(node.ns == .html and one(node.value, &.{ "address", "div", "p" }))) return;
         }
     }
 
@@ -2067,6 +2064,11 @@ fn tableRelated(name: []const u8) bool {
 }
 
 fn special(n: Node) bool {
+    // Match the pinned Chromium tree builder's shared special category:
+    // SEARCH has explicit block-start/end handling, but isn't a special
+    // adoption/list/generic-end-tag fence in that runtime. The pinned
+    // upstream fixtures classify it as special; keep that reference split
+    // explicit rather than representing them as passed shared originals.
     return switch (n.ns) {
         .html => one(n.value, &.{
             "address",   "applet", "area",     "article",  "aside",    "base",       "basefont", "bgsound", "blockquote", "body",
@@ -2075,7 +2077,7 @@ fn special(n: Node) bool {
             "frameset",  "h1",     "h2",       "h3",       "h4",       "h5",         "h6",       "head",    "header",     "hgroup",
             "hr",        "html",   "iframe",   "img",      "input",    "li",         "link",     "listing", "main",       "marquee",
             "menu",      "meta",   "nav",      "noembed",  "noframes", "noscript",   "object",   "ol",      "p",          "param",
-            "plaintext", "pre",    "script",   "search",   "section",  "select",     "source",   "style",   "summary",    "table",
+            "plaintext", "pre",    "script",   "section",  "select",   "source",     "style",    "summary", "table",
             "tbody",     "td",     "template", "textarea", "tfoot",    "th",         "thead",    "title",   "tr",         "track",
             "ul",        "wbr",    "xmp",
         }),
@@ -3043,4 +3045,23 @@ test "HR closes option containers only under an authored select, not a select co
     try std.testing.expectEqual(@as(?Id, 0), actual[4].parent);
     try std.testing.expectEqual(@as(?Id, 0), actual[5].parent);
     try std.testing.expectEqual(@as(?Id, 0), actual[6].parent);
+}
+
+test "Chromium search is a block but not a special adoption or generic end fence" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const adoption = try parseDom(a, "<!doctype html><a><search>x</a>y", .{});
+    try std.testing.expectEqual(@as(usize, 7), adoption.len);
+    try std.testing.expectEqualStrings("search", adoption[4].value);
+    try std.testing.expectEqual(@as(?Id, 3), adoption[4].parent);
+    try std.testing.expectEqualStrings("y", adoption[6].value);
+    try std.testing.expectEqual(@as(?Id, 2), adoption[6].parent);
+    const generic = try parseDom(a, "<!doctype html><x><search></x>y", .{});
+    try std.testing.expectEqualStrings("y", generic[5].value);
+    try std.testing.expectEqual(@as(?Id, 2), generic[5].parent);
+    const block = try parseDom(a, "<!doctype html><p>x<search>y", .{});
+    try std.testing.expectEqual(@as(?Id, 2), block[5].parent);
+    const list = try parseDom(a, "<!doctype html><li>x<search><li>y", .{});
+    try std.testing.expectEqual(@as(?Id, 2), list[6].parent);
 }

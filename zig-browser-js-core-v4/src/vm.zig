@@ -9674,7 +9674,7 @@ const Parser = struct {
 
     fn createFromDestination(self: *Parser, allocator: ?CallableRef, length: ?u32) Error!ArrayDestination {
         if (allocator) |candidate| {
-            if (try self.optionalArrayAllocator(candidate)) |ctor| {
+            if (try self.ordinaryConstructibleOrNone(candidate)) |ctor| {
                 const one = [_]Value{.{ .number = @floatFromInt(length orelse 0) }};
                 return self.constructArrayDestination(ctor, if (length == null) &.{} else &one);
             }
@@ -9717,6 +9717,7 @@ const Parser = struct {
         getBigUint64,
         setBigInt64,
         setBigUint64,
+        bufferSlice,
 
         fn callable(op: ByteOp) Value {
             return .{ .callable = CallableRef.method(ByteOp, op, CallableRef.byte_native_base) };
@@ -9733,6 +9734,7 @@ const Parser = struct {
                 .bufferMaxByteLength => "get maxByteLength",
                 .bufferResizable => "get resizable",
                 .bufferDetached => "get detached",
+                .bufferSlice => "slice",
                 .viewBuffer => "get buffer",
                 .viewByteOffset => "get byteOffset",
                 else => @tagName(op),
@@ -9745,7 +9747,7 @@ const Parser = struct {
                 .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64,
                 .getFloat16, .getBigInt64, .getBigUint64 => 1,
                 .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64,
-                .setFloat16, .setBigInt64, .setBigUint64 => 2,
+                .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice => 2,
                 else => 0,
             };
         }
@@ -9779,6 +9781,7 @@ const Parser = struct {
             try self.byteGetter(object, "maxByteLength", .bufferMaxByteLength);
             try self.byteGetter(object, "resizable", .bufferResizable);
             try self.byteGetter(object, "detached", .bufferDetached);
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("slice"), ByteOp.bufferSlice.callable());
         } else {
             try self.byteGetter(object, "buffer", .viewBuffer);
             try self.byteGetter(object, "byteOffset", .viewByteOffset);
@@ -9897,11 +9900,52 @@ const Parser = struct {
         };
     }
 
+    fn byteSliceSpecies(self: *Parser, source: heap.Ref) Error!CallableRef {
+        const intrinsic = ByteOp.ArrayBuffer.callable().callable;
+        const original = try self.propertyGet(.{ .object = source, .key = try heap.Key.fromAscii("constructor") });
+        if (original == .undefined) return intrinsic;
+        const key: heap.Key = .{ .symbol = @backingInt(SymbolName.species) };
+        const selected = switch (original) {
+            .object => try self.propertyGet(.{ .object = original.object, .key = key }),
+            .callable => try self.ordinaryCallableMember(original.callable, key, false),
+            else => return self.raiseNativeException(.TypeError),
+        };
+        switch (selected) {
+            .undefined, .null => return intrinsic,
+            .callable => return (try self.ordinaryConstructibleOrNone(selected.callable)) orelse
+                return self.raiseNativeException(.TypeError),
+            else => return self.raiseNativeException(.TypeError),
+        }
+    }
+
+    fn fixedByteSlice(self: *Parser, receiver: Value, args: []const Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        if (receiver != .object) return self.raiseNativeException(.TypeError);
+        const source = self.state.byte_storage.buffer(receiver.object) orelse return self.raiseNativeException(.TypeError);
+        const begin_index = try self.arrayClamp(if (args.len > 0) args[0] else .undefined, source.len);
+        const end_index = if (args.len < 2 or args[1] == .undefined) @as(u32, source.len) else
+            try self.arrayClamp(args[1], source.len);
+        const count = end_index -| begin_index;
+        const species = try self.byteSliceSpecies(source.owner);
+        const result = try self.instantiateCallable(species, &.{.{ .number = @floatFromInt(count) }}, species);
+        if (result != .object or result.object.identity(source.owner)) return self.raiseNativeException(.TypeError);
+        const destination = self.state.byte_storage.buffer(result.object) orelse return self.raiseNativeException(.TypeError);
+        if (destination.len < count) return self.raiseNativeException(.TypeError);
+        // Do not snapshot bytes ahead of user code. Species and coercion can
+        // mutate the source with DataView, and those real writes are copied.
+        for (0..(@as(usize, count) + 63) / 64) |_| try self.charge(true);
+        self.state.byte_storage.copyRange(source.owner, begin_index, destination.owner, count) catch
+            return error.InvalidObjectRef;
+        return result;
+    }
+
     fn byteCall(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         switch (op) {
             .ArrayBuffer, .DataView => return self.raiseNativeException(.TypeError),
             .species => return receiver,
+            .bufferSlice => return self.fixedByteSlice(receiver, args),
             .isView => return .{ .boolean = first == .object and self.state.byte_storage.view(first.object) != null },
             .bufferByteLength, .bufferMaxByteLength, .bufferResizable, .bufferDetached => {
                 if (receiver != .object) return self.raiseNativeException(.TypeError);
@@ -10168,7 +10212,7 @@ const Parser = struct {
             .undefined, .null => return null,
             .callable => {
                 if (nativeObjectOrArray(species.callable) == .Array) return null;
-                return (try self.optionalArrayAllocator(species.callable)) orelse return self.raiseNativeException(.TypeError);
+                return (try self.ordinaryConstructibleOrNone(species.callable)) orelse return self.raiseNativeException(.TypeError);
             },
             else => return self.raiseNativeException(.TypeError),
         }
@@ -12016,7 +12060,7 @@ const Parser = struct {
         return (try self.builtin(@tagName(op), args)) orelse unreachable;
     }
 
-    fn optionalArrayAllocator(self: *Parser, ctor: CallableRef) Error!?CallableRef {
+    fn ordinaryConstructibleOrNone(self: *Parser, ctor: CallableRef) Error!?CallableRef {
         var target = ctor;
         for (0..max_call_depth) |_| {
             if (!isBoundFunction(target)) break;
@@ -12035,7 +12079,7 @@ const Parser = struct {
     }
 
     noinline fn arrayOfConstruct(self: *Parser, ctor: CallableRef, args: []const Value) Error!Value {
-        if (try self.optionalArrayAllocator(ctor) == null) return self.makeArray(args, false);
+        if (try self.ordinaryConstructibleOrNone(ctor) == null) return self.makeArray(args, false);
         const result = try self.constructArrayDestination(ctor, &.{.{ .number = @floatFromInt(args.len) }});
         for (args, 0..) |arg, index| {
             try self.defineArrayDestination(result, @intCast(index), arg);
@@ -12908,7 +12952,7 @@ fn invokeBuiltin(path: []const u8, args: []const Value) Error!?Value {
         .@"Math.cbrt" => std.math.cbrt(n),
         .@"Math.clz32" => @floatFromInt(@clz(@as(u32, @bitCast(toInt32(n))))),
         .@"Math.imul" => @floatFromInt(toInt32(n) *% toInt32(try toNumber(second))),
-        .@"Math.f16round" => @as(f16, @floatCast(n)),
+        .@"Math.f16round" => byte_store.decodeBinary16(byte_store.encodeBinary16(n)),
         .@"Math.exp" => @exp(n),
         .@"Math.expm1" => std.math.expm1(n),
         .@"Math.log" => @log(n),
