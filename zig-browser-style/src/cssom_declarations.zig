@@ -87,6 +87,7 @@ const families = [_]Family{
     .{ .name = "border-width", .members = &.{ "border-top-width", "border-right-width", "border-bottom-width", "border-left-width" }, .group = 5 },
     .{ .name = "border-color", .members = &.{ "border-top-color", "border-right-color", "border-bottom-color", "border-left-color" }, .group = 6 },
     .{ .name = "overflow", .members = &.{ "overflow-x", "overflow-y" }, .group = 7 },
+    .{ .name = "overscroll-behavior", .members = &.{ "overscroll-behavior-x", "overscroll-behavior-y" }, .group = 11 },
     .{ .name = "gap", .members = &.{ "row-gap", "column-gap" }, .group = 8 },
     .{ .name = "scroll-margin", .members = &.{ "scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left" }, .group = 9 },
     .{ .name = "scroll-margin-inline", .members = &.{ "scroll-margin-inline-start", "scroll-margin-inline-end" }, .group = 9 },
@@ -159,6 +160,8 @@ fn hasMember(names: []const []const u8, name: []const u8) bool {
 const LogicalKind = enum { physical, logical };
 const LogicalGroup = struct { category: u8, kind: LogicalKind };
 fn logicalGroup(name: []const u8) ?LogicalGroup {
+    if (token(name, "overscroll-behavior-x overscroll-behavior-y") != null) return .{ .category = 11, .kind = .physical };
+    if (token(name, "overscroll-behavior-inline overscroll-behavior-block") != null) return .{ .category = 11, .kind = .logical };
     for (families) |f| if ((f.group <= 3 or f.group == 9 or f.group == 10) and familyMember(f, name)) {
         return .{ .category = f.group, .kind = if (f.members.len == 4) .physical else .logical };
     };
@@ -1108,4 +1111,20 @@ test "background shorthand writes isolated components and resolves mixed reset a
     try b.setText("background: red; background-position-y: 80%");
     try std.testing.expectEqualStrings("", (try b.get("background-position")).value.slice());
     try std.testing.expectEqualStrings("0% 80%", (try b.computeBackgroundPosition(.{})).slice());
+}
+
+test "overscroll declaration shorthand preserves axis state and priority" {
+    var block: Block = .{};
+    try block.setText("overscroll-behavior: contain none; overscroll-behavior-inline: chain;");
+    try std.testing.expectEqualStrings("contain", (try block.get("overscroll-behavior-x")).value.slice());
+    try std.testing.expectEqualStrings("none", (try block.get("overscroll-behavior-y")).value.slice());
+    try std.testing.expectEqualStrings("chain", (try block.get("overscroll-behavior-inline")).value.slice());
+    try block.set("overscroll-behavior-x", "auto", "");
+    try std.testing.expectEqualStrings("overscroll-behavior-x", block.item(2));
+    try std.testing.expectEqualStrings("auto none", (try block.get("overscroll-behavior")).value.slice());
+    try block.set("overscroll-behavior-y", "chain", "important");
+    try std.testing.expectEqualStrings("", (try block.get("overscroll-behavior")).value.slice());
+    try std.testing.expectEqualStrings("chain", (try block.get("overscroll-behavior-y")).value.slice());
+    _ = try block.remove("overscroll-behavior");
+    try std.testing.expectEqualStrings("chain", (try block.get("overscroll-behavior-inline")).value.slice());
 }

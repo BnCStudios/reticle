@@ -13,6 +13,7 @@ for name in ('workspace','manifest','assets','renderer','chromium','dashboard-to
 p.add_argument('--dashboard-noto', nargs=2, type=Path, metavar=('REGULAR','BOLD'))
 p.add_argument('--tailwind-stock-fonts', nargs=4, type=Path, metavar=('INTER','INTER_BOLD','MONO','MONO_BOLD'))
 p.add_argument('--react-stock-fonts', nargs=4, type=Path, metavar=('NOTO','NOTO_BOLD','LIBERATION_MONO','DEJAVU_MONO'))
+p.add_argument('--vercel-stock-fonts', nargs=4, type=Path, metavar=('SERIF','SERIF_BOLD','MONO','MONO_BOLD'))
 a=p.parse_args()
 root=a.workspace.resolve(strict=True)
 spec=importlib.util.spec_from_file_location('pair',a.dashboard_tool.resolve(strict=True))
@@ -35,6 +36,10 @@ with tempfile.TemporaryDirectory(prefix='ten-site-only-') as temp:
 cache={x['final_url']:x['desktop'] for x in top['results']}
 rows=[]
 profile_pins={
+  'https://vercel.com/': (a.vercel_stock_fonts, (
+    '9caef765d2e891c10dd73658894f01e660fe0c1c83e0bda7d6edf561d8f623d4', '443a4dbd694b6e4689925947b456e0532e10b19c90fa32eb39ea6c2cd9db9ebd',
+    '5883330d94debd992952cd8f0571b225f478c2d797d3f36c7521b0a5c9bde0f2', 'ddce09ee3483b2d5faf61f0baba8592e76e0ac6dd4ab36683e5334c288bf5eef',
+  )),
   'https://getbootstrap.com/docs/5.3/examples/dashboard/': (a.dashboard_noto, (
     '89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d', 'e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5',
   )),
@@ -142,6 +147,9 @@ for historical,body in originals:
                 flags+=['--font-regular',paths[0],'--font-bold',paths[1]]
             elif url=='https://react.dev/':
                 flags+=['--capture-react-stock-fonts',*paths]
+            elif url=='https://vercel.com/':
+                flags+=['--linked-container-first-frame','--capture-vercel-stock-fonts',*paths]
+                row['linked_native_profile']='vercel-linked-stock-fonts'
             else:
                 flags+=['--capture-tailwind-stock-fonts',*paths]
             row['stock_font_sha256']=list(font_hashes)

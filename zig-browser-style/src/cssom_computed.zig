@@ -111,6 +111,11 @@ pub const Result = struct {
 const Mode = enum { identity, container_value, justification, text_justify, wrap, length, gap, indent, font_size, font_stretch, line_height, font_weight, factor, opacity, integer, color_scheme, decor_line, underline_position, font_style, list_style_type, time_list, clip_rect, scroll_spacing, extra };
 const Property = struct { name: []const u8, initial: []const u8, inherited: bool = false, mode: Mode = .identity };
 const properties = [_]Property{
+    .{ .name = "overscroll-behavior", .initial = "auto" },
+    .{ .name = "overscroll-behavior-x", .initial = "auto" },
+    .{ .name = "overscroll-behavior-y", .initial = "auto" },
+    .{ .name = "overscroll-behavior-inline", .initial = "auto" },
+    .{ .name = "overscroll-behavior-block", .initial = "auto" },
     .{ .name = "clip", .initial = "auto", .mode = .clip_rect },
     .{ .name = "scroll-margin", .initial = "0px", .mode = .scroll_spacing },
     .{ .name = "scroll-margin-top", .initial = "0px", .mode = .scroll_spacing },
@@ -751,7 +756,23 @@ fn computedColor(name: []const u8, initial: []const u8, raw: []const u8, ctx: Co
     const roundtrip = colorCore(name, initial, primary.slice(), ctx) catch return .{ .status = .unsupported, .supported = true, .computed_property_exposed = true, .computed = primary };
     return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = primary, .computed_roundtrip = roundtrip };
 }
+fn isOverscrollName(name: []const u8) bool {
+    return word(name, "overscroll-behavior overscroll-behavior-x overscroll-behavior-y overscroll-behavior-inline overscroll-behavior-block") != null;
+}
+
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
+    // This isolated CSSOM profile does not resolve cross-axis declarations
+    // against an element's writing mode. Do not invent a cascade winner.
+    if (isOverscrollName(name)) {
+        for (ctx.setup) |d| {
+            if (isOverscrollName(d.property) and !same(d.property, name))
+                return .{ .status = .unsupported, .computed_property_exposed = true };
+        }
+        for (ctx.inline_history) |d| {
+            if (isOverscrollName(d.property))
+                return .{ .status = .unsupported, .computed_property_exposed = true };
+        }
+    }
     if (values.gapRuleInitial(name) == null) {
         if (colorInitial(name)) |initial| return computedColor(name, initial, raw, ctx);
     }
@@ -1089,4 +1110,13 @@ test "font stretch computes keywords and contextual percentages on an explicit q
     try check("font-stretch", "inherit", a, "62.5%");
     try check("font-stretch", "calc(-50%)", .{}, "0%");
     try check("font-stretch", "calc(100% + (5% * sign(2cqw - 10px)))", a, "95%");
+}
+
+test "overscroll computed values retain explicit physical and logical axes" {
+    try check("overscroll-behavior", "contain none", .{}, "contain none");
+    try check("overscroll-behavior", "chain chain", .{}, "chain");
+    try check("overscroll-behavior-inline", "initial", .{}, "auto");
+    try check("overscroll-behavior-block", "none", .{}, "none");
+    const mixed: Context = .{ .setup = &.{.{ .selector = "#target", .property = "overscroll-behavior-inline", .value = "none" }} };
+    try std.testing.expectEqual(Status.unsupported, computed("overscroll-behavior-x", "contain", mixed).status);
 }

@@ -1,0 +1,17 @@
+{
+  "/css/css-content/parsing/quotes-valid.html": {
+    "chromium_passes": 7,
+    "native_passes": 9,
+    "operations": 9
+  },
+  "/css/css-content/parsing/quotes-invalid.html": {
+    "chromium_passes": 5,
+    "native_passes": 5,
+    "operations": 5
+  },
+  "/css/css-content/parsing/quotes-computed.html": {
+    "chromium_passes": 7,
+    "native_passes": 9,
+    "operations": 9
+  }
+}

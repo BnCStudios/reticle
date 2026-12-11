@@ -29,6 +29,8 @@ pub const Serial = struct {
 };
 pub const Answer = union(enum) { valid: Serial, invalid, unsupported };
 
+const overscroll_keywords = "auto contain none chain";
+
 const Kind = enum {
     animation_range,
     custom_list,
@@ -66,6 +68,7 @@ const Kind = enum {
     border_short,
     font_alternates,
     scroll_spacing,
+    overscroll,
     color_terms,
     hyphen_character,
     clip_rect,
@@ -496,6 +499,11 @@ const properties = [_]Property{
     .{ .name = "object-fit", .kind = .object_fit },
     .{ .name = "overflow-anchor", .kind = .keyword, .words = "auto none" },
     .{ .name = "scrollbar-width", .kind = .keyword, .words = "auto thin none" },
+    .{ .name = "overscroll-behavior", .kind = .overscroll, .words = overscroll_keywords },
+    .{ .name = "overscroll-behavior-x", .kind = .keyword, .words = overscroll_keywords },
+    .{ .name = "overscroll-behavior-y", .kind = .keyword, .words = overscroll_keywords },
+    .{ .name = "overscroll-behavior-inline", .kind = .keyword, .words = overscroll_keywords },
+    .{ .name = "overscroll-behavior-block", .kind = .keyword, .words = overscroll_keywords },
     .{ .name = "scrollbar-gutter", .kind = .keyword, .words = "auto stable" },
     .{ .name = "font-kerning", .kind = .keyword, .words = "auto normal none" },
     .{ .name = "font-optical-sizing", .kind = .keyword, .words = "auto none" },
@@ -6445,6 +6453,17 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .align_content, .justify_content, .align_items, .justify_items, .align_self, .justify_self => return alignParts(prop.kind, tokens),
         .place_content, .place_items, .place_self => return shorthandAlign(prop.kind, tokens),
         .margin, .padding, .inset => return quad(tokens, prop.kind),
+        .overscroll => {
+            if (n > 2) return error.Invalid;
+            const x = word(first, prop.words) orelse return error.Invalid;
+            if (n == 1) return one(x);
+            const y = word(list[1], prop.words) orelse return error.Invalid;
+            if (same(x, y)) return one(x);
+            var out = try one(x);
+            try out.add(" ");
+            try out.add(y);
+            return out;
+        },
         .gap, .overflow => {
             if (n > 2) return error.Invalid;
             const a = if (prop.kind == .gap) try length(first, false, "normal") else try one(word(first, "visible hidden clip scroll auto overlay") orelse return error.Invalid);
@@ -8165,4 +8184,14 @@ test "new geometry and zoom declarations preserve typed syntax" {
     try std.testing.expect(specified("border-shape", "circle() circle() circle()") == .invalid);
     try std.testing.expect(specified("corner-top-left-shape", "bevel notch") == .invalid);
     try std.testing.expect(specified("zoom", "-0.5") == .invalid);
+}
+
+test "overscroll serializes explicit axes without accepting mixed global keywords" {
+    try expect("overscroll-behavior", "contain CONTAIN", "contain");
+    try expect("overscroll-behavior", "chain /*a*/ AUTO", "chain auto");
+    try expect("overscroll-behavior-inline", "CHAIN", "chain");
+    try expect("overscroll-behavior-block", "revert-layer", "revert-layer");
+    for ([_][]const u8{ "none initial", "contain none auto", "contain, none", "3px" }) |value|
+        try std.testing.expect(specified("overscroll-behavior", value) == .invalid);
+    try std.testing.expect(specified("overscroll-behavior-inline", "contain none") == .invalid);
 }
