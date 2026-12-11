@@ -1,0 +1,606 @@
+[
+  {
+    "name": "key-once-before-value",
+    "source": "let t='';let o={[(t+='a','x')](){return 3},y:(t+='b',7)};t+':'+o.x()+':'+o.y",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "ab:3:7"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "ab:3:7"
+    },
+    "passing": true
+  },
+  {
+    "name": "key-once-before-value",
+    "source": "\"use strict\";\nlet t='';let o={[(t+='a','x')](){return 3},y:(t+='b',7)};t+':'+o.x()+':'+o.y",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "ab:3:7"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "ab:3:7"
+    },
+    "passing": true
+  },
+  {
+    "name": "live-receiver-not-home",
+    "source": "let key='run';let a={[key](){return this.mark}};let b={mark:8,run:a.run};b.run()",
+    "strict": false,
+    "chromium": {
+      "kind": "number",
+      "value": 8
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "number",
+      "value": 8
+    },
+    "passing": true
+  },
+  {
+    "name": "live-receiver-not-home",
+    "source": "\"use strict\";\nlet key='run';let a={[key](){return this.mark}};let b={mark:8,run:a.run};b.run()",
+    "strict": true,
+    "chromium": {
+      "kind": "number",
+      "value": 8
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "number",
+      "value": 8
+    },
+    "passing": true
+  },
+  {
+    "name": "dynamic-captures",
+    "source": "let m='a';let a={[m](){return 1}};m='b';let b={[m](){return 2}};a.a.name+':'+b.b.name",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "a:b"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "a:b"
+    },
+    "passing": true
+  },
+  {
+    "name": "dynamic-captures",
+    "source": "\"use strict\";\nlet m='a';let a={[m](){return 1}};m='b';let b={[m](){return 2}};a.a.name+':'+b.b.name",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "a:b"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "a:b"
+    },
+    "passing": true
+  },
+  {
+    "name": "computed-symbol-name",
+    "source": "let s=Symbol('tag'),u=Symbol(),e=Symbol('');let a={[s](x){},[u](){},[e](){}};a[s].name+':'+a[u].name+':'+a[e].name+':'+a[s].length",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "[tag]::[]:1"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[tag]::[]:1"
+    },
+    "passing": true
+  },
+  {
+    "name": "computed-symbol-name",
+    "source": "\"use strict\";\nlet s=Symbol('tag'),u=Symbol(),e=Symbol('');let a={[s](x){},[u](){},[e](){}};a[s].name+':'+a[u].name+':'+a[e].name+':'+a[s].length",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "[tag]::[]:1"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[tag]::[]:1"
+    },
+    "passing": true
+  },
+  {
+    "name": "wellknown-symbol-name",
+    "source": "let o={[Symbol.iterator](){return [7].values()}};o[Symbol.iterator].name+':'+Iterator.concat(o).next().value",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "[Symbol.iterator]:7"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[Symbol.iterator]:7"
+    },
+    "passing": true
+  },
+  {
+    "name": "wellknown-symbol-name",
+    "source": "\"use strict\";\nlet o={[Symbol.iterator](){return [7].values()}};o[Symbol.iterator].name+':'+Iterator.concat(o).next().value",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "[Symbol.iterator]:7"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "[Symbol.iterator]:7"
+    },
+    "passing": true
+  },
+  {
+    "name": "numeric-name",
+    "source": "let o={[42](){}};o[42].name",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "42"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "42"
+    },
+    "passing": true
+  },
+  {
+    "name": "numeric-name",
+    "source": "\"use strict\";\nlet o={[42](){}};o[42].name",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "42"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "42"
+    },
+    "passing": true
+  },
+  {
+    "name": "lone-surrogate-method-name",
+    "source": "let k='\\uD800';let o={[k](){}};o[k].name.charCodeAt(0)",
+    "strict": false,
+    "chromium": {
+      "kind": "number",
+      "value": 55296
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "number",
+      "value": 55296
+    },
+    "passing": true
+  },
+  {
+    "name": "lone-surrogate-method-name",
+    "source": "\"use strict\";\nlet k='\\uD800';let o={[k](){}};o[k].name.charCodeAt(0)",
+    "strict": true,
+    "chromium": {
+      "kind": "number",
+      "value": 55296
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "number",
+      "value": 55296
+    },
+    "passing": true
+  },
+  {
+    "name": "method-descriptor",
+    "source": "let k='x',o={[k](a,b=1){return a+b}};let p=Object.getOwnPropertyDescriptor(o,k),f=p.value;let n=Object.getOwnPropertyDescriptor(f,'name');p.writable&&p.enumerable&&p.configurable&&!n.writable&&!n.enumerable&&n.configurable&&f.length===1&&!Object.hasOwn(f,'prototype')",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "method-descriptor",
+    "source": "\"use strict\";\nlet k='x',o={[k](a,b=1){return a+b}};let p=Object.getOwnPropertyDescriptor(o,k),f=p.value;let n=Object.getOwnPropertyDescriptor(f,'name');p.writable&&p.enumerable&&p.configurable&&!n.writable&&!n.enumerable&&n.configurable&&f.length===1&&!Object.hasOwn(f,'prototype')",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "not-a-constructor",
+    "source": "let k='x',o={[k]() {}};try{new o.x()}catch(e){e.name}",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "not-a-constructor",
+    "source": "\"use strict\";\nlet k='x',o={[k]() {}};try{new o.x()}catch(e){e.name}",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "computed-proto-is-data-method",
+    "source": "let r={x:4};let o={__proto__:r,['__proto__'](){return this.x}};Object.getPrototypeOf(o)===r&&Object.hasOwn(o,'__proto__')&&o.__proto__()===4",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "computed-proto-is-data-method",
+    "source": "\"use strict\";\nlet r={x:4};let o={__proto__:r,['__proto__'](){return this.x}};Object.getPrototypeOf(o)===r&&Object.hasOwn(o,'__proto__')&&o.__proto__()===4",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "does-not-invoke-setter",
+    "source": "let n=0;let p={set m(v){n++}};let o={__proto__:p,['m'](){return 6}};n===0&&o.m()===6",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "does-not-invoke-setter",
+    "source": "\"use strict\";\nlet n=0;let p={set m(v){n++}};let o={__proto__:p,['m'](){return 6}};n===0&&o.m()===6",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "abrupt-key-stops-before-next-property",
+    "source": "let n=0;let p={toString(){n++;throw 9}};try{({[p](){},x:(n+=10)})}catch(e){n+':'+e}",
+    "strict": false,
+    "chromium": {
+      "kind": "string",
+      "value": "1:9"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "1:9"
+    },
+    "passing": true
+  },
+  {
+    "name": "abrupt-key-stops-before-next-property",
+    "source": "\"use strict\";\nlet n=0;let p={toString(){n++;throw 9}};try{({[p](){},x:(n+=10)})}catch(e){n+':'+e}",
+    "strict": true,
+    "chromium": {
+      "kind": "string",
+      "value": "1:9"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "string",
+      "value": "1:9"
+    },
+    "passing": true
+  },
+  {
+    "name": "same-key-fresh-methods",
+    "source": "let k='m';function make(){return {[k]() {return k}}};let a=make(),b=make();a.m!==b.m&&a.m.name==='m'&&b.m.name==='m'",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "same-key-fresh-methods",
+    "source": "\"use strict\";\nlet k='m';function make(){return {[k]() {return k}}};let a=make(),b=make();a.m!==b.m&&a.m.name==='m'&&b.m.name==='m'",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "passing": true
+  },
+  {
+    "name": "ordinary-iterator-active-close",
+    "source": "let n=0;let a={[Symbol.iterator](){return {next(){return {value:2}},return(){n++;return {}}}}};let z=Iterator.concat(a);z.next();z.return();n",
+    "strict": false,
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "ordinary-iterator-active-close",
+    "source": "\"use strict\";\nlet n=0;let a={[Symbol.iterator](){return {next(){return {value:2}},return(){n++;return {}}}}};let z=Iterator.concat(a);z.next();z.return();n",
+    "strict": true,
+    "chromium": {
+      "kind": "number",
+      "value": 1
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "kind": "number",
+      "value": 1
+    },
+    "passing": true
+  },
+  {
+    "name": "super-separate-blocker",
+    "source": "let p={m(){return 9}};let o={__proto__:p,['m'](){return super.m()}};o.m()",
+    "strict": false,
+    "chromium": {
+      "kind": "number",
+      "value": 9
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "passing": true
+  },
+  {
+    "name": "super-separate-blocker",
+    "source": "\"use strict\";\nlet p={m(){return 9}};let o={__proto__:p,['m'](){return super.m()}};o.m()",
+    "strict": true,
+    "chromium": {
+      "kind": "number",
+      "value": 9
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "passing": true
+  }
+]

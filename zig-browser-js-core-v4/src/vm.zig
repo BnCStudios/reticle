@@ -1222,6 +1222,9 @@ const Parser = struct {
     classes: [max_classes]ClassRecord = undefined,
     class_count: u16 = 0,
     callable_properties: [max_callables]?heap.Ref = @splat(null),
+    // Owned canonical keys for names first requested by reflection. Each
+    // callable slot is initialized on creation just like its closure.
+    computed_method_keys: [max_callables]?heap.Key = undefined,
 
     this_value: ?Value = null,
     this_needs_box: bool = false,
@@ -1346,6 +1349,7 @@ const Parser = struct {
         const index = self.callable_count;
         const lexical_this = if (func.arrow) try self.materializeThis() else null;
         self.callables[index] = .{ .function = func, .begin = first, .end = self.capture_count, .lexical_this = lexical_this };
+        self.computed_method_keys[index] = null;
         self.callable_count += 1;
         const ref: CallableRef = .{ .index = index, .epoch = self.state.callable_epoch };
         if (top) self.top_callables[template_index] = ref;
@@ -7242,13 +7246,16 @@ const Parser = struct {
             const fun = captured.function;
             if (self.callable_properties[ref.index]) |object| return object;
             const object = try self.state.objects.create(.ordinary);
-            const name = if (fun.name.len != 0) fun.name else captured.inferred_name;
+            const name = if (self.computed_method_keys[ref.index]) |key|
+                try self.computedMethodName(key)
+            else
+                try String.init(if (fun.name.len != 0) fun.name else captured.inferred_name);
             try self.applyOwnDescriptor(object, try heap.Key.fromAscii("length"), .{
                 .value = .{ .number = @floatFromInt(fun.formal_length) },
                 .configurable = true,
             });
             try self.applyOwnDescriptor(object, try heap.Key.fromAscii("name"), .{
-                .value = .{ .string = try String.init(name) },
+                .value = .{ .string = name },
                 .configurable = true,
             });
             if (!fun.method and !fun.arrow) {
@@ -8285,6 +8292,15 @@ const Parser = struct {
         return result;
     }
 
+    fn computedMethodName(self: *const Parser, key: heap.Key) Error!String {
+        if (key != .symbol) return keyString(key);
+        const description = (try self.symbolDescription(key.symbol)) orelse return .{};
+        var name = try String.init("[");
+        try name.append(description.slice());
+        try name.append("]");
+        return name;
+    }
+
     fn objectLiteral(self: *Parser, active: bool) Error!Value {
         const ref = if (active) try self.state.objects.create(.ordinary) else undefined;
         var saw_proto_setter = false;
@@ -8351,9 +8367,14 @@ const Parser = struct {
                     continue;
                 }
                 break :blk try self.expression(1, active);
+            } else if (computed and self.tok.kind == .lparen) blk: {
+                // Reuse the ordinary method closure with non-constructor
+                // semantics. No HomeObject or super binding is synthesized.
+                const method = try self.functionSyntax(accessor_offset, "", false, false, false, true, active);
+                if (active) self.computed_method_keys[method.callable.index] = key;
+                break :blk method;
             } else if (!computed and identifierName(token) and self.tok.kind == .lparen) blk: {
-                // HomeObject/super, generators and computed data methods
-                // are not emulated by this ordinary, data method profile.
+                // HomeObject/super and generators remain out of scope.
                 const offset = @intFromPtr(token.bytes.ptr) - @intFromPtr(self.tokens.source.ptr);
                 break :blk try self.functionSyntax(offset, token.bytes, false, false, false, true, active);
             } else if (!computed and token.kind == .name and (self.tok.kind == .comma or self.tok.kind == .rbrace))
@@ -13698,4 +13719,25 @@ test "object literal duplicate prototype setter fails initial validation in dead
     ));
     try std.testing.expectEqual(@as(?FailurePhase, .parse), phase);
     try std.testing.expectEqual(0, sink.calls);
+}
+
+test "ordinary computed method retains its canonical name and live receiver" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let n=0,s=Symbol('tag');let a={[(n++,s)](){return this.x}};let b={x:8,run:a[s]};delete a[s];" ++
+            "n===1&&b.run()===8&&b.run.name==='[tag]'&&!Object.hasOwn(b.run,'prototype')",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "ordinary computed method does not generalize super or inherited setter writes" {
+    var vm: State = .{};
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run("let x={['m'](){return super.m()}};", null));
+    const result = try vm.run(
+        "let n=0;let p={x:6,set m(v){n++}};let o={__proto__:p,['m'](){return this.x}};" ++
+            "Object.getPrototypeOf(o)===p&&n===0&&o.m()===6",
+        null,
+    );
+    try std.testing.expect(result.boolean);
 }

@@ -1291,7 +1291,7 @@ fn alignParts(kind: Kind, raw: []const []const u8) Fault!Serial {
     try out.add(pos);
     return out;
 }
-fn shorthandAlign(kind: Kind, raw: []const []const u8) Fault!Serial {
+fn alignmentParts(kind: Kind, raw: []const []const u8) Fault![2]Serial {
     const left: Kind = switch (kind) {
         .place_content => .align_content,
         .place_items => .align_items,
@@ -1305,23 +1305,34 @@ fn shorthandAlign(kind: Kind, raw: []const []const u8) Fault!Serial {
         else => unreachable,
     };
     if (alignParts(left, raw)) |single| {
-        if (alignParts(right, raw)) |_| return single else |_| {}
+        if (alignParts(right, raw)) |other| return .{ single, other } else |_| {}
         if (left == .align_content and (same(single.slice(), "baseline") or same(single.slice(), "last baseline"))) {
-            var out = single;
-            try out.add(" start");
-            return out;
+            return .{ single, try one("start") };
         }
     } else |_| {}
     for (1..raw.len) |at| {
         const a = alignParts(left, raw[0..at]) catch continue;
         const b = alignParts(right, raw[at..]) catch continue;
-        if (sameSerial(a, b)) return a;
-        var out = a;
-        try out.add(" ");
-        try out.add(b.slice());
-        return out;
+        return .{ a, b };
     }
     return error.Invalid;
+}
+
+fn shorthandAlign(kind: Kind, raw: []const []const u8) Fault!Serial {
+    const parts = try alignmentParts(kind, raw);
+    if (sameSerial(parts[0], parts[1])) return parts[0];
+    var out = parts[0];
+    try out.add(" ");
+    try out.add(parts[1].slice());
+    return out;
+}
+
+/// Declarations and standalone value checks share the same axis expansion,
+/// including the distinct default for the content baseline pair.
+pub fn alignmentShorthandComponents(name: []const u8, raw: []const u8) Fault![2]Serial {
+    const kind: Kind = if (same(name, "place-content")) .place_content else if (same(name, "place-items")) .place_items else if (same(name, "place-self")) .place_self else return error.Invalid;
+    var parts: [8][]const u8 = undefined;
+    return alignmentParts(kind, try valueTokens(raw, &parts));
 }
 
 fn quad(values: []const []const u8, kind: Kind) Fault!Serial {

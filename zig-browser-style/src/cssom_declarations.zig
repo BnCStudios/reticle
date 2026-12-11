@@ -144,6 +144,9 @@ const mixed_shorthands = [_]Mixed{
     .{ .name = "column-rule", .members = &.{ "column-rule-width", "column-rule-style", "column-rule-color" } },
     .{ .name = "animation", .members = &V.animation_longhands },
     .{ .name = "transition", .members = &V.transition_longhands },
+    .{ .name = "place-content", .members = &.{ "align-content", "justify-content" } },
+    .{ .name = "place-items", .members = &.{ "align-items", "justify-items" } },
+    .{ .name = "place-self", .members = &.{ "align-self", "justify-self" } },
     .{ .name = "position-try", .members = &.{ "position-try-order", "position-try-fallbacks" } },
     .{ .name = "text-decoration", .members = &V.text_decoration_longhands },
     .{ .name = "offset", .members = &V.offset_longhands },
@@ -477,6 +480,13 @@ pub const Block = struct {
             const list = try V.timelineComponents(name, raw);
             for (group.members, list[0..group.members.len]) |member, part|
                 try self.put(member, part, important, source);
+            return true;
+        }
+        if (token(name, "place-content place-items place-self") != null) {
+            // Preserve the same support/bounds policy as all other cssText setters.
+            _ = try accepted(name, raw);
+            const parts = try V.alignmentShorthandComponents(name, raw);
+            for (group.members, parts) |member, part| try self.put(member, part, important, source);
             return true;
         }
         if (same(name, "position-try")) {
@@ -842,6 +852,9 @@ pub const Block = struct {
             var inputs: [11][]const u8 = undefined;
             for (vals[0..group.members.len], 0..) |part, i| inputs[i] = part.value.slice();
             result = (try V.timelineFromComponents(name, inputs[0..group.members.len])) orelse return .{};
+        } else if (token(name, "place-content place-items place-self") != null) {
+            try addPart(&result, vals[0].value.slice(), " ");
+            if (!equal(vals[0].value.slice(), vals[1].value.slice())) try addPart(&result, vals[1].value.slice(), " ");
         } else if (same(name, "position-try")) {
             if (!same(vals[0].value.slice(), "normal")) try addPart(&result, vals[0].value.slice(), " ");
             try addPart(&result, vals[1].value.slice(), " ");
@@ -1127,4 +1140,25 @@ test "overscroll declaration shorthand preserves axis state and priority" {
     try std.testing.expectEqualStrings("chain", (try block.get("overscroll-behavior-y")).value.slice());
     _ = try block.remove("overscroll-behavior");
     try std.testing.expectEqualStrings("chain", (try block.get("overscroll-behavior-inline")).value.slice());
+}
+
+test "place alignment atomically expands and reconstitutes both axes" {
+    var decl: Block = .{};
+    try decl.setText("place-content:first baseline; place-items:stretch right legacy; place-self:unsafe self-start stretch");
+    try std.testing.expectEqualStrings("baseline", (try decl.get("align-content")).value.slice());
+    try std.testing.expectEqualStrings("start", (try decl.get("justify-content")).value.slice());
+    try std.testing.expectEqualStrings("legacy right", (try decl.get("justify-items")).value.slice());
+    try std.testing.expectEqualStrings("unsafe self-start", (try decl.get("align-self")).value.slice());
+    try std.testing.expectEqualStrings("stretch", (try decl.get("justify-self")).value.slice());
+    try std.testing.expectEqualStrings("baseline start", (try decl.get("place-content")).value.slice());
+    try decl.set("place-content", "too many values more", "");
+    try std.testing.expectEqualStrings("baseline start", (try decl.get("place-content")).value.slice());
+    try decl.set("align-content", "center", "important");
+    try std.testing.expectEqualStrings("", (try decl.get("place-content")).value.slice());
+    try decl.set("place-items", "inherit", "important");
+    try std.testing.expectEqualStrings("inherit", (try decl.get("place-items")).value.slice());
+    try std.testing.expect((try decl.get("justify-items")).important);
+    _ = try decl.remove("place-items");
+    try std.testing.expectEqualStrings("", (try decl.get("justify-items")).value.slice());
+    try std.testing.expectEqualStrings("center", (try decl.get("align-content")).value.slice());
 }

@@ -1,0 +1,990 @@
+[
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-content",
+        "value": "first baseline",
+        "priority": ""
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "baseline start",
+          ""
+        ],
+        "align-content": [
+          "baseline",
+          ""
+        ],
+        "justify-content": [
+          "start",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-content: baseline start;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "baseline start",
+          ""
+        ],
+        "align-content": [
+          "baseline",
+          ""
+        ],
+        "justify-content": [
+          "start",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-content: baseline start;"
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-content",
+        "value": "center end",
+        "priority": "important"
+      },
+      {
+        "action": "set",
+        "property": "justify-content",
+        "value": "start",
+        "priority": ""
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "center",
+          "important"
+        ],
+        "justify-content": [
+          "start",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "align-content: center !important; justify-content: start;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "center",
+          "important"
+        ],
+        "justify-content": [
+          "start",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "align-content: center !important; justify-content: start;"
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-content",
+        "value": "safe center unsafe end",
+        "priority": ""
+      },
+      {
+        "action": "set",
+        "property": "place-content",
+        "value": "nonsense",
+        "priority": ""
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "safe center unsafe end",
+          ""
+        ],
+        "align-content": [
+          "safe center",
+          ""
+        ],
+        "justify-content": [
+          "unsafe end",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-content: safe center unsafe end;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "safe center unsafe end",
+          ""
+        ],
+        "align-content": [
+          "safe center",
+          ""
+        ],
+        "justify-content": [
+          "unsafe end",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-content: safe center unsafe end;"
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "align-content",
+        "value": "center",
+        "priority": ""
+      },
+      {
+        "action": "set",
+        "property": "justify-content",
+        "value": "center",
+        "priority": ""
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "center",
+          ""
+        ],
+        "align-content": [
+          "center",
+          ""
+        ],
+        "justify-content": [
+          "center",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-content: center;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "center",
+          ""
+        ],
+        "align-content": [
+          "center",
+          ""
+        ],
+        "justify-content": [
+          "center",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-content: center;"
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-items",
+        "value": "stretch right legacy",
+        "priority": ""
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "stretch legacy right",
+          ""
+        ],
+        "align-items": [
+          "stretch",
+          ""
+        ],
+        "justify-items": [
+          "legacy right",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-items: stretch legacy right;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "stretch legacy right",
+          ""
+        ],
+        "align-items": [
+          "stretch",
+          ""
+        ],
+        "justify-items": [
+          "legacy right",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-items: stretch legacy right;"
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-items",
+        "value": "inherit",
+        "priority": "important"
+      },
+      {
+        "action": "set",
+        "property": "align-items",
+        "value": "initial",
+        "priority": ""
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "initial",
+          ""
+        ],
+        "justify-items": [
+          "inherit",
+          "important"
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "align-items: initial; justify-items: inherit !important;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "initial",
+          ""
+        ],
+        "justify-items": [
+          "inherit",
+          "important"
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "align-items: initial; justify-items: inherit !important;"
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-items",
+        "value": "center center",
+        "priority": ""
+      },
+      {
+        "action": "remove",
+        "property": "place-items"
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 0,
+      "css": ""
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 0,
+      "css": ""
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-self",
+        "value": "unsafe self-start stretch",
+        "priority": ""
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "unsafe self-start stretch",
+          ""
+        ],
+        "align-self": [
+          "unsafe self-start",
+          ""
+        ],
+        "justify-self": [
+          "stretch",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-self: unsafe self-start stretch;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "unsafe self-start stretch",
+          ""
+        ],
+        "align-self": [
+          "unsafe self-start",
+          ""
+        ],
+        "justify-self": [
+          "stretch",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-self: unsafe self-start stretch;"
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-self",
+        "value": "first baseline",
+        "priority": ""
+      },
+      {
+        "action": "remove",
+        "property": "justify-self"
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "baseline",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 1,
+      "css": "align-self: baseline;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "",
+          ""
+        ],
+        "align-self": [
+          "baseline",
+          ""
+        ],
+        "justify-self": [
+          "",
+          ""
+        ]
+      },
+      "count": 1,
+      "css": "align-self: baseline;"
+    },
+    "match": true
+  },
+  {
+    "ops": [
+      {
+        "action": "set",
+        "property": "place-self",
+        "value": "revert-layer",
+        "priority": ""
+      },
+      {
+        "action": "set",
+        "property": "place-self",
+        "value": "auto",
+        "priority": ""
+      }
+    ],
+    "reference": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "auto",
+          ""
+        ],
+        "align-self": [
+          "auto",
+          ""
+        ],
+        "justify-self": [
+          "auto",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-self: auto;"
+    },
+    "native": {
+      "values": {
+        "place-content": [
+          "",
+          ""
+        ],
+        "align-content": [
+          "",
+          ""
+        ],
+        "justify-content": [
+          "",
+          ""
+        ],
+        "place-items": [
+          "",
+          ""
+        ],
+        "align-items": [
+          "",
+          ""
+        ],
+        "justify-items": [
+          "",
+          ""
+        ],
+        "place-self": [
+          "auto",
+          ""
+        ],
+        "align-self": [
+          "auto",
+          ""
+        ],
+        "justify-self": [
+          "auto",
+          ""
+        ]
+      },
+      "count": 2,
+      "css": "place-self: auto;"
+    },
+    "match": true
+  }
+]

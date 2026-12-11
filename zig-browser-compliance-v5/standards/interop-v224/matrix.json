@@ -1,0 +1,2662 @@
+[
+  {
+    "path": "test/built-ins/Iterator/concat/completed-after-abrupt-completion.js",
+    "blob": "b9544dabb03595e0bb08cfce7a3e7961f72d27e8",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/completed-after-abrupt-completion.js",
+    "blob": "b9544dabb03595e0bb08cfce7a3e7961f72d27e8",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/fresh-iterator-result.js",
+    "blob": "744bdaa3563edeb6a723af8fe0d89f9143c1f756",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/fresh-iterator-result.js",
+    "blob": "744bdaa3563edeb6a723af8fe0d89f9143c1f756",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/get-value-after-done.js",
+    "blob": "07103846ed7bbb3d693fd6e54b1b8641a895002b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/get-value-after-done.js",
+    "blob": "07103846ed7bbb3d693fd6e54b1b8641a895002b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/inner-iterator-created-in-order.js",
+    "blob": "a1da225f35888b912cd1301380cf276b8494de92",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/inner-iterator-created-in-order.js",
+    "blob": "a1da225f35888b912cd1301380cf276b8494de92",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/iterator-has-no-return.js",
+    "blob": "2e85155708d542f2159221a50a7d57d2989039fb",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "MissingBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/iterator-has-no-return.js",
+    "blob": "2e85155708d542f2159221a50a7d57d2989039fb",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "MissingBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-called-with-zero-arguments.js",
+    "blob": "2b8c1122a11a9e50501fc739c2912ad445a88d93",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-called-with-zero-arguments.js",
+    "blob": "2b8c1122a11a9e50501fc739c2912ad445a88d93",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-returns-non-object.js",
+    "blob": "283a8df5b6f9ebe2ef4b3136c94735fc89ae1346",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-returns-non-object.js",
+    "blob": "283a8df5b6f9ebe2ef4b3136c94735fc89ae1346",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-returns-throwing-done.js",
+    "blob": "2e7d6151c0a17c98d7b9e5e4922b4682c2d10a85",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-returns-throwing-done.js",
+    "blob": "2e7d6151c0a17c98d7b9e5e4922b4682c2d10a85",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-returns-throwing-value-done.js",
+    "blob": "1dc0491ec614b853adacdfeb1397790da90de0ea",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-returns-throwing-value-done.js",
+    "blob": "1dc0491ec614b853adacdfeb1397790da90de0ea",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-returns-throwing-value.js",
+    "blob": "3949f4ac5742c5a897369b3886ffbebdf35e2d57",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-returns-throwing-value.js",
+    "blob": "3949f4ac5742c5a897369b3886ffbebdf35e2d57",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-throws.js",
+    "blob": "93ebd451a791f7dceb10bd3f51939c2f4e42c4b7",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/next-method-throws.js",
+    "blob": "93ebd451a791f7dceb10bd3f51939c2f4e42c4b7",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/result-is-iterator-helper.js",
+    "blob": "59d5112502e1efba2770b050e31a320b11d903fe",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/result-is-iterator-helper.js",
+    "blob": "59d5112502e1efba2770b050e31a320b11d903fe",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-is-forwarded.js",
+    "blob": "e49d0694d371a43420248a992cd82c3009c87759",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-is-forwarded.js",
+    "blob": "e49d0694d371a43420248a992cd82c3009c87759",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-is-not-forwarded-after-exhaustion.js",
+    "blob": "44d41c0695adb1545b70442f69457f7831be2568",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "object"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-is-not-forwarded-after-exhaustion.js",
+    "blob": "44d41c0695adb1545b70442f69457f7831be2568",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "object"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-is-not-forwarded-before-initial-start.js",
+    "blob": "e449389592e97a20255522493df1a5c58277c4ef",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "object"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-is-not-forwarded-before-initial-start.js",
+    "blob": "e449389592e97a20255522493df1a5c58277c4ef",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "object"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-method-called-with-zero-arguments.js",
+    "blob": "2adcd12415c10a2d23ee3537c049f42c3675e2da",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-method-called-with-zero-arguments.js",
+    "blob": "2adcd12415c10a2d23ee3537c049f42c3675e2da",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-method-not-callable.js",
+    "blob": "db8dd30fb61593267843879956a9eceaa4e2d292",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-method-not-callable.js",
+    "blob": "db8dd30fb61593267843879956a9eceaa4e2d292",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-method-returns-non-object.js",
+    "blob": "cfaf8e2f0795939fc55ac0216f5263aac11f53ef",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-method-returns-non-object.js",
+    "blob": "cfaf8e2f0795939fc55ac0216f5263aac11f53ef",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-method-throws.js",
+    "blob": "7901b9adcff21af1909f440bdb6bfa51dae33a57",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-method-throws.js",
+    "blob": "7901b9adcff21af1909f440bdb6bfa51dae33a57",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-result-is-fresh-iterator-result.js",
+    "blob": "41e34288c37375c1ae0e76e7cfbc2ba135b649aa",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/return-result-is-fresh-iterator-result.js",
+    "blob": "41e34288c37375c1ae0e76e7cfbc2ba135b649aa",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/throws-typeerror-when-generator-is-running-next.js",
+    "blob": "e1fe968de12e00722ea5daee3a2dea574631bd70",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/throws-typeerror-when-generator-is-running-next.js",
+    "blob": "e1fe968de12e00722ea5daee3a2dea574631bd70",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/throws-typeerror-when-generator-is-running-return.js",
+    "blob": "61c29ef4cb847d934a093ce0adcb61041026f84b",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/throws-typeerror-when-generator-is-running-return.js",
+    "blob": "61c29ef4cb847d934a093ce0adcb61041026f84b",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/throws-typeerror-when-iterator-not-an-object.js",
+    "blob": "b413aa3a55c0eefbd617b8fd160a1a527b943dee",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/throws-typeerror-when-iterator-not-an-object.js",
+    "blob": "b413aa3a55c0eefbd617b8fd160a1a527b943dee",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/underlying-iterator-not-closed-when-step-throws.js",
+    "blob": "47a6390e5113191f3bd566b669e97eb21effc0d3",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "exception": null
+    },
+    "reference_expected": false,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/concat/underlying-iterator-not-closed-when-step-throws.js",
+    "blob": "47a6390e5113191f3bd566b669e97eb21effc0d3",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "exception": null
+    },
+    "reference_expected": false,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/inner-iterator-not-closed-when-inner-step-throws.js",
+    "blob": "de1d4bed371cc596a6a915bb90a4c7be199fb491",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/inner-iterator-not-closed-when-inner-step-throws.js",
+    "blob": "de1d4bed371cc596a6a915bb90a4c7be199fb491",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-after-reading-options.js",
+    "blob": "539b66267feb63ea1f8ab4b9d7fa187f15e81129",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-after-reading-options.js",
+    "blob": "539b66267feb63ea1f8ab4b9d7fa187f15e81129",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "blob": "948006fbe2bcaec99534ce9b2d59445dfb96c992",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "blob": "948006fbe2bcaec99534ce9b2d59445dfb96c992",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-iterator-step-value-abrupt-completion.js",
+    "blob": "a9c15a21bfff947d81ed9591fdd98efd2558102e",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-iterator-step-value-abrupt-completion.js",
+    "blob": "a9c15a21bfff947d81ed9591fdd98efd2558102e",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration.js",
+    "blob": "e1f97f0806e576711e1109f0470eb0309d62219f",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration.js",
+    "blob": "e1f97f0806e576711e1109f0470eb0309d62219f",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/options-mode.js",
+    "blob": "b73aac997f5e4380ee77e212f7ed9a6defbffff6",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/options-mode.js",
+    "blob": "b73aac997f5e4380ee77e212f7ed9a6defbffff6",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-get-iterator-abrupt-completion.js",
+    "blob": "0a5c9b0579b926685d28c4144ba818b6cf374888",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-get-iterator-abrupt-completion.js",
+    "blob": "0a5c9b0579b926685d28c4144ba818b6cf374888",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-iterator-close-abrupt-completion.js",
+    "blob": "0613da2ff5d622eb1ff49b766d5e6c5070bb6b02",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-iterator-close-abrupt-completion.js",
+    "blob": "0613da2ff5d622eb1ff49b766d5e6c5070bb6b02",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-iterator-step-value-abrupt-completion.js",
+    "blob": "833977eab14f12e6caf48917153b91f3e513df87",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-iterator-step-value-abrupt-completion.js",
+    "blob": "833977eab14f12e6caf48917153b91f3e513df87",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ObjectLimit",
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration.js",
+    "blob": "9797e220d5f4816e8485ea598592305919272434",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration.js",
+    "blob": "9797e220d5f4816e8485ea598592305919272434",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zipKeyed/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "blob": "5c6448ca3b2e98ceaf495d566bf87c7bd8aa1490",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zipKeyed/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "blob": "5c6448ca3b2e98ceaf495d566bf87c7bd8aa1490",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zipKeyed/iterables-iteration.js",
+    "blob": "78906027422ac3c31a4b5dc5752d43cba1615fc4",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zipKeyed/iterables-iteration.js",
+    "blob": "78906027422ac3c31a4b5dc5752d43cba1615fc4",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zipKeyed/options-mode.js",
+    "blob": "2649bab6925d0e51968f8b387f3c969f96b4d25a",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/built-ins/Iterator/zipKeyed/options-mode.js",
+    "blob": "2649bab6925d0e51968f8b387f3c969f96b4d25a",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/generator.js",
+    "blob": "1e9d082fa009bcaa0d4b8773af0710600aad1afb",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/generator.js",
+    "blob": "1e9d082fa009bcaa0d4b8773af0710600aad1afb",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/number.js",
+    "blob": "002c5b29d39b053b8aac79866a9c9f9724db106a",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/number.js",
+    "blob": "002c5b29d39b053b8aac79866a9c9f9724db106a",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/string.js",
+    "blob": "f050d490afbaa407a06344780a5a6a9c06bdceb2",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/string.js",
+    "blob": "f050d490afbaa407a06344780a5a6a9c06bdceb2",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/super.js",
+    "blob": "3ac744c339b919081362850f3faebdc5ec5f40df",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/super.js",
+    "blob": "3ac744c339b919081362850f3faebdc5ec5f40df",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/symbol.js",
+    "blob": "a17e231aa69fe40abb979f2d857e56d49a9268e1",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/computed-property-names/object/method/symbol.js",
+    "blob": "a17e231aa69fe40abb979f2d857e56d49a9268e1",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-invoke-ctor.js",
+    "blob": "b4b29b086d017d08a7a8d4540b415b6a14e8823a",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": false,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-invoke-ctor.js",
+    "blob": "b4b29b086d017d08a7a8d4540b415b6a14e8823a",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": false,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-invoke-fn-no-strict.js",
+    "blob": "a393b0d0519582c5c087ac276f50956e73d01e9a",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-invoke-fn-strict.js",
+    "blob": "94c59b5a956b219c465d2a3c14bca9ce8090ae7e",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": false,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-name-prop-symbol.js",
+    "blob": "3c6d2992b766f224f75d86f2a0571602737906e3",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-name-prop-symbol.js",
+    "blob": "3c6d2992b766f224f75d86f2a0571602737906e3",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 8,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-param-id-yield.js",
+    "blob": "a2ed2c273b25bac04b836982ea2b06b3274312be",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-param-init-yield.js",
+    "blob": "9763575baf6c5e138691adae760e45a1ed5ac509",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-param-redecl.js",
+    "blob": "27ff0d5ca8629f8fd304098e3782fa4afb9afbbc",
+    "strict": false,
+    "expected_negative": [
+      "parse",
+      "SyntaxError"
+    ],
+    "chromium": {
+      "exception": "SyntaxError"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "DuplicateBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "DuplicateBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-param-redecl.js",
+    "blob": "27ff0d5ca8629f8fd304098e3782fa4afb9afbbc",
+    "strict": true,
+    "expected_negative": [
+      "parse",
+      "SyntaxError"
+    ],
+    "chromium": {
+      "exception": "SyntaxError"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "DuplicateBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "DuplicateBinding",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-prop-name-eval-error.js",
+    "blob": "895e00ddf9ce8a3256815b484f284c5801507002",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-prop-name-eval-error.js",
+    "blob": "895e00ddf9ce8a3256815b484f284c5801507002",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": true,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-prop-name-yield-expr.js",
+    "blob": "36291eea823220c64907a70b5e5dbef230b74fd9",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-prop-name-yield-id.js",
+    "blob": "c9c66dedf943cb56490bdf25e211df7cefeb9f37",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": true,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-prototype-prop.js",
+    "blob": "66a9eeab89a0ea2624a372c7ab63f19a1cdb87a0",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": false,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-prototype-prop.js",
+    "blob": "66a9eeab89a0ea2624a372c7ab63f19a1cdb87a0",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "native": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "eligible": false,
+    "passing": true
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-prototype.js",
+    "blob": "8c55bb146b66dc6b6117d1fc936613796242a8be",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-prototype.js",
+    "blob": "8c55bb146b66dc6b6117d1fc936613796242a8be",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-call-body.js",
+    "blob": "936c4096976640d07395ee7eab33a42f25921921",
+    "strict": false,
+    "expected_negative": [
+      "parse",
+      "SyntaxError"
+    ],
+    "chromium": {
+      "exception": "SyntaxError"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-call-body.js",
+    "blob": "936c4096976640d07395ee7eab33a42f25921921",
+    "strict": true,
+    "expected_negative": [
+      "parse",
+      "SyntaxError"
+    ],
+    "chromium": {
+      "exception": "SyntaxError"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-call-param.js",
+    "blob": "0b9d25d5f65ef020dbbfbe5c222fb82d96abf68c",
+    "strict": false,
+    "expected_negative": [
+      "parse",
+      "SyntaxError"
+    ],
+    "chromium": {
+      "exception": "SyntaxError"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-call-param.js",
+    "blob": "0b9d25d5f65ef020dbbfbe5c222fb82d96abf68c",
+    "strict": true,
+    "expected_negative": [
+      "parse",
+      "SyntaxError"
+    ],
+    "chromium": {
+      "exception": "SyntaxError"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-prop-body.js",
+    "blob": "2b15a2aa18196ba2c708a67598baff068639b705",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-prop-body.js",
+    "blob": "2b15a2aa18196ba2c708a67598baff068639b705",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-prop-param.js",
+    "blob": "8734b8ee2c12bf175941bed43e20b062be48e84d",
+    "strict": false,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  },
+  {
+    "path": "test/language/expressions/object/method-definition/name-super-prop-param.js",
+    "blob": "8734b8ee2c12bf175941bed43e20b062be48e84d",
+    "strict": true,
+    "expected_negative": null,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "reference_expected": true,
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "eligible": false,
+    "passing": false
+  }
+]
