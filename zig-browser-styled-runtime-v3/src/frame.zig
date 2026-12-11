@@ -509,6 +509,21 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             });
             decorated = decorated or stripe.count != 0;
         }
+        for (page.card_rasters[0..page.card_raster_count]) |paint| {
+            if (paint.owner != box_index) continue;
+            if (item.hidden_box_paint or box.actionable or box.continuations != null)
+                return error.UnsupportedIndexedPngPaint;
+            const count = @as(usize, paint.width) * paint.height;
+            if (@as(usize, paint.start) + count > page.card_pixels_used) return error.InconsistentLayout;
+            try addEvent(&events, allocator, instances.count, .{ .card_raster = .{
+                .pixels = page.card_pixels[paint.start..][0..count],
+                .width = paint.width,
+                .height = paint.height,
+                .dest = paint.dest,
+                .scroll = options.scroll_y,
+            } });
+            decorated = true;
+        }
         for (page.card_decorations[0..page.card_decoration_count]) |paint| {
             if (paint.owner != box_index) continue;
             if (item.hidden_box_paint or box.actionable or box.continuations != null) return error.UnsupportedSvgGeometry;
@@ -749,6 +764,7 @@ const SvgPaint = struct {
     scroll_y: u32,
 };
 const PaintMaterial = union(enum) {
+    card_raster: struct { pixels: []const [4]u8, width: u16, height: u16, dest: layout.OwnedGridCard.Rect, scroll: u32 },
     inline_band: struct { paint: cascade.StaticBackground.HorizontalBands.Paint, scroll: u32 },
     orthogonal_overlay: struct { geometry: intake.OrthogonalOverlay, id: u32, scroll: u32 },
     svg: SvgPaint,
@@ -756,6 +772,7 @@ const PaintMaterial = union(enum) {
     border: BorderPolygon,
     pattern_rect: PatternRect,
     repeat_diagonal: struct { clip: layout.Rect, x: i64, y: i64, scroll: u32, tint: [4]f32 },
+    layered: intake.LayeredPaint,
     conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
     underline: Underline,
@@ -772,6 +789,10 @@ fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, be
 fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before: usize, page: *const intake.Frame, box: usize, scroll: u32) !bool {
     const bg = page.background_svgs[box] orelse return false;
     switch (bg) {
+        .layered => |paint| {
+            if (scroll != 0) return error.LayeredRasterLimit;
+            try addEvent(events, allocator, before, .{ .layered = paint });
+        },
         .conic => |paint| try addEvent(events, allocator, before, .{ .conic = .{ .paint = paint, .scroll = scroll, .id = box } }),
         .svg => |image| try addEvent(events, allocator, before, .{ .svg = .{
             .graphic = image.graphic,
@@ -1756,6 +1777,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     var p: usize = 0;
     var in_group = false;
     var conic_pixels: u32 = 0;
+    var layered_pixels: u64 = 0;
     for (0..rects.len + 1) |i| {
         while (p < placed.len and placed[p].before_rect == i) : (p += 1) {
             switch (placed[p].material) {
@@ -1776,6 +1798,39 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     if (try writeIntegralGamutSvg(w, svg, in_group)) continue;
                     const painted_first = try writeWideGamutSvgFirst(w, allocator, options, canvas, svg, rects[0..i], placed[0..p], in_group);
                     try writeSvgGraphic(w, svg, p, painted_first);
+                },
+                .card_raster => |tile| {
+                    const png = try conic_png.encodeRgbaTile(allocator, tile.pixels, tile.width, tile.height);
+                    defer allocator.free(png);
+                    const encoder = std.base64.standard.Encoder;
+                    const b64 = try allocator.alloc(u8, encoder.calcSize(png.len));
+                    defer allocator.free(b64);
+                    _ = encoder.encode(b64, png);
+                    try w.writeAll("<image data-kind=\"native-indexed-png\" x=\"");
+                    try writePoint64(w, tile.dest.x);
+                    try w.writeAll("\" y=\"");
+                    try writePoint64(w, @as(i64, tile.dest.y) - @as(i64, tile.scroll) * 64);
+                    try w.writeAll("\" width=\"");
+                    try writePoint64(w, tile.dest.width);
+                    try w.writeAll("\" height=\"");
+                    try writePoint64(w, tile.dest.height);
+                    try w.writeAll("\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,");
+                    try w.writeAll(b64);
+                    try w.writeAll("\"/>\n");
+                },
+                .layered => |layered| {
+                    // Non-local/group dither phases are not inferred.
+                    if (in_group) return error.LayeredRasterLimit;
+                    const rect = layered.rect;
+                    layered_pixels += @as(u64, rect.width) * rect.height;
+                    if (layered_pixels > 600_000) return error.LayeredRasterLimit;
+                    const png = try conic_png.encodeLayered(allocator, layered.value, rect.width, rect.height, rect.x, rect.y);
+                    defer allocator.free(png);
+                    const encoder = std.base64.standard.Encoder;
+                    const encoded = try allocator.alloc(u8, encoder.calcSize(png.len));
+                    defer allocator.free(encoded);
+                    _ = encoder.encode(encoded, png);
+                    try w.print("<image data-kind=\"native-layered-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n", .{ rect.x, rect.y, rect.width, rect.height, encoded });
                 },
                 .conic => |c| {
                     const rect = c.paint.rect;

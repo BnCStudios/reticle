@@ -274,6 +274,58 @@ fn readHostedSvgWithInitialColor(bytes: []const u8, expected: ?ExpectedDimension
 
 /// This boundary does not fetch or authenticate. The caller supplies an
 /// available, type-checked, source/route/SHA-bound body from the host.
+/// The existing background-position/no-repeat model, retaining exact
+/// paint-space geometry for independently decoded indexed raster data.
+/// A partial tile, repeat, different clipping box or nonfinite coordinate
+/// remains unbound; do not sample against an invented destination.
+pub fn positionIndexed(style: cascade.Style, slot: layout.OwnedGridCard.Rect, w: u16, h: u16, em: f64, rem: f64) !layout.OwnedGridCard.Rect {
+    if (w == 0 or h == 0 or style.background_clip == .content_box or style.background_clip == .padding_box or
+        !cascade.PaintRadius.squareAll(style.paintRadii()) or
+        (style.background_attachment orelse .scroll) != .scroll or style.box_shadow != null)
+        return error.UnsupportedIndexedPngPaint;
+    const repeat = if (style.background_repeat) |p| p.raw else return error.UnsupportedIndexedPngPaint;
+    if (!std.ascii.eqlIgnoreCase(B.trim(repeat), "no-repeat")) return error.UnsupportedIndexedPngPaint;
+    const aw = @as(f64, @floatFromInt(slot.width)) / 64;
+    const ah = @as(f64, @floatFromInt(slot.height)) / 64;
+    const intrinsic_w: f64 = @floatFromInt(w);
+    const intrinsic_h: f64 = @floatFromInt(h);
+    const sizing = if (style.background_size) |p| p.raw else "auto";
+    var terms = std.mem.tokenizeAny(u8, try B.first(sizing), B.ws);
+    const sw = terms.next() orelse return error.UnsupportedIndexedPngPaint;
+    const sh = terms.next() orelse "auto";
+    if (terms.next() != null) return error.UnsupportedIndexedPngPaint;
+    const asked_w = if (std.ascii.eqlIgnoreCase(sw, "auto")) null else try offset(sw, aw, em, rem);
+    const asked_h = if (std.ascii.eqlIgnoreCase(sh, "auto")) null else try offset(sh, ah, em, rem);
+    const dw = asked_w orelse if (asked_h) |v| v * intrinsic_w / intrinsic_h else intrinsic_w;
+    const dh = asked_h orelse if (asked_w) |v| v * intrinsic_h / intrinsic_w else intrinsic_h;
+    if (dw <= 0 or dh <= 0 or dw > aw or dh > ah) return error.UnsupportedIndexedPngPaint;
+    const pos = if (style.background_position) |p| p.raw else "0% 0%";
+    const axes = try B.positionAxes(try B.first(pos));
+    const x = try axis(axes[0].slice(), aw - dw, true, em, rem);
+    const y = try axis(axes[1].slice(), ah - dh, false, em, rem);
+    if (x < 0 or y < 0 or x + dw > aw or y + dh > ah) return error.UnsupportedIndexedPngPaint;
+    const width: u32 = @intFromFloat(@floor(dw * 64));
+    const height: u32 = @intFromFloat(@floor(dh * 64));
+    if (width == 0 or height == 0) return error.UnsupportedIndexedPngPaint;
+    // The pinned DPR1 CSS raster background snaps its position and
+    // requested destination size independently. Snapping opposite
+    // edges would stretch some fractional placements by an extra pixel.
+    const snapped_x = snapRaster(slot.x + @as(u32, @intFromFloat(@floor(x * 64))));
+    const snapped_y = snapRaster(slot.y + @as(u32, @intFromFloat(@floor(y * 64))));
+    const snapped_w = snapRaster(width);
+    const snapped_h = snapRaster(height);
+    if (snapped_w == 0 or snapped_h == 0 or snapped_x < snapRaster(slot.x) or snapped_y < snapRaster(slot.y) or
+        @as(u64, snapped_x) + snapped_w > snapRaster(slot.x + slot.width) or
+        @as(u64, snapped_y) + snapped_h > snapRaster(slot.y + slot.height))
+        return error.UnsupportedIndexedPngPaint;
+    return .{ .x = snapped_x, .y = snapped_y, .width = snapped_w, .height = snapped_h };
+}
+
+fn snapRaster(px64: u32) u32 {
+    // Use wide addition so even invalid model limits do not trap.
+    return @intCast(((@as(u64, px64) + 32) / 64) * 64);
+}
+
 pub fn realizeHosted(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, bytes: []const u8, expected: ?ExpectedDimensions) !Result {
     return realizeIntrinsic(style, box, border, em, rem, try readHostedSvg(bytes, expected), null);
 }

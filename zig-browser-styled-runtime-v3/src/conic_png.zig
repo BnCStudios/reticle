@@ -51,6 +51,37 @@ pub fn encodeOpaqueTile(a: std.mem.Allocator, pixels: []const [3]u8, w: u32, h: 
     return encodeRows(a, raw, w, h, 3);
 }
 
+pub fn encodeRgbaTile(a: std.mem.Allocator, pixels: []const [4]u8, w: u32, h: u32) ![]u8 {
+    if (w == 0 or h == 0 or w > 256 or h > 256 or w * h > 4096 or pixels.len != w * h)
+        return error.NativeTileRasterLimit;
+    const stride = w * 4 + 1;
+    const raw = try a.alloc(u8, stride * h);
+    defer a.free(raw);
+    for (0..h) |y| {
+        const row = raw[y * stride ..][0..stride];
+        row[0] = 0;
+        @memcpy(row[1..], std.mem.sliceAsBytes(pixels[y * w ..][0..w]));
+    }
+    return encodeRows(a, raw, w, h, 4);
+}
+
+pub fn encodeLayered(a: std.mem.Allocator, layers: cascade.StaticBackground.Layered.Resolved, w: u32, h: u32, x0: u32, y0: u32) ![]u8 {
+    if (w == 0 or h == 0 or @as(u64, w) * h > 400_000) return error.LayeredRasterLimit;
+    const stride = w * 3 + 1;
+    const raw = try a.alloc(u8, stride * h);
+    defer a.free(raw);
+    for (0..h) |yy| {
+        const y: u32 = @intCast(yy);
+        const row = raw[y * stride ..][0..stride];
+        row[0] = 0;
+        for (0..w) |xx| {
+            const x: u32 = @intCast(xx);
+            row[1 + x * 3 ..][0..3].* = layers.pixel(w, h, x, y, x0 + x, y0 + y);
+        }
+    }
+    return encodeRows(a, raw, w, h, 3);
+}
+
 fn encodeRows(a: std.mem.Allocator, raw: []const u8, w: u32, h: u32, channels: u32) ![]u8 {
     const byte_count = raw.len;
     const z = try a.alloc(u8, 2 + byte_count + 5 * ((byte_count + 65534) / 65535) + 4);

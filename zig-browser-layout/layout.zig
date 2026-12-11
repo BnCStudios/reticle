@@ -115,10 +115,15 @@ pub const Margins = struct {
 /// Extrema of one adjoining vertical-margin set. The net margin alone is
 /// insufficient when joining another set (e.g., across the body boundary).
 pub const MarginStrut = struct {
+    /// Largest positive and most negative adjoining margins in px64.
     positive: i32 = 0,
     negative: i32 = 0,
 
     pub fn include(self: MarginStrut, margin: i32) MarginStrut {
+        return self.include64(margin * subpixels_per_px);
+    }
+
+    pub fn include64(self: MarginStrut, margin: i32) MarginStrut {
         return .{ .positive = @max(self.positive, margin), .negative = @min(self.negative, margin) };
     }
 
@@ -126,8 +131,12 @@ pub const MarginStrut = struct {
         return .{ .positive = @max(a.positive, b.positive), .negative = @min(a.negative, b.negative) };
     }
 
-    pub fn value(self: MarginStrut) i32 {
+    pub fn value64(self: MarginStrut) i32 {
         return self.positive + self.negative;
+    }
+
+    pub fn value(self: MarginStrut) i32 {
+        return @divTrunc(self.value64(), subpixels_per_px);
     }
 };
 
@@ -511,11 +520,15 @@ pub const Block = struct {
     /// A direct Grid item owns separately represented static block flow.
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
+    owned_ordinary_inline_band: bool = false,
+    owned_grid_margin_after_64: u32 = 0,
     /// Transaction-internal compact replay; never supplied by intake.
     grid_flow_contents: []const Block = &.{},
     grid_replaced_flex: ?GridReplacedFlex = null,
     owned_grid_card_role: OwnedGridCard.Role = .none,
     grid_card_text: ?CardTextAlignment = null,
+    grid_direct_heading: bool = false,
+    grid_heading_margin_after_64: u32 = 0,
     grid_card_weighted_suffix: bool = false,
     grid_intrinsic_row_leaf: bool = false,
     allow_visible_text_overflow: bool = false,
@@ -2487,7 +2500,11 @@ fn resolveGridAxis(start: grid.Line, end: grid.Line, explicit_count: usize) Sign
 const max_grid_flow_children: usize = 16;
 
 fn ownedGridFlowChild(block: Block) bool {
-    return block.owned_grid_flow_leaf and block.kind == .text and (block.text.len == 0 or block.font != null) and
+    return block.owned_grid_flow_leaf and plainOwnedFlowChild(block);
+}
+
+fn plainOwnedFlowChild(block: Block) bool {
+    return block.kind == .text and (block.text.len == 0 or block.font != null) and
         !block.flex_item and block.flex_row == null and block.grid_template == null and block.grid_item == null and
         block.admitted_flex_owner == null and block.grid_flow_contents.len == 0 and !block.owned_grid_flow_root and
         block.fractional_width == null and block.content_width == null and block.relative_width == null and
@@ -2769,7 +2786,9 @@ fn gridNaturalBlockContribution(child: Block, width_64: u32, opt: Options) Layou
     while (try lines.next()) |span| {
         height = std.math.add(u32, height, spanExtent(child, span, local).height()) catch return error.InputLimit;
     }
-    return fit.boxHeight64(height);
+    if (child.grid_heading_margin_after_64 != 0 and !child.grid_direct_heading) return error.UnsupportedOwnedGridCard;
+    const natural = try fit.boxHeight64(height);
+    return std.math.add(u32, natural, child.grid_heading_margin_after_64) catch error.InputLimit;
 }
 
 fn gridAreaInlineWidth(slots: []const grid.Slice, col: usize, span: usize) u32 {
@@ -3260,10 +3279,11 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             // A compacted Grid item flow is reparsed by the same inline
             // measurement engine. Its bounded text leaf may own one complete
             // font run while the enclosing normal-flow strut stays distinct.
-            const owned_complete_run = block.owned_grid_flow_leaf and block.inline_metric_runs.len == 1 and
+            const owned_flow = block.owned_grid_flow_leaf or (block.owned_ordinary_inline_band and block.flow_parent != null);
+            const owned_complete_run = owned_flow and block.inline_metric_runs.len == 1 and
                 block.inline_metric_runs[0].start == 0 and block.inline_metric_runs[0].end == block.text.len and
                 block.inline_metric_runs[0].raise_64 == 0 and block.white_space == .normal and !block.forced_break and
-                ownedGridFlowChild(block);
+                plainOwnedFlowChild(block);
             if (block.font == null or block.kind != .text or block.flex_item or (block.flow_parent != null and !owned_complete_run) or
                 block.flex_row != null or block.grid_template != null or block.columns != null or block.inline_advances_64.len != 0)
                 return error.InvalidMetrics;
@@ -3341,6 +3361,9 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             .bottom = try resolveMarginPercentage(block.margin.bottom, percent.bottom, basis),
             .left = try resolveMarginPercentage(block.margin.left, percent.left, basis),
         };
+        if (block.owned_grid_margin_after_64 != 0 and (!ownedGridFlowChild(block) or block.margin.bottom != 0 or
+            block.owned_grid_margin_after_64 > 128 * subpixels_per_px or local.margin_collapse == null or block.flow_parent == null and grid_basis_64 == null))
+            return error.UnsupportedGridScope;
         if (block.flow_parent != null and (block.margin.bottom < 0 or
             (block.margin.top < 0 and !block.allow_nested_leading_margin and block.owned_grid_card_role != .card)))
             return error.UnsupportedNestedFlow;
@@ -3371,7 +3394,10 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         const grid_item_block_center = grid_block == .center;
         const card_text = if (block.grid_card_text) |align_mode| owned: {
             const host = container orelse return error.UnsupportedOwnedGridCard;
-            if (!provedGridCardText(block) or grid_area == null or blocks[host].owned_grid_card_role != .card or
+            const heading_scope = block.grid_direct_heading and blocks[host].grid_template != null and
+                blocks[host].grid_template.?.pinned_equal_flex_rounding and block.grid_heading_margin_after_64 <= 128 * subpixels_per_px;
+            const card_scope = !block.grid_direct_heading and block.grid_heading_margin_after_64 == 0 and blocks[host].owned_grid_card_role == .card;
+            if (!provedGridCardText(block) or grid_area == null or (!heading_scope and !card_scope) or
                 grid_inline != .stretch or grid_block != .stretch) return error.UnsupportedOwnedGridCard;
             break :owned align_mode;
         } else null;
@@ -3712,9 +3738,11 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         if (replaced_flex) |used| box_height_64 = used.block_64;
         const card_text_offset: u32 = if (card_text) |alignment| shift: {
             const area = grid_area.?;
-            if (area.height < box_height_64) return error.UnsupportedOwnedGridCard;
-            const free = area.height - box_height_64;
-            box_height_64 = area.height;
+            if (area.height < block.grid_heading_margin_after_64 or area.height - block.grid_heading_margin_after_64 < box_height_64)
+                return error.UnsupportedOwnedGridCard;
+            const stretch_height = area.height - block.grid_heading_margin_after_64;
+            const free = stretch_height - box_height_64;
+            box_height_64 = stretch_height;
             break :shift switch (alignment) {
                 .start => 0,
                 .center => free / 2,
@@ -3755,7 +3783,8 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             } else null,
             .used_margin = block.margin,
             .used_before = (MarginStrut{}).include(block.margin.top),
-            .used_after = (MarginStrut{}).include(block.margin.bottom),
+            .used_after = (MarginStrut{}).include64(block.margin.bottom * subpixels_per_px +
+                @as(i32, @intCast(block.owned_grid_margin_after_64))),
         };
         if (grid_area) |area| {
             if (box_height_64 > area.height and visible_grid != container) return error.UnsupportedGridScope;
@@ -3933,7 +3962,7 @@ fn resolveDeferredClearedFloat(flow: *MarginFlow, floating: *floats.Flow, blocks
         return error.UnsupportedFloatScope;
     const base = &prepared[root];
     const m = base.used_margin;
-    const hypothetical = flow.y + @as(i64, flow.pending.include(m.top).value()) * subpixels_per_px;
+    const hypothetical = flow.y + flow.pending.include(m.top).value64();
     if (hypothetical < 0 or hypothetical > max_document_height * subpixels_per_px)
         return error.UnsupportedFloatScope;
     const normal_top: u32 = @intCast(hypothetical);
@@ -3983,7 +4012,7 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
     if (block.floating) |side| {
         if (!collapsed or block.flow_root) return error.UnsupportedFloatScope;
         const width = try floatOuterWidth(block, item);
-        const top = flow.y + @as(i64, flow.pending.value()) * subpixels_per_px;
+        const top = flow.y + flow.pending.value64();
         if (top < 0 or top > max_document_height * subpixels_per_px) return error.UnsupportedFloatScope;
         const margin_height_64: u32 = @as(u32, @intCast(margin.top + margin.bottom)) * subpixels_per_px;
         const area = try floating.place(side, width, item.height_64 + margin_height_64, @intCast(top), block.clear_float);
@@ -4003,15 +4032,15 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
         item.height_64 != 0 and block.clear_float != .none;
     if ((item.propagated_before or item.used_before.negative != 0) and !propagated_clear)
         return error.UnsupportedFloatScope;
-    const top = flow.y + @as(i64, flow.pending.merge(item.used_before).value()) * subpixels_per_px;
+    const top = flow.y + flow.pending.merge(item.used_before).value64();
     if (top > max_document_height * subpixels_per_px) return error.UnsupportedFloatScope;
     // When the parent and its first in-flow child would adjoin, the
     // child's top strut can move both the parent and its preceding float.
     // Any matching float then needs clearance, which separates the edge.
     const leading = flow.opt.margin_collapse.?.before and flow.all_empty;
     const leading_clearance = leading and propagated_clear and floor > flow.y and
-        flow.pending.value() == 0 and floor == float_bottom;
-    if (leading and !leading_clearance and item.used_before.value() != 0)
+        flow.pending.value64() == 0 and floor == float_bottom;
+    if (leading and !leading_clearance and item.used_before.value64() != 0)
         return error.UnsupportedFloatScope;
     const needs_clearance = leading_clearance or (floor > flow.y and floor > top);
     var effective = margin;
@@ -4021,10 +4050,10 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
         // Clearance compensates the author's margin. If the independent
         // margin would start the parent below its cleared content, a
         // negative child offset is needed and this lane can't publish it.
-        if (item.height_64 == 0 or margin.top < 0 or flow.pending.value() < 0 or
+        if (item.height_64 == 0 or margin.top < 0 or flow.pending.value64() < 0 or
             (!leading_clearance and propagated_clear and
-                (flow.y + @as(i64, @max(flow.pending.value(), margin.top)) * subpixels_per_px > floor or
-                    (flow.pending.value() != 0 and item.used_before.negative != 0))))
+                (flow.y + @max(flow.pending.value64(), margin.top * subpixels_per_px) > floor or
+                    (flow.pending.value64() != 0 and item.used_before.negative != 0))))
             return error.UnsupportedFloatScope;
         flow.y = floor;
         flow.pending = .{};
@@ -4117,7 +4146,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                 @as(u32, @intCast(-child.used_margin.top)) * subpixels_per_px, child.height_64);
             child.y_64 = used.y;
             owner.height_64 = used.height;
-            owner.used_before = (MarginStrut{}).include(@divExact(used.collapsed_before, @as(i32, subpixels_per_px)));
+            owner.used_before = (MarginStrut{}).include64(used.collapsed_before);
             owner.propagated_before = used.collapsed_before != 0;
             continue;
         }
@@ -4170,7 +4199,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                 (child.propagated_before or child.used_before.negative != 0))
             {
                 const ordered_cards = blocks[p].owned_grid_card_role == .list and block.owned_grid_card_role == .carrier and
-                    child.used_before.positive == 0 and child.used_before.negative >= -4 and
+                    child.used_before.positive == 0 and child.used_before.negative >= -4 * subpixels_per_px and
                     previous_end - child.y_64 <= 4 * subpixels_per_px and child.height_64 >= 4 * subpixels_per_px and floating.count == 0;
                 if (!ordered_cards) {
                     if (!overlap_scope or child.propagated_before or floating.count != 0)
@@ -4194,7 +4223,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             if (flow.y <= limit and ordinary_height > limit) {
                 for (blocks[p + 1 ..], p + 1..) |child_block, i| {
                     if (child_block.flow_parent != p or !child_block.stretch.blockAxis() or
-                        prepared[i].used_after.value() <= 0) continue;
+                        prepared[i].used_after.value64() <= 0) continue;
                     ordinary_height = @intCast(flow.y);
                     break;
                 }
@@ -4222,7 +4251,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
         const capped = if (capped_height) |value| children_height > value else false;
         const traps_bottom = owner.model.content_height == null and
             (capped or bounds.min * subpixels_per_px > children_height);
-        if (used.collapsed_after.value() != 0 and !traps_bottom) {
+        if (used.collapsed_after.value64() != 0 and !traps_bottom) {
             if (bounds.max != null and !can_cap) return error.UnsupportedNestedFlow;
             owner.used_after = owner.used_after.merge(used.collapsed_after);
         }
@@ -4588,7 +4617,7 @@ const MarginFlow = struct {
         else if (leading)
             self.y
         else
-            self.y + @as(i64, self.pending.merge(before).value()) * subpixels_per_px;
+            self.y + self.pending.merge(before).value64();
         if (through) {
             if (!leading) self.pending = self.pending.merge(before).merge(after);
         } else {
@@ -4605,7 +4634,7 @@ const MarginFlow = struct {
     fn finish(self: MarginFlow, count: usize) LayoutError!Result {
         const policy = self.opt.margin_collapse;
         const raw_height = if (policy) |collapse|
-            self.y + if (collapse.after) @as(i64, 0) else @as(i64, self.pending.value()) * subpixels_per_px
+            self.y + if (collapse.after) @as(i64, 0) else self.pending.value64()
         else if (count != 0)
             self.y + self.opt.outer * subpixels_per_px - self.opt.gap * subpixels_per_px
         else
@@ -4765,7 +4794,12 @@ fn modelForFractional(opt: Options, block: Block, containing_px64: ?u32) LayoutE
 /// A negative physical margin can borrow only the corresponding parent
 /// padding, never cross the border or require negative document coordinates.
 fn modelForNestedFlex(opt: Options, block: Block, parent: BoxModel) LayoutError!BoxModel {
-    if (block.content_width != null or block.relative_width != null or block.fractional_width != null or
+    // In this logical-axis subset, a zero-margin border-box at width:100%
+    // has the same used inline size as auto. Refuse fractional parent bases
+    // and all content-box cases; the cascade retains the authored percentage.
+    const whole_parent_border_box = block.relative_width == 100 and block.box_sizing == .border_box and
+        block.margin.left == 0 and block.margin.right == 0 and parent.inline_px64 == null;
+    if (block.content_width != null or (block.relative_width != null and !whole_parent_border_box) or block.fractional_width != null or
         block.intrinsic_width != null or block.min_width != null or block.max_width != null or block.stretch.any() or
         block.auto_margin.left or block.auto_margin.right or block.rtl_containing or block.aspect_ratio != null or
         block.flow_root or block.percent_padding.any() or block.percent_margin.left != 0 or block.percent_margin.right != 0)
@@ -4780,6 +4814,7 @@ fn modelForNestedFlex(opt: Options, block: Block, parent: BoxModel) LayoutError!
     local.width += parent.content_inset.horizontal();
     if (local.width > max_viewport_axis) return error.UnsupportedNestedFlex;
     var projected = block;
+    if (whole_parent_border_box) projected.relative_width = null;
     projected.margin.left = @intCast(left);
     projected.margin.right = @intCast(right);
     var result = try modelFor(local, projected);
@@ -7149,4 +7184,13 @@ test "card text is centered in its exact fractional area and does not move Grid 
     blocks[4].grid_card_text = null;
     try std.testing.expectError(error.UnsupportedFractionalTrack, layout(&blocks, opts, &boxes, &lines));
     try std.testing.expectEqualDeep(centered, boxes);
+}
+
+test "a shared collapsed margin strut preserves fractional maxima and both signs" {
+    const source = (MarginStrut{}).include64(22 * 64 + 32);
+    const ten = (MarginStrut{}).include(10);
+    const twenty_four = (MarginStrut{}).include(24);
+    try std.testing.expectEqual(@as(i32, 22 * 64 + 32), source.merge(ten).value64());
+    try std.testing.expectEqual(@as(i32, 24 * 64), source.merge(twenty_four).value64());
+    try std.testing.expectEqual(@as(i32, 19 * 64 + 32), source.merge(ten.include(-3)).value64());
 }

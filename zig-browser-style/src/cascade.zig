@@ -126,7 +126,11 @@ const AnimationDelay = struct {
     len: u8 = 1,
 
     fn parse(raw: []const u8) ParseError!AnimationDelay {
-        const serial = cssom_values.timeValue(raw, "animation-delay", true) catch return error.UnsupportedValue;
+        return parseFor(raw, "animation-delay");
+    }
+
+    fn parseFor(raw: []const u8, property: []const u8) ParseError!AnimationDelay {
+        const serial = cssom_values.timeValue(raw, property, true) catch return error.UnsupportedValue;
         var parts = std.mem.splitScalar(u8, serial.slice(), ',');
         var out: AnimationDelay = .{ .len = 0 };
         while (parts.next()) |piece| {
@@ -436,6 +440,7 @@ pub const Style = struct {
     // Non-participating display:none boxes need no timeline or keyframe evaluation.
     animation_effect: ?AnimationEffect = null,
     animation_delay: ?AnimationDelay = null,
+    animation_duration: ?AnimationDelay = null,
     animation_play: ?AnimationPlay = null,
     // Borrow the immutable declaration source rather than multiplying a
     // copied name buffer across every computed style/rule. Valid only while
@@ -582,6 +587,8 @@ pub const Element = struct {
     react_archive_metadata: bool = false,
     broad_class_inventory: bool = false,
     react_archive_svg_path: bool = false,
+    // Only set after a scoped static candidate roster is validated.
+    authenticated_responsive_img: bool = false,
     pub fn validate(e: Element) error{ElementLimit}!void {
         const max_classes = elementClassLimit(e.archive_attribute_budget, e.react_archive_metadata, e.broad_class_inventory);
         const class_bytes: usize = if (e.archive_attribute_budget) max_archive_class_bytes else max_ident_bytes;
@@ -594,7 +601,9 @@ pub const Element = struct {
         for (e.attributes) |attribute| {
             const svg_d = e.archive_attribute_budget and e.react_archive_metadata and e.react_archive_svg_path and
                 std.mem.eql(u8, e.tag, "path") and std.mem.eql(u8, attribute.name, "d");
-            const cap = if (svg_d) max_react_archive_svg_d else attr_bytes;
+            const responsive_metadata = e.authenticated_responsive_img and std.mem.eql(u8, e.tag, "img") and
+                std.mem.eql(u8, attribute.name, "srcset");
+            const cap = if (svg_d) max_react_archive_svg_d else if (responsive_metadata) 2048 else attr_bytes;
             if (attribute.name.len > max_ident_bytes or attribute.value.len > cap) return error.ElementLimit;
         }
     }
@@ -1131,6 +1140,9 @@ pub const Program = struct {
     certify_values: bool = false,
     border_device_snap_1x: bool = false,
     generated_after_inline_margin_64: bool = false,
+    stock_positive_block_margin_64: bool = false,
+    responsive_image_origin: ?[]const u8 = null,
+    responsive_image_viewport: u32 = 0,
     stock_legacy_rgba_foreground: bool = false,
     has_generated: bool = false,
     has_first_letter: bool = false,
@@ -1501,7 +1513,7 @@ pub const Program = struct {
         @setEvalBranchQuota(32768);
         var edge_parent = parent;
         edge_parent.style.direction = out.direction;
-        const edge_bases: FontBases = .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport };
+        const edge_bases: FontBases = .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null };
         inline for (.{ "padding_", "margin_", "inset_" }) |group| {
             inline for (.{ "inline_start", "inline_end", "block_start", "block_end" }, 0..) |logical_side, i| {
                 const logical = group ++ logical_side;
@@ -1543,7 +1555,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = direct_vector_fill }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = direct_vector_fill }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -1625,7 +1637,9 @@ pub const Program = struct {
             const sampler = self.initial_keyframes orelse return error.UncertifiedComputedValue;
             const item = out.initial_animation orelse return error.UncertifiedComputedValue;
             const delay = out.animation_delay orelse AnimationDelay{};
-            if (out.animation_play != .paused or item.len == 0 or delay.len != 1 or delay.seconds[0] != 0)
+            const duration = out.animation_duration orelse AnimationDelay{};
+            if (out.animation_play != .paused or item.len == 0 or delay.len != 1 or delay.seconds[0] != 0 or
+                duration.len != 1 or duration.seconds[0] <= 0)
                 return error.UncertifiedComputedValue;
             const sampled = sampleInitialAnimation(item, sampler) orelse return error.UncertifiedComputedValue;
             // Animation origin sorts below important declarations.
@@ -3511,7 +3525,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
     if (comptime std.mem.eql(u8, field, "text_indent")) return 0;
     if (comptime std.mem.eql(u8, field, "animation_effect")) return .none;
-    if (comptime std.mem.eql(u8, field, "animation_delay")) return .{};
+    if (comptime std.mem.eql(u8, field, "animation_delay") or std.mem.eql(u8, field, "animation_duration")) return .{};
     if (comptime std.mem.eql(u8, field, "animation_play")) return .running;
     if (comptime std.mem.eql(u8, field, "initial_animation")) return "";
     if (comptime std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "scroll_margin_top")) return 0;
@@ -3846,7 +3860,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false };
+const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -3991,6 +4005,11 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
         if (comptime std.mem.eql(u8, field, "height")) return .{ .fractional_px = px };
         if (comptime std.mem.eql(u8, field, "margin_left")) {
             if (bases.retain_generated_inline_margin) return .{ .px64 = @intFromFloat(px * 64) };
+        }
+        if (comptime std.mem.eql(u8, field, "margin_bottom")) {
+            const units = px * 64;
+            if (bases.retain_positive_block_margin and units == @floor(units) and px > 0 and px <= 128)
+                return .{ .px64 = @intFromFloat(units) };
         }
         return error.UnsupportedFractionalGeometry;
     }
@@ -4847,6 +4866,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (comptime @FieldType(Style, field) == ?StaticBackground.Decl) {
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return @field(parent.style, field);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return null;
+        if (comptime std.mem.eql(u8, field, "background_image")) {
+            if (StaticBackground.Layered.candidate(value))
+                return .{ .raw = "", .layered = StaticBackground.Layered.parse(value) catch return error.UncertifiedComputedValue };
+        }
+        if (comptime std.mem.eql(u8, field, "background_size")) {
+            return .{ .raw = "", .tiled_sizes = StaticBackground.Layered.sizes(value) catch return error.UncertifiedComputedValue };
+        }
         return StaticBackground.ownedHorizontalDeclaration(comptime cssName(field), value) catch return error.UncertifiedComputedValue;
     }
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
@@ -5188,6 +5214,8 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
                 std.ascii.startsWithIgnoreCase(value, "linear-gradient(to right,")
             else if (comptime std.mem.eql(u8, field, "background_position"))
                 std.ascii.startsWithIgnoreCase(value, "left ")
+            else if (comptime std.mem.eql(u8, field, "background_size"))
+                std.mem.count(u8, value, ",") == 2
             else
                 false;
             if (!supported) return error.UnsupportedValue;
@@ -5881,12 +5909,14 @@ noinline fn putAnimationName(declarations: *Declarations, value: []const u8, imp
     const effect_index = comptime fieldIndex("animation_effect");
     const source_index = comptime fieldIndex("initial_animation");
     const delay_index = comptime fieldIndex("animation_delay");
+    const duration_index = comptime fieldIndex("animation_duration");
     const play_index = comptime fieldIndex("animation_play");
     if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
         try putLonghand(declarations, "animation_effect", effect_index, value, false, important);
         try putLonghand(declarations, "initial_animation", source_index, value, false, important);
         if (shorthand) {
             try putLonghand(declarations, "animation_delay", delay_index, value, false, important);
+            try putLonghand(declarations, "animation_duration", duration_index, value, false, important);
             try putLonghand(declarations, "animation_play", play_index, value, false, important);
         }
         return;
@@ -5894,6 +5924,10 @@ noinline fn putAnimationName(declarations: *Declarations, value: []const u8, imp
     const names = if (shorthand) names: {
         const bits = cssom_values.timelineComponents("animation", value) catch return error.UnsupportedValue;
         declarations.put("animation_delay", delay_index, try AnimationDelay.parse(bits[2].slice()), important);
+        // The original receive path used this shorthand duration directly.
+        // Keep default/scroll timelines unsampled where it is not numeric.
+        const duration = AnimationDelay.parseFor(bits[0].slice(), "animation-duration") catch AnimationDelay{};
+        declarations.put("animation_duration", duration_index, duration, important);
         declarations.put("animation_play", play_index, @as(AnimationPlay, if (std.mem.eql(u8, bits[6].slice(), "paused")) .paused else .running), important);
         declarations.put("initial_animation", source_index, value, important);
         break :names bits[7];
@@ -6111,8 +6145,18 @@ fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Inp
             }
             continue;
         }
+        if (std.ascii.eqlIgnoreCase(name, "animation-duration")) {
+            if (!checked_capture_values or deferred) return error.UnsupportedProperty;
+            const di = comptime fieldIndex("animation_duration");
+            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                try putLonghand(&declarations, "animation_duration", di, value, false, important);
+            } else {
+                declarations.put("animation_duration", di, try AnimationDelay.parseFor(value, "animation-duration"), important);
+            }
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "animation-delay")) {
-            if (!standard_adjust) return error.UnsupportedProperty;
+            if (!standard_adjust and !checked_capture_values) return error.UnsupportedProperty;
             const di = comptime fieldIndex("animation_delay");
             if (deferred) {
                 declarations.putDeferred("animation_delay", di, .{ .variable = value }, important);
@@ -6958,6 +7002,9 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.checked_capture_values = profile.certifiedLinked();
     program.border_device_snap_1x = false;
     program.generated_after_inline_margin_64 = false;
+    program.stock_positive_block_margin_64 = false;
+    program.responsive_image_origin = null;
+    program.responsive_image_viewport = 0;
     program.has_generated = false;
     program.has_first_letter = false;
     program.has_placeholder = false;
