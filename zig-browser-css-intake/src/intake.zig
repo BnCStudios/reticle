@@ -1783,6 +1783,7 @@ const Plan = struct {
     sticky_nested_row: bool = false,
     sticky_backdrop_row: bool = false,
     sticky_fill_row: bool = false,
+    sticky_intrinsic_member: bool = false,
     max_content_toolbar: bool = false,
     fixed_intrinsic_flex: bool = false,
     owned_intrinsic_row: bool = false,
@@ -9507,6 +9508,24 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const parent = admitted_flex_owner orelse break :fill false;
                         break :fill plans[parent].sticky_backdrop_row and node.parent != null and plans[parent].id == node.parent.? + 1;
                     };
+                    const sticky_intrinsic_member = header: {
+                        if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or position != .static or
+                            !isAny(tag, &.{ "div", "section", "span" }) or generated.active() or generated.first_letter != null or
+                            generated_scope_count != 0 or unproved_direction or !stickyNeutralPaint(style) or
+                            style.z_index != null or style.width != null or style.height != null or style.min_width != null or
+                            style.max_width != null or style.min_height != null or style.max_height != null or
+                            style.aspect_ratio != null or style.hasColumns() or !zeroRowMargins(style) or hasPhysicalBorder(style) or
+                            !zeroIntrinsicPadding(style) or percentagePaddingFor(style).any() or
+                            (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+                            (style.justify_content != null and style.justify_content != .normal and
+                                style.justify_content != .start and style.justify_content != .flex_start) or
+                            (style.align_items != null and style.align_items != .normal and
+                                style.align_items != .stretch and style.align_items != .center) or
+                            (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0 or (style.order orelse 0) != 0)
+                            break :header false;
+                        const parent = admitted_flex_owner orelse break :header false;
+                        break :header plans[parent].sticky_fill_row and node.parent != null and plans[parent].id == node.parent.? + 1;
+                    };
                     const max_content_toolbar = intrinsic_row: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or !dom.eq(tag, "div") or
                             position != .static or opacity != 1 or generated.active() or generated_scope_count != 0 or
@@ -9574,7 +9593,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -10436,8 +10455,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 state.positioned_parent = owner;
                             }
                             state.admitted_flex_parent = owner;
-                            if (nested_flex_item or sticky_fill_row or max_content_toolbar or fixed_intrinsic_flex) {
+                            if (nested_flex_item or sticky_fill_row or sticky_intrinsic_member or max_content_toolbar or fixed_intrinsic_flex) {
                                 plans[owner].sticky_fill_row = sticky_fill_row;
+                                plans[owner].sticky_intrinsic_member = sticky_intrinsic_member;
                                 plans[owner].flex_item = true;
                                 plans[owner].max_content_toolbar = max_content_toolbar;
                                 plans[owner].fixed_intrinsic_flex = fixed_intrinsic_flex;
@@ -11711,8 +11731,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     if (child.flow_parent == plan_index) break true;
                 } else false),
             .fractional_track_leaf = fractional_track_leaf,
-            .nested_max_row = plan.max_content_toolbar or plan.fixed_intrinsic_flex,
+            .nested_max_row = plan.max_content_toolbar or plan.fixed_intrinsic_flex or plan.sticky_intrinsic_member,
             .sticky_fill_row = plan.sticky_fill_row,
+            .sticky_intrinsic_member = plan.sticky_intrinsic_member,
             .sticky_backdrop_row = plan.sticky_backdrop_row,
             .fixed_intrinsic_flex = plan.fixed_intrinsic_flex,
             .owned_intrinsic_row = plan.owned_intrinsic_row,
@@ -11975,13 +11996,17 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const parent = block.admitted_flex_owner orelse row_owner orelse return error.UnsupportedStickyFlexScope;
                 const node = doc.nodes[plan.id - 1];
                 if (node.parent == null or plans[parent].id != node.parent.? + 1) return error.UnsupportedStickyFlexScope;
-                if (plans[parent].sticky_nested_row or plans[parent].sticky_fill_row) {
-                    if (plans[parent].sticky_fill_row and (!stickyNeutralPaint(plan.style) or plan.generated or
-                        block.text.len != 0 or plan.navigation_href != null or plan.svg_picture != null or
-                        plan.inline_svg_line != null or block.flex_row != null or block.grid_template != null or
-                        block.content_width == null or block.content_height == null or placement.position != .static or
-                        placement.level != null or (block.flex_sizing orelse layout.FlexSizing{}).order != 0))
-                        return error.UnsupportedStickyFlexScope;
+                if (plans[parent].sticky_nested_row or plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member) {
+                    if (plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member) {
+                        const nested = plans[parent].sticky_fill_row and plan.sticky_intrinsic_member;
+                        if (!stickyNeutralPaint(plan.style) or plan.generated or block.text.len != 0 or
+                            plan.navigation_href != null or plan.svg_picture != null or plan.inline_svg_line != null or
+                            block.grid_template != null or placement.position != .static or placement.level != null or
+                            (block.flex_sizing orelse layout.FlexSizing{}).order != 0 or
+                            (if (nested) block.flex_row == null or block.content_width != null or block.content_height != null
+                            else block.flex_row != null or block.content_width == null or block.content_height == null))
+                            return error.UnsupportedStickyFlexScope;
+                    }
                     sticky_flex_owners[i] = parent;
                 } else if (placements[parent].position == .sticky) {
                     sticky_inset_band[i] = inset_band: {
@@ -12414,7 +12439,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 next.body_paint = .{ .rect = clip.rect, .color = color, .precise = clip.precise };
         }
     };
-    for (plans[0..frontier.count], 0..) |plan, i| if (plan.sticky_nested_row or plan.sticky_fill_row) {
+    for (plans[0..frontier.count], 0..) |plan, i| if (plan.sticky_nested_row or plan.sticky_fill_row or plan.sticky_intrinsic_member) {
         const owner = (plan.flow_parent orelse plan.admitted_flex_owner) orelse return error.UnsupportedStickyFlexScope;
         const row = geometry[i];
         const wrapper = geometry[owner];
@@ -12422,7 +12447,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             return error.UnsupportedStickyFlexScope;
         for (sticky_flex_owners[0..frontier.count], geometry[0..frontier.count]) |parent, item| {
             if (parent != i) continue;
-            if (item.precise != null or item.horizontal != null or item.actionable or item.line_count != 0 or
+            if (item.horizontal) |horizontal| {
+                if (!plan.sticky_intrinsic_member or horizontal.x_px64 != item.rect.x * 64 or
+                    horizontal.width_px64 != item.rect.width * 64 or horizontal.content_px64 % 64 != 0)
+                    return error.UnsupportedStickyFlexScope;
+            }
+            if (item.precise != null or item.actionable or item.line_count != 0 or
                 !containmentRect(row.rect, item.rect)) return error.UnsupportedStickyFlexScope;
         }
     };
