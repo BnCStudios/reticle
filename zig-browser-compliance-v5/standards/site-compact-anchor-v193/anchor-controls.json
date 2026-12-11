@@ -1,0 +1,318 @@
+[
+  {
+    "name": "compact-actual-autosized-svg-and-label",
+    "dpr": 1,
+    "geometry": [
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        9,
+        30,
+        40,
+        40
+      ],
+      [
+        8,
+        49.5,
+        1,
+        1
+      ]
+    ],
+    "bytes": 2546,
+    "pixel_delta": 0,
+    "diff_bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "compact-actual-autosized-svg-and-label",
+    "dpr": 2,
+    "geometry": [
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        9,
+        30,
+        40,
+        40
+      ],
+      [
+        8,
+        49.5,
+        1,
+        1
+      ]
+    ],
+    "bytes": 2546,
+    "pixel_delta": 0,
+    "diff_bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "compact-true-svg-width-change",
+    "dpr": 1,
+    "geometry": [
+      [
+        5,
+        24,
+        52,
+        52
+      ],
+      [
+        5,
+        24,
+        52,
+        52
+      ],
+      [
+        5,
+        24,
+        52,
+        52
+      ],
+      [
+        5,
+        24,
+        52,
+        52
+      ],
+      [
+        9,
+        28,
+        44,
+        44
+      ],
+      [
+        8,
+        49.5,
+        1,
+        1
+      ]
+    ],
+    "bytes": 2530,
+    "pixel_delta": 6,
+    "diff_bounds": [
+      9,
+      48,
+      12,
+      55
+    ],
+    "max_channel_delta": 7
+  },
+  {
+    "name": "compact-true-svg-width-change",
+    "dpr": 2,
+    "geometry": [
+      [
+        5,
+        24,
+        52,
+        52
+      ],
+      [
+        5,
+        24,
+        52,
+        52
+      ],
+      [
+        5,
+        24,
+        52,
+        52
+      ],
+      [
+        5,
+        24,
+        52,
+        52
+      ],
+      [
+        9,
+        28,
+        44,
+        44
+      ],
+      [
+        8,
+        49.5,
+        1,
+        1
+      ]
+    ],
+    "bytes": 2530,
+    "pixel_delta": 15,
+    "diff_bounds": [
+      18,
+      97,
+      29,
+      114
+    ],
+    "max_channel_delta": 8
+  },
+  {
+    "name": "compact-absent-gap-does-not-size",
+    "dpr": 1,
+    "geometry": [
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        9,
+        30,
+        40,
+        40
+      ],
+      [
+        8,
+        49.5,
+        1,
+        1
+      ]
+    ],
+    "bytes": 2546,
+    "pixel_delta": 0,
+    "diff_bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "compact-absent-gap-does-not-size",
+    "dpr": 2,
+    "geometry": [
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        5,
+        26,
+        48,
+        48
+      ],
+      [
+        9,
+        30,
+        40,
+        40
+      ],
+      [
+        8,
+        49.5,
+        1,
+        1
+      ]
+    ],
+    "bytes": 2546,
+    "pixel_delta": 0,
+    "diff_bounds": null,
+    "max_channel_delta": 0
+  },
+  {
+    "name": "real-label-joins-flow",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedRoundedSvgOwner"
+  },
+  {
+    "name": "actual-anchor-shift",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedRoundedSvgOwner"
+  },
+  {
+    "name": "anchor-independent-stacking",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedRoundedSvgOwner"
+  },
+  {
+    "name": "active-extra-child",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedRoundedSvgOwner"
+  },
+  {
+    "name": "unproved-asymmetric-viewport",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedFlexDescendantFlow"
+  },
+  {
+    "name": "unknown-width-transfer",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedSvgViewport"
+  }
+]

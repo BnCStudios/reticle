@@ -1795,6 +1795,7 @@ const Plan = struct {
     sticky_fill_row: bool = false,
     sticky_intrinsic_member: bool = false,
     sticky_transparent_member: bool = false,
+    sticky_svg_anchor: bool = false,
     max_content_toolbar: bool = false,
     fixed_intrinsic_flex: bool = false,
     owned_intrinsic_row: bool = false,
@@ -8285,7 +8286,19 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             continue;
                         }
                     }
-                    if (style.display == .inline_flex) {
+                    const sticky_svg_anchor = inline_owner: {
+                        if (style.display != .inline_flex or !dom.eq(tag, "a") or !fixed_stock_interaction or
+                            !standards_body or receipt == null or !flex_item or grid_item or style.position != .relative or
+                            node.parent == null) break :inline_owner false;
+                        const parent = admitted_flex_owner orelse break :inline_owner false;
+                        break :inline_owner plans[parent].sticky_transparent_member and plans[parent].id == @as(u32, node.parent.?) + 1;
+                    };
+                    if (sticky_svg_anchor) {
+                        // CSS Display blockifies an inline-flex flex item.
+                        // No inline-line strut or flow owner is substituted.
+                        style.display = .flex;
+                        style.vertical_align = null;
+                    } else if (style.display == .inline_flex) {
                         const parent_align = state.computed.style.text_align orelse .start;
                         // A single top-aligned inline flex item with a zero
                         // parent strut has the same principal border-box
@@ -8712,10 +8725,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         overflow_x == overflow_y and (overflow_x == .hidden or
                         (overflow_x == .visible and style.overflow_x == null and style.overflow_y == null));
                     const rounded_svg_owner = rounded: {
-                        if (!svg_leaf or !fixed_stock_interaction or !flex_item or grid_item or state.within_flex_item or
-                            presenceUnprovenSvg(style)) break :rounded @as(?usize, null);
+                        if (!svg_leaf or !fixed_stock_interaction or !flex_item or grid_item or presenceUnprovenSvg(style)) break :rounded @as(?usize, null);
                         const owner = admitted_flex_owner orelse break :rounded null;
-                        if (plans[owner].rounded_svg_child != i or node.parent == null or
+                        if ((state.within_flex_item and !plans[owner].sticky_svg_anchor) or plans[owner].rounded_svg_child != i or node.parent == null or
                             plans[owner].id != @as(u32, node.parent.?) + 1)
                             break :rounded null;
                         break :rounded owner;
@@ -8727,13 +8739,15 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     // from a child rectangle or removed from the source.
                     const rounded_children: ?RoundedSvgChildren = clip: {
                         if (!fixed_stock_interaction or !standards_body or receipt == null or options.scroll_y != 0 or
-                            prefs.navigation_links or !is_flex or is_grid or flex_item or state.within_flex_item or
-                            state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index) or !isAny(tag, &.{ "a", "div" }) or
+                            prefs.navigation_links or !is_flex or is_grid or
+                            (!sticky_svg_anchor and (flex_item or state.within_flex_item or state.owner != null or
+                                !isDirectBodyChild(doc, i, frontier.body_index))) or !isAny(tag, &.{ "a", "div" }) or
                             style.display != .flex or style.position != .relative or style.z_index != null or
                             !isAutoPositionInset(style.left) or !isAutoPositionInset(style.top) or
                             !isAutoPositionInset(style.right) or !isAutoPositionInset(style.bottom) or
                             overflow_x != .hidden or overflow_y != .hidden or !style.hasCornerPaint() or
-                            style.width == null or style.width.? != .px or fixedHeight(style.height) == null or
+                            (if (sticky_svg_anchor) style.width != null or style.height != null
+                                else style.width == null or style.width.? != .px or fixedHeight(style.height) == null) or
                             style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
                             style.box_sizing != .border_box or !zeroRowMargins(style) or hasPhysicalBorder(style) or
                             percentagePaddingFor(style).any() or style.background_color != null or
@@ -8766,8 +8780,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 roster.label_in_flow = true;
                             }
                         }
+                        if (sticky_svg_anchor and roster.label_in_flow) break :clip null;
                         break :clip roster;
                     };
+                    if (sticky_svg_anchor and rounded_children == null) return error.UnsupportedRoundedSvgOwner;
                     const rounded_svg_child: ?usize = if (rounded_children) |roster| roster.svg else null;
                     const hidden_bfc = !svg_leaf and !flex_item and overflow_x == .hidden and overflow_y == .hidden;
                     const clipped_initial_indent: ?i32 = indent: {
@@ -8827,7 +8843,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             continue;
                         }
                     }
-                    if ((overflow_x != .visible or overflow_y != .visible) and !hidden_bfc and !sticky_clip and !fit_auto_scroll and !svg_leaf and !signed_tabs and owned_auto_port == null and
+                    if ((overflow_x != .visible or overflow_y != .visible) and !hidden_bfc and !sticky_clip and !fit_auto_scroll and !svg_leaf and !signed_tabs and !sticky_svg_anchor and owned_auto_port == null and
                         (!flex_item or grid_item or overflow_x == .scroll or overflow_y == .scroll or style.hasCornerPaint()))
                         return error.UnsupportedFlexOverflow;
                     if (is_grid and (opacity != 1 or generated_scope_count != 0 or shapeUnsupportedInGrid(style)))
@@ -9269,7 +9285,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             isAutoPositionInset(style.left) and isAutoPositionInset(style.bottom) and
                             style.z_index == null and options.scroll_y == 0;
                         if (absolute_clipped_control) style.display = .block;
-                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or (flex_item and !ordered_grid_column and !relative_grid_cell and !relative_subgrid) or
+                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or (flex_item and !sticky_svg_anchor and !ordered_grid_column and !relative_grid_cell and !relative_subgrid) or
                             (is_flex and rounded_svg_child == null and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column and !relative_subgrid) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
                             (!absolute_clipped_control and !absolute_svg_leaf and rounded_svg_child == null and card_owner == null and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
@@ -9855,7 +9871,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     };
                     const owned_subgrid_absolute = position == .absolute and
                         (if (position_parent) |parent| plans[parent].owned_relative_subgrid else false);
-                    if (state.within_flex_item and !detached_grid_cell_child and !owned_subgrid_absolute and responsive_candidate == null and grid_band_holder == null and anchor_flex_holder == null and primary_flex_holder == null and !owned_intrinsic_inner and !ordinary_flex_descendant and
+                    if (state.within_flex_item and !sticky_svg_anchor and rounded_svg_owner == null and !detached_grid_cell_child and !owned_subgrid_absolute and responsive_candidate == null and grid_band_holder == null and anchor_flex_holder == null and primary_flex_holder == null and !owned_intrinsic_inner and !ordinary_flex_descendant and
                         !(if (state.owner) |owner| plans[owner].inline_svg_child == i or
                             (plans[owner].card_weight_suffix and dom.eq(tag, "b") and node.parent != null and
                                 plans[owner].id == node.parent.? + 1 and computed.style.color != null and computed.style.color.?.a == 0) else false) and
@@ -9894,7 +9910,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const known_flex_geometry = fixed_stock_interaction or
                         (quiet_stock_geometry and prefs.allowsProgrammaticCss(.immutable_html));
                     if (flex_item and !grid_item and known_flex_geometry and dom.eq(tag, "svg") and
-                        (style.display == null or style.display == .block or style.display == .inline_box or style.display == .inline_block))
+                        (rounded_svg_owner != null or style.display == null or style.display == .block or style.display == .inline_box or style.display == .inline_block))
                         style.vertical_align = null;
                     const icon_only_host: ?usize = if (state.owner) |owner|
                         (if (plans[owner].inline_svg_child == i) owner else null)
@@ -10611,10 +10627,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 state.positioned_parent = owner;
                             }
                             state.admitted_flex_parent = owner;
-                            if (nested_flex_item or sticky_fill_row or sticky_intrinsic_member or sticky_transparent_member or max_content_toolbar or fixed_intrinsic_flex) {
+                            if (nested_flex_item or sticky_fill_row or sticky_intrinsic_member or sticky_transparent_member or sticky_svg_anchor or max_content_toolbar or fixed_intrinsic_flex) {
                                 plans[owner].sticky_fill_row = sticky_fill_row;
                                 plans[owner].sticky_intrinsic_member = sticky_intrinsic_member;
                                 plans[owner].sticky_transparent_member = sticky_transparent_member;
+                                plans[owner].sticky_svg_anchor = sticky_svg_anchor;
                                 plans[owner].flex_item = true;
                                 plans[owner].max_content_toolbar = max_content_toolbar;
                                 plans[owner].fixed_intrinsic_flex = fixed_intrinsic_flex;
@@ -11934,6 +11951,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .sticky_fill_row = plan.sticky_fill_row,
             .sticky_intrinsic_member = plan.sticky_intrinsic_member,
             .sticky_transparent_member = plan.sticky_transparent_member,
+            .sticky_svg_anchor = plan.sticky_svg_anchor,
             .sticky_backdrop_row = plan.sticky_backdrop_row,
             .fixed_intrinsic_flex = plan.fixed_intrinsic_flex,
             .owned_intrinsic_row = plan.owned_intrinsic_row,
@@ -12162,11 +12180,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const relative_grid_cell = placement.position == .relative and plan.grid_owner != null and
             block.grid_template == null and flatFlexStackPosition(plan.style) and fixed_stock_interaction and
             !prefs.navigation_links;
-        if ((placement.position != .static and !relative_grid_cell and !plan.subgrid_relative_panel) or
-            (placement.sticky_port != .visible and !block.fit_auto_scroll and !plan.signed_tabs and !(if (frontier.responsive_table) |t| t.plan == i else false)) or
+        if ((placement.position != .static and !relative_grid_cell and !plan.subgrid_relative_panel and !plan.sticky_svg_anchor) or
+            (placement.sticky_port != .visible and !block.fit_auto_scroll and !plan.signed_tabs and !plan.sticky_svg_anchor and !(if (frontier.responsive_table) |t| t.plan == i else false)) or
             (placement.level != null and !plan.owned_flex_stack and !plan.subgrid_relative_panel) or
             plan.generated or plan.navigation_href != null or ((plan.style.opacity orelse 1) != 1 and !plan.passive_flex_rule) or
-            hasTranslation(plan.style) or plan.style.hasCornerPaint() or plan.style.box_shadow != null or
+            hasTranslation(plan.style) or (plan.style.hasCornerPaint() and !plan.sticky_svg_anchor) or plan.style.box_shadow != null or
             (inside_auto_scroll_fit[i] and (plan.style.outline_style != null or
                 (block.text.len != 0 and (!block.flex_precise_text or (!cell_fit and !run_fit))))) or
             hiddenVisibility(plan.style))
@@ -12185,10 +12203,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     return error.UnsupportedStickyScope;
                 sticky_absolute_owners[i] = owner;
             }
-            if (owned_auto_ports[i] != null or (placement.sticky_port == .unproved and !block.fit_auto_scroll and !(if (frontier.responsive_table) |t| t.plan == i else false)) or hasTranslation(plan.style) or
-                (placement.sticky_port != .visible and plan.style.hasCornerPaint()) or
+            if (owned_auto_ports[i] != null or (placement.sticky_port == .unproved and !plan.sticky_svg_anchor and !block.fit_auto_scroll and !(if (frontier.responsive_table) |t| t.plan == i else false)) or hasTranslation(plan.style) or
+                (placement.sticky_port != .visible and plan.style.hasCornerPaint() and !plan.sticky_svg_anchor) or
                 block.grid_template != null or block.grid_item != null or
-                (placement.position != .static and placement.position != .sticky and placement.position != .fixed and sticky_absolute_owners[i] == null))
+                (placement.position != .static and placement.position != .sticky and placement.position != .fixed and !plan.sticky_svg_anchor and sticky_absolute_owners[i] == null))
                 return error.UnsupportedStickyScope;
             if (block.flow_parent) |parent| {
                 if (placements[parent].position == .fixed) return error.UnsupportedStickyScope;
@@ -12200,7 +12218,17 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const parent = block.admitted_flex_owner orelse row_owner orelse return error.UnsupportedStickyFlexScope;
                 const node = doc.nodes[plan.id - 1];
                 if (node.parent == null or plans[parent].id != node.parent.? + 1) return error.UnsupportedStickyFlexScope;
-                if (plans[parent].sticky_nested_row or plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) {
+                if (plan.sticky_svg_anchor or plans[parent].sticky_svg_anchor) {
+                    if (plan.sticky_svg_anchor) {
+                        if (!plans[parent].sticky_transparent_member or placement.position != .relative or placement.level != null or
+                            plan.rounded_svg_child == null or plan.rounded_label_in_flow or block.flex_row == null or
+                            block.content_width != null or block.content_height != null)
+                            return error.UnsupportedStickyFlexScope;
+                    } else if (plan.rounded_svg_owner != parent or plan.svg_picture == null or placement.position != .static or
+                        placement.level != null or block.flex_row != null or block.content_width == null or block.content_height == null)
+                        return error.UnsupportedStickyFlexScope;
+                    sticky_flex_owners[i] = parent;
+                } else if (plans[parent].sticky_nested_row or plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) {
                     if (plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) {
                         const nested = (plans[parent].sticky_fill_row and plan.sticky_intrinsic_member) or
                             ((plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) and plan.sticky_transparent_member);
@@ -12649,14 +12677,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const row = geometry[i];
         const wrapper = geometry[owner];
         if (row.horizontal) |axis| {
-            if (!plan.sticky_transparent_member or axis.x_px64 != row.rect.x * 64 or axis.width_px64 != row.rect.width * 64)
+            if ((!plan.sticky_transparent_member and !plan.sticky_svg_anchor) or axis.x_px64 != row.rect.x * 64 or axis.width_px64 != row.rect.width * 64)
                 return error.UnsupportedStickyFlexScope;
         }
         if (row.precise != null or !containmentRect(wrapper.rect, row.rect)) return error.UnsupportedStickyFlexScope;
         for (sticky_flex_owners[0..frontier.count], geometry[0..frontier.count]) |parent, item| {
             if (parent != i) continue;
             if (item.horizontal) |horizontal| {
-                if ((!plan.sticky_intrinsic_member and !plan.sticky_transparent_member) or horizontal.x_px64 != item.rect.x * 64 or
+                if ((!plan.sticky_intrinsic_member and !plan.sticky_transparent_member and !plan.sticky_svg_anchor) or horizontal.x_px64 != item.rect.x * 64 or
                     horizontal.width_px64 != item.rect.width * 64 or horizontal.content_px64 % 64 != 0)
                     return error.UnsupportedStickyFlexScope;
             }
@@ -13327,7 +13355,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (plan.rounded_svg_owner) |owner| {
                 if (owner >= i or plans[owner].rounded_svg_child != plan.id - 1 or !plan.flex_item or
                     plan.inline_svg_line != null or !std.meta.eql(geometry[owner].rect, next.boxes[owner].geometry.rect) or
-                    geometry[owner].horizontal != null or geometry[owner].precise != null or
+                    (if (geometry[owner].horizontal) |axis| !plans[owner].sticky_svg_anchor or
+                        axis.x_px64 != geometry[owner].rect.x * 64 or axis.width_px64 != geometry[owner].rect.width * 64
+                    else false) or geometry[owner].precise != null or
                     geometry[owner].visible == null or !std.meta.eql(geometry[owner].visible.?, geometry[owner].rect) or
                     geometry[owner].rect.x + geometry[owner].rect.width > options.width or
                     box.rect.x < geometry[owner].rect.x or box.rect.y < geometry[owner].rect.y or

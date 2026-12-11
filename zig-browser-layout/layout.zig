@@ -654,6 +654,7 @@ pub const Block = struct {
     sticky_fill_row: bool = false,
     sticky_intrinsic_member: bool = false,
     sticky_transparent_member: bool = false,
+    sticky_svg_anchor: bool = false,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
     precise_inline_replaced: bool = false,
@@ -1876,6 +1877,8 @@ fn measuredNestedMaxContentRow(blocks: []const Block, parent: usize, opt: Option
 fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
     if (source.len > 17) return error.UnsupportedFlexDescendantFlow;
     var aliases: [17]?usize = @splat(null);
+    var real_anchor: [17]?usize = @splat(null);
+    var actual_svg: [17]?usize = @splat(null);
     var slots: [17]?usize = @splat(null);
     var normalized: [17]Block = undefined;
     var count: usize = 0;
@@ -1916,7 +1919,28 @@ fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_b
                 at = child orelse return error.UnsupportedFlexDescendantFlow;
                 depth += 1;
             }
-            const leaf = source[at];
+            var leaf = source[at];
+            var anchor_padding: Insets = .{};
+            if (leaf.sticky_svg_anchor) {
+                const anchor_index = at;
+                const ar = leaf.flex_row orelse return error.UnsupportedFlexDescendantFlow;
+                if (ar.direction != .row or ar.wrap or ar.wrap_reverse or ar.justify != .start or ar.alignment != .center or
+                    leaf.content_width != null or leaf.content_height != null or leaf.relative_width != null or leaf.relative_height != null or
+                    !std.meta.eql(leaf.border_edges orelse Insets.uniform(leaf.border_width), Insets{}) or
+                    !std.meta.eql(leaf.margin, Margins{}) or !std.meta.eql(leaf.auto_margin, AutoMargins{}))
+                    return error.UnsupportedFlexDescendantFlow;
+                anchor_padding = leaf.padding orelse Insets.uniform(opt.padding);
+                var one: ?usize = null;
+                for (source[anchor_index + 1 ..], anchor_index + 1..) |sub, k| {
+                    if (sub.admitted_flex_owner != anchor_index) continue;
+                    if (one != null) return error.UnsupportedFlexDescendantFlow;
+                    one = k;
+                }
+                at = one orelse return error.UnsupportedFlexDescendantFlow;
+                real_anchor[i] = anchor_index;
+                actual_svg[i] = at;
+                leaf = source[at];
+            }
             if (leaf.flex_row != null or leaf.kind != .text or leaf.text.len != 0 or leaf.replaced_line != null or
                 leaf.relative_width != null or leaf.relative_height != null or leaf.min_width != null or leaf.max_width != null or
                 leaf.min_height != null or leaf.max_height != null or !std.meta.eql(leaf.padding orelse Insets.uniform(opt.padding), Insets{}) or
@@ -1925,11 +1949,12 @@ fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_b
                 return error.UnsupportedFlexDescendantFlow;
             const width = leaf.content_width orelse return error.UnsupportedFlexDescendantFlow;
             const height = leaf.content_height orelse return error.UnsupportedFlexDescendantFlow;
-            if (width == 0 or height == 0 or !std.meta.eql(pad, Insets{})) return error.UnsupportedFlexDescendantFlow;
+            if (width == 0 or height == 0 or (real_anchor[i] != null and width != height) or
+                !std.meta.eql(pad, Insets{})) return error.UnsupportedFlexDescendantFlow;
             normalized[count] = item;
             normalized[count].flex_row = null;
-            normalized[count].content_width = width;
-            normalized[count].content_height = height;
+            normalized[count].content_width = width + anchor_padding.horizontal();
+            normalized[count].content_height = height + anchor_padding.vertical();
             aliases[i] = i;
         } else normalized[count] = item;
         if (item.admitted_flex_owner) |parent| normalized[count].admitted_flex_owner = slots[parent] orelse return error.UnsupportedFlexDescendantFlow;
@@ -1943,6 +1968,40 @@ fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_b
         const remap = slots[i] orelse slots[aliases[i] orelse return error.UnsupportedFlexDescendantFlow] orelse
             return error.UnsupportedFlexDescendantFlow;
         staged[i] = scratch[remap];
+    }
+    for (real_anchor[0..source.len], actual_svg[0..source.len]) |maybe_anchor, maybe_svg| {
+        const anchor_index = maybe_anchor orelse continue;
+        const svg_index = maybe_svg orelse return error.UnsupportedFlexDescendantFlow;
+        const used_anchor = staged[anchor_index];
+        if (used_anchor.inline_offset_px64 != 0 or used_anchor.y_64 % subpixels_per_px != 0)
+            return error.UnsupportedFlexDescendantFlow;
+        var pair = [_]Block{ source[anchor_index], source[svg_index] };
+        pair[0].flex_item = false;
+        pair[0].admitted_flex_owner = null;
+        pair[0].flex_sizing = null;
+        pair[0].flex_main_scrollable = null;
+        pair[0].content_width = pair[1].content_width;
+        pair[0].content_height = pair[1].content_height;
+        pair[0].box_sizing = .content_box;
+        pair[1].admitted_flex_owner = 0;
+        var local = opt;
+        local.width = used_anchor.model.exactWidth() / subpixels_per_px;
+        local.outer = 0;
+        local.padding = 0;
+        local.gap = 0;
+        local.scroll_y = 0;
+        local.containing_height = null;
+        const measured = try measureInto(&pair, local, scratch, false);
+        if (measured.boxes_written != 2 or measured.lines_written != 0 or
+            scratch[0].model.exactWidth() + scratch[0].model.content_inset.horizontal() * subpixels_per_px != used_anchor.model.exactWidth() or
+            scratch[0].height_64 != used_anchor.height_64)
+            return error.UnsupportedFlexDescendantFlow;
+        staged[anchor_index] = scratch[0];
+        staged[anchor_index].x += used_anchor.x;
+        staged[anchor_index].y_64 += used_anchor.y_64;
+        staged[svg_index] = scratch[1];
+        staged[svg_index].x += used_anchor.x;
+        staged[svg_index].y_64 += used_anchor.y_64;
     }
     @memcpy(scratch[0..source.len], staged[0..source.len]);
     result.boxes_written = source.len;
@@ -2076,8 +2135,8 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         // The full fill group is detached first. Its intrinsic child must
         // then be solved against the independently resolved local fill axis.
         if (item.sticky_intrinsic_member and holders[parent] and blocks[parent].sticky_fill_row) continue;
-        if (item.sticky_transparent_member and (blocks[parent].sticky_intrinsic_member or blocks[parent].sticky_transparent_member))
-            continue;
+        if ((item.sticky_transparent_member and (blocks[parent].sticky_intrinsic_member or blocks[parent].sticky_transparent_member)) or
+            (item.sticky_svg_anchor and blocks[parent].sticky_transparent_member)) continue;
         if (holders[parent] or
             (if (item.sticky_intrinsic_member)
                 parent != 0 or !blocks[parent].sticky_fill_row or blocks[parent].flex_item or !item.nested_max_row
@@ -2215,7 +2274,9 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
                     }
                 } else if (!host.sticky_fill_row or
                     (if (sub[owner].sticky_transparent_member)
-                        item.flex_row != null and !item.sticky_transparent_member
+                        item.flex_row != null and !item.sticky_transparent_member and !item.sticky_svg_anchor
+                    else if (sub[owner].sticky_svg_anchor)
+                        item.flex_row != null or item.sticky_transparent_member
                     else
                         !sub[owner].sticky_intrinsic_member or sub[owner].admitted_flex_owner != 0 or
                         (item.flex_row != null and !item.sticky_transparent_member)))
