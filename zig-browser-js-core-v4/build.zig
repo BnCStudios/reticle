@@ -35,6 +35,13 @@ pub fn build(b: *std.Build) void {
     const test_number_text = b.step("test-number-text", "Verify VM-independent numeric text and rounding");
     test_number_text.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = number_text })).step);
     test_step.dependOn(test_number_text);
+    const byte_hex = b.createModule(.{ .root_source_file = b.path("src/byte_hex.zig"), .target = target, .optimize = optimize });
+    const test_byte_hex = b.step("test-byte-hex", "Verify pure bounded Uint8Array hexadecimal transformations");
+    test_byte_hex.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = byte_hex })).step);
+    const hex_transactions = b.createModule(.{ .root_source_file = b.path("test/byte_hex_transaction.zig"), .target = target, .optimize = optimize });
+    hex_transactions.addImport("vm", b.createModule(.{ .root_source_file = b.path("src/vm.zig"), .target = target, .optimize = optimize }));
+    test_byte_hex.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = hex_transactions })).step);
+    test_step.dependOn(test_byte_hex);
     const map = b.addSystemCommand(&.{ "python3", "-B", "test/audit_map.py" });
     map.setCwd(b.path("."));
     const audit_map = b.step("audit-map", "List files and their native verification steps");

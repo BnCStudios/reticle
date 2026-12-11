@@ -3,6 +3,7 @@ const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
+const byte_hex = @import("byte_hex.zig");
 const string_units = @import("string_units.zig");
 const uri = @import("uri_codec.zig");
 const number_decimal = @import("number_decimal.zig");
@@ -6704,6 +6705,8 @@ const Parser = struct {
 
     fn fixtureArraySame(self: *Parser, a: Value, b: Value) Error!bool {
         if (a != .object or b != .object) return error.UnsupportedSyntax;
+        if (self.uint8View(a.object) != null or self.uint8View(b.object) != null)
+            return self.fixtureTypedArraySame(a.object, b.object);
         const heap_view = &self.state.objects;
         if (try heap_view.kind(a.object) != .array or try heap_view.kind(b.object) != .array)
             return error.UnsupportedSyntax;
@@ -6716,6 +6719,26 @@ const Parser = struct {
             const left = try heap_view.get(a.object, key) orelse .undefined;
             const right = try heap_view.get(b.object, key) orelse .undefined;
             if (!try view.same(left, right)) return false;
+        }
+        return true;
+    }
+
+    fn fixtureTypedArraySame(self: *Parser, a: heap.Ref, b: heap.Ref) Error!bool {
+        const length = try heap.Key.fromAscii("length");
+        const left_len: Property = .{ .object = a, .key = length };
+        const right_len = try self.propertyGet(.{ .object = b, .key = length });
+        const left_length = try self.propertyGet(left_len);
+        if (left_length == .number and right_len == .number) {
+            if (left_length.number != right_len.number) return false;
+        } else if (!try (View{ .store = &self.state.bigints }).same(left_length, right_len)) return false;
+        const view: View = .{ .store = &self.state.bigints };
+        var i: u32 = 0;
+        while (@as(f64, @floatFromInt(i)) < try self.ordinaryNumber(try self.propertyGet(left_len))) : (i += 1) {
+            try self.charge(true);
+            const key: heap.Key = .{ .index = i };
+            const right = try self.propertyGet(.{ .object = b, .key = key });
+            const left = try self.propertyGet(.{ .object = a, .key = key });
+            if (!try view.same(right, left)) return false;
         }
         return true;
     }
@@ -9748,6 +9771,9 @@ const Parser = struct {
         setBigInt64,
         setBigUint64,
         bufferSlice,
+        fromHex,
+        toHex,
+        setFromHex,
 
         fn callable(op: ByteOp) Value {
             return .{ .callable = CallableRef.method(ByteOp, op, CallableRef.byte_native_base) };
@@ -9783,7 +9809,7 @@ const Parser = struct {
         fn arity(op: ByteOp) f64 {
             return switch (op) {
                 .Uint8Array => 3,
-                .ArrayBuffer, .DataView, .isView, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
+                .ArrayBuffer, .DataView, .isView, .fromHex, .setFromHex, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
                 .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64, .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice => 2,
                 else => 0,
             };
@@ -9833,6 +9859,8 @@ const Parser = struct {
         } else if (brand == .uint8) {
             try self.state.objects.setPrototype(object, .{ .object = try self.bytePrototype(.typed) });
             try self.applyOwnDescriptor(object, try heap.Key.fromAscii("BYTES_PER_ELEMENT"), .{ .value = .{ .number = 1 } });
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("toHex"), ByteOp.toHex.callable());
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("setFromHex"), ByteOp.setFromHex.callable());
         } else if (brand == .typed) {
             try self.byteGetter(object, "buffer", .typedBuffer);
             try self.byteGetter(object, "byteOffset", .typedByteOffset);
@@ -9882,6 +9910,7 @@ const Parser = struct {
         }
         if (op == .Uint8Array) {
             try self.applyOwnDescriptor(object, try heap.Key.fromAscii("BYTES_PER_ELEMENT"), .{ .value = .{ .number = 1 } });
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("fromHex"), ByteOp.fromHex.callable());
         }
         if (op == .ArrayBuffer)
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("isView"), ByteOp.isView.callable());
@@ -10136,10 +10165,79 @@ const Parser = struct {
         return result;
     }
 
+    fn writeHexPrefix(self: *Parser, owner: heap.Ref, decoded: []const u8) Error!void {
+        for (decoded, 0..) |byte, index| self.state.byte_storage.write(owner, index, 1, false, byte) catch
+            return error.InvalidObjectRef;
+    }
+
+    fn fromHex(self: *Parser, input: Value) Error!Value {
+        if (input != .string) return self.raiseNativeException(.TypeError);
+        var decoded: [max_string / 2]u8 = undefined;
+        const result = byte_hex.decodePrefix(input.string.slice(), &decoded, self.budget);
+        self.budget -= result.steps;
+        switch (result.status) {
+            .invalid_wtf8 => return error.InvalidString,
+            .odd_length, .invalid_digit => return self.raiseNativeException(.SyntaxError),
+            .work_limit => return error.WorkLimit,
+            .done => {},
+        }
+        const ctor = ByteOp.Uint8Array.callable().callable;
+        const output = try self.constructByteObject(.Uint8Array, ctor, &.{.{ .number = @floatFromInt(result.written) }}, ctor);
+        try self.writeHexPrefix(output.object, decoded[0..result.written]);
+        return output;
+    }
+
+    fn setFromHex(self: *Parser, owner: heap.Ref, view: byte_store.View, input: Value) Error!Value {
+        if (input != .string) return self.raiseNativeException(.TypeError);
+        var decoded: [max_string / 2]u8 = undefined;
+        const result = byte_hex.decodePrefix(input.string.slice(), decoded[0..@min(view.len, decoded.len)], self.budget);
+        self.budget -= result.steps;
+        switch (result.status) {
+            .invalid_wtf8 => return error.InvalidString,
+            .odd_length => return self.raiseNativeException(.SyntaxError),
+            .work_limit => return error.WorkLimit,
+            .invalid_digit, .done => {},
+        }
+        // A caught language exception leaves completed writes observable to
+        // aliases. A host refusal never publishes an incomplete transaction.
+        try self.writeHexPrefix(owner, decoded[0..result.written]);
+        if (result.status == .invalid_digit) return self.raiseNativeException(.SyntaxError);
+        const record = try self.state.objects.create(.ordinary);
+        try self.putOwn(record, try heap.Key.fromAscii("read"), .{ .number = @floatFromInt(result.read) });
+        try self.putOwn(record, try heap.Key.fromAscii("written"), .{ .number = @floatFromInt(result.written) });
+        return .{ .object = record };
+    }
+
+    fn toHex(self: *Parser, owner: heap.Ref, view: byte_store.View) Error!Value {
+        if (view.len > max_string / 2) return error.StringLimit;
+        if (view.len > self.budget) return error.WorkLimit;
+        var bytes: [max_string / 2]u8 = undefined;
+        for (bytes[0..view.len], 0..) |*byte, index| {
+            const native = self.state.byte_storage.read(owner, index, 1, false) catch return error.InvalidObjectRef;
+            byte.* = @intCast(native);
+        }
+        var output: String = .{};
+        const result = byte_hex.encodeLower(bytes[0..view.len], &output.buf, self.budget);
+        self.budget -= result.steps;
+        switch (result.status) {
+            .work_limit => return error.WorkLimit,
+            .output_limit => return error.StringLimit,
+            .done => {},
+        }
+        output.len = result.written;
+        return .{ .string = output };
+    }
+
     fn byteCall(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         switch (op) {
             .ArrayBuffer, .DataView, .Uint8Array, .typedArrayConstructor => return self.raiseNativeException(.TypeError),
+            .fromHex => return self.fromHex(first),
+            .setFromHex, .toHex => {
+                if (receiver != .object) return self.raiseNativeException(.TypeError);
+                const view = self.uint8View(receiver.object) orelse return self.raiseNativeException(.TypeError);
+                return if (op == .toHex) self.toHex(receiver.object, view) else self.setFromHex(receiver.object, view, first);
+            },
             .typedTag => {
                 if (receiver != .object or self.uint8View(receiver.object) == null) return .undefined;
                 return .{ .string = try String.init("Uint8Array") };
