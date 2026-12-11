@@ -377,6 +377,53 @@ pub fn sizeTracks(axis: Axis, output: []Slice) Error!u32 {
     return result.extent;
 }
 
+/// Size one measured leading auto track and a tail of equal, zero-minimum
+/// 1fr tracks in a definite available width. Each input set describes a
+/// contiguous group of equally sized tracks with no observed intermediate
+/// line. The caller proves the grouping from grid-item coverage and supplies
+/// the leading track's intrinsic contribution. Returned slices are the
+/// observable set spans, including their internal gaps, not per-track sizes.
+pub fn sizeMeasuredLeadingAutoEqualFlex(available: u32, gap: u32, auto_minimum: u32, sets: []const u8, output: []Slice) Error!u32 {
+    if (sets.len == 0 or sets.len >= max_tracks or output.len <= sets.len) return error.Capacity;
+    if (available > 32768 * subpixels_per_px or auto_minimum == 0)
+        return error.UnsupportedFractionalTrack;
+    var track_count: u32 = 0;
+    for (sets) |set| {
+        if (set == 0) return error.InvalidSpan;
+        track_count += set;
+    }
+    if (track_count < 2 or track_count >= max_tracks) return error.Capacity;
+    const fixed_extent = @as(u64, auto_minimum) + @as(u64, gap) * track_count;
+    if (fixed_extent >= available) return error.UnsupportedFractionalTrack;
+    const free = available - @as(u32, @intCast(fixed_extent));
+    const fraction = @as(f32, @floatFromInt(free)) / @as(f32, @floatFromInt(track_count));
+    var leftover: f32 = 0;
+    var filled: u32 = 0;
+    var staged: [max_tracks]Slice = undefined;
+    for (sets, staged[1 .. sets.len + 1]) |set, *slot| {
+        // Round once per independently sized breadth set. Preserve its
+        // fractional remainder for the next set, rather than widening
+        // and rounding at every physical track edge.
+        const base: f32 = fraction * @as(f32, @floatFromInt(set));
+        const share: f32 = base + leftover;
+        const size: u32 = @intFromFloat(share + std.math.floatEps(f32));
+        leftover = @max(0, share - @as(f32, @floatFromInt(size)));
+        filled = try sum(filled, size);
+        slot.size = try sum(size, gap * (set - 1));
+    }
+    if (filled > free or free - filled > 1) return error.UnsupportedFractionalTrack;
+    const leading = auto_minimum + free - filled;
+    staged[0] = .{ .offset = 0, .size = leading };
+    var end = leading;
+    for (staged[1 .. sets.len + 1]) |*slot| {
+        slot.offset = try sum(end, gap);
+        end = try sum(slot.offset, slot.size);
+    }
+    if (end != available) return error.UnsupportedFractionalTrack;
+    @memcpy(output[0 .. sets.len + 1], staged[0 .. sets.len + 1]);
+    return available;
+}
+
 /// Expand the authored repeat's native track sequence. CSSOM and paint
 /// share repeat counting but may consume different views of empty auto-fit.
 /// A UI may witness its minimum repeat counting breadth independently.
@@ -792,4 +839,26 @@ test "pinned equal flex rounds native cumulative edges without inventing min or 
     tracks[1].flex.minimum = .{ .px_64 = 120 * 64 };
     try std.testing.expectError(error.UnsupportedFractionalTrack, sizeTracks(a, &result));
     try std.testing.expectEqualDeep(before, result);
+}
+
+test "measured leading auto and observed flex groups preserve pinned rounding" {
+    var got: [3]Slice = @splat(.{ .offset = 99, .size = 99 });
+    try std.testing.expectEqual(@as(u32, 55296), try sizeMeasuredLeadingAutoEqualFlex(55296, 1536, 1792, &.{ 2, 3 }, &got));
+    try std.testing.expectEqualDeep([3]Slice{
+        .{ .offset = 0, .size = 1793 },
+        .{ .offset = 3329, .size = 19865 },
+        .{ .offset = 24730, .size = 30566 },
+    }, got);
+    try std.testing.expectEqual(@as(u32, 10002), try sizeMeasuredLeadingAutoEqualFlex(10002, 1536, 2048, &.{ 2, 3 }, &got));
+    try std.testing.expectEqualDeep([3]Slice{
+        .{ .offset = 0, .size = 2048 },
+        .{ .offset = 3584, .size = 1645 },
+        .{ .offset = 6765, .size = 3237 },
+    }, got);
+    const before = got;
+    try std.testing.expectError(error.UnsupportedFractionalTrack, sizeMeasuredLeadingAutoEqualFlex(9472, 1536, 1792, &.{5}, &got));
+    try std.testing.expectError(error.Capacity, sizeMeasuredLeadingAutoEqualFlex(55296, 1536, 1792, &.{ 2, 1, 2 }, &got));
+    try std.testing.expectError(error.InvalidSpan, sizeMeasuredLeadingAutoEqualFlex(55296, 1536, 1792, &.{ 0, 5 }, &got));
+    try std.testing.expectError(error.UnsupportedFractionalTrack, sizeMeasuredLeadingAutoEqualFlex(55296, 1536, 0, &.{5}, &got));
+    try std.testing.expectEqualDeep(before, got);
 }

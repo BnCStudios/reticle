@@ -3,6 +3,7 @@
 //! repeating three-role source sequence. All numbers are 1/64 CSS px.
 //! Contributions come from caller-owned formatting at the exact span width.
 const std = @import("std");
+const grid_tracks = @import("layout").grid;
 
 pub const Mode = enum { adjacent, full_tail };
 pub const Role = enum { badge, description, code };
@@ -84,33 +85,23 @@ pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item
             else => unreachable,
         }
     }
-    const fixed = try plus(intrinsic, g.column_gap * 5);
-    if (fixed >= g.inline_size) return error.UnprovedTrack;
-    const room = g.inline_size - fixed;
-    var auto = intrinsic;
-    var desc: u32 = undefined;
-    var code: u32 = undefined;
-    switch (g.mode) {
-        .adjacent => {
-            // On the pinned path percentages are not involved: widen the
-            // already rounded equal f32 step before truncating each edge.
-            const f: f32 = @as(f32, @floatFromInt(room)) / 5.0;
-            const edge2: u32 = @intFromFloat(@floor(@as(f64, f) * 2.0));
-            const edge5: u32 = @intFromFloat(@floor(@as(f64, f) * 5.0));
-            if (edge2 == 0 or edge2 >= edge5 or edge5 > room or room - edge5 > 1) return error.UnprovedTrack;
-            auto = try plus(auto, room - edge5);
-            desc = try plus(edge2, g.column_gap);
-            code = try plus(edge5 - edge2, g.column_gap * 2);
-        },
-        .full_tail => {
-            // No admitted member reads intermediate fractional edges in
-            // this variant. Keep their total trailing scope truthful.
-            desc = g.inline_size - intrinsic - g.column_gap;
-            code = g.inline_size;
-        },
-    }
-    const start_description = try plus(auto, g.column_gap);
-    const start_code = if (g.mode == .adjacent) try plus(try plus(start_description, desc), g.column_gap) else 0;
+    // The checked source roster observes either the two and three-track
+    // spans, or one complete five-track span. No item can observe an
+    // internal flex-track edge within these groups.
+    const sets: []const u8 = if (g.mode == .adjacent) &.{ 2, 3 } else &.{5};
+    var columns: [3]grid_tracks.Slice = undefined;
+    _ = grid_tracks.sizeMeasuredLeadingAutoEqualFlex(
+        g.inline_size,
+        g.column_gap,
+        intrinsic,
+        sets,
+        &columns,
+    ) catch return error.UnprovedTrack;
+    const auto = columns[0].size;
+    const start_description = columns[1].offset;
+    const desc = columns[1].size;
+    const start_code = if (g.mode == .adjacent) columns[2].offset else 0;
+    const code = if (g.mode == .adjacent) columns[2].size else g.inline_size;
     if (try plus(start_code, code) != g.inline_size or try plus(start_description, desc) > g.inline_size)
         return error.UnprovedTrack;
 

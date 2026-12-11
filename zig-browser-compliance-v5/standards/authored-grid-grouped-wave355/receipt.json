@@ -1,0 +1,44 @@
+{
+  "base_commit": "b59dbacd359f4aa8599a0432de1b69fcb6cc449c",
+  "scope": "One measured leading auto track with definite available width and equal zero-minimum flex grouped only across unobserved intermediate lines. Authored comparison, not WPT credit or complete-page rendering.",
+  "production_source_sha256": {
+    "zig-browser-css-intake/src/step_triplet_grid.zig": "733037adf3fb45dc6edfc617853798779ad063b4e2ac00d668bfe186318d11ac",
+    "zig-browser-layout/grid_tracks.zig": "1cfb5b999f88dba78ada3ef695d5f1b9ea60299c63c2972a03c89cf2862c4c97"
+  },
+  "chromium_binary_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "authored_steps": {
+    "layouts": 76,
+    "used_rects": 780,
+    "overflow_refusal": 8
+  },
+  "independent_layout": {
+    "layouts": 1832,
+    "measured_spans": 34392,
+    "overflow_refusal": 88
+  },
+  "official_audits": {
+    "layout_tests": 133,
+    "intake_tests": 418
+  },
+  "original_page": {
+    "url": "https://tailwindcss.com/docs/installation/using-vite",
+    "result": "UnsupportedFlexContainer",
+    "native_bytes": 0
+  },
+  "product": {
+    "renderer_sha256": "c04bd6acaea18394a9e5db310d22a0bbd0a8fd86707dbd64160ed84b46bb872a",
+    "site_native_first_frames": 1,
+    "site_total": 10,
+    "prior_output_files_unchanged": 2067
+  },
+  "evidence_sha256": {
+    "authored-step.json": "f522db195562984c59340f9b506a80655466fe04e5908c00fa591bd978bd99f9",
+    "authored-reference.json": "9917bbf148f52e09302eb9d22bc8d3415a317748cecff5ed5c6daa033ee70d0f",
+    "authored-tests.log": "0fd66ef53742175ac7aaf326c047b3835c72026665181aade2e71b71e059530b",
+    "authored-step.log": "9b089509cdad48ea4acee9d1fadc14c66ad8cc7b21c6b627901a9203430ba228",
+    "intake-audit.log": "4368e6ef59c8c16339a703f907990bdfd6df48d27553ca4e6b7fdf46e6020e72",
+    "layout-audit.log": "15cce4a44e46520773ecc03c39fa67b451b86d20fd9925e10920d6e5a06e11b5",
+    "ten.json": "d22bafee91c978889e07dcffbc3fe6700f63b49d34cfa73d45e24ae9ccc5c0a7",
+    "visual.json": "fc19ce62bdf1de14b0b18260fbb2ceb1dafe431c7f57f95c58dd1d35ec82fcc6"
+  }
+}
