@@ -1807,6 +1807,9 @@ const Plan = struct {
     subgrid_relative_panel: bool = false,
     signed_tabs: bool = false,
     signed_tabs_member: bool = false,
+    tab_role: layout.TabRole = .none,
+    tab_gap: u32 = 0,
+    tab_margin_after: i32 = 0,
     centered_independent_subgrid_child: bool = false,
     owned_static_normal_flow_grid: bool = false,
     owned_grid_flow_root: bool = false,
@@ -6396,7 +6399,8 @@ fn validateRelativeSubgridPaint(plans: []const Plan, placements: []const positio
                 child.generated or child.block or child.navigation_href != null or
                 (child_place.level != null and !child.subgrid_relative_panel) or
                 (!centered and child.style.isolation != null) or hasBackgroundImage(child.style) or child.style.box_shadow != null or
-                child.style.outline_style != null or child.style.hasCornerPaint() or hasPhysicalBorder(child.style))
+                child.style.outline_style != null or child.style.hasCornerPaint() or
+                (hasPhysicalBorder(child.style) and child.tab_role != .row and child.tab_role != .anchor))
                 return error.UnsupportedRelativeSubgridPaint;
             if (child_place.position == .absolute) {
                 const css = child.style;
@@ -8644,22 +8648,74 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !staticFlexStackStyle(style) or !stickyViewportVisible(style) or hiddenVisibility(style) or
                             style.width != null or style.min_width == null or style.min_width.? != .percent or style.min_width.?.percent != 100 or style.max_width != null or
                             style.box_sizing != .border_box or (style.flex_grow orelse 0) != 0 or (style.flex_shrink orelse 1) != 0 or
-                            (style.flex_basis orelse .auto) != .auto or fixedHeight(style.height) == null or
+                            (style.flex_basis orelse .auto) != .auto or (style.height != null and fixedHeight(style.height) == null) or
                             hasPhysicalBorder(style) or style.hasCornerPaint() or hasBackgroundImage(style) or
                             style.box_shadow != null or style.outline_style != null or !zeroRowMargins(style) or
                             percentagePaddingFor(style).any() or generated.active() or generated_scope_count != 0)
                             return error.UnsupportedSignedTabsMember;
-                        // A sole empty flex-none item with min-inline-size
-                        // 100% has exactly its flex parent's inner width.
+                        // Keep a sole actual member. Auto block size is
+                        // admitted only after its owned row measures it.
                         for (doc.nodes[source_parent + 1 ..], source_parent + 1 ..) |child, scan| {
                             if (!isDescendant(doc, scan, source_parent)) break;
-                            if (scan != i and (child.kind == .element or dom.trim(child.value).len != 0))
+                            if (scan != i and child.parent == source_parent and (child.kind == .element or dom.trim(child.value).len != 0))
                                 return error.UnsupportedSignedTabsMember;
                         }
                         break :member true;
                     };
                     if (signed_tabs) style.display = .block; // Measured one-member flex path, not a cascade rewrite.
                     if (signed_tabs_member) style.min_width = null; // Proof retains the exact parent's used inline size.
+                    const tab_role: layout.TabRole = mark: {
+                        const owner = state.owner orelse break :mark .none;
+                        const parent = plans[owner];
+                        if (!parent.signed_tabs_member and parent.tab_role == .none) break :mark .none;
+                        if (node.parent == null or parent.id != node.parent.? + 1) return error.UnsupportedSignedTabsMember;
+                        if ((style.position orelse .static) != .static or !staticFlexStackStyle(style) or
+                            !stickyViewportVisible(style) or hiddenVisibility(style) or generated.active() or generated.first_letter != null or
+                            generated_scope_count != 0 or !noUsedSize(style) or style.hasCornerPaint() or
+                            style.box_shadow != null or style.outline_style != null or hasBackgroundImage(style) or
+                            percentagePaddingFor(style).any() or style.z_index != null)
+                            return error.UnsupportedSignedTabsMember;
+                        if (parent.signed_tabs_member) {
+                            if (!dom.eq(tag, "ul") or style.display != .flex or style.list_style != .none or
+                                (style.white_space orelse .normal) != .nowrap or !zeroIntrinsicPadding(style) or
+                                (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+                                (style.justify_content != null and style.justify_content != .normal and style.justify_content != .start and style.justify_content != .flex_start) or
+                                (style.align_items != null and style.align_items != .normal and style.align_items != .stretch) or
+                                !cascade.MarginLength.isZero(style.margin_left) or !cascade.MarginLength.isZero(style.margin_right) or
+                                !cascade.MarginLength.isZero(style.margin_top) or nonPercentMargin(style.margin_bottom) < 0)
+                                return error.UnsupportedSignedTabsRow;
+                            break :mark .row;
+                        }
+                        if (parent.tab_role == .row) {
+                            if (!dom.eq(tag, "li") or style.list_style != .none or !zeroRowMargins(style) or
+                                !zeroIntrinsicPadding(style) or hasPhysicalBorder(style)) return error.UnsupportedSignedTabsItem;
+                            break :mark .item;
+                        }
+                        if (parent.tab_role == .item) {
+                            if (!dom.eq(tag, "h2") or !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or
+                                hasPhysicalBorder(style)) return error.UnsupportedSignedTabsWrapper;
+                            break :mark .wrapper;
+                        }
+                        if (parent.tab_role == .wrapper) {
+                            if (!dom.eq(tag, "a") or node_attrs.href == null or node_attrs.duplicate_href or style.display != .flex or
+                                (style.white_space orelse state.ws orelse .normal) != .nowrap or (style.flex_direction orelse .row) != .row or
+                                (style.flex_wrap orelse .nowrap) != .nowrap or style.color == null or
+                                style.text_decoration_line != .none or nonPercentMargin(style.margin_bottom) >= 0 or
+                                nonPercentMargin(style.margin_bottom) < -128 or !cascade.MarginLength.isZero(style.margin_top) or
+                                !cascade.MarginLength.isZero(style.margin_left) or !cascade.MarginLength.isZero(style.margin_right))
+                                return error.UnsupportedSignedTabsAnchor;
+                            for (doc.nodes[i + 1 ..], i + 1 ..) |child, scan| {
+                                if (!isDescendant(doc, scan, i)) break;
+                                if (child.kind != .text) return error.UnsupportedSignedTabsAnchor;
+                            }
+                            break :mark .anchor;
+                        }
+                        return error.UnsupportedSignedTabsAnchor;
+                    };
+                    const tab_gap = if (tab_role == .row) style.flexGridColumnGap() else 0;
+                    const tab_margin_after = if (tab_role == .anchor) nonPercentMargin(style.margin_bottom) else 0;
+                    if (tab_role != .none) style.display = .block;
+                    if (tab_role == .anchor) style.margin_bottom = .{ .px = 0 };
                     const is_grid = style.display == .grid;
                     const is_flex = style.display == .flex or is_grid;
                     const passive_flex_rule = rule: {
@@ -9754,7 +9810,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style.hasCornerPaint() or style.hasColumns() or hasBackgroundImage(style) or style.box_shadow != null or
                             (style.z_index != null and !subgrid_relative_panel) or style.width != null or style.min_width != null or style.max_width != null or
                             percentagePaddingFor(style).any() or unproved_direction or
-                            (!normalBlockTag(tag) and !dom.eq(tag, "p") and !ordinary_heading) or
+                            (!normalBlockTag(tag) and !dom.eq(tag, "p") and !ordinary_heading and tab_role == .none) or
                             (style.display != null and style.display != .block))
                             break :owned_grid null;
                         const owner = state.owner orelse break :owned_grid null;
@@ -10737,7 +10793,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // has the same ordinary principal block content.
                         style.display = .block;
                     }
-                    if (plain_list) {
+                    if (plain_list and tab_role != .row) {
                         // Explicit own box resets cover the browser's list
                         // margins/indent; bare UA list defaults remain outside.
                         if (!standards_body or style.display != .block or style.margin_top == null or style.margin_bottom == null or
@@ -10763,7 +10819,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
                             hasTranslation(style) or hasTranslation(owner_style) or
                             generated.active() or generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
-                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list and plans[owner].owned_auto_column_gap == null) or (owner_style.display != null and owner_style.display != .block) or
+                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list and plans[owner].owned_auto_column_gap == null and tab_role == .none) or (owner_style.display != null and owner_style.display != .block) or
                             !(normalBlockTag(tag) or ordinary_heading or dom.eq(tag, "p") or style.display == .block or marker_free_item) or
                             marginIsNegative(style.margin_bottom))
                             break :parent null;
@@ -10772,7 +10828,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     // Headings have UA-local size and bold. Admit only when
                     // their own authored style replaces both, not when values
                     // are merely copied from an authored ancestor.
-                    if (trusted and heading and (style.font_size == null or !computed.font_weight_authored))
+                    if (trusted and heading and tab_role != .wrapper and (style.font_size == null or !computed.font_weight_authored))
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
@@ -10820,7 +10876,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // This compositor does not collapse adjacent vertical margins.
                         // Require explicit zero for descendants with UA block margins.
                         if (generated_scope_count != 0 and (hasVerticalMargin(style) or
-                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and
+                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and tab_role == .none and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedGeneratedBox;
                         if (requiresHeightFlow(style) and !grid_item and !flex_ratio and nested_parent == null and !position.outOfFlow() and !box_direct_body)
@@ -10829,7 +10885,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             return error.UnsupportedMarginContainingBlock;
                         if (standards_body and ((hasVerticalMargin(style) and !flex_item and !position.outOfFlow() and ((nested_parent == null and !box_direct_body) or
                             (button and style.display != .block))) or
-                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and
+                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and tab_role == .none and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedBodyMarginCollapse;
                         if (standards_body and !position.outOfFlow() and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)) and
@@ -10871,6 +10927,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             plans[state.owner.?].subgrid_relative_panel = subgrid_relative_panel;
                             plans[state.owner.?].signed_tabs = signed_tabs;
                             plans[state.owner.?].signed_tabs_member = signed_tabs_member;
+                            plans[state.owner.?].tab_role = tab_role;
+                            plans[state.owner.?].tab_gap = tab_gap;
+                            plans[state.owner.?].tab_margin_after = tab_margin_after;
                             if (plans[owner].grid_item != null) plans[owner].owned_grid_flow_root = true;
                         }
                         // Inline-size containment independently formats children,
@@ -11957,6 +12016,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .owned_intrinsic_row = plan.owned_intrinsic_row,
             .owned_grid_flow_root = plan.owned_grid_flow_root,
             .owned_grid_flow_leaf = plan.owned_grid_flow_leaf,
+            .tab_role = plan.tab_role,
+            .tab_gap = plan.tab_gap,
+            .tab_margin_after = plan.tab_margin_after,
             .signed_tabs = if (plan.signed_tabs) .{
                 .left = @abs(nonPercentMargin(plan.style.margin_left)),
                 .right = @abs(nonPercentMargin(plan.style.margin_right)),
@@ -13822,7 +13884,7 @@ fn certifySignedTabsInk(page: *const Frame, plans: []const Plan, blocks: []const
             port.rect.y != member.rect.y or port.rect.height != member.rect.height or
             port.line_count != 0 or member.line_count != 0 or port.precise != null or member.precise != null or
             port.actionable or member.actionable)
-            return error.UnsupportedSignedTabsMember;
+            return error.UnsupportedSignedTabsGeometry;
         // Only no-overflow opaque ink is certified. This is observationally
         // identical to clipping it to the local scrollport. Do not claim a
         // scrollbar, scrolling state, or partially clipped paint here.

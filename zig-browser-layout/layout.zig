@@ -1,6 +1,8 @@
 pub const root_scroll_axis = @import("root_scroll_axis.zig");
 pub const inline_grid_text = @import("inline_grid_text.zig");
 const std = @import("std");
+const tab_strip = @import("tab_strip.zig");
+pub const TabRole = enum { none, row, item, wrapper, anchor };
 pub const AutoTable = @import("auto_table.zig");
 pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
@@ -575,6 +577,9 @@ pub const Block = struct {
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
     signed_tabs: ?struct { left: u32, right: u32 } = null,
+    tab_role: TabRole = .none,
+    tab_gap: u32 = 0,
+    tab_margin_after: i32 = 0,
     /// Detached ordered column, compacted and replayed at its real Grid area.
     owned_grid_column: bool = false,
     owned_grid_column_order: ?i32 = null,
@@ -4539,7 +4544,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             } else {
                 item.x += prepared[parent].x;
             }
-            if (blocks[parent].capped_nested_row) {
+            if (blocks[parent].capped_nested_row or (blocks[parent].tab_role != .none and block.tab_role != .none)) {
                 const residual = @as(u32, item.inline_offset_px64) + prepared[parent].inline_offset_px64;
                 item.x += residual / subpixels_per_px;
                 item.inline_offset_px64 = @intCast(residual % subpixels_per_px);
@@ -4821,6 +4826,10 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
     var p = blocks.len;
     while (p != 0) {
         p -= 1;
+        if (blocks[p].tab_role == .row) {
+            try placeOwnedTabStrip(blocks, prepared, p);
+            continue;
+        }
         if (blocks[p].owned_auto_column_gap) |gap| {
             try placeOwnedAutoColumn(blocks, prepared, p, gap, opt);
             continue;
@@ -4871,7 +4880,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
         }
         var local = opt;
         const flow_root = blocks[p].flow_root;
-        const flex_item_edges = if (blocks[p].flow_parent) |parent| blocks[parent].owned_auto_column_gap != null else false;
+        const flex_item_edges = if (blocks[p].flow_parent) |parent| blocks[parent].owned_auto_column_gap != null or blocks[parent].signed_tabs != null else false;
         if (blocks[p].floating != null) return error.UnsupportedFloatScope;
         local.margin_collapse = .{
             .before = !flow_root and !flex_item_edges and inset.top == 0,
@@ -5017,6 +5026,81 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             // Zero-area border boxes need not enlarge scrolling overflow.
             child.extends_parent = !paint_contained and !local_scroll and child.height_64 != 0 and
                 child.model.content_width + child.model.content_inset.horizontal() != 0;
+        }
+    }
+}
+
+fn placeOwnedTabStrip(blocks: []const Block, prepared: *[max_blocks]Prepared, root: usize) LayoutError!void {
+    const owner = &prepared[root];
+    const row = blocks[root];
+    const inset = owner.model.content_inset;
+    if (!row.owned_grid_flow_leaf or inset.horizontal() != 0 or inset.top != 0 or owner.model.content_height != null or
+        inset.bottom == 0 or row.margin.bottom < 0 or row.tab_gap > 128 or row.text.len != 0)
+        return error.UnsupportedGridScope;
+    const Measure = struct {
+        blocks: []const Block,
+        anchors: []const usize,
+        fn width(raw: *const anyopaque, content: []const u8) ?u32 {
+            const self: *const @This() = @ptrCast(@alignCast(raw));
+            for (self.anchors) |i| {
+                if (self.blocks[i].text.ptr == content.ptr and self.blocks[i].text.len == content.len) {
+                    const shaped = intrinsicInlineSize(self.blocks[i]) catch return null;
+                    return shaped.max_64;
+                }
+            }
+            return null;
+        }
+    };
+    var authors: [16]tab_strip.Tab = undefined;
+    var sources: [16][3]usize = undefined;
+    var anchors: [16]usize = undefined;
+    var count: usize = 0;
+    var i = root + 1;
+    while (i < blocks.len and blocks[i].flow_parent == root) : (i += 3) {
+        if (count == authors.len or i + 2 >= blocks.len) return error.UnsupportedGridScope;
+        const a = i + 2;
+        const link = blocks[a];
+        const link_inset = prepared[a].model.content_inset;
+        const border = link.border_edges orelse Insets.uniform(link.border_width);
+        if (blocks[i].tab_role != .item or blocks[i + 1].tab_role != .wrapper or link.tab_role != .anchor or
+            blocks[i + 1].flow_parent != i or link.flow_parent != i + 1 or !link.owned_grid_flow_leaf or
+            prepared[i].model.content_inset.horizontal() != 0 or prepared[i].model.content_inset.vertical() != 0 or
+            prepared[i + 1].model.content_inset.horizontal() != 0 or prepared[i + 1].model.content_inset.vertical() != 0 or
+            link_inset.horizontal() != 0 or link.text.len == 0 or prepared[a].line_count != 1 or
+            link.font == null or border.bottom == 0 or link_inset.top < border.top)
+            return error.UnsupportedGridScope;
+        authors[count] = .{
+            .ids = .{ .item = blocks[i].id, .wrapper = blocks[i + 1].id, .link = link.id },
+            .label = link.text, .line_block_64 = link.font.?.advanceY(),
+            .padding_before_64 = link_inset.top * subpixels_per_px,
+            .padding_after_64 = (link_inset.bottom - border.bottom) * subpixels_per_px,
+            .border_after_64 = border.bottom * subpixels_per_px,
+            .margin_after_64 = link.tab_margin_after * @as(i32, subpixels_per_px),
+            .nowrap = link.white_space == .nowrap,
+        };
+        sources[count] = .{ i, i + 1, a };
+        anchors[count] = a;
+        count += 1;
+    }
+    for (blocks[i..]) |next| if (next.flow_parent == root) return error.UnsupportedGridScope;
+    const ctx: Measure = .{ .blocks = blocks, .anchors = anchors[0..count] };
+    var got: [16]tab_strip.UsedTab = undefined;
+    const used = tab_strip.measure(.{
+        .scrollport_width_64 = owner.model.exactWidth(), .start_padding_64 = 0, .end_padding_64 = 0,
+        .gap_64 = row.tab_gap * subpixels_per_px, .row_border_after_64 = inset.bottom * subpixels_per_px,
+        .row_margin_after_64 = @as(u32, @intCast(row.margin.bottom)) * subpixels_per_px,
+    }, authors[0..count], .{.ctx = &ctx,.width = Measure.width}, got[0..count]) catch return error.UnsupportedGridScope;
+    owner.height_64 = used.row.height;
+    owner.owns_children = true;
+    for (got[0..count], sources[0..count]) |geometry, indices| {
+        for (indices, [_]tab_strip.Rect{geometry.flex_item, geometry.wrapper, geometry.anchor}, 0..) |at, g, depth| {
+            const item = &prepared[at];
+            item.x = if (depth == 0) g.x / subpixels_per_px else 0;
+            item.inline_offset_px64 = if (depth == 0) @intCast(g.x % subpixels_per_px) else 0;
+            item.y_64 = 0;
+            item.height_64 = g.height;
+            item.model.content_width = g.width / subpixels_per_px;
+            item.model.inline_px64 = g.width;
         }
     }
 }
