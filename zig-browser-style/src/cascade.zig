@@ -6041,6 +6041,7 @@ fn putOutline(decs: *Declarations, value: []const u8, important: bool) ParseErro
         return;
     }
     var width: ?Outline.Length = null;
+    var width_math: ?[]const u8 = null;
     var stroke: ?Outline.Stroke = null;
     var color: ?ColumnRuleColor = null;
     var tokens: Visual.Tokens = .{ .raw = value };
@@ -6048,8 +6049,12 @@ fn putOutline(decs: *Declarations, value: []const u8, important: bool) ParseErro
         if (Outline.Stroke.parse(token)) |v| {
             if (stroke != null) return error.InvalidSyntax;
             stroke = v;
+        } else if (LineHeight.startsCalc(token)) {
+            if (width != null or width_math != null) return error.InvalidSyntax;
+            _ = try outlineExpression(token);
+            width_math = token;
         } else if (Visual.borderWidth(token)) |v| {
-            if (width != null) return error.InvalidSyntax;
+            if (width != null or width_math != null) return error.InvalidSyntax;
             width = .{ .source = v };
         } else {
             if (color != null) return error.InvalidSyntax;
@@ -6057,7 +6062,13 @@ fn putOutline(decs: *Declarations, value: []const u8, important: bool) ParseErro
             color = try parseBorderColor(token);
         }
     }
-    decs.put("outline_width", fieldIndex("outline_width"), width orelse Outline.Length.medium, important);
+    // Publish no component until every token has been checked. Width math
+    // uses the same deferred resolution as outline-width; offset is not
+    // a shorthand component and stays at its previous cascade winner.
+    if (width_math) |raw|
+        decs.putDeferred("outline_width", fieldIndex("outline_width"), .{ .outline_math = raw }, important)
+    else
+        decs.put("outline_width", fieldIndex("outline_width"), width orelse Outline.Length.medium, important);
     decs.put("outline_style", fieldIndex("outline_style"), stroke orelse Outline.Stroke.none, important);
     decs.put("outline_color", fieldIndex("outline_color"), color orelse ColumnRuleColor{ .color = .current_color }, important);
 }

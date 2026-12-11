@@ -1,0 +1,27 @@
+[
+  {
+    "shorthand": "calc(1em - 10px) solid red",
+    "canonical": "30px solid red",
+    "native_svg_sha256": "2e6d67abdf42ec2520d5d8c5f77f780a76fc0ad7101570a2a0f2327fee35b6b2"
+  },
+  {
+    "shorthand": "red solid calc(1em - 50px)",
+    "canonical": "red solid 0px",
+    "native_svg_sha256": "2a06d03445bfe5937dc8dd8aa7dcef6a5c11880d6ec06b75a87cb05bca729520"
+  },
+  {
+    "shorthand": "solid calc(1em - 38px)",
+    "canonical": "solid 2px",
+    "native_svg_sha256": "3dbd3bed794a2c40d48884e199d099fa2ada21e4fe1207bb250f42d841418475"
+  },
+  {
+    "shorthand": "solid red",
+    "canonical": "medium solid red",
+    "native_svg_sha256": "d259f87e3c754f17e435d237562f2d6eaf7039cc1a8da43eb560050c4f00e523"
+  },
+  {
+    "shorthand": "red calc(1em - 38px)",
+    "canonical": "red 2px none",
+    "native_svg_sha256": "2a06d03445bfe5937dc8dd8aa7dcef6a5c11880d6ec06b75a87cb05bca729520"
+  }
+]
