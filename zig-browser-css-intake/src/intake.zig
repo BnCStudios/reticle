@@ -353,7 +353,15 @@ pub const NativeOrderedPlate = struct {
     border: cascade.ColorCSSOM.OpaqueSdrSourceOver,
 };
 
+/// A rectangular scroll clip from the exact used PRE padding box. The
+/// line's advance and source label remain independent of this paint limit.
+pub const OwnedLineScrollClip = struct {
+    port_slot: u16,
+    viewport: step_code.Rect,
+};
+
 pub const StyledBox = struct {
+    line_scroll_clip: ?OwnedLineScrollClip = null,
     rounded_svg_text_owner: ?u16 = null,
     native_plate: ?NativeOrderedPlate = null,
     /// Proved viewport containing block of the bounded linked host lane.
@@ -7488,6 +7496,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         prefs.body_geometry != .standards_block_fixture or attrs != null))
         return error.UnsupportedPlaceholderScope;
     sheet.certify_values = receipt != null;
+    // Opt the certified XHTML standards route in without changing old
+    // fixture, archive/recovery HTML, or generated border paint paths.
+    sheet.css_initial_border_none = receipt != null and attrs != null and loader == null and
+        prefs.recovered_static_xhtml and !prefs.recovered_static_html and
+        prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture;
     // DPR-one desktop border snapping is a geometry property of the
     // fixed comparator, independent of pointer, focus and after spacing.
     const quiet_stock_geometry = loader != null and receipt != null and attrs == null and candidate == null and
@@ -7715,6 +7728,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         try standaloneStepTriplet(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
         transferRenderFrame(out, next);
+        return;
+    }
+    if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
+        fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
+        !prefs.navigation_links and prefs.text_metrics != null and prefs.text_metrics.?.position_local_ascii != null and
+        try standaloneDesktopLocalLinks(allocator,variable_storage.allocator(),doc,indexes,sheet,options,prefs.text_metrics.?,next))
+    {
+        transferRenderFrame(out,next);
         return;
     }
     // Document-owned bounded storage avoids scaling the process stack with the style record.
@@ -14575,9 +14596,6 @@ const StepMeasure = struct {
                 c.used_inline = width;
                 var placed: [16]step_code.Placed = undefined;
                 const k = step_code.produce(c, self.code_lines, .{ .ctx = self.fonts, .advance = StepFonts.codeAdvance }, &placed) catch return null;
-                // Real overflow exists in the original, but not in this
-                // currently paintable cohort. Never silently broaden clip.
-                if (k.scroll_inline > k.scrollport.w) return null;
                 break :blk k.natural_block;
             },
         };
@@ -14810,7 +14828,12 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
     cspec.used_inline = cbox.width;
     var code_pos: [2]step_code.Placed = undefined;
     const cr = try step_code.produce(cspec, &code_lines, .{ .ctx = &fonts, .advance = StepFonts.codeAdvance }, &code_pos);
-    if (cr.scroll_inline > cr.scrollport.w or cr.natural_block > cbox.height or dr.natural_block > dbox.height) return fail;
+    if (cr.natural_block > cbox.height or dr.natural_block > dbox.height) return fail;
+    const overflow = cr.scroll_inline > cr.scrollport.w;
+    if (overflow and opt.scroll_y != 0) return fail;
+    const clipped_lines = if (overflow) [2]step_code.Rect{
+        try step_code.visibleLine(cr, code_pos[0]), try step_code.visibleLine(cr, code_pos[1]),
+    } else undefined;
 
     const desc_color = computed[9].style.color orelse cascade.systemRgb(.canvas_text, .light);
     // Single source linked run stays in one measured line in this cohort.
@@ -14842,8 +14865,23 @@ noinline fn standaloneStepTriplet(alloc: std.mem.Allocator, arena: std.mem.Alloc
     if ((fonts.width(computed[13], text[13].?.bytes) orelse return error.UnprovedStepsTypography) + 24 * step_p > boxset[9][2])
         return error.UnprovedStepsTypography;
     try stepWriteLeaf(out, 9, boxset[9], computed[13], text[13].?.bytes, &fonts, 12 * step_p, 2 * step_p);
-    try stepWriteLeaf(out, 12, boxset[12], computed[16], text[16].?.bytes, &fonts, 0, 0);
-    try stepWriteLeaf(out, 13, boxset[13], computed[17], text[17].?.bytes, &fonts, 0, 0);
+    for (12..14, 16..18, 0..2) |slot, source, i| {
+        try stepWriteLeaf(out, slot, boxset[slot], computed[source], text[source].?.bytes, &fonts, 0, 0);
+        if (overflow) {
+            const r = boxset[10];
+            out.boxes[slot].line_scroll_clip = .{ .port_slot = 10, .viewport = .{ .x = r[0], .y = r[1], .w = r[2], .h = r[3] } };
+            const v = codeRect(cbox, clipped_lines[i]);
+            const visible_h = layout.HorizontalGeometry{ .x_px64 = v[0], .width_px64 = v[2], .content_px64 = v[2] };
+            out.boxes[slot].geometry.visible = visible_h.project(.{ .y_64 = v[1], .height_64 = v[3] });
+        }
+    }
+    if (overflow) {
+        const visible = out.boxes[11].geometry.visible.?;
+        const port_visible = out.boxes[10].geometry.visible.?;
+        const right = @min(visible.x + visible.width, port_visible.x + port_visible.width);
+        if (right <= visible.x) return fail;
+        out.boxes[11].geometry.visible.?.width = right - visible.x;
+    }
     return true;
 }
 
@@ -18314,6 +18352,314 @@ const MeasuredPositionedLabel = struct {
 // Bounded passive search plate under an existing sticky fill row. Collection
 // keeps real CSS/source owners; it never creates an action or a programmatic
 // search field. Unknown paint or topology leaves the original frame untouched.
+// Stock-shaped desktop subgroup only. Caller must prove a passive authentic
+// stock snapshot and direct owned DOM137 child; this stage never admits the
+// sibling icon roster or generates actions/pixels.
+// An authored max-content shell pins the independently formatted local
+// desktop group to its own exact auto minima. This is not DOM137 admission:
+// no sibling tree, page feature, icon or action may enter the document scope.
+noinline fn standaloneDesktopLocalLinks(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document,
+    indexes: []const NodeInfo, sheet: *const cascade.Program, options: layout.Options, provider: TextMetricsProvider, out: *Frame) !bool
+{
+    if (doc.nodes.len > 28 or options.scroll_y != 0 or options.width > layout.max_viewport_axis or
+        options.height > layout.max_viewport_axis)
+        return false;
+    var root: ?u16 = null;
+    var head: ?u16 = null;
+    var stylesheet: ?u16 = null;
+    var body: ?u16 = null;
+    var host: ?u16 = null;
+    var group: ?u16 = null;
+    for (doc.nodes, 0..) |node,i| {
+        if (node.kind == .text) {
+            if (dom.trim(node.value).len == 0 or (stylesheet != null and node.parent == stylesheet)) continue;
+            if (group == null or !isDescendant(doc,i,group.?)) return false;
+            continue;
+        }
+        if (group != null and isDescendant(doc,i,group.?)) continue;
+        const element = indexes[i].element orelse return false;
+        if (indexes[i].attrs.hidden) return false;
+        for (element.attributes) |attr| if (!isAny(attr.name,&.{"class","id","style","lang"})) return false;
+        if (dom.eq(node.value,"html") and root == null and node.parent == null) root = @intCast(i)
+        else if (dom.eq(node.value,"head") and root != null and head == null and node.parent == root) head=@intCast(i)
+        else if (dom.eq(node.value,"style") and head != null and stylesheet == null and node.parent == head) stylesheet=@intCast(i)
+        else if (dom.eq(node.value,"body") and root != null and body == null and node.parent == root) body=@intCast(i)
+        else if (dom.eq(node.value,"div") and body != null and host == null and node.parent == body) host=@intCast(i)
+        else if (dom.eq(node.value,"div") and host != null and group == null and node.parent == host) group=@intCast(i)
+        else return false;
+    }
+    const top = root orelse return false;
+    const page_body = body orelse return false;
+    const shell = host orelse return false;
+    const group_id = group orelse return false;
+    if (stylesheet == null or OwnedDesktopLocalLinks.sourceWrapperCount(doc, group_id) != 4) return false;
+
+    var generated: GeneratedBoxes = .{};
+    const html_cs=try compute(sheet,doc,indexes,top,.{},arena,alloc,.none,&generated,null);
+    if(generated.active() or generated.first_letter!=null) return false;
+    generated=.{};
+    const body_cs=try compute(sheet,doc,indexes,page_body,html_cs,arena,alloc,.none,&generated,null);
+    if(generated.active() or generated.first_letter!=null) return false;
+    generated=.{};
+    const shell_cs=try compute(sheet,doc,indexes,shell,body_cs,arena,alloc,.none,&generated,null);
+    if(generated.active() or generated.first_letter!=null) return false;
+    generated=.{};
+    const group_cs=try compute(sheet,doc,indexes,group_id,shell_cs,arena,alloc,.none,&generated,null);
+    if(generated.active() or generated.first_letter!=null) return false;
+    const shell_width=shell_cs.style.width orelse return false;
+    if(shell_width!=.max_content or shell_cs.style.display!=.block or group_cs.style.display!=.flex) return false;
+    // This whole-document lane cannot silently discard painted head metadata.
+    for ([_]u16{head.?,stylesheet.?}) |id| {
+        generated=.{};
+        const metadata=try compute(sheet,doc,indexes,id,html_cs,arena,alloc,.none,&generated,null);
+        if(generated.active() or generated.first_letter!=null or
+            (metadata.style.display!=null and metadata.style.display!=.none)) return error.UnprovedDesktopLinkTransfer;
+    }
+    for ([_]cascade.Computed{html_cs,body_cs,shell_cs,group_cs}) |computed|
+        if (computed.background_color_paint!=null) return error.UnprovedDesktopLinkTransfer;
+    var root_style=html_cs.style;
+    if(root_style.display==.block) root_style.display=null;
+    try badgeNeutralStyle(root_style);
+    var body_style=body_cs.style;
+    if(body_style.display==.block) body_style.display=null;
+    if(!zeroRowMargins(body_style) or body_style.margin_top==null or body_style.margin_right==null or
+        body_style.margin_bottom==null or body_style.margin_left==null) return error.UnprovedDesktopLinkTransfer;
+    body_style.margin_top=null; body_style.margin_right=null; body_style.margin_bottom=null; body_style.margin_left=null;
+    const color=body_style.background_color orelse return error.UnprovedDesktopLinkTransfer;
+    if(color.a!=255) return error.UnprovedDesktopLinkTransfer;
+    body_style.background_color=null;
+    try badgeNeutralStyle(body_style);
+    var shell_style=shell_cs.style;
+    const x=badgeMargin64(shell_style.margin_left) orelse return error.UnprovedDesktopLinkTransfer;
+    const y=badgeMargin64(shell_style.margin_top) orelse return error.UnprovedDesktopLinkTransfer;
+    if(y%64!=0 or !cascade.MarginLength.isZero(shell_style.margin_right) or !cascade.MarginLength.isZero(shell_style.margin_bottom))
+        return error.UnprovedDesktopLinkTransfer;
+    shell_style.display=null; shell_style.width=null;
+    shell_style.margin_top=null; shell_style.margin_right=null; shell_style.margin_bottom=null; shell_style.margin_left=null;
+    try badgeNeutralStyle(shell_style);
+
+    const measured=(try OwnedDesktopLocalLinks.stage(arena,alloc,doc,indexes,sheet,.none,group_id,shell,&group_cs,provider,.pinned_local_noto)) orelse
+        return error.UnprovedDesktopLinkTransfer;
+    const width=measured.geometry.intrinsic_inline_64;
+    const height=measured.geometry.intrinsic_block_64;
+    // The actual CSS max-content shell encloses the child's intrinsic
+    // margin-box exactly; its automatic block width feeds back that value,
+    // minus the two real inline margins, to the nowrap group.
+    const shell_span=measured.margin_start_64+width+measured.margin_end_64;
+    try measured.geometry.validateAssignedInline(shell_span-measured.margin_start_64-measured.margin_end_64);
+    if(@as(u64,x)+shell_span>@as(u64,options.width)*64 or @as(u64,y)+height>@as(u64,options.height)*64)
+        return error.UnprovedDesktopLinkTransfer;
+    out.canvas_color=color;
+    const body_extent=y+height;
+    out.body_geometry=.{.x=0,.y=0,.width=options.width,.height=layout.ceilPx(body_extent)};
+    out.body_geometry_precision=(layout.VerticalGeometry{.y_64=0,.height_64=body_extent}).optional();
+    out.result.document_height=layout.ceilPx(body_extent);
+    _=try placeDesktopLinkBox(out,shell,x,y,shell_span,height,options);
+    const at=x+measured.margin_start_64;
+    _=try placeDesktopLinkBox(out,group_id,at,y,width,height,options);
+    for(measured.geometry.members,measured.labels) |m,label| {
+        const left=at+m.inline_offset_64;
+        _=try placeDesktopLinkBox(out,m.wrapper,left,y,m.border_inline_64,m.border_block_64,options);
+        const slot=try placeDesktopLinkBox(out,m.anchor,left,y,m.border_inline_64,m.border_block_64,options);
+        out.boxes[slot].color=label.foreground;
+        out.boxes[slot].used_padding=label.pads;
+        const line_y=y+m.label_block_64;
+        const baseline=line_y+(try measuredAtomicStrut(label.metrics)).above;
+        try appendControlLabel(out,slot,@as(u32,m.anchor)+1,label,at+m.label_inline_64,line_y,baseline);
+    }
+    return true;
+}
+
+fn placeDesktopLinkBox(out: *Frame, source: u16, x:u32,y:u32,w:u32,h:u32,opt:layout.Options) !usize {
+    const slot=out.result.boxes_written;
+    if(slot>=out.boxes.len) return error.InputLimit;
+    const horizontal: layout.HorizontalGeometry=.{.x_px64=x,.width_px64=w,.content_px64=w};
+    const vertical: layout.VerticalGeometry=.{.y_64=y,.height_64=h};
+    const box=horizontal.project(vertical);
+    const clip=layout.clipVertical(box,vertical.optional(),opt.height,opt.scroll_y) orelse return error.UnprovedDesktopLinkTransfer;
+    const id=@as(u32,source)+1;
+    out.boxes[slot]=.{
+        .geometry=.{.id=id,.rect=box,.visible=clip.rect,.visible_precise=clip.precise,.precise=vertical.optional(),.horizontal=horizontal,
+            .first_line=out.result.lines_written,.line_count=0,.actionable=false},
+        .source_node=id,.color=null,.control=false,.disabled=false,
+    };
+    out.spans[slot]=.{};
+    out.result.boxes_written+=1;
+    return slot;
+}
+
+const OwnedDesktopLocalLinks = struct {
+    geometry: @import("desktop_link_intrinsic.zig").Group,
+    margin_start_64: u32,
+    margin_end_64: u32,
+    hrefs: [4][]const u8,
+    labels: [4]StaticControlGroup.Member,
+
+    const FontProof = enum { unproved, authenticated_stock, pinned_local_noto };
+
+    fn sourceWrapperCount(doc: dom.Document, owner: u16) usize {
+        var result:usize=0;
+        for(doc.nodes[owner+1..],owner+1..) |node,i| {
+            if(!isDescendant(doc,i,owner)) break;
+            if(node.parent!=owner) continue;
+            if(node.kind!=.element or !dom.eq(node.value,"div")) return 0;
+            result+=1;
+        }
+        return result;
+    }
+
+    noinline fn stage(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
+        sheet: *const cascade.Program, shell: ImpliedShell, owner: usize, parent: usize, cs: *const cascade.Computed,
+        provider: TextMetricsProvider, font_proof: FontProof) !?*OwnedDesktopLocalLinks
+    {
+        if (font_proof == .unproved or owner >= doc.nodes.len or parent >= owner or
+            doc.nodes[owner].parent != @as(u16, @intCast(parent)) or
+            !dom.eq(doc.nodes[owner].value, "div") or !dom.eq(doc.nodes[parent].value, "div"))
+            return null;
+        const s = cs.style;
+        if (s.display != .flex or !neutralOneLineBox(s) or !noUsedSize(s) or s.hasCornerPaint() or
+            (s.justify_content orelse .normal) != .normal or (s.align_items orelse .normal) != .normal or
+            (s.flex_grow orelse 0) != 0 or (s.flex_basis orelse .auto) != .auto or
+            !cascade.MarginLength.isZero(s.margin_top) or !cascade.MarginLength.isZero(s.margin_bottom))
+            return null;
+        var ancestor: ?u16 = @intCast(owner);
+        while (ancestor) |node| : (ancestor = doc.nodes[node].parent) {
+            const el = indexes[node].element orelse return error.UnprovedDesktopLinkRoster;
+            for (el.attributes) |attr| {
+                if (dom.eq(attr.name, "xml:lang") or
+                    (dom.eq(attr.name, "lang") and !englishDefaultLatin(dom.trim(attr.value))))
+                    return error.UnprovedDesktopLinkRoster;
+            }
+        }
+        var wrappers: [4]u16 = undefined;
+        var count: usize = 0;
+        for (doc.nodes[owner + 1 ..], owner + 1..) |node, i| {
+            if (!isDescendant(doc, i, owner)) break;
+            if (node.parent != @as(u16, @intCast(owner))) continue;
+            if (count == wrappers.len or node.kind != .element or !dom.eq(node.value, "div")) return error.UnprovedDesktopLinkRoster;
+            wrappers[count] = @intCast(i);
+            count += 1;
+        }
+        if (count != wrappers.len) return error.UnprovedDesktopLinkRoster;
+        var bits: [4]@import("desktop_link_intrinsic.zig").Link = undefined;
+        var labels: [4]StaticControlGroup.Member = undefined;
+        var hrefs: [4][]const u8 = undefined;
+        for (wrappers, &bits, &labels, &hrefs) |wrapper, *bit, *label, *href| {
+            const anchor_source = soleInlineGraphicChild(doc, wrapper, "a") orelse return error.UnprovedDesktopLinkRoster;
+            var gp: GeneratedBoxes = .{};
+            const ws = try compute(sheet, doc, indexes, wrapper, cs.*, owned, scratch, shell, &gp, null);
+            const w = ws.style;
+            if (gp.active() or gp.first_letter != null or indexes[wrapper].attrs.hidden or !neutralOneLineBox(w) or
+                !noUsedSize(w) or !zeroRowMargins(w) or w.hasCornerPaint() or w.display != .flex or
+                w.flexGridColumnGap() != 0 or (w.justify_content orelse .normal) != .normal or
+                (w.align_items orelse .normal) != .normal or w.flex_basis == null or
+                w.flex_basis.? != .percent or w.flex_basis.?.percent != 0 or (w.flex_grow orelse 0) != 1 or
+                (w.flex_shrink orelse 1) != 1)
+                return error.UnprovedDesktopLinkRoster;
+            gp = .{};
+            const kc = try compute(sheet, doc, indexes, anchor_source, ws, owned, scratch, shell, &gp, null);
+            const k = kc.style;
+            const fg = k.color orelse return error.UnprovedDesktopLinkRoster;
+            if (gp.active() or gp.first_letter != null or indexes[anchor_source].attrs.hidden or indexes[anchor_source].attrs.duplicate_href or
+                fg.a != 255 or !neutralLinkStyle(k) or (try mapOutline(k, fg)) != null)
+                return error.UnprovedDesktopLinkRoster;
+            const element = indexes[anchor_source].element orelse return error.UnprovedDesktopLinkRoster;
+            for (element.attributes) |attr|
+                if (!isAny(attr.name, &.{ "id", "class", "href" })) return error.UnprovedDesktopLinkRoster;
+            const local = try link_target.admittedHref(element.attributes);
+            if (local[0] != '/') return error.UnprovedDesktopLinkRoster;
+            if (anchor_source + 1 >= doc.nodes.len or doc.nodes[anchor_source + 1].kind != .text or doc.nodes[anchor_source + 1].parent != @as(u16, @intCast(anchor_source)) or
+                (anchor_source + 2 < doc.nodes.len and doc.nodes[anchor_source + 2].parent == @as(u16, @intCast(anchor_source))))
+                return error.UnprovedDesktopLinkRoster;
+            const raw = doc.nodes[anchor_source + 1].value;
+            if (raw.len < 2 or raw.len > 64) return error.UnprovedDesktopLinkRoster;
+            for (raw) |byte| if (!std.ascii.isAlphabetic(byte)) return error.UnprovedDesktopLinkRoster;
+            const visible = try owned.dupe(u8, raw);
+            try mapVisualText(visible, k.text_transform orelse .none, false, null, true);
+            const run = switch (font_proof) {
+                .unproved => unreachable,
+                .authenticated_stock => try stockControlRun(owned, provider, kc, visible),
+                .pinned_local_noto => try shapeLocalNoto(owned, provider, kc, visible),
+            };
+            const pad = try rowPadding(k);
+            bit.* = .{
+                .wrapper = wrapper, .anchor = @intCast(anchor_source), .parent = doc.nodes[anchor_source].parent.?,
+                .wrapper_parent = doc.nodes[wrapper].parent.?, .visual_text = visible, .shaped_advance = run.width,
+                .pads = .{ .start = pad.left*64, .end = pad.right*64, .before = pad.top*64, .after = pad.bottom*64 },
+                .line_height = run.metrics.advanceY(), .local_source_href = true, .passive_auto_min_wrapper = true, .cyclic_fill_link = true,
+            };
+            href.* = local;
+            label.* = .{
+                .node = @intCast(anchor_source), .label = visible, .positions = run.positions, .metrics = run.metrics,
+                .radii = k.paintRadii(), .pads = pad, .edges = .{}, .foreground = fg, .background = null,
+            };
+        }
+        const output = try owned.create(OwnedDesktopLocalLinks);
+        output.* = .{
+            .geometry = try @import("desktop_link_intrinsic.zig").measure(@intCast(owner), @as(u32,s.flexGridColumnGap())*64, bits),
+            .margin_start_64 = try fixedInlineMargin(s.margin_left, false),
+            .margin_end_64 = try fixedInlineMargin(s.margin_right, false),
+            .hrefs = hrefs, .labels = labels,
+        };
+        return output;
+    }
+
+    fn shapeLocalNoto(owned: std.mem.Allocator, provider: TextMetricsProvider, cs: cascade.Computed, visual: []const u8) !StockControlMetrics {
+        const family = cs.style.font_family orelse return error.UnprovedDesktopLinkRoster;
+        // A single explicit family is required. Never reinterpret an
+        // earlier unresolved webfont or generic family as permission to
+        // substitute or to discover another OS font.
+        if (family.count != 1) return error.UnprovedDesktopLinkRoster;
+        switch (family.at(0).?) {
+            .name => |name| if (!dom.eq(name, "Noto Sans")) return error.UnprovedDesktopLinkRoster,
+            else => return error.UnprovedDesktopLinkRoster,
+        }
+        const weight = weightFor(cs);
+        if (weight < 1 or weight > 500 or !usedFontFeatures(cs).isNormal() or
+            (cs.style.font_variant_ligatures orelse .normal) != .normal) return error.UnprovedDesktopLinkRoster;
+        const position = provider.position_local_ascii orelse return error.UnprovedDesktopLinkRoster;
+        const positions = try owned.alloc(PositionedAsciiGlyph,visual.len);
+        const face = position(provider.ctx,.{.family=family,.font_px=cs.font_px,.weight=weight,.text=visual,
+            .measure_positioned_inline_ink=true},positions) orelse return error.UnprovedDesktopLinkRoster;
+        if (face.face_id != 1) return error.UnprovedDesktopLinkRoster;
+        const ink = face.positioned_inline_ink orelse return error.UnprovedDesktopLinkRoster;
+        const metrics = try measuredControlLine(cs,face);
+        const strut = try measuredAtomicStrut(metrics);
+        var sum:u32 = 0;
+        for(positions) |glyph| {
+            if(glyph.substitute_glyph!=0 or glyph.layout_advance_64==0) return error.UnprovedDesktopLinkRoster;
+            sum=std.math.add(u32,sum,glyph.layout_advance_64) catch return error.UnprovedDesktopLinkRoster;
+        }
+        if(ink.above>strut.above or ink.below>strut.below or ink.right>sum) return error.UnprovedDesktopLinkRoster;
+        return .{.metrics=metrics,.positions=positions,.width=sum};
+    }
+
+    fn neutralOneLineBox(s: cascade.Style) bool {
+        return neutralFundamentals(s) and zeroIntrinsicPadding(s) and
+            (s.outline_style orelse .none) == .none and (s.text_transform orelse .none) == .none;
+    }
+
+    fn neutralFundamentals(s: cascade.Style) bool {
+        return rowStyleBase(s) and stickyViewportVisible(s) and s.background_color == null and
+            s.box_shadow == null and !hasBackgroundImage(s) and !hasPhysicalBorder(s) and
+            s.clip == null and s.clip_path == null and s.z_index == null and s.backdrop_filter == null and
+            s.contain == null and s.isolation == null and s.text_box_trim == null and
+            (s.position orelse .static) == .static and s.align_self == null and (s.order orelse 0) == 0 and
+            (s.flex_direction orelse .row) == .row and (s.flex_wrap orelse .nowrap) == .nowrap and
+            (s.row_gap orelse 0) <= 64 and (s.text_decoration_line orelse .none) == .none;
+    }
+
+    fn neutralLinkStyle(s: cascade.Style) bool {
+        return neutralFundamentals(s) and zeroRowMargins(s) and
+            (s.display == null or s.display == .inline_box or s.display == .block) and
+            s.box_sizing == .border_box and s.width != null and s.width.? == .percent and s.width.?.percent == 100 and
+            s.height == null and s.min_width == null and s.max_width == null and s.min_height == null and s.max_height == null and
+            s.text_align == .center and s.white_space == .nowrap and (s.letter_spacing orelse 0) == 0 and
+            (s.text_transform == null or s.text_transform == .none or s.text_transform == .capitalize) and
+            (s.flex_grow orelse 0) == 0 and (s.flex_shrink orelse 1) == 1 and (s.flex_basis orelse .auto) == .auto;
+    }
+};
+
 const OwnedSearchPlate = struct {
     owner: usize = 0,
     basis: layout.CenteredControlBasis,
@@ -21837,4 +22183,47 @@ test "authenticated Tailwind expands only owned plan storage, not materializatio
     try std.testing.expectError(error.UnsupportedExpandedPlanLayout, requirePlanMaterialization(count));
     std.debug.print("plan slots default={d} exact={d}; record={d} bytes; exact allocation={d} bytes\n",
         .{ layout.max_blocks, exact_tailwind_plan_limit, @sizeOf(Plan), exact_tailwind_plan_limit * @sizeOf(Plan) });
+}
+
+test "desktop link subgroup binds computed authored width and title case without a navigation route" {
+    const prefix = "<div lang=\"en\"><div id=\"links\"><div><a href=\"/learn\">learn</a></div><div><a href=\"/reference/react\">Reference</a></div><div><a href=\"/community\">Community</a></div><div><a href=\"";
+    const suffix = "\">Blog</a></div></div></div>";
+    const source = prefix ++ "/blog" ++ suffix;
+    const css = "#links{display:flex;gap:6px;margin:0 10px}#links>div{display:flex;flex:1 1 0%}a{box-sizing:border-box;width:100%;padding:6px 12px;text-align:center;white-space:nowrap;text-transform:capitalize;color:#404756;font-size:15px;font-weight:500;line-height:30px}";
+    const Fixture = struct {
+        fn measure(html: []const u8, stylesheet: []const u8, authenticated_passive: bool) !bool {
+            var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+            defer arena.deinit();
+            const alloc = arena.allocator();
+            const doc = try dom.parse(alloc, html, .{});
+            const indexes = try alloc.alloc(NodeInfo,doc.nodes.len);
+            const prev = try alloc.alloc(?usize,doc.nodes.len);
+            var attr: AttributeBuffer = .{.storage=try alloc.alloc(cascade.Attribute,32),.decoded=try alloc.alloc(u8,html.len)};
+            try indexElements(html,null,doc,indexes,&attr,prev,.none,false,null,false,false);
+            const sheet = try alloc.create(cascade.Program);
+            try cascade.parseCompactInto(stylesheet,.inline_only,sheet,alloc);
+            var generated: GeneratedBoxes = .{};
+            const parent = try compute(sheet,doc,indexes,0,.{},alloc,alloc,.none,&generated,null);
+            generated = .{};
+            const group = try compute(sheet,doc,indexes,1,parent,alloc,alloc,.none,&generated,null);
+            const altered = false;
+            const provider: TextMetricsProvider = .{.ctx=&altered,.resolve=WrappedCaptureCanary.resolve,.position_ascii=WrappedCaptureCanary.position};
+            const measured = try OwnedDesktopLocalLinks.stage(alloc,alloc,doc,indexes,sheet,.none,1,0,&group,provider,if(authenticated_passive) .authenticated_stock else .unproved);
+            if (measured) |proof| {
+                try std.testing.expectEqualStrings("Learn",proof.labels[0].label);
+                try std.testing.expectEqualStrings("/reference/react",proof.hrefs[1]);
+                try std.testing.expectEqual(@as(u32,640),proof.margin_start_64);
+                try std.testing.expectEqual(@as(u32,42*64),proof.geometry.intrinsic_block_64);
+                try std.testing.expectEqual(@as(u32,(5+9+9+4)*7*64+4*24*64+3*6*64),proof.geometry.intrinsic_inline_64);
+                return true;
+            }
+            return false;
+        }
+    };
+    try std.testing.expect(try Fixture.measure(source,css,true));
+    try std.testing.expect(!try Fixture.measure(source,css,false));
+    try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{outline:1px solid blue}",true));
+    try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{width:99%}",true));
+    try std.testing.expectError(error.UnprovedDesktopLinkRoster,Fixture.measure(source,css++"a{box-sizing:content-box}",true));
+    try std.testing.expectError(error.InvalidAnchorHref, Fixture.measure(prefix ++ "https://example.com/blog" ++ suffix, css, true));
 }

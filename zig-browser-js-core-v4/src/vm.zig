@@ -14,6 +14,21 @@ pub const max_tokens = 2048;
 pub const default_steps = max_tokens * 4;
 pub const max_depth = 32;
 pub const max_call_depth = 20;
+
+const NativeDispatchDepth = struct {
+    active: usize = 0,
+
+    fn enter(self: *NativeDispatchDepth) bool {
+        if (self.active >= max_call_depth) return false;
+        self.active += 1;
+        return true;
+    }
+
+    fn leave(self: *NativeDispatchDepth) void {
+        std.debug.assert(self.active != 0);
+        self.active -= 1;
+    }
+};
 pub const max_bindings = 64;
 pub const max_declarations = 256;
 pub const max_name = 48;
@@ -1200,7 +1215,7 @@ const Parser = struct {
     callables: [max_callables]Closure = undefined,
     callable_count: u16 = 0,
     call_depth: usize = 0,
-    locale_dispatch_depth: usize = 0,
+    native_dispatch_depth: NativeDispatchDepth = .{},
     top_callables: [max_functions]?CallableRef = @splat(null),
     classes: [max_classes]ClassRecord = undefined,
     class_count: u16 = 0,
@@ -4352,6 +4367,7 @@ const Parser = struct {
         find,
         helperNext,
         helperReturn,
+        join,
 
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
@@ -4363,7 +4379,7 @@ const Parser = struct {
             };
         }
         fn arity(op: IteratorIntrinsic) f64 {
-            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce) 1 else 0;
+            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join) 1 else 0;
         }
     };
 
@@ -4385,6 +4401,7 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("find"), iteratorCallable(.find));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("forEach"), iteratorCallable(.forEach));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("reduce"), iteratorCallable(.reduce));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("join"), iteratorCallable(.join));
         self.state.iterator_prototype = ref;
         return ref;
     }
@@ -4683,12 +4700,76 @@ const Parser = struct {
         return if (op == .find or op == .forEach) .undefined else .{ .boolean = op == .every };
     }
 
+    noinline fn iteratorJoin(self: *Parser, receiver: Value, separator: Value) Error!Value {
+        if (receiver == .callable) return error.UnsupportedSyntax;
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        // Live coercion, next and return can re-enter through other native
+        // methods without adding a closure frame. Share the locale guard.
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        // A separator throw closes the receiver but must not read next.
+        // The ordinary iterator record is read only once, after coercion.
+        const sep = if (separator == .undefined) try String.init(",") else self.iteratorJoinText(separator) catch |err| {
+            try self.iteratorCloseOnThrow(.{ .iterator = receiver, .next = .undefined }, err);
+            return err;
+        };
+        const iter = try self.iteratorRecord(receiver);
+        var output: String = .{};
+        var first = true;
+        while (try self.setKeysStep(iter)) |item| {
+            if (!first) try output.append(sep.slice());
+            first = false;
+            if (item == .null or item == .undefined) continue;
+            const text = self.iteratorJoinText(item) catch |err| {
+                try self.iteratorCloseOnThrow(iter, err);
+                return err;
+            };
+            try output.append(text.slice());
+        }
+        return .{ .string = output };
+    }
+
+    fn iteratorJoinText(self: *Parser, item: Value) Error!String {
+        // Preserve admitted live property/coercion observations, not
+        // String()'s explicit Symbol descriptive-string exception.
+        if (item == .callable) return error.UnsupportedSyntax;
+        const primitive = if (item == .object) try self.iteratorJoinPrimitive(item) else item;
+        if (primitive == .symbol) return self.stringFailure(.TypeError);
+        return self.jsString(primitive);
+    }
+
+    fn iteratorJoinPrimitive(self: *Parser, item: Value) Error!Value {
+        if (try self.symbolPrimitiveOverride(item, "string")) |value| return value;
+        const ref = item.object;
+        if (self.state.array_prototype == null and (try self.actualPrototypeRoots(ref)).array)
+            _ = try self.prototypeRoot(.array);
+        const unknown_proto = (try self.state.objects.prototype(ref)) == .standard and
+            ((try self.state.objects.boxedPrimitive(ref)) != null or (try self.state.objects.errorClass(ref)) != null);
+        for ([_][]const u8{ "toString", "valueOf" }) |name| {
+            const loc: Property = .{ .object = ref, .key = try heap.Key.fromAscii(name) };
+            const property = try self.locateProperty(loc, false);
+            if (unknown_proto and self.reachedObjectRoot(property)) return error.UnsupportedSyntax;
+            const method = if (property) |found|
+                try self.getLocated(found, ref)
+            else
+                (try self.standardMember(loc)) orelse .undefined;
+            if (method != .callable) continue;
+            const result = if (method.callable.methodAs(ArrayMember, CallableRef.array_native_base) == .toString)
+                try self.localeArrayToString(item)
+            else
+                try self.callFunction(method.callable, &.{}, item);
+            if (result != .object and result != .callable) return result;
+        }
+        return self.raiseNativeException(.TypeError);
+    }
+
     fn iteratorIntrinsic(self: *Parser, op: IteratorIntrinsic, receiver: Value, args: []const Value) Error!Value {
         switch (op) {
             .ctor => return self.raiseNative(.TypeError),
             .from => return self.iteratorFrom(if (args.len > 0) args[0] else .undefined),
             .map, .filter, .take, .drop => return self.makeIteratorHelper(op, receiver, if (args.len > 0) args[0] else .undefined),
             .some, .every, .find, .forEach, .reduce => return self.iteratorTerminal(op, receiver, args),
+            .join => return self.iteratorJoin(receiver, if (args.len > 0) args[0] else .undefined),
             .toArray => {
                 if (receiver == .callable) return error.UnsupportedSyntax;
                 if (receiver != .object) return self.raiseNative(.TypeError);
@@ -5899,9 +5980,8 @@ const Parser = struct {
         if (receiver == .undefined or receiver == .null) return self.raiseNative(.TypeError);
         // Native-to-native recursion does not traverse the existing closure
         // depth gate. Keep the dispatch budget and restore it on all exits.
-        if (self.locale_dispatch_depth >= max_call_depth) return self.raiseNative(.RangeError);
-        self.locale_dispatch_depth += 1;
-        defer self.locale_dispatch_depth -= 1;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
         const key = try heap.Key.fromAscii("toString");
         const method: Value = switch (receiver) {
             .object => blk: {
@@ -5960,9 +6040,8 @@ const Parser = struct {
         // Get of the mutable Object.prototype.toString property.
         if (method != .callable) return self.objectBaseString(receiver);
         if (method.callable.methodAs(ArrayMember, CallableRef.array_native_base) == .toString) {
-            if (self.locale_dispatch_depth >= max_call_depth) return self.raiseNative(.RangeError);
-            self.locale_dispatch_depth += 1;
-            defer self.locale_dispatch_depth -= 1;
+            if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+            defer self.native_dispatch_depth.leave();
             return self.localeArrayToString(receiver);
         }
         return self.callFunction(method.callable, &.{}, receiver);
@@ -12928,4 +13007,62 @@ test "generic Object locale dispatch reaches live Array join including fallback"
         null,
     );
     try std.testing.expect(result.boolean);
+}
+
+test "Iterator join distinguishes separator coercion, next acquisition, and close" {
+    var vm: State = .{};
+    const value = try vm.run(
+        "let order='';let it={get next(){order+='n';return function(){return {done:true}}},return(){order+='r';return {}}};" ++
+            "try{Iterator.prototype.join.call(it,{toString(){order+='s';throw 7}})}catch(e){order+=e}order;",
+        null,
+    );
+    try std.testing.expectEqualStrings("sr7", value.string.slice());
+}
+
+test "Iterator join consumes nullish slots and closes only on content conversion" {
+    var vm: State = .{};
+    const value = try vm.run(
+        "let a=['α',null,3n,undefined].values().join('β');let n=0;" ++
+            "let it={next(){return {done:false,value:Symbol()}},return(){n++;return {}}};" ++
+            "let r;try{Iterator.prototype.join.call(it)}catch(e){r=a+'|'+n+':'+e.name}r",
+        null,
+    );
+    try std.testing.expectEqualStrings("αββ3β|1:TypeError", value.string.slice());
+}
+
+test "Iterator join bounded native dispatch restores its counter on nested calls" {
+    var depth: NativeDispatchDepth = .{};
+    for (0..max_call_depth) |_| try std.testing.expect(depth.enter());
+    try std.testing.expect(!depth.enter());
+    depth.leave();
+    try std.testing.expect(depth.enter());
+    for (0..max_call_depth) |_| depth.leave();
+    try std.testing.expectEqual(@as(usize, 0), depth.active);
+
+    var vm: State = .{};
+    const value = try vm.run(
+        "let inner=['a','b'].values();let x=[{toString(){return inner.join('-')}}].values().join('|');" ++
+            "x+':'+[1,2].values().join('.')",
+        null,
+    );
+    try std.testing.expectEqualStrings("a-b:1.2", value.string.slice());
+}
+
+test "Iterator join leaves implementation and budget refusal uncatchable" {
+    var vm: State = .{};
+    try std.testing.expectError(error.UnsupportedSyntax, vm.run(
+        "try{Iterator.prototype.join.call(function(){})}catch(e){'incorrect JS throw'}",
+        null,
+    ));
+    try std.testing.expectError(error.WorkLimit, vm.runBudget(
+        "let step={value:undefined,done:false};let it={next(){return step},return(){return {}}};" ++
+            "try{Iterator.prototype.join.call(it,'')}catch(e){'incorrect JS throw'}",
+        null,
+        650,
+    ));
+    try std.testing.expectError(error.ObjectLimit, vm.run(
+        "let it={next(){return {value:undefined,done:false}},return(){return {}}};" ++
+            "try{Iterator.prototype.join.call(it,'')}catch(e){'incorrect JS throw'}",
+        null,
+    ));
 }

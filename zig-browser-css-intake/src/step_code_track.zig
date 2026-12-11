@@ -98,3 +98,37 @@ pub fn produce(source: Source, lines: []const Line, shape: Measure, out: []Place
     @memcpy(out[0..lines.len], staged[0..lines.len]);
     return .{ .natural_block = total, .scrollport = .{ .x = source.shell_inline_pad, .y = port_y, .w = port_w, .h = pre_h }, .code = .{ .x = half_edges, .y = code_y, .w = width, .h = h }, .scroll_inline = scroll_w };
 }
+// A line may contribute its full width and still be paint-clipped by the
+// PRE padding box. Keep its unfitted layout width and the exact clip separate.
+pub fn visibleLine(result: Result, line: Placed) Error!Rect {
+    const port = result.scrollport;
+    const row = line.box;
+    const port_end = try add(port.x, port.w);
+    const right = @min(port_end, try add(row.x, row.w));
+    if (result.initial_inline_scroll != 0 or port.w == 0 or port.h == 0 or row.h == 0 or
+        row.x < port.x or right <= row.x or row.y < port.y or
+        try add(row.y, row.h) > try add(port.y, port.h) or
+        line.text_x < row.x or try add(line.text_x, line.text_width) > try add(row.x, row.w) or
+        row.w > result.scroll_inline) return error.UnprovedScroll;
+    return .{ .x = row.x, .y = row.y, .w = right - row.x, .h = row.h };
+}
+
+test "code clip leaves overflowing original extent and fraction intact" {
+    const r: Result = .{
+        .natural_block = 7424,
+        .scrollport = .{ .x = 256, .y = 2048, .w = 30054, .h = 5120 },
+        .code = .{ .x = 1536, .y = 3328, .w = 38848, .h = 2560 },
+        .scroll_inline = 41408,
+    };
+    const l: Placed = .{ .id = 6, .box = .{ .x = 1536, .y = 3328, .w = 38848, .h = 1280 }, .text_x = 1536, .text_width = 38848 };
+    try std.testing.expectEqual(@as(u32, 28774), (try visibleLine(r, l)).w);
+    try std.testing.expectEqual(@as(u32, 38848), l.text_width);
+    try std.testing.expectEqual(@as(u32, 41408), r.scroll_inline);
+    var scrolled = r;
+    scrolled.initial_inline_scroll = 1;
+    try std.testing.expectError(error.UnprovedScroll, visibleLine(scrolled, l));
+    var foreign = l;
+    foreign.box.y = 2047;
+    try std.testing.expectError(error.UnprovedScroll, visibleLine(r, foreign));
+}
+

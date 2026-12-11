@@ -1,0 +1,343 @@
+{
+  "binary_sha256": "e94f3e8e1bab4ec27b3cc4fde184b5d2b46961819d8180a7d48dbda95258334c",
+  "cases": {
+    "375/white": {
+      "category": "identity",
+      "exit": 0,
+      "bytes": 1219,
+      "stderr": "",
+      "filter_vs_identity": 0,
+      "actions": 0,
+      "plate": [],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"375.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "375/gray": {
+      "category": "identity",
+      "exit": 0,
+      "bytes": 1219,
+      "stderr": "",
+      "filter_vs_identity": 0,
+      "actions": 0,
+      "plate": [],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"375.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "375/rgb-step1": {
+      "category": "identity",
+      "exit": 0,
+      "bytes": 1219,
+      "stderr": "",
+      "filter_vs_identity": 0,
+      "actions": 0,
+      "plate": [],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"375.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "375/active": {
+      "category": "active",
+      "exit": 0,
+      "bytes": 1328,
+      "stderr": "",
+      "filter_vs_identity": 24000,
+      "actions": 0,
+      "plate": [
+        "<rect data-kind=\"native-uniform-backdrop\" data-owner=\"5\" width=\"375\" height=\"64\" fill=\"#f84494\"/>"
+      ],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"375.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "375/active-channel-clamps": {
+      "category": "active",
+      "exit": 0,
+      "bytes": 1328,
+      "stderr": "",
+      "filter_vs_identity": 24000,
+      "actions": 0,
+      "plate": [
+        "<rect data-kind=\"native-uniform-backdrop\" data-owner=\"5\" width=\"375\" height=\"64\" fill=\"#ff0000\"/>"
+      ],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"375.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "375/active-quarter-step": {
+      "category": "active",
+      "exit": 0,
+      "bytes": 1328,
+      "stderr": "",
+      "filter_vs_identity": 24000,
+      "actions": 0,
+      "plate": [
+        "<rect data-kind=\"native-uniform-backdrop\" data-owner=\"5\" width=\"375\" height=\"64\" fill=\"#89c889\"/>"
+      ],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"375.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "375/active-transparent-owner": {
+      "category": "active",
+      "exit": 0,
+      "bytes": 1328,
+      "stderr": "",
+      "filter_vs_identity": 24000,
+      "actions": 0,
+      "plate": [
+        "<rect data-kind=\"native-uniform-backdrop\" data-owner=\"5\" width=\"375\" height=\"64\" fill=\"#f84494\"/>"
+      ],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"375.000\" height=\"64.000\" fill=\"#000000\" fill-opacity=\"0.00000000\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "375/shifted-read-window": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "375/taller-read-window": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "375/different-root-local-body-prefix": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "375/earlier-real-ink": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "375/scrolled": {
+      "category": "hold",
+      "exit": 2,
+      "bytes": 0,
+      "stderr": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n",
+      "passes": true
+    },
+    "375/different-kernel": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "375/different-factor": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "375/halfway-quantization": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "375/unsupported-ancestor-clip": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFloatScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFloatScope\n",
+      "passes": true
+    },
+    "1280/white": {
+      "category": "identity",
+      "exit": 0,
+      "bytes": 1227,
+      "stderr": "",
+      "filter_vs_identity": 0,
+      "actions": 0,
+      "plate": [],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"1280.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "1280/gray": {
+      "category": "identity",
+      "exit": 0,
+      "bytes": 1227,
+      "stderr": "",
+      "filter_vs_identity": 0,
+      "actions": 0,
+      "plate": [],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"1280.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "1280/rgb-step1": {
+      "category": "identity",
+      "exit": 0,
+      "bytes": 1227,
+      "stderr": "",
+      "filter_vs_identity": 0,
+      "actions": 0,
+      "plate": [],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"1280.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "1280/active": {
+      "category": "active",
+      "exit": 0,
+      "bytes": 1337,
+      "stderr": "",
+      "filter_vs_identity": 81920,
+      "actions": 0,
+      "plate": [
+        "<rect data-kind=\"native-uniform-backdrop\" data-owner=\"5\" width=\"1280\" height=\"64\" fill=\"#f84494\"/>"
+      ],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"1280.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "1280/active-channel-clamps": {
+      "category": "active",
+      "exit": 0,
+      "bytes": 1337,
+      "stderr": "",
+      "filter_vs_identity": 81920,
+      "actions": 0,
+      "plate": [
+        "<rect data-kind=\"native-uniform-backdrop\" data-owner=\"5\" width=\"1280\" height=\"64\" fill=\"#ff0000\"/>"
+      ],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"1280.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "1280/active-quarter-step": {
+      "category": "active",
+      "exit": 0,
+      "bytes": 1337,
+      "stderr": "",
+      "filter_vs_identity": 81920,
+      "actions": 0,
+      "plate": [
+        "<rect data-kind=\"native-uniform-backdrop\" data-owner=\"5\" width=\"1280\" height=\"64\" fill=\"#89c889\"/>"
+      ],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"1280.000\" height=\"64.000\" fill=\"#ffffff\" fill-opacity=\"0.10196079\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "1280/active-transparent-owner": {
+      "category": "active",
+      "exit": 0,
+      "bytes": 1337,
+      "stderr": "",
+      "filter_vs_identity": 81920,
+      "actions": 0,
+      "plate": [
+        "<rect data-kind=\"native-uniform-backdrop\" data-owner=\"5\" width=\"1280\" height=\"64\" fill=\"#f84494\"/>"
+      ],
+      "pane": [
+        "<rect x=\"0.000\" y=\"0.000\" width=\"1280.000\" height=\"64.000\" fill=\"#000000\" fill-opacity=\"0.00000000\"/>"
+      ],
+      "native_diff": 0,
+      "passes": true
+    },
+    "1280/shifted-read-window": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "1280/taller-read-window": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "1280/different-root-local-body-prefix": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "1280/earlier-real-ink": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "1280/scrolled": {
+      "category": "hold",
+      "exit": 2,
+      "bytes": 0,
+      "stderr": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n",
+      "passes": true
+    },
+    "1280/different-kernel": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "1280/different-factor": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "1280/halfway-quantization": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n",
+      "passes": true
+    },
+    "1280/unsupported-ancestor-clip": {
+      "category": "hold",
+      "exit": 1,
+      "bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFloatScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFloatScope\n",
+      "passes": true
+    }
+  }
+}

@@ -1,6 +1,7 @@
 const interrupted_badge = @import("interrupted_badge_paint.zig");
 const svg_viewport_geometry = @import("svg_viewport_geometry.zig");
 const backdrop_witness = @import("backdrop_witness.zig");
+const uniform_backdrop = @import("uniform_backdrop.zig");
 const conic_png = @import("conic_png.zig");
 const wide_gamut_tile = @import("wide_gamut_tile.zig");
 const dashed_border = @import("dashed_border.zig");
@@ -473,8 +474,18 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         if (barriers.visit(box_index, item.source_node) catch return error.UnsupportedBackdropFilterPaint) |effect| {
             // Only the current ordered prefix is available here. Vector
             // material or groups may affect it; no guessed bound for them.
-            if (events.items.len != 0 or !verifyBackdropBarrier(item, options, canvas_color, effect, instances.storage[0..instances.count]))
-                return error.UnsupportedBackdropFilterPaint;
+            if (events.items.len != 0) return error.UnsupportedBackdropFilterPaint;
+            if (!verifyBackdropBarrier(item, options, canvas_color, effect, instances.storage[0..instances.count])) {
+                // Only the first owner on the actual root canvas can use
+                // the active constant-prefix material. This record is
+                // born at the same checked ledger cursor, not from a DOM
+                // rectangle, caller-supplied token, or recalled frame.
+                if (instances.count != 0 or painted[0] != box_index or box_index != 0)
+                    return error.UnsupportedBackdropFilterPaint;
+                const filtered = try prepareRootUniformBackdrop(page, item, options, effect);
+                try addEvent(&events, allocator, instances.count, .{ .root_uniform_backdrop = filtered });
+                decorated = true;
+            }
         }
         if (box.continuations) |sequence| {
             if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
@@ -769,7 +780,25 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             try addEvent(&events, allocator, instances.count, .{ .orthogonal_overlay = .{ .geometry = paint, .id = box.id, .scroll = options.scroll_y } });
             decorated = true;
         }
+        const owned_clip = item.line_scroll_clip;
+        if (owned_clip) |owned| {
+            if (close_rounded or options.scroll_y != 0 or item.opacity != 1 or item.underline or item.inline_underline != null or
+                item.background_color != null or box.actionable or box.continuations != null or box.line_count != 1 or
+                owned.port_slot >= box_index or box.visible == null or fonts == null)
+                return error.UnsupportedOwnedScrollGlyphClip;
+            const host = input.boxes[owned.port_slot];
+            const r = owned.viewport;
+            const h = host.geometry.horizontal orelse return error.UnsupportedOwnedScrollGlyphClip;
+            const v = layout.VerticalGeometry{ .y_64 = r.y, .height_64 = r.h };
+            if (host.source_node >= item.source_node or r.w == 0 or r.h == 0 or r.x != h.x_px64 or r.w != h.width_px64 or
+                !std.meta.eql(h.project(v), host.geometry.rect) or host.geometry.visible == null or
+                !std.meta.eql(host.geometry.visible.?, host.geometry.rect) or !cascade.PaintRadius.squareAll(host.radii))
+                return error.UnsupportedOwnedScrollGlyphClip;
+            try addEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = .{ r.x, r.y, r.w, r.h } });
+            decorated = true;
+        }
         for (page.lines[box.first_line..][0..box.line_count]) |line| {
+            if (owned_clip != null and line.font == null) return error.UnsupportedOwnedScrollGlyphClip;
             const top = @as(i64, line.rect.y) - @as(i64, options.scroll_y);
             if (top >= options.height or top + line.rect.height <= 0) continue;
             const line_text = label[line.byte_start..line.byte_end];
@@ -846,6 +875,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 });
             }
         }
+        if (owned_clip != null) try addEvent(&events, allocator, instances.count, .close_scroll_glyph_clip);
         if (item.outline) |outline| {
             if (!cascade.PaintRadius.squareAll(item.radii) or box.horizontal != null or item.control)
                 return error.UnsupportedOutlinePaint;
@@ -982,6 +1012,44 @@ fn verifyBackdropBarrier(item: intake.StyledBox, options: layout.Options, canvas
     });
 }
 
+const RootUniformBackdrop = struct {
+    owner: u32,
+    width: u32,
+    height: u32,
+    ink: uniform_backdrop.Rgb,
+};
+
+fn prepareRootUniformBackdrop(page: *const intake.Frame, item: intake.StyledBox, options: layout.Options, filter: cascade.BackdropFilter) !RootUniformBackdrop {
+    const fail = error.UnsupportedBackdropFilterPaint;
+    const source = page.canvas_color orelse return fail;
+    const box = item.geometry;
+    const visible = box.visible orelse return fail;
+    const op = switch (filter) {
+        .none => return fail,
+        .blur_saturate => |v| v,
+    };
+    // Native crop owns all of the top edge of the root viewport. This
+    // does not generalize to translated/inset SVG or arbitrary clip paths.
+    // Initial prefix is the actual propagated opaque root canvas; the
+    // caller checked that both live paint queues are empty at owner 0.
+    if (source.a != 255 or page.body_paint != null or options.scroll_y != 0 or page.backdrops.count != 1 or
+        page.backdrops.entries[0].owner != item.source_node or item.source_node == 0 or
+        item.hidden_box_paint or item.opacity != 1 or item.control or item.intrinsic_overlay or
+        box.actionable or box.horizontal != null or box.precise != null or box.visible_precise != null or
+        box.continuations != null or box.visible_text_overflow or
+        !std.meta.eql(visible, box.rect) or visible.x != 0 or visible.y != 0 or
+        visible.width == 0 or visible.width != options.width or visible.height == 0 or visible.height > 64 or
+        visible.height > options.height or !cascade.PaintRadius.squareAll(item.radii) or item.border_edges != null or
+        item.border_width != 0 or item.outline != null or item.exterior_shadow != null or item.inset_shadow != null)
+        return fail;
+    return .{
+        .owner = item.source_node,
+        .width = visible.width,
+        .height = visible.height,
+        .ink = uniform_backdrop.filteredConstant(.{ source.r, source.g, source.b }, op.sigma_px, op.saturation) catch return fail,
+    };
+}
+
 const PaintPoint = struct { x: i64, y: i64 };
 const PaintEdge = struct { width: u32, color: [4]f32, style: cascade.BorderStyle = .solid, current_color: bool = false };
 const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };
@@ -998,6 +1066,7 @@ const SvgPaint = struct {
 };
 const OrderedPlate = struct { bounds: backdrop_witness.Rect, ink: intake.NativeOrderedPlate };
 const PaintMaterial = union(enum) {
+    root_uniform_backdrop: RootUniformBackdrop,
     card_raster: struct { pixels: []const [4]u8, width: u16, height: u16, dest: layout.OwnedGridCard.Rect, scroll: u32 },
     ordered_plate: OrderedPlate,
     inline_band: struct { paint: cascade.StaticBackground.HorizontalBands.Paint, scroll: u32 },
@@ -1017,6 +1086,8 @@ const PaintMaterial = union(enum) {
     rounded: RoundedPaint,
     underline: Underline,
     open_rounded_svg_group: SvgPaint,
+    open_scroll_glyph_clip: [4]u32,
+    close_scroll_glyph_clip,
     open_group: f64,
     close_group,
 };
@@ -2289,10 +2360,13 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     try w.print("</defs>\n<rect width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n<g clip-path=\"url(#viewport)\">\n", .{ options.width, options.height, colorHex(canvas) });
     var p: usize = 0;
     var in_group = false;
+    var in_scroll_clip = false;
     var conic_pixels: u32 = 0;
     var layered_pixels: u64 = 0;
     for (0..rects.len + 1) |i| {
         while (p < placed.len and placed[p].before_rect == i) : (p += 1) {
+            if (in_scroll_clip and placed[p].material != .glyph and placed[p].material != .close_scroll_glyph_clip)
+                return error.UnsupportedOwnedScrollGlyphClip;
             switch (placed[p].material) {
                 .glyph => |g| {
                     if (g.glyph_id != null) {
@@ -2311,6 +2385,15 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     if (try writeIntegralGamutSvg(w, svg, in_group)) continue;
                     const painted_first = try writeWideGamutSvgFirst(w, allocator, options, canvas, svg, rects[0..i], placed[0..p], in_group);
                     try writeSvgGraphic(w, svg, p, painted_first);
+                },
+                .root_uniform_backdrop => |filter| {
+                    if (p != 0 or i != 0 or in_group or filter.owner == 0 or filter.width != options.width or filter.height > options.height)
+                        return error.UnsupportedBackdropFilterPaint;
+                    const backdrop_color = [4]f32{ float(filter.ink[0]) / 255, float(filter.ink[1]) / 255, float(filter.ink[2]) / 255, 1 };
+                    // This is the actual clipped filtered root contribution
+                    // before the ordinary owner fill, not that fill itself.
+                    try w.print("<rect data-kind=\"native-uniform-backdrop\" data-owner=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n",
+                        .{ filter.owner, filter.width, filter.height, colorHex(backdrop_color) });
                 },
                 .card_raster => |tile| {
                     const png = try conic_png.encodeRgbaTile(allocator, tile.pixels, tile.width, tile.height);
@@ -2538,6 +2621,24 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     }
                     try w.writeAll("\"/>\n");
                 },
+                .open_scroll_glyph_clip => |r| {
+                    if (in_group or in_scroll_clip) return error.UnsupportedOwnedScrollGlyphClip;
+                    in_scroll_clip = true;
+                    try w.print("<clipPath id=\"scroll-glyph-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"", .{p});
+                    try writePoint64(w, r[0]);
+                    try w.writeAll("\" y=\"");
+                    try writePoint64(w, r[1]);
+                    try w.writeAll("\" width=\"");
+                    try writePoint64(w, r[2]);
+                    try w.writeAll("\" height=\"");
+                    try writePoint64(w, r[3]);
+                    try w.print("\"/></clipPath><g data-kind=\"owned-scroll-glyph-clip\" clip-path=\"url(#scroll-glyph-{d})\">\n", .{p});
+                },
+                .close_scroll_glyph_clip => {
+                    if (!in_scroll_clip) return error.UnsupportedOwnedScrollGlyphClip;
+                    in_scroll_clip = false;
+                    try w.writeAll("</g>\n");
+                },
                 .open_rounded_svg_group => |svg| {
                     if (in_group) return error.UnsupportedRoundedSvgOwner;
                     try writeRoundedSvgOwnerOpen(w, svg, p, svg.graphic.rounded_clip_owner orelse return error.UnsupportedRoundedSvgOwner);
@@ -2556,6 +2657,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                 },
             }
         }
+        if (in_scroll_clip) return error.UnsupportedOwnedScrollGlyphClip;
         if (i == rects.len) break;
         const r = rects[i];
         if (r.kind == @backingInt(Kind.glyph)) {

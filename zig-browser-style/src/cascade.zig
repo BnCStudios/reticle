@@ -193,6 +193,9 @@ pub const BorderEdge = struct {
 };
 pub const Borders = struct {
     edges: [4]BorderEdge = @splat(.{}),
+    // The XHTML standards route keeps computed widths distinct from used
+    // widths: inherited widths survive a parent border's none/hidden style.
+    css_computed_widths: ?[4]u32 = null,
     style_explicit_mask: u4 = 0, // TRBL, one bit per side with known author-style reset.
     pub fn get(self: Borders, side: BorderSide) BorderEdge {
         return self.edges[@backingInt(side)];
@@ -1159,6 +1162,9 @@ pub const FontZeroMeasure = struct {
 pub const Program = struct {
     certify_values: bool = false,
     border_device_snap_1x: bool = false,
+    // The certified static XHTML renderer takes its edges from CSS, not
+    // the legacy symmetric solid-paint shorthand.
+    css_initial_border_none: bool = false,
     generated_after_inline_margin_64: bool = false,
     stock_positive_block_margin_64: bool = false,
     responsive_image_origin: ?[]const u8 = null,
@@ -1209,6 +1215,7 @@ pub const Program = struct {
         next.font_viewport = self.font_viewport;
         next.font_zero = self.font_zero;
         next.ahem_x_height = self.ahem_x_height;
+        next.css_initial_border_none = self.css_initial_border_none;
         self.* = next;
     }
 
@@ -1599,7 +1606,13 @@ pub const Program = struct {
             out.direction = if (target == null) (localDirection(element) catch null) orelse parent.style.direction else parent.style.direction;
         pending[direction_index] = null;
         const rtl = out.direction == .rtl;
-        if (borders.active or (borders.all_inherit and parent.style.borders != null)) {
+        // Symmetric width/color longhands already enter the typed cascade.
+        // On this host they also need a typed initial style even when no
+        // style declaration activates the existing path. Keep that typed
+        // color available to descendants while all initial edges stay empty.
+        const css_border_widths = self.css_initial_border_none and target == null and native_ink == .ordinary and
+            !element.nameEqual(element.tag, "svg");
+        if (borders.active or (css_border_widths and borders.hasSymmetricWidthOrColor()) or (borders.all_inherit and parent.style.borders != null)) {
             // A legacy symmetric RGB value is still the computed color
             // on each parent side even when no physical edge was created.
             // Translate only that color for typed inherit, not legacy width.
@@ -1607,7 +1620,7 @@ pub const Program = struct {
                 @as(?Borders, .{ .edges = @splat(.{ .color = .{ .rgb = color } }) })
             else
                 null;
-            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl, native_plate);
+            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl, native_plate, css_border_widths);
             // New consumers get one consistent edge model, not stale symmetric fallback.
             out.border_width = null;
             out.border_color = null;
@@ -4602,6 +4615,13 @@ const BorderCascade = struct {
         };
     }
 
+    fn hasSymmetricWidthOrColor(self: *const BorderCascade) bool {
+        // A non-active cascade can only contain symmetric longhands;
+        // physical top has both slots whenever any side has them.
+        return self.candidates[0][@backingInt(BorderPart.width)] != null or
+            self.candidates[0][@backingInt(BorderPart.color)] != null;
+    }
+
     fn physicalValues(self: *const BorderCascade, physical: usize, rtl: bool) [3]?BorderEntry {
         const logical: usize = switch (physical) {
             0 => 6, // block-start
@@ -4619,8 +4639,9 @@ const BorderCascade = struct {
         return result;
     }
 
-    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme, rtl: bool, native_plate: ?*Program.NativePlateInk) ParseError!Borders {
+    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme, rtl: bool, native_plate: ?*Program.NativePlateInk, css_computed_widths: bool) ParseError!Borders {
         var result: Borders = .{};
+        var widths: [4]u32 = undefined;
         const parent_box = parent orelse Borders{};
         for (&result.edges, 0..) |*edge, i| {
             const inherited = parent_box.edges[i];
@@ -4650,14 +4671,21 @@ const BorderCascade = struct {
                     .system => |system| .{ .rgb = systemRgb(system, scheme) },
                 },
             };
-            if (edge.style == .none or edge.style == .hidden) continue;
+            const visible = edge.style != .none and edge.style != .hidden;
+            if (!visible and !css_computed_widths) continue;
             const width = try borderWinner(values[@backingInt(BorderPart.width)], earlier[@backingInt(BorderPart.width)], resolver, null);
-            edge.width = switch (width) {
+            const px = switch (width) {
                 .initial, .revert, .revert_layer => 3,
-                .inherit => inherited.width,
+                .inherit => if (css_computed_widths)
+                    if (parent_box.css_computed_widths) |parent_widths| parent_widths[i] else 3
+                else
+                    inherited.width,
                 .edges => |drafts| try computedLength("border_width", drafts[i].width, bases),
             };
+            widths[i] = px;
+            if (visible) edge.width = px;
         }
+        if (css_computed_widths) result.css_computed_widths = widths;
         return result;
     }
 };
@@ -7351,6 +7379,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
     program.border_device_snap_1x = false;
+    program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
     program.stock_positive_block_margin_64 = false;
     program.responsive_image_origin = null;

@@ -1,0 +1,170 @@
+{
+  "binary": "e94f3e8e1bab4ec27b3cc4fde184b5d2b46961819d8180a7d48dbda95258334c",
+  "positive": {
+    "base": {
+      "1": {
+        "width_px64": 21691,
+        "native_first_glyphs": [
+          30.0,
+          100.20313,
+          200.90625,
+          313.0
+        ],
+        "chromium_first_glyphs": [
+          30,
+          100.203125,
+          200.90625,
+          313
+        ],
+        "glyph_inclusive_diff": 1245,
+        "geometry_diff": 0
+      },
+      "2": {
+        "width_px64": 21691,
+        "native_first_glyphs": [
+          30.0,
+          100.20313,
+          200.90625,
+          313.0
+        ],
+        "chromium_first_glyphs": [
+          30,
+          100.203125,
+          200.90625,
+          313
+        ],
+        "glyph_inclusive_diff": 4374,
+        "geometry_diff": 0
+      },
+      "4": {
+        "width_px64": 21691,
+        "native_first_glyphs": [
+          30.0,
+          100.20313,
+          200.90625,
+          313.0
+        ],
+        "chromium_first_glyphs": [
+          30,
+          100.203125,
+          200.90625,
+          313
+        ],
+        "glyph_inclusive_diff": 13461,
+        "geometry_diff": 0
+      }
+    },
+    "wider": {
+      "1": {
+        "width_px64": 25787,
+        "native_first_glyphs": [
+          38.0,
+          124.20313,
+          240.90625,
+          369.0
+        ],
+        "chromium_first_glyphs": [
+          38,
+          124.203125,
+          240.90625,
+          369
+        ],
+        "glyph_inclusive_diff": 1245,
+        "geometry_diff": 0
+      },
+      "2": {
+        "width_px64": 25787,
+        "native_first_glyphs": [
+          38.0,
+          124.20313,
+          240.90625,
+          369.0
+        ],
+        "chromium_first_glyphs": [
+          38,
+          124.203125,
+          240.90625,
+          369
+        ],
+        "glyph_inclusive_diff": 4373,
+        "geometry_diff": 0
+      },
+      "4": {
+        "width_px64": 25787,
+        "native_first_glyphs": [
+          38.0,
+          124.20313,
+          240.90625,
+          369.0
+        ],
+        "chromium_first_glyphs": [
+          38,
+          124.203125,
+          240.90625,
+          369
+        ],
+        "glyph_inclusive_diff": 13458,
+        "geometry_diff": 0
+      }
+    },
+    "lower": {
+      "1": {
+        "width_px64": 21436,
+        "native_first_glyphs": [
+          30.0,
+          96.21875,
+          196.92188,
+          309.01563
+        ],
+        "chromium_first_glyphs": [
+          30,
+          96.21875,
+          196.921875,
+          309.015625
+        ],
+        "glyph_inclusive_diff": 1223,
+        "geometry_diff": 0
+      },
+      "2": {
+        "width_px64": 21436,
+        "native_first_glyphs": [
+          30.0,
+          96.21875,
+          196.92188,
+          309.01563
+        ],
+        "chromium_first_glyphs": [
+          30,
+          96.21875,
+          196.921875,
+          309.015625
+        ],
+        "glyph_inclusive_diff": 4318,
+        "geometry_diff": 0
+      },
+      "4": {
+        "width_px64": 21436,
+        "native_first_glyphs": [
+          30.0,
+          96.21875,
+          196.92188,
+          309.01563
+        ],
+        "chromium_first_glyphs": [
+          30,
+          96.21875,
+          196.921875,
+          309.015625
+        ],
+        "glyph_inclusive_diff": 13240,
+        "geometry_diff": 0
+      }
+    }
+  },
+  "negative": {
+    "focus": "CSS admission did not certify the frame: UnprovedDesktopLinkRoster\nCSS admission progress: 6 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedDesktopLinkRoster",
+    "percent": "CSS admission did not certify the frame: UnprovedDesktopLinkRoster\nCSS admission progress: 5 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedDesktopLinkRoster",
+    "external": "CSS admission did not certify the frame: InvalidAnchorHref\nCSS admission progress: 5 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: InvalidAnchorHref",
+    "too-small": "CSS admission did not certify the frame: UnprovedDesktopLinkTransfer\nCSS admission progress: 5 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedDesktopLinkTransfer"
+  }
+}

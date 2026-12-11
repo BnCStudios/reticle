@@ -1,0 +1,348 @@
+{
+  "320x260": {
+    "native_exit": 0,
+    "native_bytes": 3334,
+    "styles": {
+      "initial": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "none",
+          "none",
+          "none",
+          "none"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "fromInitial": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "active": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "fromActive": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "hidden": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "hidden",
+          "hidden",
+          "hidden",
+          "hidden"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "fromHidden": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "right": [
+        [
+          0,
+          8,
+          0,
+          0
+        ],
+        [
+          "none",
+          "solid",
+          "none",
+          "none"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "fromRight": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "reset": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "none",
+          "none",
+          "none",
+          "none"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "color": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "none",
+          "none",
+          "none",
+          "none"
+        ],
+        "rgb(255, 0, 0)"
+      ],
+      "default": [
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 0)"
+      ]
+    },
+    "diff_bbox": null,
+    "differing_pixels": 0
+  },
+  "417x315": {
+    "native_exit": 0,
+    "native_bytes": 3334,
+    "styles": {
+      "initial": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "none",
+          "none",
+          "none",
+          "none"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "fromInitial": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "active": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "fromActive": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "hidden": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "hidden",
+          "hidden",
+          "hidden",
+          "hidden"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "fromHidden": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "right": [
+        [
+          0,
+          8,
+          0,
+          0
+        ],
+        [
+          "none",
+          "solid",
+          "none",
+          "none"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "fromRight": [
+        [
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "reset": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "none",
+          "none",
+          "none",
+          "none"
+        ],
+        "rgb(0, 0, 255)"
+      ],
+      "color": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "none",
+          "none",
+          "none",
+          "none"
+        ],
+        "rgb(255, 0, 0)"
+      ],
+      "default": [
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          "solid",
+          "solid",
+          "solid",
+          "solid"
+        ],
+        "rgb(0, 0, 0)"
+      ]
+    },
+    "diff_bbox": null,
+    "differing_pixels": 0
+  }
+}
