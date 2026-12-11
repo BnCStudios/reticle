@@ -371,12 +371,17 @@ pub fn observeAvailableSvg(io: std.Io, port: u16, path: []const u8, body: []u8) 
     return observeAvailableImage(io, port, path, body, "image/svg+xml");
 }
 
+pub fn observeAvailableJpeg(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
+    return observeAvailableImage(io, port, path, body, "image/jpeg");
+}
+
 pub fn observeAvailablePng(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
     return observeAvailableImage(io, port, path, body, "image/png");
 }
 
 fn observeAvailableImage(io: std.Io, port: u16, path: []const u8, body: []u8, mime: []const u8) ![]const u8 {
-    if (port < 1024 or !validDocumentPath(path) or path.len < 2 or path[path.len - 1] == '/' or body.len == 0 or body.len > 8192)
+    if (port < 1024 or !validDocumentPath(path) or path.len < 2 or path[path.len - 1] == '/' or body.len == 0 or
+        body.len > (if (std.mem.eql(u8, mime, "image/jpeg")) @as(usize, 65535) else 8192))
         return error.UnprovedBackgroundImageRoute;
     var host_buf: [21]u8 = undefined;
     const host = try std.fmt.bufPrint(&host_buf, "127.0.0.1:{d}", .{port});

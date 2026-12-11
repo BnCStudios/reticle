@@ -1,14 +1,15 @@
 const std = @import("std");
 const grid = @import("grid_tracks.zig");
 
-/// A bounded Grid item with fit-content inline size, an automatic inline-start
-/// margin, and one anonymous-free replaced Flex item. The descendant's 100%
-/// width, definite max-width and intrinsic aspect ratio are already proved by
-/// intake. There are no edges or additional main/cross-axis participants.
+/// A bounded Grid item holding one replacement with independently proved
+/// inline cap and aspect ratio. The original Flex specialization preserves
+/// its automatic inline-start margin; the ordinary block specialization is
+/// a stretch-only carrier for a sole edge-less, potentially unpainted child.
 pub const Fit = struct {
     max_inline_64: u32,
     ratio_inline: u16,
     ratio_block: u16,
+    host_kind: enum { flex, ordinary_block } = .flex,
     inline_mode: enum { fit_end, stretch_box } = .fit_end,
 
     pub const Error = error{ UnsupportedGridReplacedFlex };

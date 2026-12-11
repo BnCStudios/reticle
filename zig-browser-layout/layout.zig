@@ -586,6 +586,7 @@ pub const Block = struct {
     capped_nested_row: bool = false,
     /// Ordinary auto-width flex under a proved local flow ancestor chain.
     fixed_nested_row: bool = false,
+    sticky_backdrop_nested_row: bool = false,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
     precise_inline_replaced: bool = false,
@@ -3066,6 +3067,19 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
     // numbering and the placement order above always saw the full grid.
     const col_tracks = compactAutoFit(cols_staging[0..placement.columns], template.column_repeat, template.columns.len, col_explicit, leading.columns, cells, selected, true);
     const row_tracks = compactAutoFit(rows_staging[0..placement.rows], template.row_repeat, template.rows.len, row_explicit, leading.rows, cells, selected, false);
+    // The compact ordinary replacement has no independent inline
+    // intrinsic contribution only in a multi-flex-track span. Do not
+    // let the empty carrier stand in for single-track or intrinsic sizing.
+    for (children, cells, selected) |child, cell, item| {
+        const replacement = child.grid_replaced_flex orelse continue;
+        if (replacement.host_kind != .ordinary_block) continue;
+        if (replacement.inline_mode != .stretch_box or item.column_span < 2 or
+            cell.column + item.column_span > col_tracks.len)
+            return error.UnsupportedGridScope;
+        for (col_tracks[cell.column .. cell.column + item.column_span]) |track| {
+            if (track != .flex) return error.UnsupportedGridScope;
+        }
+    }
     try solveGridAutoTracks(col_tracks, width_64, col_gap, template.stretch_columns, cells, selected, children, &.{}, opt, true);
     var computed_columns: [grid.max_tracks]grid.Track = undefined;
     var computed_rows: [grid.max_tracks]grid.Track = undefined;
@@ -3215,8 +3229,13 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                     (blocks[parent].flow_parent == null or block.capped_nested_row or
                         block.flex_row.?.direction != .row or block.flex_row.?.wrap or block.flex_row.?.wrap_reverse))
                     return error.UnsupportedNestedFlex;
+                if (block.sticky_backdrop_nested_row and
+                    (blocks[parent].flow_parent == null or blocks[blocks[parent].flow_parent.?].flow_parent != null or
+                        block.capped_nested_row or block.fixed_nested_row or block.flex_row.?.direction != .row or
+                        block.flex_row.?.wrap or block.flex_row.?.wrap_reverse))
+                    return error.UnsupportedNestedFlex;
                 if (block.kind != .text or block.text.len != 0 or block.font != null or
-                    (!block.capped_nested_row and !block.fixed_nested_row and blocks[parent].flow_parent != null) or
+                    (!block.capped_nested_row and !block.fixed_nested_row and !block.sticky_backdrop_nested_row and blocks[parent].flow_parent != null) or
                     blocks[parent].columns != null or block.columns != null or block.floating != null or block.clear_float != .none)
                     return error.UnsupportedNestedFlex;
                 const bp = blocks[parent];
@@ -3403,7 +3422,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         } else null;
         const replaced_flex: ?GridReplacedFlex.Use = if (block.grid_replaced_flex) |fit| solved: {
             const area = grid_area orelse return error.UnsupportedGridScope;
-            if (grid_inline != .stretch or grid_block != .stretch or !block.flex_item or block.kind != .text or
+            if (grid_inline != .stretch or grid_block != .stretch or (fit.host_kind == .flex and !block.flex_item) or block.kind != .text or
                 block.text.len != 0 or block.font != null or block.grid_template != null or block.flex_row != null or
                 block.grid_flow_contents.len != 0 or block.columns != null or block.rtl_containing or
                 block.content_width != null or block.content_height != null or block.relative_height != null or

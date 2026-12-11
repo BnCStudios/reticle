@@ -1710,6 +1710,7 @@ const Plan = struct {
     capped_nested_row: bool = false,
     fixed_nested_row: bool = false,
     sticky_nested_row: bool = false,
+    sticky_backdrop_row: bool = false,
     max_content_toolbar: bool = false,
     fixed_intrinsic_flex: bool = false,
     owned_intrinsic_row: bool = false,
@@ -1729,8 +1730,10 @@ const Plan = struct {
     clipped_action_name: ?[]const u8 = null,
     svg_picture: ?*const svg_shapes.Picture = null,
     owned_grid_replaced_flex: bool = false,
+    grid_responsive_block: ?layout.GridReplacedFlex = null,
     grid_replaced_svg: ?struct { source: u16, fit: layout.GridReplacedFlex } = null,
     replaced_block_size: ?html_image.Size = null,
+    unpainted_responsive_image: bool = false,
     terminal_block_height_64: ?u32 = null,
     inline_svg_child: ?usize = null,
     fixed_block_svg: bool = false,
@@ -6800,23 +6803,41 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     states[i] = state;
                     continue;
                 }
-                if (computed.style.backdrop_filter) |filter| if (filter != .none and computed.style.display != .none) {
-                    // Keep the authored effect and record its source owner.
-                    // Descendant containing-block and cross-context paint
-                    // effects have not been implemented here. Multiple
-                    // sibling owners must independently pass after layout.
+                const nested_backdrop_row = nested: {
                     const fs = computed.style;
-                    if (!fixed_stock_interaction or
-                        state.owner != null or !isDirectBodyChild(doc, i, body_index) or !dom.eq(tag, "div") or
-                        fs.display != .block or (fs.position orelse .static) != .static or
-                        fs.z_index != null or fs.isolation != null or (fs.opacity orelse 1) != 1 or
-                        hasTranslation(fs) or fs.hasCornerPaint() or fs.clip != null or fs.clip_path != null or
-                        fs.box_shadow != null or (fs.outline_style orelse .none) != .none or generated.active() or
-                        generated.first_letter != null or generated_scope_count != 0 or container_stage != null)
+                    if (fs.backdrop_filter == null or fs.backdrop_filter.? == .none or
+                        !fixed_stock_interaction or fs.display != .flex or (fs.position orelse .static) != .static)
+                        break :nested false;
+                    const parent = node.parent orelse break :nested false;
+                    const owner = state.owner orelse break :nested false;
+                    const host = plans[owner];
+                    if (host.id != parent + 1 or !backdropStickyAncestry(doc, body_index, plans[0..count], owner) or
+                        (host.style.position orelse .static) != .sticky or !stickyNeutralPaint(host.style) or
+                        host.flex_row != null or host.grid_template != null or
+                        host.block or host.generated or host.style.filter != null)
+                        break :nested false;
+                    // A static, non-item flex container ignores its own z-index.
+                    // Its filter still creates a real nested stacking context.
+                    var without_effect = fs;
+                    without_effect.backdrop_filter = null;
+                    without_effect.background_color = null;
+                    break :nested stickyNeutralPaint(without_effect);
+                };
+                if (computed.style.backdrop_filter) |filter| if (filter != .none and computed.style.display != .none) {
+                    const fs = computed.style;
+                    if (!fixed_stock_interaction or generated.active() or generated.first_letter != null or generated_scope_count != 0 or container_stage != null)
                         return error.UnsupportedBackdropFilterStructure;
-                    for (doc.nodes[i + 1 ..]) |child| {
-                        if (child.parent != null and child.parent.? == i and child.kind == .element)
+                    if (!nested_backdrop_row) {
+                        if (state.owner != null or !isDirectBodyChild(doc, i, body_index) or !dom.eq(tag, "div") or
+                            fs.display != .block or (fs.position orelse .static) != .static or
+                            fs.z_index != null or fs.isolation != null or (fs.opacity orelse 1) != 1 or
+                            hasTranslation(fs) or fs.hasCornerPaint() or fs.clip != null or fs.clip_path != null or
+                            fs.box_shadow != null or (fs.outline_style orelse .none) != .none)
                             return error.UnsupportedBackdropFilterStructure;
+                        for (doc.nodes[i + 1 ..]) |child| {
+                            if (child.parent != null and child.parent.? == i and child.kind == .element)
+                                return error.UnsupportedBackdropFilterStructure;
+                        }
                     }
                     next.backdrops.append(@intCast(i + 1), filter) catch return error.UnsupportedBackdropFilterStructure;
                 };
@@ -8036,12 +8057,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (!sticky_profile or !is_flex or is_grid or style.display != .flex or
                             position != .static or flex_item or state.within_flex_item or generated.active() or
                             generated.first_letter != null or generated_scope_count != 0 or
-                            host.id != parent + 1 or !isDirectBodyChild(doc, parent, body_index) or
-                            (host.style.position orelse .static) != .sticky or host.flow_parent != null or
+                            host.id != parent + 1 or
+                            (if (nested_backdrop_row) !backdropStickyAncestry(doc, body_index, plans[0..count], owner) else
+                                !isDirectBodyChild(doc, parent, body_index) or host.flow_parent != null) or
+                            (host.style.position orelse .static) != .sticky or
                             host.flex_row != null or host.grid_template != null or host.block or host.generated or
                             (host.style.display orelse .block) != .block or
                             (if (host.style.z_index) |z| z == .level and z.level < 0 else false) or
-                            !stickyNeutralPaint(host.style) or !stickyNeutralPaint(style) or
+                            !stickyNeutralPaint(host.style) or (!nested_backdrop_row and !stickyNeutralPaint(style)) or
                             !zeroRowMargins(style) or
                             (style.flex_wrap orelse .nowrap) != .nowrap or (style.flex_direction orelse .row) != .row)
                             break :holder null;
@@ -8557,10 +8580,109 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             states[i] = state;
                             continue;
                         }
-                        if (responsive_candidate != null) {
-                            // Selection does not approve a fetch or claim
-                            // that display:none replaced this image.
-                            return error.UnprovedResponsiveImageResource;
+                        if (responsive_candidate) |selection| {
+                            // Header enrollment binds the selected candidate and
+                            // pixel dimensions, not entropy decode or CSS layout.
+                            const dims = prefs.offline_images.?.availableJpegHeader(selection.route) orelse
+                                return error.UnprovedResponsiveImageResource;
+                            if (dims.width != selection.width) return error.UnprovedResponsiveImageResource;
+                            if (state.owner) |owner| grid_block_image: {
+                                const host = &plans[owner];
+                                const parent = node.parent orelse break :grid_block_image;
+                                if (host.id != parent + 1 or host.grid_item == null or host.grid_owner == null or
+                                    !plans[host.grid_owner.?].owned_zero_offset_grid or host.grid_responsive_block != null or
+                                    host.grid_replaced_svg != null or host.block or host.generated or host.first_letter != null or
+                                    host.grid_template != null or host.flex_row != null or host.columns != null or
+                                    host.navigation_href != null or host.flow_parent != null or
+                                    !rowStyleBase(host.style) or (host.style.position orelse .static) != .static or
+                                    !zeroRowMargins(host.style) or !zeroIntrinsicPadding(host.style) or hasPhysicalBorder(host.style) or
+                                    host.style.hasCornerPaint() or hasBackgroundImage(host.style) or host.style.clip != null or
+                                    host.style.clip_path != null or host.style.width != null or host.style.height != null or
+                                    host.style.background_color != null or
+                                    (host.style.overflow_x orelse .visible) != .visible or (host.style.overflow_y orelse .visible) != .visible)
+                                    break :grid_block_image;
+                                if (!standards_body or style.display != .block or !rowStyleBase(style) or
+                                    generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                                    style.width != null or computed.width_authored or style.height == null or style.height.? != .auto or
+                                    style.max_width == null or style.max_width.? != .percent or style.max_width.?.percent != 100 or
+                                    style.min_width != null or style.min_height != null or style.max_height != null or
+                                    !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
+                                    style.hasCornerPaint() or hasBackgroundImage(style) or style.background_color != null or
+                                    style.outline_style != null or style.clip != null or style.clip_path != null or style.z_index != null)
+                                    break :grid_block_image;
+                                for (doc.nodes[parent + 1 ..], parent + 1..) |sibling, j| {
+                                    if (sibling.parent != parent or j == i) continue;
+                                    if (sibling.kind != .text or std.mem.trim(u8, sibling.value, " \n\r\t\x0c").len != 0)
+                                        break :grid_block_image;
+                                }
+                                var has_lazy = false;
+                                var hint_width: ?u32 = null;
+                                var hint_height: ?u32 = null;
+                                for (element.attributes) |attr| {
+                                    if (dom.eq(attr.name, "loading")) {
+                                        if (has_lazy or !dom.eq(attr.value, "lazy")) break :grid_block_image;
+                                        has_lazy = true;
+                                    } else if (dom.eq(attr.name, "width")) {
+                                        if (hint_width != null) break :grid_block_image;
+                                        hint_width = try html_image.attrsDimension(attr.value);
+                                    } else if (dom.eq(attr.name, "height")) {
+                                        if (hint_height != null) break :grid_block_image;
+                                        hint_height = try html_image.attrsDimension(attr.value);
+                                    } else if (!isAny(attr.name, &.{ "src", "srcset", "sizes", "alt", "class", "id", "style", "decoding" }))
+                                        break :grid_block_image;
+                                }
+                                const w = hint_width orelse break :grid_block_image;
+                                const h = hint_height orelse break :grid_block_image;
+                                if (!has_lazy or w == 0 or h == 0 or w > layout.max_viewport_axis or h > layout.max_viewport_axis or
+                                    w * @as(u32, dims.height) != h * @as(u32, dims.width))
+                                    break :grid_block_image;
+                                host.grid_responsive_block = .{
+                                    .host_kind = .ordinary_block,
+                                    .inline_mode = .stretch_box,
+                                    .max_inline_64 = w * layout.subpixels_per_px,
+                                    .ratio_inline = @intCast(w),
+                                    .ratio_block = @intCast(h),
+                                };
+                                state.paint_clipped = true;
+                                states[i] = state;
+                                continue;
+                            }
+                            // The narrow fixed-size ordinary-flow projection
+                            // is independent of image decode state. Both used
+                            // axes must be authored and verified after layout.
+                            if (!standards_body or !isDirectBodyChild(doc, i, body_index) or
+                                state.owner != null or flex_item or grid_item or is_flex or is_float or clear or is_multicol or
+                                generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                                style.display != .block or !rowStyleBase(style) or style.z_index != null or style.clip != null or
+                                style.clip_path != null or hasPhysicalBorder(style) or style.hasCornerPaint() or
+                                hasBackgroundImage(style) or style.background_color != null or
+                                (style.outline_style orelse .none) != .none or
+                                (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
+                                style.min_width != null or style.min_height != null or style.max_width != null or style.max_height != null or
+                                !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or !computed.width_authored or
+                                (style.vertical_align orelse .baseline) != .baseline or
+                                style.width == null or style.width.? != .px or style.width.?.px == 0)
+                                return error.UnprovedResponsiveImageGeometry;
+                            var has_lazy = false;
+                            for (element.attributes) |attr| {
+                                if (dom.eq(attr.name, "loading")) {
+                                    if (has_lazy or !dom.eq(attr.value, "lazy")) return error.UnprovedResponsiveImageGeometry;
+                                    has_lazy = true;
+                                } else if (!isAny(attr.name, &.{ "src", "srcset", "sizes", "alt", "class", "id", "style", "decoding" }))
+                                    return error.UnprovedResponsiveImageGeometry;
+                            }
+                            if (!has_lazy) return error.UnprovedResponsiveImageGeometry;
+                            const used_height = fixedHeight(style.height) orelse return error.UnprovedResponsiveImageGeometry;
+                            if (used_height == 0) return error.UnprovedResponsiveImageGeometry;
+                            const used_width = style.width.?.px;
+                            style.height = null;
+                            anonymous_body = null;
+                            const owner = try addPlan(plans, &count, i, state, false, style);
+                            plans[owner].replaced_block_size = .{ .width = used_width, .height_64 = used_height * layout.subpixels_per_px };
+                            plans[owner].unpainted_responsive_image = true;
+                            state.paint_clipped = true;
+                            states[i] = state;
+                            continue;
                         }
                         if (!fixed_stock_interaction or !standards_body or !isDirectBodyChild(doc, i, body_index) or
                             state.owner != null or flex_item or grid_item or is_flex or is_float or clear or is_multicol or
@@ -8816,9 +8938,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 plans[owner].flow_parent = parent;
                                 state.owner = null;
                             }
+                            if (nested_backdrop_row and sticky_flex_holder == null)
+                                return error.UnsupportedBackdropFilterStructure;
                             if (sticky_flex_holder) |parent| {
                                 plans[owner].flow_parent = parent;
                                 plans[owner].sticky_nested_row = true;
+                                plans[owner].sticky_backdrop_row = nested_backdrop_row;
                                 state.owner = null;
                             }
                             if (nested_flex_holder) |parent| {
@@ -9916,7 +10041,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .grid_direct_heading = plan.grid_direct_heading,
             .grid_heading_margin_after_64 = plan.grid_heading_margin_after_64,
             .grid_card_weighted_suffix = plan.card_weight_suffix,
-            .grid_replaced_flex = if (plan.grid_replaced_svg) |svg| svg.fit else null,
+            .grid_replaced_flex = if (plan.grid_replaced_svg) |svg| svg.fit else plan.grid_responsive_block,
             .grid_inline_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.justify_self, true) else null,
             .grid_block_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.align_self, false) else null,
             .grid_intrinsic_row_leaf = fixed_stock_interaction and plan.grid_item != null and !nested_owner[plan_index] and
@@ -9997,6 +10122,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .proven_nav_row = plan.proven_nav_row,
             .capped_nested_row = plan.capped_nested_row,
             .fixed_nested_row = plan.fixed_nested_row,
+            .sticky_backdrop_nested_row = plan.sticky_backdrop_row and plans[plan.flow_parent.?].flow_parent != null,
             .border_only_flex_rule = plan.passive_flex_rule,
             .marker_free_nav_item = plan.flex_item and plan.admitted_flex_owner != null and
                 plan.style.list_style == .none and plan.id <= doc.nodes.len and dom.eq(doc.nodes[plan.id - 1].value, "li"),
@@ -11138,6 +11264,23 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             try next.appendSvg(i, picture, false);
             next.svg_graphics[i].?.exact_block_viewport = true;
         }
+        if (plan.grid_responsive_block) |fit| {
+            const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const width = if (box.horizontal) |axis| axis.width_px64 else box.rect.width * layout.subpixels_per_px;
+            const child = fit.measure(width) catch return error.UnprovedResponsiveImageGeometry;
+            if (box.actionable or child.margin_start_64 != 0 or child.natural_block_64 > raw.height_64 or
+                options.scroll_y != 0 or raw.y_64 < options.height * layout.subpixels_per_px)
+                return error.UnprovedResponsiveImagePaint;
+        }
+        if (plan.unpainted_responsive_image) {
+            const dimensions = plan.replaced_block_size.?;
+            const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const width = if (box.horizontal) |horizontal| horizontal.width_px64 else box.rect.width * layout.subpixels_per_px;
+            if (box.actionable or options.scroll_y != 0 or
+                width != dimensions.width * layout.subpixels_per_px or raw.height_64 != dimensions.height_64 or
+                raw.y_64 < options.height * layout.subpixels_per_px)
+                return error.UnprovedResponsiveImagePaint;
+        }
         if (plan.svg_picture) |picture| {
             if (plan.replaced_block_size) |dims| {
                 const width = if (box.horizontal) |m| m.width_px64 else box.rect.width * 64;
@@ -11442,6 +11585,24 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
 /// remains valid. A broader scene is limited to wholly disjoint, authored
 /// static direct-body rectangles; related/nested layout remains held.
 fn bindBackdropBoxes(ledger: *BackdropLedger, doc: dom.Document, body_index: ?usize, plans: []const Plan, geometry: []const layout.Box, blocks: []const layout.Block) !void {
+    if (ledger.count == 1) {
+        const owner_id = ledger.entries[0].owner;
+        for (plans, geometry, 0..) |plan, box, i| {
+            if (plan.id != owner_id) continue;
+            if (!plan.sticky_backdrop_row) break;
+            // The sticky wrapper has already passed the neutral paint and
+            // direct-body ancestry proof. The row and contiguous ordinary
+            // item leaves share its rank. No descendant can escape or
+            // introduce a separate local phase in stickyNestedRow.
+            const rect = box.visible orelse return error.UnsupportedBackdropFilterStructure;
+            if (box.visible_precise != null or box.precise != null or box.horizontal != null or
+                box.continuations != null or box.actionable or box.line_count != 0 or
+                rect.width == 0 or rect.height == 0 or rect.width != box.rect.width or rect.height != box.rect.height)
+                return error.UnsupportedBackdropFilterStructure;
+            ledger.bind(owner_id, i) catch return error.UnsupportedBackdropFilterStructure;
+            return;
+        }
+    }
     if (plans.len == 1 and ledger.count == 1) {
         const owner = plans[0];
         const box = geometry[0];
@@ -11539,8 +11700,30 @@ fn stickyNeutralPaint(style: cascade.Style) bool {
         (style.opacity orelse 1) == 1 and style.filter == null and style.backdrop_filter == null and
         style.isolation == null and style.contain == null and style.clip == null and style.clip_path == null and
         !hasTranslation(style) and !style.hasCornerPaint() and style.box_shadow == null and
-        style.outline_style == null and !hasBackgroundImage(style) and
+        style.mix_blend_mode == null and style.outline_style == null and !hasBackgroundImage(style) and
         (style.background_color == null or style.background_color.?.a == 255);
+}
+
+/// A sticky stacking context may sit inside one unshifted ordinary
+/// container. Keep that container as the real sticky position constraint;
+/// it is not a backdrop root or a separate paint phase.
+fn backdropStickyAncestry(doc: dom.Document, body_index: ?usize, plans: []const Plan, host_slot: usize) bool {
+    const host = plans[host_slot];
+    if (host.id == 0) return false;
+    const source = host.id - 1;
+    const ancestor = host.flow_parent orelse return isDirectBodyChild(doc, source, body_index);
+    if (ancestor >= host_slot) return false;
+    const root = plans[ancestor];
+    if (root.id == 0 or doc.nodes[source].parent != @as(?u16, @intCast(root.id - 1)) or
+        !isDirectBodyChild(doc, root.id - 1, body_index) or root.flow_parent != null or
+        root.block or root.flex_item or root.flex_row != null or root.grid_template != null or root.columns != null or
+        root.generated or root.anonymous_body or root.auto_visibility or root.paint_containment or root.navigation_href != null)
+        return false;
+    const style = root.style;
+    return normalBlockTag(doc.nodes[root.id - 1].value) and (style.display orelse .block) == .block and
+        (style.position orelse .static) == .static and style.z_index == null and
+        (style.float orelse .none) == .none and (style.clear orelse .none) == .none and
+        stickyNeutralPaint(style);
 }
 
 /// A direct, text-free sticky → static row → leaf graph. The row remains in
@@ -11549,7 +11732,8 @@ fn stickyNeutralPaint(style: cascade.Style) bool {
 fn stickyNestedRow(doc: dom.Document, plans: []const Plan, blocks: []const layout.Block, places: []const positioned.Placement, host: usize, row: usize) bool {
     if (row != host + 1 or blocks[host].text.len != 0 or blocks[row].text.len != 0 or
         blocks[host].content_height != null or blocks[host].relative_height != null or
-        blocks[row].flex_row == null or places[row].position != .static or places[row].level != null)
+        blocks[row].flex_row == null or places[row].position != .static or
+        (places[row].level != null and !plans[row].sticky_backdrop_row))
         return false;
     const host_id: u16 = @intCast(plans[host].id - 1);
     const row_id: u16 = @intCast(plans[row].id - 1);

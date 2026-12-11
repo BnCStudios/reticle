@@ -1,0 +1,453 @@
+[
+  {
+    "name": "ordinary-wrapper-real-sticky-constraint",
+    "native": {
+      "exit": 0,
+      "stdout_bytes": 1663,
+      "stderr": ""
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": 0,
+    "ok": true
+  },
+  {
+    "name": "wrapper-opacity-backdrop-root",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedOpacityGroup\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOpacityGroup\n"
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "sticky-filtered-row",
+    "native": {
+      "exit": 0,
+      "stdout_bytes": 1663,
+      "stderr": ""
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": 0,
+    "ok": true
+  },
+  {
+    "name": "padded-100pct-filtered-row",
+    "native": {
+      "exit": 0,
+      "stdout_bytes": 1663,
+      "stderr": ""
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        5,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        95,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": 0,
+    "ok": true
+  },
+  {
+    "name": "visible-later-stacking-wins",
+    "native": {
+      "exit": 0,
+      "stdout_bytes": 1774,
+      "stderr": ""
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": 0,
+    "ok": true
+  },
+  {
+    "name": "nonzero-scroll-unproved",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterStructure\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterStructure\n"
+    },
+    "chromium_geometry": [
+      72,
+      [
+        0,
+        0,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        2,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        7,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        7,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "chromatic-prefix-is-live",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterPaint\nCSS admission progress: 9 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterPaint\n"
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "content-box-not-equivalent",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedNestedFlex\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedNestedFlex\n"
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        122,
+        20,
+        "sticky"
+      ],
+      [
+        5,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        101,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "independent-item-stack",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n"
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "extra-structural-sibling",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedStickyScope\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedStickyScope\n"
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "unknown-positioned-child",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n"
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        120,
+        24,
+        ""
+      ],
+      [
+        2,
+        30,
+        116,
+        20,
+        "sticky"
+      ],
+      [
+        2,
+        35,
+        20,
+        10,
+        "bar"
+      ],
+      [
+        98,
+        35,
+        20,
+        10,
+        "bar"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  }
+]

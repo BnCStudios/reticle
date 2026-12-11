@@ -7,13 +7,15 @@ const Sha = std.crypto.hash.sha2.Sha256;
 
 pub const rootResourcePath = bg.rootResourcePath;
 pub const Status = bg.MissingStatus;
-pub const max_svg_bytes = 8192;
+pub const max_svg_bytes: usize = 8192;
 pub const SvgPin = struct { sha256: [32]u8, size: usize };
 pub const PngPin = SvgPin;
+pub const jpeg_header = @import("jpeg_header.zig");
 pub const Route = struct {
     path: []const u8,
     svg: ?SvgPin = null,
     png: ?PngPin = null,
+    jpeg_header: ?SvgPin = null,
     status: ?Status = null,
     bytes: ?[]const u8 = null,
 };
@@ -22,6 +24,7 @@ pub const Witness = struct {
     ctx: *anyopaque,
     observe: *const fn (*anyopaque, []const u8) anyerror!Status,
     observe_svg: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
+    observe_jpeg: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
     observe_png: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
 };
 
@@ -75,12 +78,14 @@ pub const Capture = struct {
                 return error.UnprovedBackgroundImageRoute;
             if (row.png) |pin| if (row.svg != null or pin.size == 0 or pin.size > bg.IndexedPng.max_input_bytes or self.witness.observe_png == null)
                 return error.UnprovedBackgroundImageRoute;
+            if (row.jpeg_header) |pin| if (row.svg != null or row.png != null or pin.size == 0 or pin.size > jpeg_header.max_bytes or self.witness.observe_jpeg == null)
+                return error.UnprovedBackgroundImageRoute;
             for (self.routes[0..i]) |previous| if (std.mem.eql(u8, previous.path, row.path))
                 return error.UnprovedBackgroundImageRoute;
         }
         for (self.routes, 0..) |row, i| {
-            outcomes[i] = if (row.svg orelse row.png) |pin| pinned: {
-                const observer = if (row.png != null) self.witness.observe_png.? else self.witness.observe_svg.?;
+            outcomes[i] = if (row.svg orelse row.png orelse row.jpeg_header) |pin| pinned: {
+                const observer = if (row.jpeg_header != null) self.witness.observe_jpeg.? else if (row.png != null) self.witness.observe_png.? else self.witness.observe_svg.?;
                 const bytes = try observer(self.witness.ctx, row.path, pin.size);
                 if (bytes.len != pin.size) return error.UnprovedBackgroundImageOutcome;
                 var actual_sha: [32]u8 = undefined;
@@ -90,6 +95,7 @@ pub const Capture = struct {
                     const decoded = try bg.IndexedPng.decode(bytes, allocator);
                     decoded.free(allocator);
                 }
+                if (row.jpeg_header != null) _ = try jpeg_header.read(bytes);
                 break :pinned .{ .image = bytes };
             } else .{ .missing = try self.witness.observe(self.witness.ctx, row.path) };
         }
@@ -128,6 +134,17 @@ pub const Capture = struct {
         return if (bg.rootResourcePath(path)) readSvg(self, path) else null;
     }
 
+    pub fn availableJpegHeader(self: *const Capture, src: []const u8) ?jpeg_header.Dimensions {
+        if (!self.verified) return null;
+        const path = if (std.mem.startsWith(u8, src, self.origin)) src[self.origin.len..] else src;
+        if (!bg.rootResourcePath(path)) return null;
+        for (self.routes) |row| {
+            if (row.jpeg_header == null or !std.mem.eql(u8, path, row.path)) continue;
+            return jpeg_header.read(row.bytes orelse return null) catch null;
+        }
+        return null;
+    }
+
     pub fn receiptDigest(self: *const Capture) [32]u8 {
         std.debug.assert(self.verified);
         var digest: Transcript = .{ .digest = Sha.init(.{}) };
@@ -135,8 +152,8 @@ pub const Capture = struct {
         digest.append(&self.expected);
         for (self.routes) |row| {
             digest.append(row.path);
-            if (row.svg orelse row.png) |pin| {
-                digest.append(if (row.png != null) "200/image/png" else "200/image/svg+xml");
+            if (row.svg orelse row.png orelse row.jpeg_header) |pin| {
+                digest.append(if (row.jpeg_header != null) "200/image/jpeg;header-only" else if (row.png != null) "200/image/png" else "200/image/svg+xml");
                 digest.append(&pin.sha256);
             } else digest.append(&.{@intFromEnum(row.status.?)});
         }

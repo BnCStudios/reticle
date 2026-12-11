@@ -1,0 +1,325 @@
+{
+  "archive_refusals": {
+    "absent": {
+      "exit": 1,
+      "stdout": 0,
+      "stderr": "Archive CSS images: 19 authenticated SVGs, 1 authenticated indexed PNGs, 1 confirmed unavailable routes\nCSS capture fonts enrolled: 8 of 8 host-pinned faces before refusal\nCSS known unavailable local aliases recorded: 2\nCSS admission did not certify the frame: UnprovedResponsiveImageResource\nCSS admission progress: 414 rules admitted (21 exact compact), 553 proven absent; 191 of 239 projected custom declarations retained\nCSS absent type-selector branches: 10\nCSS initial pointer proof: 2 selector branches pruned in admitted groups\nzig-styled-browser: UnprovedResponsiveImageResource\n"
+    },
+    "digest-mismatch": {
+      "exit": 1,
+      "stdout": 0,
+      "stderr": "CSS capture fonts enrolled: 0 of 8 host-pinned faces before refusal\nCSS known unavailable local aliases recorded: 0\nCSS admission did not certify the frame: UnprovedBackgroundImageDigest\nzig-styled-browser: UnprovedBackgroundImageDigest\n"
+    },
+    "wrong-mime": {
+      "exit": 1,
+      "stdout": 0,
+      "stderr": "CSS capture fonts enrolled: 0 of 8 host-pinned faces before refusal\nCSS known unavailable local aliases recorded: 0\nCSS admission did not certify the frame: UnprovedBackgroundImageMediaType\nzig-styled-browser: UnprovedBackgroundImageMediaType\n"
+    }
+  },
+  "authored": {
+    "ordinary": {
+      "below": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            16000
+          ],
+          "img": [
+            0,
+            16000,
+            6400,
+            3200,
+            320
+          ],
+          "marker": [
+            0,
+            19200,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 0,
+        "native_bytes": 1120,
+        "stderr": "",
+        "native_vs_chromium_pixel_delta": null
+      },
+      "edge": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            12800
+          ],
+          "img": [
+            0,
+            12800,
+            6400,
+            3200,
+            320
+          ],
+          "marker": [
+            0,
+            16000,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 0,
+        "native_bytes": 1120,
+        "stderr": "",
+        "native_vs_chromium_pixel_delta": null
+      },
+      "intersects": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            12736
+          ],
+          "img": [
+            0,
+            12736,
+            6400,
+            3200,
+            320
+          ],
+          "marker": [
+            0,
+            15936,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 1,
+        "native_bytes": 0,
+        "stderr": "Archive images: 0 authenticated SVGs, 0 authenticated indexed PNGs, 1 authenticated JPEG headers (paint not certified), 0 confirmed unavailable routes\nCSS admission did not certify the frame: UnprovedResponsiveImagePaint\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedResponsiveImagePaint\n"
+      },
+      "bad-descriptor": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            16000
+          ],
+          "img": [
+            0,
+            16000,
+            6400,
+            3200,
+            320
+          ],
+          "marker": [
+            0,
+            19200,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 1,
+        "native_bytes": 0,
+        "stderr": "Archive images: 0 authenticated SVGs, 0 authenticated indexed PNGs, 1 authenticated JPEG headers (paint not certified), 0 confirmed unavailable routes\nCSS admission did not certify the frame: UnprovedResponsiveImageResource\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedResponsiveImageResource\n"
+      },
+      "auto": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            16000
+          ],
+          "img": [
+            0,
+            16000,
+            6400,
+            3200,
+            320
+          ],
+          "marker": [
+            0,
+            19200,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 1,
+        "native_bytes": 0,
+        "stderr": "Archive images: 0 authenticated SVGs, 0 authenticated indexed PNGs, 1 authenticated JPEG headers (paint not certified), 0 confirmed unavailable routes\nCSS admission did not certify the frame: UnprovedResponsiveImageGeometry\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedResponsiveImageGeometry\n"
+      }
+    },
+    "grid": {
+      "grid-below": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            16000
+          ],
+          "cell": [
+            5392,
+            16000,
+            14576,
+            7288
+          ],
+          "img": [
+            5392,
+            16000,
+            14576,
+            7288,
+            320
+          ],
+          "marker": [
+            0,
+            23288,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 0,
+        "native_bytes": 1120,
+        "stderr": "",
+        "native_vs_chromium_pixel_delta": null
+      },
+      "grid-edge": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            12800
+          ],
+          "cell": [
+            5392,
+            12800,
+            14576,
+            7288
+          ],
+          "img": [
+            5392,
+            12800,
+            14576,
+            7288,
+            320
+          ],
+          "marker": [
+            0,
+            20088,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 0,
+        "native_bytes": 1120,
+        "stderr": "",
+        "native_vs_chromium_pixel_delta": null
+      },
+      "grid-intersects": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            12736
+          ],
+          "cell": [
+            5392,
+            12736,
+            14576,
+            7288
+          ],
+          "img": [
+            5392,
+            12736,
+            14576,
+            7288,
+            320
+          ],
+          "marker": [
+            0,
+            20024,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 1,
+        "native_bytes": 0,
+        "stderr": "Archive images: 0 authenticated SVGs, 0 authenticated indexed PNGs, 1 authenticated JPEG headers (paint not certified), 0 confirmed unavailable routes\nCSS admission did not certify the frame: UnprovedResponsiveImagePaint\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedResponsiveImagePaint\n"
+      },
+      "grid-ratio": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            16000
+          ],
+          "cell": [
+            5392,
+            16000,
+            14576,
+            7288
+          ],
+          "img": [
+            5392,
+            16000,
+            14576,
+            7288,
+            320
+          ],
+          "marker": [
+            0,
+            23288,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 1,
+        "native_bytes": 0,
+        "stderr": "Archive images: 0 authenticated SVGs, 0 authenticated indexed PNGs, 1 authenticated JPEG headers (paint not certified), 0 confirmed unavailable routes\nCSS admission did not certify the frame: UnprovedResponsiveImageGeometry\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedResponsiveImageGeometry\n"
+      },
+      "grid-sibling": {
+        "geometry": {
+          "spacer": [
+            0,
+            0,
+            20480,
+            16000
+          ],
+          "cell": [
+            5392,
+            16000,
+            14576,
+            7288
+          ],
+          "img": [
+            5392,
+            16000,
+            14576,
+            7288,
+            320
+          ],
+          "": [
+            5392,
+            23288,
+            14576,
+            0
+          ],
+          "marker": [
+            0,
+            23288,
+            20480,
+            320
+          ]
+        },
+        "native_exit": 1,
+        "native_bytes": 0,
+        "stderr": "Archive images: 0 authenticated SVGs, 0 authenticated indexed PNGs, 1 authenticated JPEG headers (paint not certified), 0 confirmed unavailable routes\nCSS admission did not certify the frame: UnprovedResponsiveImageGeometry\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedResponsiveImageGeometry\n"
+      }
+    }
+  }
+}
