@@ -13,6 +13,7 @@ const positioned = @import("positioned.zig");
 const panel_order = @import("panel_order.zig");
 const svg_shapes = @import("svg_symbols.zig");
 pub const SvgIntegralMask = @import("svg_integral_mask.zig");
+const svg_mask_inline = @import("svg_mask_inline.zig");
 pub const SvgIntegralMaskPaint = struct {
     mode: SvgIntegralMask.Mode,
     host_origin: SvgIntegralMask.Origin,
@@ -7045,6 +7046,7 @@ const PreparedDocument = struct {
     linked_offsets: ?[]const certified.RetainedOffset,
     compiler_source: []const u8,
     css_len: usize,
+    owned_inline_mask: ?svg_mask_inline.Witness,
     inline_blend_pending: usize,
     implied_shell: ImpliedShell,
     fixed_capture_attributes: bool,
@@ -7344,6 +7346,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     else
         .certified_linked;
     const linked_offsets = if (linked_plan) |*plan| try plan.offsets() else null;
+    const owned_inline_mask = if (receipt != null and fixed_stock_interaction and candidate == null and linked_plan == null and
+        implied_shell == .none and attrs == null and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
+        options.scroll_y == 0 and @as(u64, options.width) * options.height <= 100_000 and
+        prefs.body_geometry == .standards_block_fixture and source.len <= 16 * 1024 and
+        std.ascii.findIgnoreCase(source, "mask-type") != null)
+        maskInlineOwner(doc, indexes)
+    else
+        null;
     const compiler_source = if (candidate) |compiled| compiled.compiler_input else if (receipt) |trace| proof: {
         const original_digest = trace.source_sha256;
         defer {
@@ -7401,7 +7411,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const bound_html_state = fixed_stock_interaction and fixed_capture_attributes and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml and source.len <= 128 * 1024 and
             std.unicode.utf8ValidateSlice(source) and std.mem.indexOfScalar(u8, source, 0) == null;
-        break :proof try certified.projectLayeredWithOffsets(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
+        break :proof try certified.projectLayeredWithOwnedInline(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
             .ctx = &selector_index,
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
@@ -7474,7 +7484,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
             .chromium_158_linux_headless_stock => .chromium_158_linux_headless_stock,
             .unspecified => .portable,
-        }, linked_offsets, if (wide_capture_lists) certified_capture_profile else .linked);
+        }, linked_offsets, if (wide_capture_lists) certified_capture_profile else .linked, owned_inline_mask);
     } else css[0..css_len];
     // This envelope certifies inline effects on individual elements only.
     // Reject stylesheet effects until equivalent paint ownership is tracked.
@@ -7680,6 +7690,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .linked_offsets = linked_offsets,
         .compiler_source = compiler_source,
         .css_len = css_len,
+        .owned_inline_mask = owned_inline_mask,
         .inline_blend_pending = inline_blend_pending,
         .implied_shell = implied_shell,
         .fixed_capture_attributes = fixed_capture_attributes,
@@ -7790,12 +7801,13 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     defer if (container_stage) |stage| allocator.destroy(stage);
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
         prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
-        std.ascii.findIgnoreCase(source, "maskUnits") != null and
-        try bindIntegralSvgMask(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next))
+        (prepared.owned_inline_mask != null or std.ascii.findIgnoreCase(source, "maskUnits") != null) and
+        try bindIntegralSvgMask(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next, prepared.owned_inline_mask))
     {
         transferRenderFrame(out, next);
         return;
     }
+    if (prepared.owned_inline_mask != null) return error.UnprovedIntegralSvgMask;
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
         prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         (std.ascii.findIgnoreCase(compiler_source, "drop-shadow(") != null or std.ascii.findIgnoreCase(source, "drop-shadow(") != null) and
@@ -7817,6 +7829,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         try standaloneInterruptedBadge(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
         transferRenderFrame(out, next);
+        return;
+    }
+    if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
+        fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
+        !prefs.navigation_links and prefs.text_metrics != null and
+        try standalonePassiveClipboard(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
+    {
+        transferRenderFrame(out,next);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
@@ -14443,8 +14463,9 @@ const MaskAttrs = struct {
             .height = std.math.cast(u16, v.box[3] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask };
     }
 };
-fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool) !MaskAttrs {
+fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, owned_style: ?[]const u8) !MaskAttrs {
     var out: MaskAttrs = .{};
+    var saw_owned_style = false;
     for (attrs) |attribute| {
         for ([_][]const u8{ "x", "y", "width", "height" }, 0..) |name, j| {
             if (!dom.eq(attribute.name, name)) continue;
@@ -14460,9 +14481,12 @@ fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool) !
             out.id = attribute.value;
         } else if (is_mask and dom.eq(attribute.name, "mask-type") and out.mode == null) {
             out.mode = std.meta.stringToEnum(SvgIntegralMask.Mode, attribute.value) orelse return error.UnprovedIntegralSvgMask;
-        } else if (is_mask and (dom.eq(attribute.name, "maskUnits") or dom.eq(attribute.name, "maskunits")) and dom.eq(attribute.value, "userSpaceOnUse") and !out.user_mask) {
+        } else if (is_mask and dom.eq(attribute.name, "style")) {
+            if (saw_owned_style or !std.mem.eql(u8, attribute.value, owned_style orelse return error.UnprovedIntegralSvgMask)) return error.UnprovedIntegralSvgMask;
+            saw_owned_style = true;
+        } else if (is_mask and (dom.eq(attribute.name, "maskUnits") or dom.eq(attribute.name, "maskunits")) and std.mem.eql(u8, attribute.value, "userSpaceOnUse") and !out.user_mask) {
             out.user_mask = true;
-        } else if (is_mask and (dom.eq(attribute.name, "maskContentUnits") or dom.eq(attribute.name, "maskcontentunits")) and dom.eq(attribute.value, "userSpaceOnUse") and !out.user_contents) {
+        } else if (is_mask and (dom.eq(attribute.name, "maskContentUnits") or dom.eq(attribute.name, "maskcontentunits")) and std.mem.eql(u8, attribute.value, "userSpaceOnUse") and !out.user_contents) {
             out.user_contents = true;
         } else if (!is_mask and dom.eq(attribute.name, "fill") and out.ink == null) {
             if (!dom.eq(attribute.value, "white") and !dom.eq(attribute.value, "black") and
@@ -14475,13 +14499,19 @@ fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool) !
             out.link = attribute.value[5..attribute.value.len - 1];
         } else return error.UnprovedIntegralSvgMask;
     }
+    if ((owned_style != null) != saw_owned_style) return error.UnprovedIntegralSvgMask;
     return out;
 }
 
-noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
-    sheet: *const cascade.Program, opt: layout.Options, out: *Frame) !bool
-{
-    if (opt.scroll_y != 0 or @as(u64, opt.width) * opt.height > 100_000) return false;
+const IntegralMaskTopology = struct {
+    tree: [5]u16,
+    head: u16,
+    target: u16,
+    shapes: [8]u16,
+    count: usize,
+};
+
+fn integralMaskTopology(doc: dom.Document) ?IntegralMaskTopology {
     var tree: [5]u16 = undefined;
     const tags = [_][]const u8{ "html", "body", "svg", "defs", "mask" };
     var n: usize = 0;
@@ -14492,29 +14522,53 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
     for (doc.nodes, 0..) |node, i| {
         if (node.kind == .text) {
             if (dom.trim(node.value).len != 0 and
-                (if (node.parent) |p| !isAny(doc.nodes[p].value, &.{ "style", "title" }) else true)) return false;
+                (if (node.parent) |p| !isAny(doc.nodes[p].value, &.{ "style", "title" }) else true)) return null;
             continue;
         }
         if (node.kind != .element) continue;
         if (dom.eq(node.value, "head")) {
-            if (head != null or n != 1 or node.parent != tree[0]) return false;
+            if (head != null or n != 1 or node.parent != tree[0]) return null;
             head = @intCast(i);
         } else if (isAny(node.value, &.{ "style", "link", "meta", "title" })) {
-            if (head == null or node.parent != head) return false;
+            if (head == null or node.parent != head) return null;
         } else if (n < tags.len) {
-            if (!dom.eq(node.value, tags[n]) or node.parent != (if (n == 0) @as(?u16, null) else tree[n - 1])) return false;
+            if (!dom.eq(node.value, tags[n]) or node.parent != (if (n == 0) @as(?u16, null) else tree[n - 1])) return null;
             tree[n] = @intCast(i);
             n += 1;
         } else {
-            if (!dom.eq(node.value, "rect") or target != null) return false;
+            if (!dom.eq(node.value, "rect") or target != null) return null;
             if (node.parent == tree[4] and count < shapes.len) {
                 shapes[count] = @intCast(i); count += 1;
             } else if (node.parent == tree[2]) {
                 target = @intCast(i);
-            } else return false;
+            } else return null;
         }
     }
-    if (n != tags.len or target == null or count == 0) return false;
+    if (n != tags.len or target == null or count == 0) return null;
+    return .{ .tree = tree, .head = head orelse return null, .target = target.?, .shapes = shapes, .count = count };
+}
+
+fn maskInlineOwner(doc: dom.Document, indexes: []const NodeInfo) ?svg_mask_inline.Witness {
+    const topology = integralMaskTopology(doc) orelse return null;
+    if (!integralMaskHeadIsInert(doc, indexes, topology.head)) return null;
+    const owner = topology.tree[4];
+    const item = indexes[owner];
+    if (item.attrs.hidden) return null;
+    const raw = item.attrs.style orelse return null;
+    const mode = svg_mask_inline.parse(raw) catch return null;
+    return .{ .node = owner, .raw = raw, .mode = mode };
+}
+
+noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
+    sheet: *const cascade.Program, opt: layout.Options, out: *Frame, owned_inline: ?svg_mask_inline.Witness) !bool
+{
+    if (opt.scroll_y != 0 or @as(u64, opt.width) * opt.height > 100_000) return false;
+    const topology = integralMaskTopology(doc) orelse return false;
+    const tree = topology.tree;
+    const count = topology.count;
+    if (owned_inline) |w| {
+        if (w.node != tree[4] or !w.isExactSlice(indexes[w.node].attrs.style orelse return false)) return false;
+    }
     // Every style subject in the owned topology is independently computed.
     // In particular, arbitrary CSS fill overrides on mask children aren't dropped.
     var ancestors: [5]cascade.Element = undefined;
@@ -14536,8 +14590,9 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
                     host_view = true;
                 } else return false;
             }
-        } else resource = try maskAttrs(e.attributes, true, false);
-        states[i] = try proveMaskComputed(alloc, arena, sheet, indexes, idx, ancestors[0..i], if (i == 0) .{} else states[i-1]);
+        } else resource = try maskAttrs(e.attributes, true, false, if (owned_inline) |w| w.raw else null);
+        states[i] = try proveMaskComputed(alloc, arena, sheet, indexes, idx, ancestors[0..i], if (i == 0) .{} else states[i-1],
+            i == 4 and owned_inline != null);
         var clean = states[i].style;
         try checkTableTypography(&clean);
         if (i == 0) root = states[0];
@@ -14559,7 +14614,7 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
         ancestors[0]=e;
     }
     if (!host_view or host.width != 24*64 or host.height != 24*64 or !resource.user_mask or !resource.user_contents) return false;
-    const head_node = head orelse return false;
+    const head_node = topology.head;
     if (!integralMaskHeadIsInert(doc, indexes, head_node)) return false;
     try peelMetadata(alloc, arena, doc, indexes, sheet, tree[0], head_node, root);
     const id = resource.id orelse return false;
@@ -14570,14 +14625,14 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
     }
     const src_parent = ancestors[0..5];
     const dst_parent = ancestors[2..5];
-    const dst_node = target.?;
+    const dst_node = topology.target;
     const dest = try rectMaskSubject(alloc, arena, sheet, indexes, dst_node, dst_parent, states[2], true);
     if (!std.mem.eql(u8, dest.link orelse return false, id) or (dest.ink orelse return false).r != 255) return false;
-    var paint: SvgIntegralMaskPaint = .{ .mode = resource.mode orelse return false,
+    var paint: SvgIntegralMaskPaint = .{ .mode = if (owned_inline) |w| w.mode else resource.mode orelse return false,
         .host_origin = .{ .x = std.math.cast(u16,@divExact(host.x,64)) orelse return false, .y = std.math.cast(u16,@divExact(host.y,64)) orelse return false },
         .mask_region = try resource.boxValue(), .target = try dest.boxValue(), .count = count,
     };
-    for (shapes[0..count], 0..) |idx, i| {
+    for (topology.shapes[0..count], 0..) |idx, i| {
         const p = try rectMaskSubject(alloc, arena, sheet, indexes, idx, src_parent, states[4], false);
         paint.shapes[i] = .{ .box = try p.boxValue(), .gray = (p.ink orelse return false).r };
     }
@@ -14614,20 +14669,23 @@ noinline fn rectMaskSubject(alloc: std.mem.Allocator, arena: std.mem.Allocator, 
     indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, target: bool) !MaskAttrs
 {
     const e=indexes[idx].element orelse return error.UnprovedIntegralSvgMask;
-    const computed=try proveMaskComputed(alloc,arena,sheet,indexes,idx,parents,state);
+    const computed=try proveMaskComputed(alloc,arena,sheet,indexes,idx,parents,state,false);
     var clean=computed.style;
     try checkTableTypography(&clean);
     if (!std.meta.eql(clean,cascade.Style{})) return error.UnprovedIntegralSvgMask;
-    return maskAttrs(e.attributes,false,target);
+    return maskAttrs(e.attributes,false,target,null);
 }
 
 noinline fn proveMaskComputed(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program,
-    indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed) !cascade.Computed
+    indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, entire_inline_is_owned: bool) !cascade.Computed
 {
     const item=indexes[idx];
     if (item.attrs.hidden) return error.UnprovedIntegralSvgMask;
     const e=item.element orelse return error.UnprovedIntegralSvgMask;
-    const computed=try sheet.computeResolvedWithScratchForRender(e,parents,item.attrs.style,state,arena,alloc);
+    // Precisely the parsed owned family was consumed by the native mask mode.
+    // Keep the actual e.attributes, including style, visible to selectors.
+    const inline_for_generic = if (entire_inline_is_owned) null else item.attrs.style;
+    const computed=try sheet.computeResolvedWithScratchForRender(e,parents,inline_for_generic,state,arena,alloc);
     const generated=try observeGenerated(sheet,e,parents,computed,alloc);
     if (computed.background_color_paint != null or generated.active() or generated.first_letter != null) return error.UnprovedIntegralSvgMask;
     return computed;
@@ -15346,6 +15404,198 @@ fn stepWriteParagraph(out: *Frame, slot: usize, rect: StepRect, fonts: *const St
         break;
     } else return error.UnprovedStepsSource;
 }
+/// Passive two-SVG header control. This closed producer exercises the same
+/// owners that a code-cell formatter must publish, without accepting input
+/// actions or throwing away the authored zero-opacity icon.
+noinline fn standalonePassiveClipboard(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, provider: TextMetricsProvider, out: *Frame) !bool {
+    if (opt.scroll_y != 0 or doc.nodes.len > 40) return false;
+    const tags = [_][]const u8{ "html", "head", "style", "body", "div", "div", "button", "div", "svg", "path", "svg", "path" };
+    const parents = [_]?usize{ null, 0, 1, 0, 3, 4, 4, 6, 7, 8, 7, 10 };
+    var ids: [tags.len]u16 = undefined;
+    var next: usize = 0;
+    var label: ?[]const u8 = null;
+    var title = false;
+    for (doc.nodes, 0..) |node, id| {
+        if (node.kind == .text) {
+            if (next >= 3 and node.parent == ids[2]) continue;
+            if (next == 6 and node.parent == ids[5] and label == null and dom.trim(node.value).len != 0) {
+                label = node.value;
+                continue;
+            }
+            if (dom.trim(node.value).len != 0) return false;
+            continue;
+        }
+        if (next == tags.len or !dom.eq(node.value, tags[next]) or
+            node.parent != (if (parents[next]) |p| @as(?u16, ids[p]) else null)) return false;
+        if (indexes[id].attrs.hidden) return false;
+        const element = indexes[id].element orelse return false;
+        for (element.attributes) |attr| {
+            if (next == 6 and dom.eq(attr.name, "title") and !title and dom.trim(attr.value).len > 0) {
+                title = true;
+                continue;
+            }
+            if (next >= 8 and (if (next % 2 == 0)
+                isAny(attr.name, &.{ "viewBox", "stroke-width", "xmlns" })
+            else
+                isAny(attr.name, &.{ "d", "stroke-linecap", "stroke-linejoin" }))) continue;
+            if (!isAny(attr.name, &.{ "style", "class", "id" })) return false;
+        }
+        ids[next] = @intCast(id);
+        next += 1;
+    }
+    if (next != tags.len or !title or label == null) return false;
+    const reject = error.UnprovedPassiveClipboardStyle;
+    var css: [tags.len]cascade.Computed = undefined;
+    for (ids, 0..) |id, i| {
+        var pseudo: GeneratedBoxes = .{};
+        const parent: cascade.Computed = if (parents[i]) |p| css[p] else .{};
+        css[i] = try compute(sheet, doc, indexes, id, parent, arena, alloc, .none, &pseudo, null);
+        if (pseudo.active() or pseudo.first_letter != null or css[i].background_color_paint != null) return reject;
+        if (i == 1 or i == 2) {
+            // The UA metadata is nonrendering, but an explicit display or
+            // any unresolved author paint/layout declaration can change it.
+            var metadata = css[i].style;
+            if (metadata.display != null and metadata.display.? != .none) return reject;
+            metadata.display = null;
+            if (!std.meta.eql(metadata, cascade.Style{})) return reject;
+        }
+        if (css[i].style.color == null) css[i].style.color = parent.style.color orelse cascade.systemRgb(.canvas_text, .light);
+    }
+    try badgeNeutralStyle(css[0].style);
+    var body = css[3].style;
+    if (body.margin_top == null or body.margin_bottom == null or !zeroRowMargins(body)) return reject;
+    const canvas = body.background_color orelse return reject;
+    body.background_color = null;
+    body.margin_top = null;
+    body.margin_bottom = null;
+    body.margin_left = null;
+    body.margin_right = null;
+    try badgeNeutralStyle(body);
+
+    var head = css[4].style;
+    const w = head.width orelse return reject;
+    const top = head.margin_top orelse return reject;
+    if (head.position != .relative or w != .px or w.px <= 56 or w.px > opt.width or
+        top != .px or top.px < 4 or top.px > layout.max_viewport_axis or @as(u32,@intCast(top.px)) + 28 > opt.height) return reject;
+    const plate = head.background_color orelse return reject;
+    head.position = null;
+    head.width = null;
+    head.margin_top = null;
+    head.background_color = null;
+    try badgeNeutralStyle(head);
+    var text_style = css[5].style;
+    if (!takeStepPadding(&text_style, 2, 12, 6, 12) or !compatibleUsedStepLine(css[5], 20)) return reject;
+    try badgeNeutralStyle(text_style);
+
+    var button = css[6].style;
+    if (button.position != .absolute or button.display != .flex or button.align_items != .center or button.justify_content != .center or
+        button.top == null or button.top.? != .px or button.top.?.px != -4 or button.right == null or button.right.? != .px or button.right.?.px != 0 or
+        button.z_index == null or button.z_index.? != .level or button.z_index.?.level <= 0 or
+        !stepDimension(button.width, 32) or fixedHeight(button.height) != 32 or !zeroIntrinsicPadding(button) or hasPhysicalBorder(button) or
+        (button.borders == null and button.border_width == null) or button.padding_top == null or button.padding_right == null or
+        button.padding_bottom == null or button.padding_left == null or button.background_color == null or button.background_color.?.a != 0 or
+        button.appearance != .none)
+        return reject;
+    const z = button.z_index.?.level;
+    button.position = null;
+    button.display = null;
+    button.align_items = null;
+    button.justify_content = null;
+    button.top = null;
+    button.right = null;
+    button.z_index = null;
+    button.width = null;
+    button.height = null;
+    button.padding_top = null;
+    button.padding_right = null;
+    button.padding_bottom = null;
+    button.padding_left = null;
+    button.border_width = null;
+    button.border_color = null;
+    button.borders = null;
+    button.background_color = null;
+    button.appearance = null;
+    try badgeNeutralStyle(button);
+
+    var carrier = css[7].style;
+    if (carrier.display != .grid or !stepDimension(carrier.width, 16) or fixedHeight(carrier.height) != 16) return reject;
+    carrier.display = null;
+    carrier.width = null;
+    carrier.height = null;
+    try badgeNeutralStyle(carrier);
+
+    var cards: [2]*const svg_shapes.Picture = undefined;
+    var visible: ?usize = null;
+    for ([_]usize{ 8, 10 }, &cards, 0..) |i, *picture, j| {
+        var svg = css[i].style;
+        if (!clipboardFirstLine(svg.grid_column_start) or !clipboardFirstLine(svg.grid_row_start) or
+            (if (svg.fill) |fill| fill != .none else true) or (if (svg.stroke) |stroke| stroke != .current_color else true) or
+            ((svg.opacity orelse 1) != 1 and svg.opacity != 0)) return reject;
+        var view_box = false;
+        var width_attr = false;
+        for (indexes[ids[i]].element.?.attributes) |attr| {
+            if (dom.eq(attr.name, "viewBox")) {
+                if (view_box) return reject;
+                view_box = true;
+            }
+            if (dom.eq(attr.name, "stroke-width")) {
+                if (width_attr or (try cascade.SvgStrokeWidth.parse(attr.value)).scalar != 1) return reject;
+                width_attr = true;
+            }
+        }
+        if (!view_box or (!width_attr and svg.stroke_width == null)) return reject;
+        if ((svg.opacity orelse 1) == 1) {
+            if (visible != null) return reject;
+            visible = j;
+        }
+        svg.grid_column_start = null;
+        svg.grid_row_start = null;
+        svg.fill = null;
+        svg.stroke = null;
+        if (svg.stroke_width) |sw| if (sw.scalar != 1) return reject;
+        svg.stroke_width = null;
+        svg.opacity = null;
+        try badgeNeutralStyle(svg);
+        // Both paths (even the nonpainting one) must be fully admitted.
+        picture.* = try attachBlockSvgPictureWithFill(arena, alloc, doc, indexes, ids[i], css[i],
+            css[6].style.color, sheet, .{ .x = 0, .y = 0, .width = 16, .height = 16 });
+        if (!std.meta.eql(picture.*.view_box, svg_shapes.Band{ .x=0,.y=0,.width=16,.height=16 }) or picture.*.count != 1)
+            return reject;
+        const path = picture.*.items()[0];
+        if (path.oval != null or path.paint.a != 0 or path.stroke == null or path.stroke.?.width != 1 or path.stroke.?.ink.a == 0) return reject;
+    }
+    const shown = visible orelse return reject;
+
+    const y: u32 = @as(u32,@intCast(top.px)) * 64;
+    const right = w.px * 64;
+    const button_box: StepRect = .{ right - 32 * 64, y - 4 * 64, 32 * 64, 32 * 64 };
+    const icon: StepRect = .{ button_box[0] + 8 * 64, button_box[1] + 8 * 64, 16 * 64, 16 * 64 };
+    const title_box: StepRect = .{ 0, y, right, 28 * 64 };
+    const fonts = StepFonts{ .provider = provider, .anchor = css[5], .body = css[5], .code = css[5] };
+    const tw = fonts.width(css[5], label.?) orelse return error.UnprovedStepsTypography;
+    if (tw + 12 * 64 > button_box[0]) return reject;
+    stepFrameBox(out, 0, ids[4], title_box, plate);
+    stepFrameBox(out, 1, ids[5], title_box, null);
+    stepFrameBox(out, 2, ids[6], button_box, null);
+    stepFrameBox(out, 3, ids[7], icon, null);
+    for ([_]usize{ 8, 10 }, 0..) |source, j| {
+        stepFrameBox(out, 4 + j, ids[source], icon, null);
+        out.boxes[4 + j].geometry.precise = .{ .y_64 = icon[1], .height_64 = icon[3] };
+        out.boxes[4 + j].paint_order = z;
+        out.boxes[4 + j].hidden_box_paint = j != shown;
+    }
+    out.canvas_color = canvas;
+    out.result = .{ .boxes_written = 6, .lines_written = 0, .document_height = layout.ceilPx(y + 28 * 64) };
+    try stepWriteLeaf(out, 1, title_box, css[5], label.?, &fonts, 12 * 64, 2 * 64);
+    try out.appendSvg(4 + shown, cards[shown], false);
+    out.svg_graphics[4 + shown].?.exact_block_viewport = true;
+    return true;
+}
+
+fn clipboardFirstLine(v: ?cascade.Grid.Line) bool {
+    return if (v) |line| line == .line and line.line == 1 else false;
+}
+
 noinline fn standaloneInterruptedBadge(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, provider: TextMetricsProvider, out: *Frame) !bool {
     if (doc.nodes.len > 40 or opt.width > layout.max_viewport_axis or opt.height > layout.max_viewport_axis) return false;
     const expected = [_][]const u8{ "html", "head", "style", "body", "div", "div", "div", "div", "div", "div" };

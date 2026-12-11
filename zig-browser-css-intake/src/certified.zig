@@ -4,6 +4,7 @@ const std = @import("std");
 const cascade = @import("cascade");
 const layer = @import("layer_plan.zig");
 const reach = @import("selector_reach.zig");
+const svg_mask_inline = @import("svg_mask_inline.zig");
 
 pub const Index = reach.Index;
 pub const Kind = reach.Kind;
@@ -180,6 +181,10 @@ pub const RetainedOffset = struct { flat_offset: usize, compiled_offset: ?usize 
 /// caller provided with an exact flat rule boundary are consumed once;
 /// proved absent/invalid rules do not get compiled offsets.
 pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile) ![]const u8 {
+    return projectLayeredWithOwnedInline(allocator, scratch_backing, source, style_attributes, proof_index, receipt, layers, selector_profile, offsets, css_profile, null);
+}
+
+pub fn projectLayeredWithOwnedInline(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, owned_mask: ?svg_mask_inline.Witness) ![]const u8 {
     var index = proof_index;
     if (selector_profile != .chromium_158_linux_headless_stock) {
         index.stock_chromium_datetime_hosts_absent = false;
@@ -201,6 +206,11 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
     receipt.programmatic_positive_terminal_hover_absent = index.programmatic_positive_terminal_hover_absent;
     receipt.initial_focus_absent = index.initial_focus_absent;
 
+    if (owned_mask != null and svg_mask_inline.stylesheetCompetitionPossible(source)) {
+        receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "UnprovedInlineMaskStylesheetCompetition" };
+        return error.UncertifiedStylesheet;
+    }
+
     // Include the full normalized stylesheet (all rule values, including
     // custom property references) and every inline style, not just winners.
     const refs = try allocator.alloc([]const u8, style_attributes.len + 1);
@@ -219,10 +229,22 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             return error.UncertifiedStylesheet;
         }
     }
-    for (style_attributes) |raw| (if (css_profile.certifiedLinked()) cascade.checkCertifiedCaptureInline(raw, css_profile.archiveEscapes()) else cascade.checkInline(raw)) catch |err| {
-        receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
-        return error.UncertifiedStylesheet;
-    };
+    var checked_owner = false;
+    for (style_attributes) |raw| {
+        if (owned_mask) |owned| {
+            if (owned.isExactSlice(raw)) {
+                const actual_mode = svg_mask_inline.parse(raw) catch return error.UncertifiedStylesheet;
+                if (actual_mode != owned.mode or checked_owner) return error.UncertifiedStylesheet;
+                checked_owner = true;
+                continue;
+            }
+        }
+        (if (css_profile.certifiedLinked()) cascade.checkCertifiedCaptureInline(raw, css_profile.archiveEscapes()) else cascade.checkInline(raw)) catch |err| {
+            receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
+            return error.UncertifiedStylesheet;
+        };
+    }
+    if (owned_mask != null and !checked_owner) return error.UncertifiedStylesheet;
 
     const out = try allocator.alloc(u8, source.len);
     errdefer allocator.free(out);
@@ -1401,4 +1423,31 @@ test "a closed quoted escape remains held unless the complete declaration-only r
             a, a, bad, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked,
         ));
     }
+}
+
+test "owned SVG inline mask authenticates its unique slice and holds competing rules" {
+    const Always = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const token: u8 = 0;
+    const index: Index = .{ .ctx = &token, .contains = Always.contains };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var actual: [15]u8 = "mask-type:alpha".*;
+    var copy = actual;
+    const witness: svg_mask_inline.Witness = .{ .node = 5, .raw = &actual, .mode = .alpha };
+    const css = "svg{width:24px}";
+    var receipt: Receipt = .{};
+    try std.testing.expectEqualStrings(css, try projectLayeredWithOwnedInline(allocator, allocator, css, &.{&actual}, index, &receipt, null, .portable, null, .linked, witness));
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(allocator, allocator, css, &.{&actual}, index, &receipt, null, .portable, null, .linked));
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOwnedInline(allocator, allocator, css, &.{&copy}, index, &receipt, null, .portable, null, .linked, witness));
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOwnedInline(allocator, allocator, css, &.{ &actual, &actual }, index, &receipt, null, .portable, null, .linked, witness));
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOwnedInline(allocator, allocator, "mask{all:inherit!important}", &.{&actual}, index, &receipt, null, .portable, null, .linked, witness));
 }
