@@ -1,0 +1,24 @@
+{
+  "plain": {
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ]
+  },
+  "stock": {
+    "exit": 1,
+    "bytes": 0,
+    "stderr": "Archive stock fallback catalog: 13 of 13 exact unavailable descriptors\nCSS admission refused: normalized rule 0, byte 0: UnsupportedProperty\nzig-styled-browser: UncertifiedStylesheet\n",
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ]
+  }
+}

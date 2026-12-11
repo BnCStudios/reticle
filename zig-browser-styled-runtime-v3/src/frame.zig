@@ -398,6 +398,7 @@ const PaintInput = struct {
 
 fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
     const input = try PaintInput.borrow(page);
+    try certifyDottedFrames(page, input.boxes, options);
     const clip = [4]f32{ 0, 0, float(options.width), float(options.height) };
 
     var actions: [layout.max_blocks]Action = undefined;
@@ -432,6 +433,13 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             page.backdrops.count != 0 or options.scroll_y != 0 or page.local_polygon != null or page.calibrated_peel != null)
             return error.UnprovedSvgRectScope;
         try addEvent(&events, allocator, 0, .{ .svg_rect2 = scope });
+        decorated = true;
+    }
+    if (page.svg_integral_mask) |*mask| {
+        if (page.result.boxes_written != 0 or page.result.lines_written != 0 or page.body_paint != null or
+            page.backdrops.count != 0 or options.scroll_y != 0 or page.local_polygon != null or
+            page.calibrated_peel != null or page.calibrated_svg_rect != null) return error.UnprovedIntegralSvgMask;
+        try addEvent(&events, allocator, 0, .{ .integral_svg_mask = mask });
         decorated = true;
     }
     var paint_indices: [layout.max_blocks]usize = undefined;
@@ -976,7 +984,7 @@ fn verifyBackdropBarrier(item: intake.StyledBox, options: layout.Options, canvas
 const PaintPoint = struct { x: i64, y: i64 };
 const PaintEdge = struct { width: u32, color: [4]f32, style: cascade.BorderStyle = .solid, current_color: bool = false };
 const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };
-const PatternRect = struct { x: i64, y: i64, w: i64, h: i64, color: [4]f32 };
+const PatternRect = struct { x: i64, y: i64, w: i64, h: i64, color: [4]f32, dotted: bool = false };
 const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, color: [4]f32 };
 const SvgPaint = struct {
     graphic: intake.SvgGraphic,
@@ -1003,6 +1011,7 @@ const PaintMaterial = union(enum) {
     local_polygon: *const intake.LocalPolygonPaint,
     peel10: *const intake.CalibratedPeelPaint,
     svg_rect2: *const intake.SvgRectSource.Scope,
+    integral_svg_mask: *const intake.SvgIntegralMaskPaint,
     conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
     underline: Underline,
@@ -1466,6 +1475,66 @@ fn rectangleSide(rect: OutlineRect, side: usize) [2]PaintPoint {
     return .{ corners[side], corners[(side + 1) % 4] };
 }
 
+fn certifyDottedFrames(page: *const intake.Frame, boxes: []const intake.StyledBox, options: layout.Options) !void {
+    for (boxes, 0..) |item, i| {
+        const edges = item.border_edges orelse continue;
+        const sides = [_]intake.BorderEdge{ edges.top, edges.right, edges.bottom, edges.left };
+        var dotted = false;
+        for (sides) |edge| dotted = dotted or (edge.width != 0 and edge.style == .dotted);
+        if (!dotted) continue;
+        const box = item.geometry;
+        const visible = box.visible orelse return error.UnsupportedDottedBorderScope;
+        if (options.scroll_y != 0 or page.backdrops.count != 0 or page.local_polygon != null or
+            box.line_count != 0 or box.actionable or box.continuations != null or box.precise != null or
+            box.visible_precise != null or box.horizontal != null or !std.meta.eql(box.rect, visible) or
+            @as(u64, box.rect.x) + box.rect.width > options.width or @as(u64, box.rect.y) + box.rect.height > options.height or
+            item.source_node == 0 or item.programmatic_viewport_fixed or item.rounded_svg_text_owner != null or
+            item.control or item.intrinsic_overlay or item.hidden_box_paint or item.native_plate != null or
+            item.control_group != null or item.opacity != 1 or item.outline != null or item.inset_shadow != null or
+            item.exterior_shadow != null or item.border_image != null or item.background_clip != .border_box or
+            item.orthogonal_overlay != null or item.inline_bands != null or item.column_rule != null or
+            !cascade.PaintRadius.squareAll(item.radii) or page.svg_graphics[i] != null or page.background_svgs[i] != null)
+            return error.UnsupportedDottedBorderScope;
+        try checkDottedEdges(.{ .x0 = @as(i64, box.rect.x) * 64, .y0 = @as(i64, box.rect.y) * 64,
+            .x1 = (@as(i64, box.rect.x) + box.rect.width) * 64, .y1 = (@as(i64, box.rect.y) + box.rect.height) * 64 },
+            .{ paintEdge(sides[0]), paintEdge(sides[1]), paintEdge(sides[2]), paintEdge(sides[3]) });
+    }
+}
+
+fn checkDottedEdges(box: OutlineRect, edges: [4]PaintEdge) !void {
+    const w = box.x1 - box.x0;
+    const h = box.y1 - box.y0;
+    if (@mod(box.x0, 64) != 0 or @mod(box.y0, 64) != 0 or @mod(w, 64) != 0 or @mod(h, 64) != 0 or
+        w < 14 * 64 or w > 41 * 64 or h < 14 * 64 or h > 41 * 64)
+        return error.UnsupportedDottedBorderScope;
+    for (edges) |edge| {
+        if (edge.width != 1 or edge.style != .dotted or edge.color[3] != 1 or !std.meta.eql(edge.color, edges[0].color))
+            return error.UnsupportedDottedBorderScope;
+    }
+}
+
+fn dotAt(position: usize, outer_length: usize) bool {
+    return position == 0 or position % 2 != outer_length % 2;
+}
+
+fn paintDottedFrame(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: OutlineRect, edges: [4]PaintEdge) !void {
+    try checkDottedEdges(box, edges);
+    const w: usize = @intCast(@divExact(box.x1 - box.x0, 64));
+    const h: usize = @intCast(@divExact(box.y1 - box.y0, 64));
+    const color = edges[0].color;
+    for (0..w) |x| if (dotAt(x, w)) {
+        const draw = box.x0 + @as(i64, @intCast(x)) * 64;
+        try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = draw, .y = box.y0, .w = 64, .h = 64, .color = color, .dotted = true } });
+        try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = draw, .y = box.y1 - 64, .w = 64, .h = 64, .color = color, .dotted = true } });
+    };
+    // Horizontal strips own every corner. Never emit that coverage twice.
+    for (1..h - 1) |y| if (dotAt(y, h)) {
+        const draw = box.y0 + @as(i64, @intCast(y)) * 64;
+        try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = box.x0, .y = draw, .w = 64, .h = 64, .color = color, .dotted = true } });
+        try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = box.x1 - 64, .y = draw, .w = 64, .h = 64, .color = color, .dotted = true } });
+    };
+}
+
 fn paintDashedFrame(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: OutlineRect, edges: [4]PaintEdge) !void {
     const unit: i64 = 64;
     const wide = box.x1 - box.x0;
@@ -1548,6 +1617,8 @@ fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.
     const r = x1 - @as(i64, edges[1].width) * 64;
     const t = y0 + @as(i64, edges[0].width) * 64;
     const b = y1 - @as(i64, edges[2].width) * 64;
+    for (edges) |edge| if (edge.width > 0 and edge.style == .dotted)
+        return paintDottedFrame(events, allocator, index, .{ .x0 = x0, .x1 = x1, .y0 = y0, .y1 = y1 }, edges);
     for (edges) |edge| {
         if (edge.width > 0 and edge.style == .dashed)
             return paintDashedFrame(events, allocator, index, .{ .x0 = x0, .x1 = x1, .y0 = y0, .y1 = y1 }, edges);
@@ -2019,6 +2090,7 @@ fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_can
                     if (intersectsInk(box,rect)) return error.UnprovedNativePlate;
                 },
                 .pattern_rect => |p| {
+                    if (p.dotted) return error.UnprovedNativePlate;
                     const rect = boundedInkRect(deviceOffset(p.x)-1,deviceOffset(p.y)-1,deviceOffset(p.w)+2,deviceOffset(p.h)+2) orelse return error.UnprovedNativePlate;
                     if (intersectsInk(box,rect)) return error.UnprovedNativePlate;
                 },
@@ -2029,7 +2101,7 @@ fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_can
                 },
                 .ordered_plate => |p| if (intersectsInk(box,p.bounds)) return error.UnprovedNativePlate,
                 // A standalone tiled gradient is not an authenticated ordered plate prefix.
-                .diagonal_linear, .repeat_diagonal, .local_polygon, .peel10, .svg_rect2 => return error.UnprovedNativePlate,
+                .diagonal_linear, .repeat_diagonal, .local_polygon, .peel10, .svg_rect2, .integral_svg_mask => return error.UnprovedNativePlate,
                 else => return error.UnprovedNativePlate,
             }
         }
@@ -2216,6 +2288,29 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll(b64);
                     try w.writeAll("\"/>\n");
                 },
+                .integral_svg_mask => |mask| {
+                    if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1) return error.UnprovedIntegralSvgMask;
+                    const backdrop: [3]u8 = .{
+                        @intFromFloat(@round(canvas[0] * 255)), @intFromFloat(@round(canvas[1] * 255)), @intFromFloat(@round(canvas[2] * 255)),
+                    };
+                    const tile = try intake.SvgIntegralMask.render(.{
+                        .scope = .{ .matched_unique_local_resource = true, .integral_unit_host_identity = true,
+                            .user_space_units_on_mask_and_contents = true, .rectangular_hidden_overflow = true,
+                            .plain_srgb_opaque_white_consumer_over_opaque_canvas = true },
+                        .mode = mask.mode, .host_origin = mask.host_origin,
+                        .viewport_width = std.math.cast(u16, options.width) orelse return error.UnprovedIntegralSvgMask,
+                        .viewport_height = std.math.cast(u16, options.height) orelse return error.UnprovedIntegralSvgMask,
+                        .canvas = backdrop, .mask_region = mask.mask_region, .target = mask.target, .shapes_in_paint_order = mask.shapes[0..mask.count],
+                    });
+                    const png = try conic_png.encodePeelRgb(allocator, &tile.pixels, 24, 24);
+                    defer allocator.free(png);
+                    const enc = std.base64.standard.Encoder;
+                    const b64 = try allocator.alloc(u8, enc.calcSize(png.len));
+                    defer allocator.free(b64);
+                    _ = enc.encode(b64, png);
+                    try w.print("<image data-kind=\"native-integral-svg-mask\" x=\"{d}\" y=\"{d}\" width=\"24\" height=\"24\" href=\"data:image/png;base64,{s}\"/>\n",
+                        .{ tile.origin.x, tile.origin.y, b64 });
+                },
                 .svg_rect2 => |scope| {
                     if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1) return error.UnprovedSvgRectScope;
                     const backdrop: [3]u8 = .{ @intFromFloat(@round(canvas[0] * 255)), @intFromFloat(@round(canvas[1] * 255)), @intFromFloat(@round(canvas[2] * 255)) };
@@ -2376,7 +2471,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     });
                 },
                 .pattern_rect => |r| {
-                    try w.writeAll("<rect data-kind=\"dashed-border\" x=\"");
+                    try w.writeAll(if (r.dotted) "<rect data-kind=\"dotted-border\" x=\"" else "<rect data-kind=\"dashed-border\" x=\"");
                     try writePoint64(w, r.x);
                     try w.writeAll("\" y=\"");
                     try writePoint64(w, r.y);

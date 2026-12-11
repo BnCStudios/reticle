@@ -12,6 +12,15 @@ const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
 const panel_order = @import("panel_order.zig");
 const svg_shapes = @import("svg_symbols.zig");
+pub const SvgIntegralMask = @import("svg_integral_mask.zig");
+pub const SvgIntegralMaskPaint = struct {
+    mode: SvgIntegralMask.Mode,
+    host_origin: SvgIntegralMask.Origin,
+    mask_region: SvgIntegralMask.Box,
+    target: SvgIntegralMask.Box,
+    shapes: [8]SvgIntegralMask.Shape = undefined,
+    count: usize = 0,
+};
 pub const SvgSymbols = svg_shapes;
 pub const SvgRectSource = @import("svg_rect_source.zig");
 pub const SvgPathCoverage = @import("svg_path_coverage.zig");
@@ -480,6 +489,7 @@ pub const Frame = struct {
     local_polygon: ?LocalPolygonPaint = null,
     calibrated_peel: ?CalibratedPeelPaint = null,
     calibrated_svg_rect: ?SvgRectSource.Scope = null,
+    svg_integral_mask: ?SvgIntegralMaskPaint = null,
     card_decorations: [32]CardDecoration = undefined,
     card_decoration_count: u8 = 0,
     card_rasters: [4]CardRaster = undefined,
@@ -7643,6 +7653,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     defer if (container_stage) |stage| allocator.destroy(stage);
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
         prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
+        std.ascii.findIgnoreCase(source, "maskUnits") != null and
+        try bindIntegralSvgMask(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next))
+    {
+        transferRenderFrame(out, next);
+        return;
+    }
+    if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
+        prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         (std.ascii.findIgnoreCase(compiler_source, "drop-shadow(") != null or std.ascii.findIgnoreCase(source, "drop-shadow(") != null) and
         (try bindSvgRectShadow(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next) or
             try bindCalibratedPeel(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next)))
@@ -14035,6 +14053,211 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
 
 // The filter enum carries no implicit paint permission. This explicit
 // profile owns exactly one nested absolute leaf and both different clips.
+const MaskAttrs = struct {
+    box: [4]?i16 = @splat(null),
+    ink: ?cascade.Color = null,
+    link: ?[]const u8 = null,
+    id: ?[]const u8 = null,
+    mode: ?SvgIntegralMask.Mode = null,
+    user_mask: bool = false,
+    user_contents: bool = false,
+
+    fn boxValue(v: MaskAttrs) !SvgIntegralMask.Box {
+        return .{ .x = v.box[0] orelse return error.UnprovedIntegralSvgMask, .y = v.box[1] orelse return error.UnprovedIntegralSvgMask,
+            .width = std.math.cast(u16, v.box[2] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask,
+            .height = std.math.cast(u16, v.box[3] orelse return error.UnprovedIntegralSvgMask) orelse return error.UnprovedIntegralSvgMask };
+    }
+};
+fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool) !MaskAttrs {
+    var out: MaskAttrs = .{};
+    for (attrs) |attribute| {
+        for ([_][]const u8{ "x", "y", "width", "height" }, 0..) |name, j| {
+            if (!dom.eq(attribute.name, name)) continue;
+            if (out.box[j] != null or attribute.value.len == 0) return error.UnprovedIntegralSvgMask;
+            const digits = if (attribute.value[0] == '-' or attribute.value[0] == '+') attribute.value[1..] else attribute.value;
+            if (digits.len == 0) return error.UnprovedIntegralSvgMask;
+            for (digits) |c| if (!std.ascii.isDigit(c)) return error.UnprovedIntegralSvgMask;
+            out.box[j] = std.fmt.parseInt(i16, attribute.value, 10) catch return error.UnprovedIntegralSvgMask;
+            break;
+        } else if (is_mask and dom.eq(attribute.name, "id") and out.id == null) {
+            if (attribute.value.len < 1 or attribute.value.len > 32) return error.UnprovedIntegralSvgMask;
+            for (attribute.value) |c| if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_') return error.UnprovedIntegralSvgMask;
+            out.id = attribute.value;
+        } else if (is_mask and dom.eq(attribute.name, "mask-type") and out.mode == null) {
+            out.mode = std.meta.stringToEnum(SvgIntegralMask.Mode, attribute.value) orelse return error.UnprovedIntegralSvgMask;
+        } else if (is_mask and (dom.eq(attribute.name, "maskUnits") or dom.eq(attribute.name, "maskunits")) and dom.eq(attribute.value, "userSpaceOnUse") and !out.user_mask) {
+            out.user_mask = true;
+        } else if (is_mask and (dom.eq(attribute.name, "maskContentUnits") or dom.eq(attribute.name, "maskcontentunits")) and dom.eq(attribute.value, "userSpaceOnUse") and !out.user_contents) {
+            out.user_contents = true;
+        } else if (!is_mask and dom.eq(attribute.name, "fill") and out.ink == null) {
+            if (!dom.eq(attribute.value, "white") and !dom.eq(attribute.value, "black") and
+                !std.mem.startsWith(u8, attribute.value, "rgb(")) return error.UnprovedIntegralSvgMask;
+            const rgb = cascade.ColorCSSOM.paintSolidBackground(attribute.value, .{}) orelse return error.UnprovedIntegralSvgMask;
+            if (rgb[0] != rgb[1] or rgb[1] != rgb[2] or rgb[3] != 255) return error.UnprovedIntegralSvgMask;
+            out.ink = .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = rgb[3] };
+        } else if (is_target and dom.eq(attribute.name, "mask") and out.link == null) {
+            if (!std.mem.startsWith(u8, attribute.value, "url(#") or !std.mem.endsWith(u8, attribute.value, ")")) return error.UnprovedIntegralSvgMask;
+            out.link = attribute.value[5..attribute.value.len - 1];
+        } else return error.UnprovedIntegralSvgMask;
+    }
+    return out;
+}
+
+noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
+    sheet: *const cascade.Program, opt: layout.Options, out: *Frame) !bool
+{
+    if (opt.scroll_y != 0 or @as(u64, opt.width) * opt.height > 100_000) return false;
+    var tree: [5]u16 = undefined;
+    const tags = [_][]const u8{ "html", "body", "svg", "defs", "mask" };
+    var n: usize = 0;
+    var head: ?u16 = null;
+    var target: ?u16 = null;
+    var shapes: [8]u16 = undefined;
+    var count: usize = 0;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind == .text) {
+            if (dom.trim(node.value).len != 0 and
+                (if (node.parent) |p| !isAny(doc.nodes[p].value, &.{ "style", "title" }) else true)) return false;
+            continue;
+        }
+        if (node.kind != .element) continue;
+        if (dom.eq(node.value, "head")) {
+            if (head != null or n != 1 or node.parent != tree[0]) return false;
+            head = @intCast(i);
+        } else if (isAny(node.value, &.{ "style", "link", "meta", "title" })) {
+            if (head == null or node.parent != head) return false;
+        } else if (n < tags.len) {
+            if (!dom.eq(node.value, tags[n]) or node.parent != (if (n == 0) @as(?u16, null) else tree[n - 1])) return false;
+            tree[n] = @intCast(i);
+            n += 1;
+        } else {
+            if (!dom.eq(node.value, "rect") or target != null) return false;
+            if (node.parent == tree[4] and count < shapes.len) {
+                shapes[count] = @intCast(i); count += 1;
+            } else if (node.parent == tree[2]) {
+                target = @intCast(i);
+            } else return false;
+        }
+    }
+    if (n != tags.len or target == null or count == 0) return false;
+    // Every style subject in the owned topology is independently computed.
+    // In particular, arbitrary CSS fill overrides on mask children aren't dropped.
+    var ancestors: [5]cascade.Element = undefined;
+    const states = try alloc.alloc(cascade.Computed, 5);
+    defer alloc.free(states);
+    var host_view = false;
+    var root: cascade.Computed = .{};
+    var canvas: cascade.Color = undefined;
+    var host: cascade.PeelComposition.Rect64 = undefined;
+    var resource: MaskAttrs = undefined;
+    for (tree, 0..) |idx, i| {
+        const e = indexes[idx].element orelse return false;
+        if (i < 4) {
+            for (e.attributes) |attribute| {
+                if (i < 3 and dom.eq(attribute.name, "style")) continue;
+                if (i == 2 and (dom.eq(attribute.name, "viewBox") or dom.eq(attribute.name, "viewbox")) and !host_view) {
+                    const b = try svg_shapes.viewBox(attribute.value);
+                    if (b.x != 0 or b.y != 0 or b.width != 24 or b.height != 24) return false;
+                    host_view = true;
+                } else return false;
+            }
+        } else resource = try maskAttrs(e.attributes, true, false);
+        states[i] = try proveMaskComputed(alloc, arena, sheet, indexes, idx, ancestors[0..i], if (i == 0) .{} else states[i-1]);
+        var clean = states[i].style;
+        try checkTableTypography(&clean);
+        if (i == 0) root = states[0];
+        if (i == 1) {
+            for ([_]@TypeOf(clean.margin_left){ clean.margin_left, clean.margin_right, clean.margin_top, clean.margin_bottom }) |m|
+                if (m == null or try tableMargin(m) != 0) return false;
+            clean.margin_left=null; clean.margin_right=null; clean.margin_top=null; clean.margin_bottom=null;
+            canvas = clean.background_color orelse return false;
+            if (canvas.a != 255) return false;
+            clean.background_color = null;
+        }
+        if (i == 2) {
+            if (!(peelOverflow(&clean, .hidden) orelse return false)) return false;
+            host = try peelRect(&clean, .{ .x=0,.y=0,.width=opt.width*64,.height=opt.height*64 }, opt);
+        }
+        if (!std.meta.eql(clean, cascade.Style{})) return false;
+        var j=i;
+        while(j>0):(j-=1) ancestors[j]=ancestors[j-1];
+        ancestors[0]=e;
+    }
+    if (!host_view or host.width != 24*64 or host.height != 24*64 or !resource.user_mask or !resource.user_contents) return false;
+    const head_node = head orelse return false;
+    if (!integralMaskHeadIsInert(doc, indexes, head_node)) return false;
+    try peelMetadata(alloc, arena, doc, indexes, sheet, tree[0], head_node, root);
+    const id = resource.id orelse return false;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind != .element or i == tree[4]) continue;
+        const item = indexes[i].element orelse continue;
+        for (item.attributes) |attribute| if (dom.eq(attribute.name, "id") and std.mem.eql(u8, attribute.value, id)) return false;
+    }
+    const src_parent = ancestors[0..5];
+    const dst_parent = ancestors[2..5];
+    const dst_node = target.?;
+    const dest = try rectMaskSubject(alloc, arena, sheet, indexes, dst_node, dst_parent, states[2], true);
+    if (!std.mem.eql(u8, dest.link orelse return false, id) or (dest.ink orelse return false).r != 255) return false;
+    var paint: SvgIntegralMaskPaint = .{ .mode = resource.mode orelse return false,
+        .host_origin = .{ .x = std.math.cast(u16,@divExact(host.x,64)) orelse return false, .y = std.math.cast(u16,@divExact(host.y,64)) orelse return false },
+        .mask_region = try resource.boxValue(), .target = try dest.boxValue(), .count = count,
+    };
+    for (shapes[0..count], 0..) |idx, i| {
+        const p = try rectMaskSubject(alloc, arena, sheet, indexes, idx, src_parent, states[4], false);
+        paint.shapes[i] = .{ .box = try p.boxValue(), .gray = (p.ink orelse return false).r };
+    }
+    out.canvas_color=canvas;
+    out.body_geometry=.{.x=0,.y=0,.width=opt.width,.height=0};
+    out.result.document_height=opt.height;
+    out.svg_integral_mask=paint;
+    return true;
+}
+
+
+// Do not ignore arbitrary document/head metadata. This initial standalone
+// lane admits plain inline style/title and an optional UTF-8 declaration,
+// but no linked or active metadata, hidden attributes, or foreign children.
+fn integralMaskHeadIsInert(doc: dom.Document, indexes: []const NodeInfo, head: u16) bool {
+    const hd = indexes[head].element orelse return false;
+    if (hd.attributes.len != 0 or indexes[head].attrs.hidden) return false;
+    var charset = false;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind != .element or node.parent != head) continue;
+        const item = indexes[i];
+        const e = item.element orelse return false;
+        if (item.attrs.hidden) return false;
+        if (dom.eq(node.value, "meta")) {
+            if (charset or e.attributes.len != 1 or !dom.eq(e.attributes[0].name, "charset") or
+                !dom.eq(e.attributes[0].value, "utf-8")) return false;
+            charset = true;
+        } else if (!isAny(node.value, &.{ "style", "title" }) or e.attributes.len != 0) return false;
+    }
+    return true;
+}
+
+noinline fn rectMaskSubject(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program,
+    indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, target: bool) !MaskAttrs
+{
+    const e=indexes[idx].element orelse return error.UnprovedIntegralSvgMask;
+    const computed=try proveMaskComputed(alloc,arena,sheet,indexes,idx,parents,state);
+    var clean=computed.style;
+    try checkTableTypography(&clean);
+    if (!std.meta.eql(clean,cascade.Style{})) return error.UnprovedIntegralSvgMask;
+    return maskAttrs(e.attributes,false,target);
+}
+
+noinline fn proveMaskComputed(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program,
+    indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed) !cascade.Computed
+{
+    const item=indexes[idx];
+    if (item.attrs.hidden) return error.UnprovedIntegralSvgMask;
+    const e=item.element orelse return error.UnprovedIntegralSvgMask;
+    const computed=try sheet.computeResolvedWithScratchForRender(e,parents,item.attrs.style,state,arena,alloc);
+    const generated=try observeGenerated(sheet,e,parents,computed,alloc);
+    if (computed.background_color_paint != null or generated.active() or generated.first_letter != null) return error.UnprovedIntegralSvgMask;
+    return computed;
+}
+
 noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
     sheet: *const cascade.Program, opt: layout.Options, out: *Frame) !bool
 {

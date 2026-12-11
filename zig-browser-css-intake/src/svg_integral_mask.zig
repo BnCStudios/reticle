@@ -1,0 +1,95 @@
+//! Detached bounded authored integral SVG mask compositor. Receives typed
+//! resource ownership and resolved user-space geometry, never DOM markup.
+//! It does not grant CSS admission or approximate rings, filters or AA.
+const std = @import("std");
+pub const Error = error{UnsupportedIntegralSvgMask};
+pub const Mode = enum { luminance, alpha };
+pub const side: usize = 24;
+pub const Color = [3]u8;
+pub const Origin = struct { x: u16, y: u16 };
+pub const Box = struct {
+    x: i16,
+    y: i16,
+    width: u16,
+    height: u16,
+
+    fn right(b: Box) i32 {
+        return @as(i32, b.x) + b.width;
+    }
+    fn bottom(b: Box) i32 {
+        return @as(i32, b.y) + b.height;
+    }
+    fn supported(b: Box) bool {
+        return b.x >= -32 and b.y >= -32 and b.width != 0 and b.height != 0 and
+            right(b) <= 56 and bottom(b) <= 56;
+    }
+    fn contains(b: Box, x: i32, y: i32) bool {
+        return x >= b.x and y >= b.y and x < right(b) and y < bottom(b);
+    }
+};
+pub const Shape = struct {
+    box: Box,
+    // An *opaque* sRGB gray draw (including black which is NOT transparent).
+    gray: u8,
+};
+pub const OwnedScope = struct {
+    matched_unique_local_resource: bool,
+    integral_unit_host_identity: bool,
+    user_space_units_on_mask_and_contents: bool,
+    rectangular_hidden_overflow: bool,
+    plain_srgb_opaque_white_consumer_over_opaque_canvas: bool,
+};
+pub const Input = struct {
+    scope: OwnedScope,
+    mode: Mode,
+    host_origin: Origin,
+    viewport_width: u16,
+    viewport_height: u16,
+    canvas: Color,
+    mask_region: Box,
+    target: Box,
+    // DOM painter order: later opaque mask draws replace earlier draws
+    // before map-to-luminance, not max coverage, not a union of white.
+    shapes_in_paint_order: []const Shape,
+};
+pub const Tile = struct {
+    origin: Origin,
+    pixels: [side * side]Color,
+};
+
+pub fn render(v: Input) Error!Tile {
+    if (!v.scope.matched_unique_local_resource or !v.scope.integral_unit_host_identity or
+        !v.scope.user_space_units_on_mask_and_contents or !v.scope.rectangular_hidden_overflow or
+        !v.scope.plain_srgb_opaque_white_consumer_over_opaque_canvas or
+        v.viewport_width > 4096 or v.viewport_height > 4096 or
+        @as(u32, v.host_origin.x) + side > v.viewport_width or @as(u32, v.host_origin.y) + side > v.viewport_height or
+        !v.mask_region.supported() or !v.target.supported() or
+        v.shapes_in_paint_order.len == 0 or v.shapes_in_paint_order.len > 8)
+        return error.UnsupportedIntegralSvgMask;
+    for (v.shapes_in_paint_order) |q| if (!q.box.supported()) return error.UnsupportedIntegralSvgMask;
+
+    var out: Tile = .{ .origin = v.host_origin, .pixels = undefined };
+    // Source shape, explicit mask region, consumer coverage and the outer
+    // SVG host are independent. Intersections commute only for this
+    // binary, integer geometric subset and with no neighborhood effects.
+    for (0..side) |j| for (0..side) |i| {
+        const x: i32 = @intCast(i);
+        const y: i32 = @intCast(j);
+        var amount: u8 = 0;
+        if (v.mask_region.contains(x, y) and v.target.contains(x, y)) {
+            var n = v.shapes_in_paint_order.len;
+            while (n > 0) {
+                n -= 1;
+                const q = v.shapes_in_paint_order[n];
+                if (q.box.contains(x, y)) {
+                    amount = if (v.mode == .alpha) 255 else q.gray;
+                    break;
+                }
+            }
+        }
+        var color: Color = undefined;
+        for (v.canvas, 0..) |b, k| color[k] = amount + @as(u8, @intCast((@as(u32, b) * (256 - @as(u32, amount))) >> 8));
+        out.pixels[j * side + i] = color;
+    };
+    return out;
+}

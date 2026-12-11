@@ -8208,8 +8208,16 @@ test "borders keep contextual color and style certainty separate from legacy sym
     try std.testing.expectEqual(@as(u4, 0), reverted.borders.?.style_explicit_mask);
 }
 
-test "border unsupported styles and subpixel geometry are never silently painted" {
-    try std.testing.expectError(error.UnsupportedValue, checkInline("border:1px dotted"));
+test "border dot and dash styles stay distinct and unsupported edges fail closed" {
+    // Dotted is now a real typed style. The painter still owns shape
+    // admission and must not convert it into a solid or dashed edge.
+    const dotted = try parse("hr{border:1px dotted #123456}");
+    const dot_style = try dotted.compute(.{ .tag = "hr" });
+    for (dot_style.borders.?.edges) |edge|
+        try std.testing.expectEqual(BorderEdge{ .width = 1, .style = .dotted, .color = .{ .rgb = .{ .r = 0x12, .g = 0x34, .b = 0x56 } } }, edge);
+    // Wavy is not a supported border line style; duplicates also refuse.
+    try std.testing.expectError(error.UnsupportedValue, checkInline("border:1px wavy"));
+    try std.testing.expectError(error.UnsupportedValue, checkInline("border:1px dotted solid"));
     const dashed = try parse("hr{border:1px dashed}");
     const dash_style = try dashed.compute(.{ .tag = "hr" });
     try std.testing.expectEqual(BorderEdge{ .width = 1, .style = .dashed }, dash_style.borders.?.get(.top));
