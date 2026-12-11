@@ -1,0 +1,9 @@
+1/8 pixelated-test.test.native pixelated samples match Chromium independently snapped cover and percent fixtures...OK
+2/8 pixelated-test.test.rounded clips and opaque source scope refuse unsampled edge and foreign bounds...OK
+3/8 indexed_png.test.indexed draw reconstructs all row filters, split IDAT and partial palette alpha...OK
+4/8 indexed_png.test.a CRC-valid source with an invalid palette index cannot publish a partial image...OK
+5/8 indexed_png.test.opaque RGB uses three-byte neighbors for all five filters without changing indexed admission...OK
+6/8 background_geometry.test.original compact cover crops without moving the source phase...OK
+7/8 background_geometry.test.original desktop explicit size right position and rounded ownership remain separate...OK
+8/8 background_geometry.test.percent input cannot borrow an unresolved owner or divide by an empty basis...OK
+All 8 tests passed.

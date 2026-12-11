@@ -48,7 +48,7 @@ fn boxKind(name: []const u8) ?Box {
     }
     return null;
 }
-pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, border_color, gap_paint_rule, overflow, grid, text_decoration, text_emphasis };
+pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, border_color, gap_paint_rule, overflow, grid, grid_tracks, text_decoration, text_emphasis };
 fn borderColorScope(name: []const u8) ?Scope {
     if (eq(name, "border-color")) return .whole;
     if (word(name, "border-block-color border-inline-color") != null) return .pair;
@@ -63,6 +63,10 @@ pub fn borderColorShorthand(name: []const u8) bool {
     };
 }
 
+pub fn isGridTemplateTrack(name: []const u8) bool {
+    return word(name, "grid-template-columns grid-template-rows") != null;
+}
+
 pub fn stateGroup(name: []const u8) ?StateGroup {
     if (borderColorScope(name) != null) return .border_color;
     if (V.isGapPaintRule(name)) return .gap_paint_rule;
@@ -73,6 +77,7 @@ pub fn stateGroup(name: []const u8) ?StateGroup {
     if (radiusProperty(name)) return .border_radius;
     if (word(name, "overflow overflow-x overflow-y overflow-inline overflow-block") != null) return .overflow;
     if (V.gridPlacementName(name)) return .grid;
+    if (isGridTemplateTrack(name)) return .grid_tracks;
     if (boxKind(name)) |b| return switch (b.group) {
         .margin => .box_margin,
         .padding => .box_padding,
@@ -137,6 +142,7 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (isGridTemplateTrack(name)) return .{ .initial = "none" };
     if (borderColorShorthand(name)) return .{ .initial = "currentcolor" };
     if (eq(name, "outline")) return .{ .initial = "0px none currentcolor" };
     if (eq(name, "outline-width")) return .{ .initial = "3px" };
@@ -786,7 +792,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (!V.gridPlacementName(name) and std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings content quotes list-style-image") == null) return error.Unsupported;
     if (eq(name, "animation-iteration-count")) return V.animationIterationCount(raw, c);
     if (eq(name, "-webkit-line-clamp")) return intValue(raw, c, "none", 1);
-    if (word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
+    if (isGridTemplateTrack(name) or word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
     if (word(name, "box-shadow text-shadow") != null) return V.computedShadows(raw, eq(name, "box-shadow"), c, false);
     if (eq(name, "border-spacing")) return V.computedTableSpacing(raw, c);
     if (eq(name, "text-fit")) return V.computedTextFit(raw, c);

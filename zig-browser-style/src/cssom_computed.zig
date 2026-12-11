@@ -578,6 +578,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const active_shadow = isShadowName(prop.name);
     const active_emphasis = same(prop.name, "text-emphasis");
     const active_border_color = Extra.borderColorShorthand(prop.name);
+    const non_grid_tracks = Extra.isGridTemplateTrack(prop.name);
     const physical_inset = word(prop.name, "top right bottom left") != null;
     const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
     // These evaluators share finite typed math and can resolve cqw
@@ -615,6 +616,11 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             if (word(prop.name, "rule-width row-rule-width column-rule-width") != null and
                 word(d.property, "row-rule-style column-rule-style") != null and path.nodeFor(d.selector).? + 1 == path.count and
                 word(d.value, "solid dotted dashed double groove ridge inset outset") != null) continue;
+            // A non-grid's serialized computed tracks do not use its
+            // rectangular size or the opposite track declaration.
+            if (non_grid_tracks and (Extra.isGridTemplateTrack(d.property) or
+                (path.nodeFor(d.selector).? + 1 == path.count and
+                    word(d.property, "display width height") != null))) continue;
             if (same(d.property, "writing-mode") and (same(d.value, "horizontal-tb") or
                 ((active_emphasis or same(prop.name, "text-emphasis-style")) and word(d.value, "vertical-lr vertical-rl") != null))) continue;
             if (same(d.property, "direction") and same(d.value, "ltr")) continue;
@@ -632,6 +638,16 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             if (physical_inset and same(d.property, "position") and same(input(d.value), "static")) continue;
             if (same(prop.name, "z-index") and same(d.property, "position") and word(d.value, "static relative absolute fixed sticky") != null) continue;
             return error.Unsupported;
+        }
+    }
+    if (non_grid_tracks) {
+        // Genuine grid boxes expose resolved used track sizes. That needs
+        // exact layout/provenance, so this branch must never serialize a
+        // computed-but-unused track list as if it were measured.
+        const target = path.count - 1;
+        if (winning(ctx, path, target, "display", null)) |decl| {
+            if (word(input(decl), "block inline inline-block flow-root none contents") == null)
+                return error.Unsupported;
         }
     }
     const font = property("font-size").?;
@@ -1285,4 +1301,27 @@ test "explicit border color inheritance defers currentcolor but does not inherit
     try check("border-color", "inherit", context, "rgb(0, 128, 0) rgb(255, 255, 0)");
     try check("border-color", "unset", context, "rgb(0, 128, 0)");
     try check("border-color", "initial", context, "rgb(0, 128, 0)");
+}
+
+test "computed tracks on non-grid nodes preserve symbolic structure and local lengths" {
+    const ctx: Context = .{ .setup = &.{
+        .{ .selector = "#target", .property = "display", .value = "block" },
+        .{ .selector = "#target", .property = "height", .value = "17px" },
+        .{ .selector = "#target", .property = "font-size", .value = "12px" },
+    }, .inline_history = &.{
+        .{ .property = "grid-template-rows", .value = "1px" },
+        .{ .property = "grid-template-columns", .value = "1px 2px" },
+    } };
+    try check("grid-template-columns", "[a] 2em repeat(auto-fill, [Name] 50%) [q] 3px", ctx, "[a] 24px repeat(auto-fill, [Name] 50%) [q] 3px");
+    try check("grid-template-rows", "repeat(1, [A B] 20% 2em)", ctx, "repeat(1, [A B] 20% 24px)");
+    try check("grid-template-rows", "initial", ctx, "none");
+    try std.testing.expectEqual(.invalid, computed("grid-template-columns", "repeat(auto-fill, auto)", ctx).status);
+    try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "subgrid [a]", ctx).status);
+    try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "10px", .{ .setup = &.{
+        .{ .selector = "#target", .property = "display", .value = "grid" },
+        .{ .selector = "#target", .property = "width", .value = "50px" },
+    } }).status);
+    try std.testing.expectEqual(.unsupported, computed("grid-template-columns", "10px", .{
+        .inline_history = &.{.{ .property = "grid-template", .value = "1px / 2px" }},
+    }).status);
 }

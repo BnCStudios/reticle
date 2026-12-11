@@ -1,0 +1,6166 @@
+{
+  "baseline_sha256": "38846e9c85db7a0e7b8260212c59df9e381e2053da0c8980aac754054198e8cc",
+  "candidate_sha256": "5e604dcc892b5a65932aed32d97145b6170036377487f0f65446bf7b88b65a1a",
+  "rows": [
+    {
+      "property": "border-top-color",
+      "value": "currentcolor",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "initial",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "inherit",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "unset",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "transparent",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "red",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0.5 0)",
+        "computed_roundtrip": "color(srgb 0.5 0.5 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 1 0)",
+        "computed_roundtrip": "color(srgb 0 1 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "light-dark(red, blue)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "not-a-color",
+      "context": {},
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "var(--unknown)",
+      "context": {},
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-top-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "currentcolor",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "initial",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "inherit",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "unset",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "transparent",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "red",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0.5 0)",
+        "computed_roundtrip": "color(srgb 0.5 0.5 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 1 0)",
+        "computed_roundtrip": "color(srgb 0 1 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "light-dark(red, blue)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "not-a-color",
+      "context": {},
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "var(--unknown)",
+      "context": {},
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-right-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "currentcolor",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "initial",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "inherit",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "unset",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "transparent",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "red",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0.5 0)",
+        "computed_roundtrip": "color(srgb 0.5 0.5 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 1 0)",
+        "computed_roundtrip": "color(srgb 0 1 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "light-dark(red, blue)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "not-a-color",
+      "context": {},
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "var(--unknown)",
+      "context": {},
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-bottom-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "currentcolor",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "initial",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "inherit",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "unset",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "transparent",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "red",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0.5 0)",
+        "computed_roundtrip": "color(srgb 0.5 0.5 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 1 0)",
+        "computed_roundtrip": "color(srgb 0 1 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "light-dark(red, blue)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "not-a-color",
+      "context": {},
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "var(--unknown)",
+      "context": {},
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-left-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "currentcolor",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "initial",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "inherit",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "unset",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "transparent",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "red",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0.5 0)",
+        "computed_roundtrip": "color(srgb 0.5 0.5 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 1 0)",
+        "computed_roundtrip": "color(srgb 0 1 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "light-dark(red, blue)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "not-a-color",
+      "context": {},
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "var(--unknown)",
+      "context": {},
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-start-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "currentcolor",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "initial",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "inherit",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "unset",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "transparent",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "red",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0.5 0)",
+        "computed_roundtrip": "color(srgb 0.5 0.5 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 1 0)",
+        "computed_roundtrip": "color(srgb 0 1 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "light-dark(red, blue)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "not-a-color",
+      "context": {},
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "var(--unknown)",
+      "context": {},
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-block-end-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "currentcolor",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "initial",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "inherit",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "unset",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "transparent",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "red",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0.5 0)",
+        "computed_roundtrip": "color(srgb 0.5 0.5 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 1 0)",
+        "computed_roundtrip": "color(srgb 0 1 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "light-dark(red, blue)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "not-a-color",
+      "context": {},
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "var(--unknown)",
+      "context": {},
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-start-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "currentcolor",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "currentcolor",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "initial",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "initial",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "inherit",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "inherit",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "unset",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 255, 0)",
+        "computed_roundtrip": "rgb(0, 255, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "unset",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 0)",
+        "computed_roundtrip": "rgb(0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "transparent",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "transparent",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(0, 0, 0, 0)",
+        "computed_roundtrip": "rgba(0, 0, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "red",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "red",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgba(6, 56, 106, .7)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "rgba(6, 56, 106, 0.7)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0.5 0)",
+        "computed_roundtrip": "color(srgb 0.5 0.5 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "color-mix(in srgb, currentcolor, red)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0.5 0 0)",
+        "computed_roundtrip": "color(srgb 0.5 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "color(display-p3 1 .2 .3)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(display-p3 1 0.2 0.3)",
+        "computed_roundtrip": "color(display-p3 1 0.2 0.3)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 1 0)",
+        "computed_roundtrip": "color(srgb 0 1 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgb(from currentcolor r g b)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "color(srgb 0 0 0)",
+        "computed_roundtrip": "color(srgb 0 0 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "rgb(300 -5 80 / 50%)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgba(255, 0, 80, 0.5)",
+        "computed_roundtrip": "rgba(255, 0, 80, 0.5)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "light-dark(red, blue)",
+      "context": {},
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(255, 0, 0)",
+        "computed_roundtrip": "rgb(255, 0, 0)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "light-dark(red, blue)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "not-a-color",
+      "context": {},
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "not-a-color",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "var(--unknown)",
+      "context": {},
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color",
+            "value": "lime"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    },
+    {
+      "property": "border-inline-end-color",
+      "value": "var(--unknown)",
+      "context": {
+        "setup": [
+          {
+            "selector": "#target",
+            "property": "color-scheme",
+            "value": "dark"
+          }
+        ]
+      },
+      "baseline": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true
+    }
+  ]
+}

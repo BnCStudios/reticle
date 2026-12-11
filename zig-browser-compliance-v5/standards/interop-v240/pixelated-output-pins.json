@@ -1,0 +1,18 @@
+{
+  "cover-light.rgb": {
+    "sha256": "fd14a3de6e8e92264cbd7359ec60e26c16ff7d2b5cdaf3861d2ed25e2d474490",
+    "samples": 7245
+  },
+  "cover-dark.rgb": {
+    "sha256": "58e7fe574e95a8ffd98c5b4bd56b67ebdce06e8e2b9633d56f804a06e2f79a62",
+    "samples": 7245
+  },
+  "percent-light.rgb": {
+    "sha256": "af32ce07bbb8aa37d47c42d43c14f0c4569b52736c2560d5798efc47a4327273",
+    "samples": 4059
+  },
+  "percent-dark.rgb": {
+    "sha256": "dd2117537e0291d52c1c3facdc3fbc9cae7ce688226dcafb60110ab65e4d21c8",
+    "samples": 4059
+  }
+}
