@@ -66,9 +66,18 @@ pub const PositionedAsciiGlyph = struct {
     draw_pen_65536: u32,
     substitute_glyph: u16 = 0,
 };
+pub const CommandBadgeGlyph = struct {
+    face: FaceMetrics,
+    glyph_id: u16,
+    advance_64: u32,
+    /// Signed source glyph bounds relative to the initial pen and baseline:
+    /// left, top, right, bottom in downward viewport coordinates.
+    ink_64: [4]i32,
+};
 pub const TextMetricsProvider = struct {
     ctx: *const anyopaque,
     resolve: *const fn (*const anyopaque, FontRequest) ?FaceMetrics,
+    position_command_badge: ?*const fn (*const anyopaque, FontRequest) ?CommandBadgeGlyph = null,
     ahem_x_height_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     font_zero_advance_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     position_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
@@ -417,6 +426,7 @@ pub const SvgGraphic = struct {
     view_box: SvgViewport,
     blockified_flex: bool = false,
     exact_block_viewport: bool = false,
+    owned_inline_root_clip: bool = false,
     cover: bool = false,
     start: u8,
     count: u8,
@@ -1912,6 +1922,7 @@ const Plan = struct {
     navigation_href: ?[]const u8 = null,
     clipped_action_name: ?[]const u8 = null,
     svg_picture: ?*const svg_shapes.Picture = null,
+    svg_replaced_column_height_64: ?u32 = null,
     owned_grid_replaced_flex: bool = false,
     grid_responsive_block: ?layout.GridReplacedFlex = null,
     grid_replaced_svg: ?struct { source: u16, fit: layout.GridReplacedFlex } = null,
@@ -5875,6 +5886,21 @@ const DirectSvgFill = struct {
     scratch: std.mem.Allocator,
 };
 
+fn svgFullPercentViewport(attrs: []const cascade.Attribute) bool {
+    var width = false;
+    var height = false;
+    for (attrs) |attr| {
+        if (dom.eq(attr.name, "width")) {
+            if (width or !std.mem.eql(u8, attr.value, "100%")) return false;
+            width = true;
+        } else if (dom.eq(attr.name, "height")) {
+            if (height or !std.mem.eql(u8, attr.value, "100%")) return false;
+            height = true;
+        }
+    }
+    return width and height;
+}
+
 fn attachSvgPictureToMeasuredViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band) !*const svg_shapes.Picture {
     return attachSvgPictureToViewport(allocator, doc, indexes, i, style, initial_color, sheet, viewport, null, false);
 }
@@ -7577,6 +7603,7 @@ const RenderOwnerFrontier = struct {
     responsive_table: ?ResponsiveTable,
     control_group: ?StaticControlGroup,
     icon_control: ?CompoundIconControl,
+    search_plate: ?*OwnedSearchPlate,
     positioned_labels: [2]MeasuredPositionedLabel,
     positioned_label_count: usize,
     fixed_painted_controls: [8]CompoundIconControl,
@@ -7820,6 +7847,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
     frontier.responsive_table = null;
     frontier.control_group = null;
     frontier.icon_control = null;
+    frontier.search_plate = null;
     frontier.positioned_label_count = 0;
     frontier.fixed_painted_count = 0;
     // The same fully measured fixed-row type can enter both phases of a
@@ -9037,6 +9065,73 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const svg_leaf = dom.eq(tag, "svg") and (fixed_stock_interaction or quiet_flex_svg) and
                         overflow_x == overflow_y and (overflow_x == .hidden or
                         (overflow_x == .visible and style.overflow_x == null and style.overflow_y == null));
+                    // Replaced SVG with a definite CSS inline size and
+                    // source-owned auto block dimension. Own a genuine
+                    // flex item even when CSS declares its outer display
+                    // as flex; inner SVG paint is not an HTML flex tree.
+                    if (svg_leaf and fixed_stock_interaction and fixed_capture_attributes and standards_body and receipt != null and
+                        svgFullPercentViewport(element.attributes) and !prefs.navigation_links and options.scroll_y == 0 and container_stage == null and
+                        flex_item and !grid_item and !state.within_flex_item and admitted_flex_owner != null and
+                        node.parent != null and plans[admitted_flex_owner.?].id == @as(u32, node.parent.?) + 1 and
+                        isDirectBodyChild(doc, node.parent.?, frontier.body_index) and
+                        style.width != null and style.width.? == .px and computed.width_authored and
+                        (style.height == null or style.height.? == .auto))
+                    {
+                        const host = plans[admitted_flex_owner.?];
+                        const row = host.flex_row orelse return error.UnsupportedSvgFlexViewport;
+                        if (row.direction != .column or row.wrap or row.wrap_reverse or host.style.height != null or
+                            host.style.min_height != null or host.style.max_height != null or !ordinaryGridHolderPaint(host.style) or
+                            !ordinaryGridHolderPaint(style) or (style.position orelse .static) != .static or
+                            style.z_index != null or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
+                            style.background_color != null or hasBackgroundImage(style) or style.outline_style != null or style.border_image_source != null or
+                            (style.mix_blend_mode orelse .normal) != .normal or
+                            (style.display != .flex and style.display != .block) or
+                            style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+                            style.aspect_ratio != null or (style.align_self != .center and !(style.align_self == null and row.alignment == .center)) or
+                            !isAutoPositionInset(style.left) or !isAutoPositionInset(style.right) or
+                            !isAutoPositionInset(style.top) or !isAutoPositionInset(style.bottom) or
+                            complexMargin(style) or nonPercentMargin(style.margin_left) != 0 or nonPercentMargin(style.margin_right) != 0 or
+                            marginIsNegative(style.margin_top) or marginIsNegative(style.margin_bottom) or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or style.animation_effect == .possible or
+                            (style.flex_grow orelse 0) != 0 or (style.flex_shrink orelse 1) != 1 or
+                            (style.flex_basis orelse .auto) != .auto or (style.order orelse 0) != 0)
+                            return error.UnsupportedSvgFlexViewport;
+                        var view: ?[]const u8 = null;
+                        var percent_axes: u8 = 0;
+                        for (element.attributes) |attr| {
+                            if (dom.eq(attr.name, "viewBox")) {
+                                if (view != null) return error.UnsupportedSvgViewport;
+                                view = attr.value;
+                            } else if (isAny(attr.name, &.{ "width", "height" })) {
+                                if (!std.mem.eql(u8, attr.value, "100%")) return error.UnsupportedSvgViewport;
+                                percent_axes += 1;
+                            } else if (!isAny(attr.name, &.{ "id", "class", "fill", "xmlns", "aria-hidden" })) return error.UnsupportedSvgViewport;
+                        }
+                        if (percent_axes != 2 or style.width.?.px == 0 or style.width.?.px > 512 or css_len == 0)
+                            return error.UnsupportedSvgViewport;
+                        const width = style.width.?.px * layout.subpixels_per_px;
+                        const height = try svg_shapes.boundedViewBoxHeight64(view orelse return error.UnsupportedSvgViewport, width);
+                        const pic = try attachSvgPictureToViewport(proof_storage.allocator(), doc, indexes, i,
+                            style, state.color orelse state.ua_text_color, sheet, .{
+                                .x = 0, .y = 0, .width = @as(f64, @floatFromInt(width)) / 64,
+                                .height = @as(f64, @floatFromInt(height)) / 64,
+                            }, null, true);
+                        // Only the primitive topology independently covered by
+                        // this painter: no path, use, or wide-gamut semantics.
+                        if (pic.items().len == 0 or pic.items().len > 4) return error.UnsupportedSvgFlexViewport;
+                        for (pic.items()) |primitive|
+                            if (primitive.oval == null or primitive.vector_lab != null)
+                                return error.UnsupportedSvgFlexViewport;
+                        style.display = .block;
+                        const own = try addPlan(plans, &frontier.count, i, state, false, style);
+                        plans[own].flex_item = true;
+                        plans[own].admitted_flex_owner = admitted_flex_owner;
+                        plans[own].svg_picture = pic;
+                        plans[own].svg_replaced_column_height_64 = height;
+                        state.paint_clipped = true;
+                        states[i] = state;
+                        continue;
+                    }
                     const rounded_svg_owner = rounded: {
                         if (!svg_leaf or !fixed_stock_interaction or !flex_item or grid_item or presenceUnprovenSvg(style)) break :rounded @as(?usize, null);
                         const owner = admitted_flex_owner orelse break :rounded null;
@@ -9945,6 +10040,27 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :fill false;
                         const parent = admitted_flex_owner orelse break :fill false;
                         break :fill plans[parent].sticky_backdrop_row and node.parent != null and plans[parent].id == node.parent.? + 1;
+                    };
+                    if (fixed_stock_interaction and trusted and prefs.text_metrics.?.position_command_badge!=null and is_flex and !is_grid and flex_item and
+                        !prefs.navigation_links and options.scroll_y==0 and dom.eq(tag,"div") and !generated.active() and generated.first_letter==null and
+                        generated_scope_count==0 and !unproved_direction) if (admitted_flex_owner) |parent| {
+                        if (plans[parent].sticky_fill_row and node.parent!=null and plans[parent].id==node.parent.?+1) {
+                            if (try OwnedSearchPlate.stage(proof_storage.allocator(),allocator,doc,indexes,sheet,implied_shell,i,&computed,prefs.text_metrics.?)) |plate| {
+                                if(frontier.search_plate!=null) return error.UnprovenOwnedSearch;
+                                // The sole complete compound's geometry contributes
+                                // to its actual neutral carrier, not a fake action.
+                                style.display=.block;
+                                style.width=null;
+                                const owner=try addPlan(plans,&frontier.count,i,state,false,style);
+                                plans[owner].flex_item=true;
+                                plans[owner].admitted_flex_owner=parent;
+                                plate.owner=owner;
+                                frontier.search_plate=plate;
+                                state.paint_clipped=true;
+                                states[i]=state;
+                                continue;
+                            }
+                        }
                     };
                     const sticky_intrinsic_member = header: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or position != .static or
@@ -12330,6 +12446,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .owned_auto_column_start = plan.owned_auto_column_start,
             .owned_column_text = plan.owned_column_text,
             .replaced_block_height_64 = if (plan.replaced_block_size) |dims| dims.height_64 else null,
+            .replaced_column_height_64 = plan.svg_replaced_column_height_64,
             .terminal_block_height_64 = plan.terminal_block_height_64,
             .flex_row = plan.flex_row,
             .admitted_flex_owner = plan.admitted_flex_owner,
@@ -12555,6 +12672,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             blocks[group.owner].replaced_line = .{ .width_64 = group.measured.width_64, .height_64 = group.measured.height_64 };
         }
     }
+    if (frontier.search_plate) |plate| blocks[plate.owner].sticky_centered_control=&plate.basis;
     if (frontier.icon_control) |staged| {
         blocks[staged.owner].measured_compound_row = .{ .width_64 = staged.width_64, .height_64 = staged.height_64 };
     }
@@ -12725,6 +12843,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                         placement.level != null or block.flex_row != null or block.content_width == null or block.content_height == null)
                         return error.UnsupportedStickyFlexScope;
                     sticky_flex_owners[i] = parent;
+                } else if (block.sticky_centered_control != null) {
+                    if (!plans[parent].sticky_fill_row or block.text.len!=0 or block.content_width!=null or block.content_height!=null or
+                        plan.navigation_href!=null or placement.position!=.static or placement.level!=null)
+                        return error.UnprovenOwnedSearch;
+                    sticky_flex_owners[i]=parent;
                 } else if (plan.sticky_single_text_child != null or plan.sticky_row_action_text) {
                     if (placement.position != .static or placement.level != null or plan.generated or
                         (if (plan.sticky_row_action_text) plans[parent].sticky_single_text_child != @as(u16, @intCast(plan.id - 1)) or
@@ -13191,7 +13314,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (row.precise != null or !(if (version_row) containsVersionRect(wrapper, row) else containmentRect(wrapper.rect, row.rect))) return error.UnsupportedStickyFlexScope;
         for (sticky_flex_owners[0..frontier.count], geometry[0..frontier.count], plans[0..frontier.count]) |parent, item, member| {
             if (parent != i) continue;
-            const exact_version_width = member.sticky_single_text_child != null or (member.sticky_intrinsic_member and
+            const exact_version_width = (if(frontier.search_plate) |plate| member.id==plans[plate.owner].id else false) or member.sticky_single_text_child != null or (member.sticky_intrinsic_member and
                 for (plans[0..frontier.count], sticky_flex_owners[0..frontier.count]) |child, member_parent| {
                     if (member_parent != null and plans[member_parent.?].id == member.id and child.sticky_single_text_child != null) break true;
                 } else false);
@@ -13892,6 +14015,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const height = if (box.precise) |v| v.height_64 else box.rect.height * layout.subpixels_per_px;
                 if (width != line.width64() or height != line.line_height_64)
                     return error.UnsupportedSvgFlexViewport;
+            } else if (plan.svg_replaced_column_height_64) |h| {
+                const horizontal = box.horizontal orelse return error.UnsupportedSvgFlexViewport;
+                const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+                if (vertical.height_64 != h or horizontal.width_px64 != plan.style.width.?.px * 64 or box.actionable or
+                    options.scroll_y != 0 or box.visible == null or box.continuations != null or
+                    @as(u64, horizontal.x_px64) + horizontal.width_px64 > @as(u64, options.width) * 64 or
+                    @as(u64, vertical.y_64) + vertical.height_64 > @as(u64, options.height) * 64)
+                    return error.UnsupportedSvgFlexViewport;
             } else if (plan.flex_item) {
                 // Extract uses a proved CSS-sized replaced viewport. Do not
                 // rescale a path when independently computed flex shrink/grow
@@ -13904,6 +14035,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 if (width != expected_width or height != expected_height) return error.UnsupportedSvgFlexViewport;
             }
             try next.appendSvg(i, picture, plan.flex_item and plan.inline_svg_line == null);
+            if (plan.svg_replaced_column_height_64 != null)
+                next.svg_graphics[i].?.owned_inline_root_clip = true;
             if (plan.rounded_svg_owner) |owner| {
                 if (owner >= i or plans[owner].rounded_svg_child != plan.id - 1 or !plan.flex_item or
                     plan.inline_svg_line != null or !std.meta.eql(geometry[owner].rect, next.boxes[owner].geometry.rect) or
@@ -13993,6 +14126,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         try table.publish(next, geometry[0..frontier.count], blocks[0..frontier.count], options);
     }
     if (frontier.control_group) |group| try group.publish(next, geometry[group.owner], options);
+    if (frontier.search_plate) |plate| try plate.publish(next,geometry[plate.owner],options,prefs.text_metrics.?);
     if (frontier.icon_control) |staged| try staged.publish(next, geometry[staged.owner], options);
     var fixed_owned_paints: [22]FixedOwnedPaint = undefined;
     var fixed_owned_count: usize = 0;
@@ -17709,6 +17843,299 @@ const MeasuredPositionedLabel = struct {
     }
 };
 
+// Bounded passive search plate under an existing sticky fill row. Collection
+// keeps real CSS/source owners; it never creates an action or a programmatic
+// search field. Unknown paint or topology leaves the original frame untouched.
+const OwnedSearchPlate = struct {
+    owner: usize = 0,
+    basis: layout.CenteredControlBasis,
+    button: u16,
+    icon: u16,
+    shortcut: u16,
+    svg: *const svg_shapes.Picture,
+    icon_w: u32,
+    icon_after: u32,
+    shortcut_after: u32,
+    pads: layout.Insets,
+    label: StaticControlGroup.Member,
+    keys: [3]Key,
+
+    const Key = struct {
+        source: u16,
+        text: []const u8,
+        style: *const cascade.Computed,
+        size: layout.Rect,
+        border: BorderEdges,
+        after: u32,
+        label: ?StaticControlGroup.Member,
+    };
+    const Roster = struct {
+        button: u16, icon: u16, text: u16, shortcut: u16, keys: [3]u16,
+    };
+
+    noinline fn roster(doc: dom.Document, owner: usize) ?Roster {
+        const button = soleInlineGraphicChild(doc, owner, "button") orelse return null;
+        var direct: [3]u16 = undefined;
+        var count: usize = 0;
+        for (doc.nodes[button+1..],button+1..) |n,i| {
+            if (!isDescendant(doc,i,button)) break;
+            if (n.parent != @as(u16,@intCast(button))) continue;
+            if (count == direct.len) return null;
+            direct[count]=@intCast(i);
+            count+=1;
+        }
+        if (count!=3 or doc.nodes[direct[0]].kind!=.element or !dom.eq(doc.nodes[direct[0]].value,"svg") or
+            doc.nodes[direct[1]].kind!=.text or doc.nodes[direct[2]].kind!=.element or !dom.eq(doc.nodes[direct[2]].value,"span")) return null;
+        var keys:[3]u16=undefined;
+        count=0;
+        for (doc.nodes[direct[2]+1..],direct[2]+1..) |n,i| {
+            if (!isDescendant(doc,i,direct[2])) break;
+            if (n.parent != direct[2]) continue;
+            if (count==keys.len or n.kind!=.element or !dom.eq(n.value,"kbd") or
+                i+1>=doc.nodes.len or doc.nodes[i+1].kind!=.text or doc.nodes[i+1].parent!=@as(u16,@intCast(i)) or
+                (i+2<doc.nodes.len and doc.nodes[i+2].parent==@as(u16,@intCast(i)))) return null;
+            keys[count]=@intCast(i);
+            count+=1;
+        }
+        if (count!=3) return null;
+        return .{.button=@intCast(button),.icon=direct[0],.text=direct[1],.shortcut=direct[2],.keys=keys};
+    }
+
+    fn findWidth(style: cascade.Style) !u32 {
+        const w=style.width orelse return error.UnprovenOwnedSearch;
+        if (w!=.px or w.px==0 or w.px>layout.max_viewport_axis) return error.UnprovenOwnedSearch;
+        return w.px;
+    }
+    fn neutralStyle(style: cascade.Style) bool {
+        return rowStyleBase(style) and stickyViewportVisible(style) and !hasBackgroundImage(style) and
+            style.box_shadow==null and style.clip==null and style.clip_path==null and style.z_index==null and
+            style.backdrop_filter==null and style.contain==null and style.isolation==null and
+            (style.background_clip orelse .border_box)==.border_box and
+            (style.text_transform orelse .none)==.none and (style.text_decoration_line orelse .none)==.none and
+            (style.flex_direction orelse .row)==.row and (style.flex_wrap orelse .nowrap)==.nowrap and
+            (style.row_gap orelse 0)==0 and style.flexGridColumnGap()==0 and style.align_self==null and (style.order orelse 0)==0;
+    }
+    fn measureLabel(alloc: std.mem.Allocator, provider: TextMetricsProvider, cs: cascade.Computed, text: []const u8) !StockControlMetrics {
+        if (text.len != 1) return stockControlRun(alloc,provider,cs,text);
+        if (!std.ascii.isAlphanumeric(text[0]) or !usedFontFeatures(cs).isNormal()) return error.UnprovenOwnedSearch;
+        const face=provider.resolve(provider.ctx,.{.family=cs.style.font_family,.font_px=cs.font_px,.weight=weightFor(cs),.text=text}) orelse
+            return error.UnprovenOwnedSearch;
+        const width=face.advances_64[text[0]-' '];
+        if(width==0) return error.UnprovenOwnedSearch;
+        const positions=try alloc.alloc(PositionedAsciiGlyph,1);
+        positions[0]=.{.layout_advance_64=width,.draw_pen_65536=0};
+        return .{.metrics=try measuredControlLine(cs,face),.positions=positions,.width=width};
+    }
+    fn member(source: u16, text: []const u8, run: StockControlMetrics, cs: cascade.Computed, pads: layout.Insets, edges: BorderEdges) !StaticControlGroup.Member {
+        const fg=cs.style.color orelse return error.UnprovenOwnedSearch;
+        if(fg.a!=255 or run.width==0) return error.UnprovenOwnedSearch;
+        return .{.node=source,.label=text,.metrics=run.metrics,.positions=run.positions,
+            .edges=edges,.pads=pads,.radii=cs.style.paintRadii(),.foreground=fg,.background=cs.style.background_color};
+    }
+    fn resolved(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program,
+        shell: ImpliedShell, source: u16, parent: *const cascade.Computed) !cascade.Computed
+    {
+        var generated: GeneratedBoxes=.{};
+        const cs=try compute(sheet,doc,indexes,source,parent.*,alloc,scratch,shell,&generated,null);
+        if (generated.active() or generated.first_letter!=null or indexes[source].attrs.hidden) return error.UnprovenOwnedSearch;
+        return cs;
+    }
+
+    noinline fn stage(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo,
+        sheet: *const cascade.Program, shell: ImpliedShell, owner: usize, cs: *const cascade.Computed, provider: TextMetricsProvider) !?*OwnedSearchPlate
+    {
+        const fields=roster(doc,owner) orelse return null;
+        const style=cs.style;
+        const width_fill=if(style.width) |w| w==.percent and w.percent==100 else false;
+        if (style.display!=.flex or (style.position orelse .static)!=.static or !neutralStyle(style) or
+            style.justify_content!=.center or style.align_items!=.center or style.background_color!=null or
+            style.min_width!=null or style.max_width!=null or style.height!=null or style.min_height!=null or style.max_height!=null or
+            !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
+            (style.flex_grow orelse 0)!=1 or style.flex_basis==null or style.flex_basis.?!=.percent or style.flex_basis.?.percent!=0 or
+            (style.flex_shrink orelse 1)!=(if(width_fill) @as(f64,1) else 0) or (!width_fill and style.width!=null))
+            return null;
+        const button=try resolved(alloc,scratch,doc,indexes,sheet,shell,fields.button,cs);
+        const bs=button.style;
+        const el=indexes[fields.button].element.?;
+        if (el.disabled or !fixedPassiveButtonType(el.attributes)) return error.UnprovenOwnedSearch;
+        for(el.attributes) |attr| if (!isAny(attr.name,&.{"type","class","id"})) return error.UnprovenOwnedSearch;
+        const background=bs.background_color orelse return error.UnprovenOwnedSearch;
+        if (background.a==0 or !neutralStyle(bs) or bs.display!=.flex or bs.box_sizing!=.border_box or
+            bs.position!=.relative or !isAutoPositionInset(bs.left) or !isAutoPositionInset(bs.top) or
+            !isAutoPositionInset(bs.right) or !isAutoPositionInset(bs.bottom) or bs.align_items!=.center or
+            (bs.justify_content orelse .normal)!=.normal or !zeroRowMargins(bs) or hasPhysicalBorder(bs) or
+            bs.min_width!=null or bs.max_width!=null or bs.min_height!=null or bs.max_height!=null or
+            (bs.flex_grow orelse 0)!=0 or (bs.flex_basis orelse .auto)!=.auto or
+            (bs.text_align orelse .start)!=.start or (bs.white_space orelse .normal)!=.normal or
+            (try mapOutline(bs,bs.color))!=null)
+            return error.UnprovenOwnedSearch;
+        const height=fixedHeight(bs.height) orelse return error.UnprovenOwnedSearch;
+        const pads=try rowPadding(bs);
+        const content_width: @FieldType(layout.CenteredControlBasis,"child_inline")=if(width_fill) fill: {
+            const w=bs.width orelse return error.UnprovenOwnedSearch;
+            if(w!=.percent or w.percent!=100) return error.UnprovenOwnedSearch;
+            break :fill .fill;
+        } else .{.definite_px64=(try findWidth(bs))*64};
+        const g=try resolved(alloc,scratch,doc,indexes,sheet,shell,fields.icon,&button);
+        const gs=g.style;
+        if(gs.display==.none or !neutralStyle(gs) or (gs.position orelse .static)!=.static or hasPhysicalBorder(gs) or gs.background_color!=null or
+            gs.hasCornerPaint() or gs.min_width!=null or gs.max_width!=null or gs.min_height!=null or gs.max_height!=null or
+            !zeroIntrinsicPadding(gs) or !zeroFixedMarginsExceptRight(gs) or (gs.flex_shrink orelse 1)!=0)
+            return error.UnprovenOwnedSearch;
+        const iw=if(gs.width!=null) try findWidth(gs) else try ownedSvgEmAttribute(indexes[fields.icon], "width", g.font_px);
+        const ih=if(gs.height!=null) fixedHeight(gs.height) orelse return error.UnprovenOwnedSearch else try ownedSvgEmAttribute(indexes[fields.icon], "height",g.font_px);
+        if(iw==0 or iw!=ih or iw>64) return error.UnprovenOwnedSearch;
+        const shape=try attachSvgPictureToViewport(alloc,doc,indexes,fields.icon,gs,bs.color,sheet,
+            .{.x=0,.y=0,.width=@floatFromInt(iw),.height=@floatFromInt(ih)},null,true);
+        const raw=doc.nodes[fields.text].value;
+        if(raw.len==0 or raw.len>64) return error.UnprovenOwnedSearch;
+        for(raw) |c| if(!std.ascii.isAlphanumeric(c)) return error.UnprovenOwnedSearch;
+        const run=try measureLabel(alloc,provider,button,raw);
+        const shortcut=try resolved(alloc,scratch,doc,indexes,sheet,shell,fields.shortcut,&button);
+        const ss=shortcut.style;
+        if(!neutralStyle(ss) or ss.display!=.flex or (ss.position orelse .static)!=.static or !noUsedSize(ss) or
+            ss.background_color!=null or ss.hasCornerPaint() or hasPhysicalBorder(ss) or !zeroIntrinsicPadding(ss) or
+            ss.margin_left==null or ss.margin_left.?!=.auto or !cascade.MarginLength.isZero(ss.margin_top) or !cascade.MarginLength.isZero(ss.margin_bottom) or
+            (ss.justify_content orelse .normal)!=.normal or (ss.align_items orelse .normal)!=.normal)
+            return error.UnprovenOwnedSearch;
+        const fixed_after=try fixedInlineMargin(ss.margin_right,false);
+        const icon_after=try fixedInlineMargin(gs.margin_right,false);
+        var needed=((pads.left+pads.right)+iw)*64+icon_after+fixed_after+run.width;
+        var keys:[3]Key=undefined;
+        for(fields.keys,&keys,0..) |k,*key,j| {
+            const kc=try alloc.create(cascade.Computed);
+            kc.*=try resolved(alloc,scratch,doc,indexes,sheet,shell,k,&shortcut);
+            var ks=kc.style;
+            if(!neutralStyle(ks) or (ks.display!=.flex and ks.display!=.inline_flex) or ks.box_sizing!=.border_box or
+                (ks.position orelse .static)!=.static or !zeroIntrinsicPadding(ks) or !zeroFixedMarginsExceptRight(ks) or
+                ks.justify_content!=.center or ks.align_items!=.center or ks.min_width!=null or ks.max_width!=null or
+                ks.min_height!=null or ks.max_height!=null or (try mapOutline(ks,ks.color))!=null)
+                return error.UnprovenOwnedSearch;
+            const kw=try findWidth(ks);
+            const kh=fixedHeight(ks.height) orelse return error.UnprovenOwnedSearch;
+            const after=try fixedInlineMargin(ks.margin_right,false);
+            const text=doc.nodes[k+1].value;
+            if (!std.mem.eql(u8,text,([_] []const u8{"⌘","Ctrl","K"})[j])) return error.UnprovenOwnedSearch;
+            if(j==0) {
+                const position=provider.position_command_badge orelse return error.UnprovenOwnedSearch;
+                _=position(provider.ctx,.{.family=ks.font_family,.font_px=kc.font_px,.weight=weightFor(kc.*),.text=text}) orelse return error.UnprovenOwnedSearch;
+            }
+            const edges=resolveBorderEdges(ks.borders orelse return error.UnprovenOwnedSearch,ks.color orelse return error.UnprovenOwnedSearch);
+            const fill=ks.background_color orelse return error.UnprovenOwnedSearch;
+            if(fill.a!=255 or kw>64 or kh>64 or kw==0 or kh==0 or (kw*64+after)>layout.max_viewport_axis*64) return error.UnprovenOwnedSearch;
+            for ([_]@TypeOf(edges.top){edges.top,edges.right,edges.bottom,edges.left}) |edge| {
+                if (edge.style != .solid or edge.width!=edges.top.width or (if(edge.color) |c| c.a!=0 else false)) return error.UnprovenOwnedSearch;
+            }
+            ks.margin_right=null;
+            kc.style=ks;
+            key.*=.{.source=k,.text=text,.style=kc,.size=.{.x=0,.y=0,.width=kw,.height=kh},.border=edges,.after=after,
+                .label=if(j==0) null else try member(k,text,try measureLabel(alloc,provider,kc.*,text),kc.*, .{},edges)};
+            needed+=kw*64+after;
+        }
+        if(keys[0].size.height!=keys[1].size.height or keys[1].size.height!=keys[2].size.height or
+            height < (pads.top+pads.bottom)+@max(iw,keys[0].size.height) or (height-(pads.top+pads.bottom))*64<run.metrics.advanceY())
+            return error.UnprovenOwnedSearch;
+        const measured=try alloc.create(OwnedSearchPlate);
+        measured.*=.{.basis=.{.child=@as(u32,fields.button)+1,.intrinsic_minimum_64=needed,.block_height_64=height*64,.child_inline=content_width},
+            .button=fields.button,.icon=fields.icon,.shortcut=fields.shortcut,.svg=shape,.icon_w=iw,.icon_after=icon_after,.shortcut_after=fixed_after,
+            .pads=pads,.label=try member(fields.button,raw,run,button,pads,.{}),.keys=keys};
+        return measured;
+    }
+
+    noinline fn publish(self: *const OwnedSearchPlate, out: *Frame, marker: layout.Box, options: layout.Options, provider: TextMetricsProvider) !void {
+        if (marker.actionable or marker.line_count!=0 or marker.visible==null or options.scroll_y!=0) return error.UnprovenOwnedSearch;
+        const h=marker.horizontal orelse layout.HorizontalGeometry{.x_px64=marker.rect.x*64,.width_px64=marker.rect.width*64,.content_px64=marker.rect.width*64};
+        const y=marker.precise orelse layout.VerticalGeometry.fromRect(marker.rect);
+        const local=try self.basis.localButton(h.width_px64,y.height_64);
+        const bx=h.x_px64+local.x_64;
+        const by=y.y_64+local.y_64;
+        const ci=(local.height_64-(self.pads.top+self.pads.bottom)*64);
+        const begin=bx+self.pads.left*64;
+        const top=by+self.pads.top*64;
+        const paint=out.boxes[self.owner].paint_order;
+        const exact=layout.HorizontalGeometry{.x_px64=bx,.width_px64=local.width_64,.content_px64=local.width_64};
+        const bounds=exact.project(.{.y_64=by,.height_64=local.height_64});
+        for(out.boxes[0..out.result.boxes_written],0..) |other,j| {
+            if(j<=self.owner or !intersects(other.geometry.rect,bounds)) continue;
+            if(other.geometry.actionable or other.geometry.line_count!=0 or other.background_color!=null or other.border_edges!=null or
+                out.svg_graphics[j]!=null) return error.UnprovenOwnedSearch;
+        }
+        const button=try appendBox(out,self.button,bx,by,local.width_64,local.height_64,paint,options);
+        out.boxes[button].background_color=self.label.background;
+        out.boxes[button].radii=self.label.radii;
+        out.boxes[button].used_padding=self.pads;
+        out.boxes[button].color=self.label.foreground;
+        const ico=try appendBox(out,self.icon,begin,top+(ci-self.icon_w*64)/2,self.icon_w*64,self.icon_w*64,paint,options);
+        try out.appendSvg(ico,self.svg,false);
+        out.svg_graphics[ico].?.exact_block_viewport=true;
+        const label_x=begin+self.icon_w*64+self.icon_after;
+        const label_y=top+(ci-self.label.metrics.advanceY())/2;
+        const baseline=label_y+(try measuredAtomicStrut(self.label.metrics)).above;
+        try appendControlLabel(out,button,@as(u32,self.button)+1,self.label,label_x,label_y,baseline);
+        var key_x=bx+local.width_64-self.pads.right*64-self.shortcut_after;
+        for(self.keys) |key| key_x-=key.size.width*64+key.after;
+        const key_y=top+(ci-self.keys[0].size.height*64)/2;
+        const key_width=bx+local.width_64-self.pads.right*64-self.shortcut_after-key_x;
+        _=try appendBox(out,self.shortcut,key_x,key_y,key_width,self.keys[0].size.height*64,paint,options);
+        for(self.keys) |key| {
+            const w=key.size.width*64;
+            const vh:layout.VerticalGeometry=.{.y_64=key_y,.height_64=key.size.height*64};
+            if(key.label) |label| {
+                const slot=try appendBox(out,key.source,key_x,key_y,w,vh.height_64,paint,options);
+                out.boxes[slot].background_color=label.background;
+                out.boxes[slot].border_edges=label.edges;
+                out.boxes[slot].radii=label.radii;
+                out.boxes[slot].color=label.foreground;
+                var advance:u32=0;
+                for(label.positions) |glyph| advance+=glyph.layout_advance_64;
+                if (advance>w-key.border.left.width*128) return error.UnprovenOwnedSearch;
+                const line_height=label.metrics.advanceY();
+                // The two exact stock ASCII keyboard tokens have an
+                // established terminal face and must fit its full strut ink.
+                if (label.metrics.face.ascent_64+label.metrics.face.descent_64>vh.height_64-key.border.top.width*128)
+                    return error.UnprovenOwnedSearch;
+                const line_y=@as(i64,key_y)+@divFloor(@as(i64,vh.height_64)-line_height,2);
+                if (line_y<0) return error.UnprovenOwnedSearch;
+                try appendControlLabel(out,slot,@as(u32,key.source)+1,label,key_x+(w-advance)/2,@intCast(line_y),
+                    @intCast(line_y+(try measuredAtomicStrut(label.metrics)).above));
+            } else {
+                const slot=out.result.boxes_written;
+                try appendOwnedCommandBadge(out,@as(u32,key.source)+1,"kbd",key.text,key.style,
+                    .{.x_px64=key_x,.width_px64=w,.content_px64=w-key.border.left.width*128},vh,options,provider);
+                out.boxes[slot].paint_order=paint;
+            }
+            key_x+=w+key.after;
+        }
+    }
+
+    fn appendBox(out: *Frame, source: u16, x: u32,y:u32,w:u32,h:u32,paint:i64,options:layout.Options) !usize {
+        const j=out.result.boxes_written;
+        if(j>=out.boxes.len) return error.InputLimit;
+        const box=try RowStage.geometry(.{.x=x,.y=y,.width=w,.height=h},@as(u32,source)+1,false,options,out.result.lines_written);
+        if(@as(u64,x)+w>@as(u64,options.width)*64 or @as(u64,y)+h>@as(u64,options.height)*64) return error.UnprovenOwnedSearch;
+        out.boxes[j]=.{.geometry=box,.source_node=box.id,.color=null,.control=false,.disabled=false,.paint_order=paint,.intrinsic_overlay=true};
+        out.spans[j]=.{};
+        out.result.boxes_written+=1;
+        return j;
+    }
+};
+
+fn zeroFixedMarginsExceptRight(s: cascade.Style) bool {
+    return cascade.MarginLength.isZero(s.margin_left) and cascade.MarginLength.isZero(s.margin_top) and cascade.MarginLength.isZero(s.margin_bottom);
+}
+
+fn ownedSvgEmAttribute(info: NodeInfo, name: []const u8, em: f64) !u32 {
+    for (info.element.?.attributes) |attr| if(dom.eq(attr.name,name)) {
+        const raw=dom.trim(attr.value);
+        if(!std.mem.endsWith(u8,raw,"em")) return error.UnprovenOwnedSearch;
+        const n=std.fmt.parseFloat(f64,raw[0..raw.len-2]) catch return error.UnprovenOwnedSearch;
+        const px=n*em;
+        if(!std.math.isFinite(px) or px<1 or px>64 or px!=@trunc(px)) return error.UnprovenOwnedSearch;
+        return @intFromFloat(px);
+    };
+    return error.UnprovenOwnedSearch;
+}
+
 const CompoundIconControl = struct {
     owner: usize = 0,
     member: StaticControlGroup.Member,
@@ -18015,6 +18442,101 @@ const CompoundIconControl = struct {
         return .{ .x = h.x_px64 + input.x, .y = v.y_64 + input.y, .width = input.width, .height = input.height };
     }
 };
+
+/// Passive source badge compositor. Its caller must establish the actual
+/// monospace KBD source, owner slot and computed style; this function binds
+/// the authored plate to authentic source glyph data before modifying Frame.
+pub noinline fn appendOwnedCommandBadge(out: *Frame, source_id: u32, source_tag: []const u8, source: []const u8, cs: *const cascade.Computed,
+    h: layout.HorizontalGeometry, v: layout.VerticalGeometry, opt: layout.Options, provider: TextMetricsProvider) !void
+{
+    const style = cs.style;
+    if (source_id == 0 or !dom.eq(source_tag,"kbd") or !std.mem.eql(u8, source, "⌘") or style.display != .inline_flex and style.display != .flex or
+        style.align_items != .center or style.justify_content != .center or (style.flex_direction orelse .row) != .row or
+        (style.flex_wrap orelse .nowrap) != .nowrap or (style.position orelse .static) != .static or
+        !rowStyleBase(style) or !zeroIntrinsicPadding(style) or hasBackgroundImage(style) or style.box_shadow != null or
+        style.clip != null or style.clip_path != null or style.z_index != null or style.text_box_trim != null or
+        (style.background_clip orelse .border_box) != .border_box or style.backdrop_filter != null or style.contain != null or
+        (style.outline_style orelse .none) != .none or !stickyViewportVisible(style) or
+        (style.text_decoration_line orelse .none) != .none or (style.text_transform orelse .none) != .none or
+        !usedFontFeatures(cs.*).isNormal() or (style.font_variant_ligatures orelse .normal) != .normal or
+        (style.letter_spacing orelse 0) != 0 or (style.pointer_events orelse .auto) != .auto)
+        return error.UnprovedCommandBadgePlate;
+    const foreground = style.color orelse return error.UnprovedCommandBadgePlate;
+    const background = style.background_color orelse return error.UnprovedCommandBadgePlate;
+    if (foreground.a != 255 or background.a != 255 or (style.box_sizing orelse .content_box) != .border_box)
+        return error.UnprovedCommandBadgePlate;
+    const width = style.width orelse return error.UnprovedCommandBadgePlate;
+    const height = fixedHeight(style.height) orelse return error.UnprovedCommandBadgePlate;
+    if (width != .px or width.px == 0 or width.px > 256 or height == 0 or height > 128 or
+        h.width_px64 != width.px * 64 or v.height_64 != height * 64 or
+        @as(u64, h.x_px64) + h.width_px64 > @as(u64, opt.width) * 64 or v.y_64 < @as(u64, opt.scroll_y) * 64 or
+        @as(u64, v.y_64) + v.height_64 > (@as(u64, opt.scroll_y) + opt.height) * 64)
+        return error.UnprovedCommandBadgePlate;
+    const edges = resolveBorderEdges(style.borders orelse return error.UnprovedCommandBadgePlate, foreground);
+    for ([_]@TypeOf(edges.top){edges.top,edges.right,edges.bottom,edges.left}) |edge| {
+        if (edge.style != .solid or edge.width != edges.top.width or
+            (if (edge.color) |ink| ink.a != 0 else false)) return error.UnprovedCommandBadgePlate;
+    }
+    const border_64 = edges.top.width * 64;
+    if (border_64 * 2 >= h.width_px64 or border_64 * 2 >= v.height_64 or h.content_px64 != h.width_px64 - 2*border_64)
+        return error.UnprovedCommandBadgePlate;
+    const shape = provider.position_command_badge orelse return error.UnprovedCommandBadgeGlyph;
+    const command = shape(provider.ctx, .{ .family = style.font_family, .font_px = cs.font_px, .weight=weightFor(cs.*), .text=source }) orelse
+        return error.UnprovedCommandBadgeGlyph;
+    const font = try measuredControlLine(cs.*, command.face);
+    if (command.glyph_id == 0 or command.advance_64 == 0 or command.advance_64 > h.width_px64 - 2*border_64)
+        return error.UnprovedCommandBadgeGlyph;
+    const strut = try measuredAtomicStrut(font);
+    const pen = h.x_px64 + (h.width_px64 - command.advance_64)/2;
+    const line_top = @as(i64, v.y_64) + @divFloor(@as(i64, v.height_64) - font.advanceY(),2);
+    const baseline = line_top + strut.above;
+    const ink = command.ink_64;
+    if (line_top < 0 or @as(i64, pen)+ink[0] < @as(i64, h.x_px64)+border_64 or
+        @as(i64, pen)+ink[2] > @as(i64, h.x_px64)+h.width_px64-border_64 or
+        baseline+ink[1] < @as(i64, v.y_64)+border_64 or baseline+ink[3] > @as(i64, v.y_64)+v.height_64-border_64)
+        return error.UnprovedCommandBadgeGlyph;
+    const radii = style.paintRadii();
+    const used_radii = try cascade.PaintRadius.resolve(radii, @floatFromInt(width.px), @floatFromInt(height));
+    for (used_radii) |corner| {
+        // Keep ink out of potentially clipped rounded corners. Existing
+        // badge glyph ink must fit the full rectangular strip between arcs.
+        const vertical_safe = baseline+ink[1] >= @as(i64,v.y_64)+@as(i64,@intFromFloat(@ceil(corner.y*64))) and
+            baseline+ink[3] <= @as(i64,v.y_64)+v.height_64-@as(i64,@intFromFloat(@ceil(corner.y*64)));
+        const horizontal_safe = @as(i64,pen)+ink[0] >= @as(i64,h.x_px64)+@as(i64,@intFromFloat(@ceil(corner.x*64))) and
+            @as(i64,pen)+ink[2] <= @as(i64,h.x_px64)+h.width_px64-@as(i64,@intFromFloat(@ceil(corner.x*64)));
+        if (!vertical_safe and !horizontal_safe) return error.UnprovedCommandBadgeGlyph;
+    }
+    const box = out.result.boxes_written;
+    const ln = out.result.lines_written;
+    const start = out.used;
+    if (box >= out.boxes.len or ln >= out.lines.len or start > out.labels.len or source.len > out.labels.len-start or
+        out.unicode_glyph_count >= out.unicode_glyphs.len)
+        return error.InputLimit;
+    for (out.boxes[0..box]) |entry| if (entry.source_node == source_id)
+        return error.UnprovedCommandBadgePlate;
+    const rect = h.project(v);
+    out.boxes[box] = .{
+        .geometry = .{ .id=source_id,.rect=rect,.visible=rect,.horizontal=h,.precise=v.optional(),.visible_precise=v.optional(),
+            .first_line=ln,.line_count=1,.actionable=false },
+        .source_node=source_id,.color=foreground,.control=false,.disabled=false,.background_color=background,.radii=radii,.border_edges=edges,
+    };
+    const line: layout.VerticalGeometry=.{.y_64=@intCast(line_top),.height_64=font.advanceY()};
+    out.lines[ln]=.{
+        .node_id=source_id,.byte_start=0,.byte_end=source.len,
+        .rect=line.toRect(pen/64,layout.ceilPx(command.advance_64+pen%64)),
+        .font=.{.face_id=font.face.face_id,.font_px=font.font_px,.baseline_64=baseline,.x_64=pen,
+            .advance_64=command.advance_64,.top_64=line.y_64,.line_height_64=line.height_64},
+    };
+    @memcpy(out.labels[start..][0..source.len],source);
+    out.spans[box]=.{.start=start,.len=source.len};
+    out.glyph_origins_64[start]=pen;
+    out.glyph_draw_sub64[start]=0;
+    out.unicode_glyphs[out.unicode_glyph_count]=.{.byte_start=start,.byte_len=3,.glyph_id=command.glyph_id,.advance_64=command.advance_64};
+    out.unicode_glyph_count+=1;
+    out.used+=source.len;
+    out.result.lines_written+=1;
+    out.result.boxes_written+=1;
+}
 
 fn appendControlLabel(out: *Frame, box: usize, source_id: u32, member: StaticControlGroup.Member, x: u32, y: u32, baseline: u32) !void {
     const ln = out.result.lines_written;

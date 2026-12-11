@@ -179,6 +179,20 @@ pub const StockFaces = struct {
         return self.positionMapped(id,px,glyphs[0..text.len],enabled,output,replacement);
     }
 
+    /// Exact single command key token on the separately pinned DejaVu
+    /// Sans Mono face in the authenticated React stock fallback lane.
+    /// Caller still owns the native key's CSS, Unicode publication and clip.
+    pub fn positionCommandBadge(self: *const StockFaces, px: u16, source: []const u8) !struct { glyph: u16, advance_64: u32 } {
+        if (self.profile != .react or px < 8 or px > 96 or !equal(source, "⌘"))
+            return error.UnsupportedStockFontRun;
+        const glyph = self.face(.mono_bold).view.metrics.glyphForCodepoint(0x2318) orelse return error.UnsupportedStockFontRun;
+        if (glyph == 0) return error.UnsupportedStockFontRun;
+        var one: [1]Slot = undefined;
+        const width = try self.positionMapped(.mono_bold, px, &.{glyph}, &.{}, &one, null);
+        if (width == 0 or one[0].draw_pen_65536 != 0) return error.UnsupportedStockFontRun;
+        return .{ .glyph = glyph, .advance_64 = width };
+    }
+
     /// Pinned Tailwind stock font, one complete Latin paint run with no
     /// breaks/fallback. NBSP binds its own supplied font glyph; never
     /// substitute ordinary space or collapse the authored scalar.

@@ -1,0 +1,974 @@
+{
+  "authentic-svg": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 0,
+    "bytes": 2050,
+    "stderr": "",
+    "actions": 0,
+    "delta": 0,
+    "bbox": null,
+    "actual": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"584\" y=\"16\" width=\"112\" height=\"100.796875\" data-layout-x=\"584\" data-layout-y=\"16\" viewBox=\"-10.50000000 -9.45000000 21.00000000 18.90000000\" overflow=\"visible\">",
+      "<circle cx=\"0\" cy=\"0\" r=\"2\" fill=\"#087ea4\" fill-rule=\"nonzero\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(60)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(120)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>"
+    ]
+  },
+  "odd-width": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81984,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37408,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81984,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 0,
+    "bytes": 2057,
+    "stderr": "",
+    "actions": 0,
+    "delta": 0,
+    "bbox": null,
+    "actual": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"585\" y=\"16\" width=\"112\" height=\"100.796875\" data-layout-x=\"584.500000\" data-layout-y=\"16\" viewBox=\"-10.50000000 -9.45000000 21.00000000 18.90000000\" overflow=\"visible\">",
+      "<circle cx=\"0\" cy=\"0\" r=\"2\" fill=\"#087ea4\" fill-rule=\"nonzero\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(60)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(120)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>"
+    ]
+  },
+  "small-css": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          7321
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37888,
+          1024,
+          6144,
+          5529
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          7321,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 0,
+    "bytes": 2046,
+    "stderr": "",
+    "actions": 0,
+    "delta": 0,
+    "bbox": null,
+    "actual": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"592\" y=\"16\" width=\"96\" height=\"86.390625\" data-layout-x=\"592\" data-layout-y=\"16\" viewBox=\"-10.50000000 -9.45000000 21.00000000 18.90000000\" overflow=\"visible\">",
+      "<circle cx=\"0\" cy=\"0\" r=\"2\" fill=\"#087ea4\" fill-rule=\"nonzero\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(60)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(120)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>"
+    ]
+  },
+  "aspect-sensitive": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          7936
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37120,
+          1024,
+          7680,
+          6144
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          7936,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 0,
+    "bytes": 2041,
+    "stderr": "",
+    "actions": 0,
+    "delta": 0,
+    "bbox": null,
+    "actual": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"580\" y=\"16\" width=\"120\" height=\"96\" data-layout-x=\"580\" data-layout-y=\"16\" viewBox=\"-10.50000000 -9.45000000 21.00000000 16.80000000\" overflow=\"visible\">",
+      "<circle cx=\"0\" cy=\"0\" r=\"2\" fill=\"#087ea4\" fill-rule=\"nonzero\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(60)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(120)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>"
+    ]
+  },
+  "hidden-navigation-alt": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 0,
+    "bytes": 2050,
+    "stderr": "",
+    "actions": 0,
+    "delta": 0,
+    "bbox": null,
+    "actual": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"584\" y=\"16\" width=\"112\" height=\"100.796875\" data-layout-x=\"584\" data-layout-y=\"16\" viewBox=\"-10.50000000 -9.45000000 21.00000000 18.90000000\" overflow=\"visible\">",
+      "<circle cx=\"0\" cy=\"0\" r=\"2\" fill=\"#087ea4\" fill-rule=\"nonzero\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(60)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(120)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>"
+    ]
+  },
+  "explicit-clip": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedSvgFlexViewport\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgFlexViewport\n"
+  },
+  "implicit-active-clip": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 0,
+    "bytes": 2051,
+    "stderr": "",
+    "actions": 0,
+    "delta": 0,
+    "bbox": null,
+    "actual": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"584\" y=\"16\" width=\"112\" height=\"100.796875\" data-layout-x=\"584\" data-layout-y=\"16\" viewBox=\"-10.50000000 -9.45000000 21.00000000 18.90000000\" overflow=\"visible\">",
+      "<circle cx=\"0\" cy=\"0\" r=\"13\" fill=\"#087ea4\" fill-rule=\"nonzero\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(60)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>",
+      "<ellipse cx=\"0\" cy=\"0\" rx=\"10\" ry=\"4.5\" transform=\"rotate(120)\" fill=\"none\" stroke=\"#087ea4\" stroke-width=\"1.00000000\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>"
+    ]
+  },
+  "short-frame": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedSvgFlexViewport\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgFlexViewport\n"
+  },
+  "visible-alternative": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          9395
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          81920,
+          1152
+        ],
+        "block"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          6625,
+          1152
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          2176,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          9395,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedFlexItem\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexItem\n"
+  },
+  "narrow-column": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          6912,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          -128,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          6912,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: InvalidFlex\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: InvalidFlex\n"
+  },
+  "fixed-owner-height": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          19200
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          17408
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          19200,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedSvgFlexViewport\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgFlexViewport\n"
+  },
+  "changed-align": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          0,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedSvgFlexViewport\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgFlexViewport\n"
+  },
+  "precision-hold": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedSvgViewport\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgViewport\n"
+  },
+  "svg-ink-rule": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnprovenSvgPrimitiveStyle\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenSvgPrimitiveStyle\n"
+  },
+  "preserve-slice": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedSvgViewport\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgViewport\n"
+  },
+  "ancestor-scroll": {
+    "geometry": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          8243
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "none"
+      ],
+      [
+        "img",
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        "inline"
+      ],
+      [
+        "svg",
+        [
+          37376,
+          1024,
+          7168,
+          6451
+        ],
+        "flex"
+      ],
+      [
+        "div",
+        [
+          0,
+          8243,
+          81920,
+          960
+        ],
+        "block"
+      ]
+    ],
+    "return": 1,
+    "bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedFloatScope\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFloatScope\n"
+  }
+}

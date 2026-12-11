@@ -466,6 +466,7 @@ pub const FontSet = struct {
         if (self.stock != null) return .{
             .ctx = self,
             .resolve = resolveStock,
+            .position_command_badge = positionStockCommandBadge,
             .position_ascii = positionStock,
             .position_single_nbsp = positionStockNbsp,
         };
@@ -843,6 +844,26 @@ pub const FontSet = struct {
         var out = self.stockFaceMetrics(id, req.font_px) orelse return null;
         out.advances_64[req.text[0] - ' '] = slots[0].layout_advance_64;
         return out;
+    }
+
+    fn positionStockCommandBadge(raw: *const anyopaque, req: intake.FontRequest) ?intake.CommandBadgeGlyph {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        if (!req.features.isNormal() or req.ligatures != .normal) return null;
+        const id = self.selectStock(req) orelse return null;
+        if (id != .mono_bold or self.stock.?.host.profile != .react) return null;
+        const command = self.stock.?.host.positionCommandBadge(@intFromFloat(req.font_px),req.text) catch return null;
+        const view = self.stock.?.host.face(id).view;
+        const bounds = (view.outlines.designBounds(command.glyph) catch return null) orelse return null;
+        const scale = req.font_px*64/@as(f64,@floatFromInt(view.metrics.units_per_em));
+        return .{
+            .face=self.stockFaceMetrics(id,req.font_px) orelse return null,.glyph_id=command.glyph,.advance_64=command.advance_64,
+            .ink_64=.{
+                @intFromFloat(@floor(@as(f64,@floatFromInt(bounds.x_min))*scale)),
+                @intFromFloat(@floor(-@as(f64,@floatFromInt(bounds.y_max))*scale)),
+                @intFromFloat(@ceil(@as(f64,@floatFromInt(bounds.x_max))*scale)),
+                @intFromFloat(@ceil(-@as(f64,@floatFromInt(bounds.y_min))*scale)),
+            },
+        };
     }
 
     fn positionStockNbsp(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {

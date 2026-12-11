@@ -198,6 +198,52 @@ pub fn integralViewBoxWidth64(raw: []const u8, definite_height_64: u32) !u32 {
     return @intCast(result);
 }
 
+fn thousandths(raw: []const u8) !u64 {
+    var n: u64 = 0;
+    var digits: usize = 0;
+    var frac: usize = 0;
+    var dot = false;
+    for (raw) |c| {
+        if (c == '.' and !dot) {
+            dot = true;
+            continue;
+        }
+        if (!std.ascii.isDigit(c) or digits >= 7 or (dot and frac == 3))
+            return error.UnsupportedSvgViewport;
+        digits += 1;
+        if (dot) frac += 1;
+        n = n * 10 + (c - '0');
+    }
+    if (digits == 0 or n == 0 or (dot and frac == 0)) return error.UnsupportedSvgViewport;
+    for (frac..3) |_| n *= 10;
+    if (n > 4096 * 1000) return error.UnsupportedSvgViewport;
+    return n;
+}
+
+/// A definite CSS inline size and an auto block dimension use the
+/// authored intrinsic viewBox ratio. Do not round before placing the
+/// true replaced flex item or before deriving the SVG's own fit.
+pub fn boundedViewBoxHeight64(raw: []const u8, width_64: u32) !u32 {
+    _ = try viewBox(raw);
+    if (width_64 == 0 or width_64 > 4096 * 64) return error.UnsupportedSvgViewport;
+    var terms = std.mem.tokenizeAny(u8, raw, " \t\r\n\x0c,");
+    _ = terms.next() orelse return error.UnsupportedSvgViewport;
+    _ = terms.next() orelse return error.UnsupportedSvgViewport;
+    const w = try thousandths(terms.next() orelse return error.UnsupportedSvgViewport);
+    const h = try thousandths(terms.next() orelse return error.UnsupportedSvgViewport);
+    if (terms.next() != null) return error.UnsupportedSvgViewport;
+    const used = @as(u64, width_64) * h / w;
+    if (used < 64 or used > 4096 * 64) return error.UnsupportedSvgViewport;
+    return @intCast(used);
+}
+
+test "authored decimal viewBox ratio stays exact through app-unit flooring" {
+    try std.testing.expectEqual(@as(u32, 6451), try boundedViewBoxHeight64("-10.5 -9.45 21 18.9", 112*64));
+    try std.testing.expectEqual(@as(u32, 5529), try boundedViewBoxHeight64("-10.5,-9.45,21,18.9", 96*64));
+    try std.testing.expectEqual(@as(u32, 6144), try boundedViewBoxHeight64("0 0 21 16.8", 120*64));
+    try std.testing.expectError(error.UnsupportedSvgViewport, boundedViewBoxHeight64("0 0 21 18.9001", 112*64));
+}
+
 fn arity(cmd: u8) ?usize {
     return switch (std.ascii.toUpper(cmd)) {
         'M', 'L', 'T' => 2,

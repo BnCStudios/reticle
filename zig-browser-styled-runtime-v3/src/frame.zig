@@ -1838,7 +1838,7 @@ fn writeRoundedSvgOwnerOpen(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, o
 
 fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wide_gamut_first: bool) !void {
     const v = svg.graphic.view_box;
-    const exact_viewport = if (svg.graphic.exact_block_viewport)
+    const exact_viewport = if (svg.graphic.exact_block_viewport or svg.graphic.owned_inline_root_clip)
         try svg_viewport_geometry.exactBlockViewport(
             if (svg.horizontal) |h| .{ .x = h.x_px64, .y = svg.vertical.y_64, .width = h.width_px64, .height = svg.vertical.height_64 } else null,
             svg.graphic.cover,
@@ -1847,9 +1847,16 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
     else
         null;
     const snap_viewport = svg.horizontal != null or svg.graphic.blockified_flex or svg.inline_strut;
-    const py = if (exact_viewport) |r| r.y else if (snap_viewport) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
+    // Replaced inline roots snap their host paint origin and clip edges,
+    // but do not resize the logical SVG viewport feeding default meet.
+    const host_clip = if (svg.graphic.owned_inline_root_clip) clip: {
+        if (svg.graphic.exact_block_viewport or svg.graphic.rounded_clip_owner != null or svg.scroll_y != 0)
+            return error.UnsupportedSvgViewport;
+        break :clip try svg_viewport_geometry.inlineRootHostClip(exact_viewport.?);
+    } else null;
+    const py = if (host_clip) |r| r.y else if (exact_viewport) |r| r.y else if (snap_viewport) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
     const ph = if (exact_viewport) |r| r.height else if (snap_viewport) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
-    const px = if (exact_viewport) |r| r.x else svg.rect.x * layout.subpixels_per_px;
+    const px = if (host_clip) |r| r.x else if (exact_viewport) |r| r.x else svg.rect.x * layout.subpixels_per_px;
     const pw = if (exact_viewport) |r| r.width else svg.rect.width * layout.subpixels_per_px;
     const single_round_clip = if (svg.graphic.rounded_followed_by_label == null) svg.graphic.rounded_clip_owner else null;
     if (single_round_clip) |owner| try writeRoundedSvgOwnerOpen(w, svg, event_id, owner);
@@ -1863,6 +1870,17 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
         try w.writeAll("\" height=\"");
         try writePoint64(w, ph);
         try w.print("\"/></clipPath><g clip-path=\"url(#object-cover-{d})\">\n", .{event_id});
+    }
+    if (host_clip) |clip| {
+        try w.print("<clipPath id=\"inline-root-host-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"", .{event_id});
+        try writePoint64(w, clip.x);
+        try w.writeAll("\" y=\"");
+        try writePoint64(w, clip.y);
+        try w.writeAll("\" width=\"");
+        try writePoint64(w, clip.width);
+        try w.writeAll("\" height=\"");
+        try writePoint64(w, clip.height);
+        try w.print("\"/></clipPath><g clip-path=\"url(#inline-root-host-{d})\">\n", .{event_id});
     }
     try w.writeAll("<svg data-kind=\"svg-path-viewport\" x=\"");
     try writePoint64(w, px);
@@ -1882,7 +1900,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
         try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
     }
     if (svg.graphic.cover) try w.writeAll("\" preserveAspectRatio=\"xMidYMid slice");
-    try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"hidden\">\n", .{ v.x, v.y, v.width, v.height });
+    try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"{s}\">\n", .{ v.x, v.y, v.width, v.height, if (host_clip != null) "visible" else "hidden" });
     for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count], 0..) |path, path_index| {
         if (path.vector_lab != null) {
             if (!native_wide_gamut_first or path_index != 0) return error.UnsupportedSvgFill;
@@ -1921,7 +1939,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
         try w.writeAll("/>\n");
     }
     try w.writeAll("</svg>\n");
-    if (svg.graphic.cover or single_round_clip != null) try w.writeAll("</g>\n");
+    if (svg.graphic.cover or single_round_clip != null or host_clip != null) try w.writeAll("</g>\n");
 }
 
 
