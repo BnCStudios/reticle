@@ -133,6 +133,8 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (eq(name, "tab-size")) return .{ .initial = "8", .inherited = true };
     if (eq(name, "flex")) return .{ .initial = "0 1 auto" };
     if (word(name, "max-width max-height max-inline-size max-block-size") != null) return .{ .initial = "none" };
+    if (eq(name, "box-shadow")) return .{ .initial = "none" };
+    if (eq(name, "text-shadow")) return .{ .initial = "none", .inherited = true };
     if (eq(name, "border-spacing")) return .{ .initial = "0px", .inherited = true };
     if (eq(name, "text-size-adjust")) return .{ .initial = "auto", .inherited = true };
     if (word(name, "text-fit counter-reset counter-set counter-increment") != null) return .{ .initial = "none" };
@@ -675,6 +677,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (eq(name, "animation-iteration-count")) return V.animationIterationCount(raw, c);
     if (eq(name, "-webkit-line-clamp")) return intValue(raw, c, "none", 1);
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
+    if (word(name, "box-shadow text-shadow") != null) return V.computedShadows(raw, eq(name, "box-shadow"), c, false);
     if (eq(name, "border-spacing")) return V.computedTableSpacing(raw, c);
     if (eq(name, "text-fit")) return V.computedTextFit(raw, c);
     if (eq(name, "initial-letter")) {

@@ -2850,6 +2850,16 @@ fn borderShort(tokens: []const []const u8, name: []const u8) Fault!Serial {
 }
 
 fn shadows(raw: []const u8, allows_spread: bool) Fault!Serial {
+    return shadowList(raw, allows_spread, null, false);
+}
+
+/// Shadow lengths compute at the declaration; the currentcolor reference
+/// survives inheritance and is resolved on the element exposed by CSSOM.
+pub fn computedShadows(raw: []const u8, allows_spread: bool, ctx: LengthContext, resolve_current: bool) Fault!Serial {
+    return shadowList(raw, allows_spread, ctx, resolve_current);
+}
+
+fn shadowList(raw: []const u8, allows_spread: bool, ctx: ?LengthContext, resolve_current: bool) Fault!Serial {
     const input = std.mem.trim(u8, raw, " \t\r\n\x0c");
     if (word(input, "none inherit initial unset revert revert-layer")) |wide| return one(wide);
     var out: Serial = .{};
@@ -2880,16 +2890,33 @@ fn shadows(raw: []const u8, allows_spread: bool) Fault!Serial {
             if (length(token, n != 2, "")) |value| {
                 if (after_lengths or n >= (if (allows_spread) @as(usize, 4) else 3)) return error.Invalid;
                 try noPercent(token);
-                lengths[n] = value;
+                lengths[n] = if (ctx) |context| try resolveLength(token, context, n == 2, null) else value;
                 n += 1;
             } else |err| {
                 if (err == error.Unsupported and std.mem.indexOfScalar(u8, token, '(') == null) return err;
                 if (color != null) return error.Invalid;
-                color = try colorToken(token);
+                const parsed = try colorToken(token);
+                if (ctx) |context| {
+                    if (same(parsed.slice(), "currentcolor")) {
+                        color = if (resolve_current) try one(context.current_color orelse "rgb(0, 0, 0)") else parsed;
+                    } else {
+                        const colors = @import("color_cssom.zig");
+                        color = switch (colors.computed(token, .{ .current = context.current_color, .font_px = context.em, .scheme = context.filter_color_scheme })) {
+                            .valid => |resolved| try one(resolved.slice()),
+                            .unsupported => return error.Unsupported,
+                            .invalid => return error.Invalid,
+                        };
+                    }
+                } else color = parsed;
                 if (n > 0) after_lengths = true;
             }
         }
         if (n < 2) return error.Invalid;
+        if (ctx) |context| {
+            if (color == null) color = try one(if (resolve_current) (context.current_color orelse "rgb(0, 0, 0)") else "currentcolor");
+            const complete: usize = if (allows_spread) 4 else 3;
+            while (n < complete) : (n += 1) lengths[n] = try one("0px");
+        }
         if (out.len != 0) try out.add(", ");
         if (color) |col| {
             try out.add(col.slice());

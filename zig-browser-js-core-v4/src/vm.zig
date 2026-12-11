@@ -4429,6 +4429,7 @@ const Parser = struct {
         dispose,
         flatMap,
         zip,
+        zipKeyed,
 
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
@@ -4441,7 +4442,7 @@ const Parser = struct {
             };
         }
         fn arity(op: IteratorIntrinsic) f64 {
-            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes or op == .flatMap or op == .zip) 1 else 0;
+            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes or op == .flatMap or op == .zip or op == .zipKeyed) 1 else 0;
         }
     };
 
@@ -4643,11 +4644,18 @@ const Parser = struct {
     };
 
     const ZipMode = enum { shortest, longest, strict };
+    const ZipRow = union(enum) {
+        indexed,
+        // Private indexed vector of canonical keys. The nullable ref is
+        // used only before selection yields its first actual column.
+        keyed: ?heap.Ref,
+    };
     const ZipCursor = struct {
         items: [max_args]?CompactIterator = @splat(null),
         count: usize = 0,
         open: usize = 0,
         mode: ZipMode,
+        row: ZipRow = .indexed,
         padding: ?heap.Ref = null,
         yielded: bool = false,
         running: bool = false,
@@ -4718,7 +4726,69 @@ const Parser = struct {
         cursor.padding = owner;
     }
 
-    noinline fn iteratorZip(self: *Parser, iterables: Value, options: Value) Error!Value {
+    fn storeZipKey(self: *Parser, cursor: *ZipCursor, key: heap.Key) Error!void {
+        const owner = cursor.row.keyed orelse blk: {
+            const vector = try self.state.objects.create(.array);
+            cursor.row = .{ .keyed = vector };
+            break :blk vector;
+        };
+        const stable: Value = switch (key) {
+            .index => |index| .{ .number = @floatFromInt(index) },
+            .name => .{ .string = try keyString(key) },
+            .symbol => |symbol| .{ .symbol = symbol },
+        };
+        try self.state.objects.put(owner, .{ .index = @intCast(cursor.count) }, stable);
+    }
+
+    fn readZipKey(self: *Parser, owner: heap.Ref, index: usize) Error!heap.Key {
+        const stored = (try self.state.objects.get(owner, .{ .index = @intCast(index) })) orelse return error.InvalidPropertyKey;
+        return switch (stored) {
+            .number => |n| .{ .index = @intFromFloat(n) },
+            .string => |n| try heap.Key.fromJsString(n.slice()),
+            .symbol => |symbol| .{ .symbol = symbol },
+            else => error.InvalidPropertyKey,
+        };
+    }
+
+    noinline fn zipPrepareKeyed(self: *Parser, cursor: *ZipCursor, source: heap.Ref, padding: Value) Error!void {
+        var storage: [heap.max_own_keys]heap.Key = undefined;
+        const keys = try self.exoticOwnKeys(source, false, &storage);
+        for (keys) |key| {
+            try self.charge(true);
+            // Keys are snapshotted, but earlier live getters/openers may
+            // delete a later property or change its current descriptor.
+            const desc = (try self.ownDescriptor(source, key)) orelse continue;
+            if (!desc.attributes.enumerable) continue;
+            const value = self.propertyGet(.{ .object = source, .key = key }) catch |err| {
+                try self.zipCloseAll(cursor, null, err);
+                return err;
+            };
+            if (value == .undefined) continue;
+            if (cursor.count == cursor.items.len) return error.ArgumentLimit;
+            const item = self.iteratorFlattenableObject(value) catch |err| {
+                try self.zipCloseAll(cursor, null, err);
+                return err;
+            };
+            try self.storeZipKey(cursor, key);
+            cursor.items[cursor.count] = item;
+            cursor.count += 1;
+            cursor.open += 1;
+        }
+        if (padding == .undefined or cursor.count == 0) return;
+        const owned_padding = try self.state.objects.create(.array);
+        for (0..cursor.count) |i| {
+            const key = try self.readZipKey(cursor.row.keyed.?, i);
+            const fallback = self.propertyGet(.{ .object = padding.object, .key = key }) catch |err| {
+                try self.zipCloseAll(cursor, null, err);
+                return err;
+            };
+            try self.state.objects.put(owned_padding, .{ .index = @intCast(i) }, fallback);
+        }
+        cursor.padding = owned_padding;
+    }
+
+    noinline fn iteratorZip(self: *Parser, iterables: Value, options: Value, keyed: bool) Error!Value {
+        if (keyed and self.parser_dom_syntax) return error.UnsupportedSyntax;
         if (iterables == .callable or options == .callable) return error.UnsupportedSyntax;
         if (iterables != .object or (options != .undefined and options != .object)) return self.raiseNative(.TypeError);
         if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
@@ -4736,24 +4806,29 @@ const Parser = struct {
         if (padding == .callable) return error.UnsupportedSyntax;
         if (padding != .undefined and padding != .object) return self.raiseNative(.TypeError);
 
-        const input = try self.requiredSyncObjectIterator(iterables);
         var cursor: ZipCursor = .{ .mode = mode };
-        while (true) {
-            const next = self.setKeysStep(input) catch |err| {
-                try self.zipCloseAll(&cursor, null, err);
-                return err;
-            };
-            const item = next orelse break;
-            if (cursor.count == cursor.items.len) return error.ArgumentLimit;
-            const iterator = self.iteratorFlattenableObject(item) catch |err| {
-                try self.zipCloseAll(&cursor, input, err);
-                return err;
-            };
-            cursor.items[cursor.count] = iterator;
-            cursor.count += 1;
-            cursor.open += 1;
+        if (keyed) {
+            cursor.row = .{ .keyed = null };
+            try self.zipPrepareKeyed(&cursor, iterables.object, padding);
+        } else {
+            const input = try self.requiredSyncObjectIterator(iterables);
+            while (true) {
+                const next = self.setKeysStep(input) catch |err| {
+                    try self.zipCloseAll(&cursor, null, err);
+                    return err;
+                };
+                const item = next orelse break;
+                if (cursor.count == cursor.items.len) return error.ArgumentLimit;
+                const iterator = self.iteratorFlattenableObject(item) catch |err| {
+                    try self.zipCloseAll(&cursor, input, err);
+                    return err;
+                };
+                cursor.items[cursor.count] = iterator;
+                cursor.count += 1;
+                cursor.open += 1;
+            }
+            if (padding != .undefined) try self.zipReadPadding(&cursor, padding);
         }
-        if (padding != .undefined) try self.zipReadPadding(&cursor, padding);
         const proto = try self.iteratorHelperPrototype();
         const owner = try self.state.objects.create(.ordinary);
         try self.state.objects.setPrototype(owner, .{ .object = proto });
@@ -4832,9 +4907,21 @@ const Parser = struct {
             }
             row[i] = try self.zipPaddingValue(cursor, i);
         }
-        const result = try self.state.objects.create(.array);
-        for (row[0..cursor.count], 0..) |value, i|
-            try self.state.objects.put(result, .{ .index = @intCast(i) }, value);
+        const result = switch (cursor.row) {
+            .indexed => try self.state.objects.create(.array),
+            .keyed => blk: {
+                const output = try self.state.objects.create(.ordinary);
+                try self.state.objects.setPrototype(output, .none);
+                break :blk output;
+            },
+        };
+        for (row[0..cursor.count], 0..) |value, i| {
+            const key: heap.Key = switch (cursor.row) {
+                .indexed => .{ .index = @intCast(i) },
+                .keyed => |keys| try self.readZipKey(keys.?, i),
+            };
+            try self.state.objects.put(result, key, value);
+        }
         cursor.yielded = true;
         return .{ .object = result };
     }
@@ -5279,7 +5366,7 @@ const Parser = struct {
             .ctor => return self.raiseNative(.TypeError),
             .from => return self.iteratorFrom(if (args.len > 0) args[0] else .undefined),
             .concat => return self.iteratorConcat(args),
-            .zip => return self.iteratorZip(if (args.len > 0) args[0] else .undefined, if (args.len > 1) args[1] else .undefined),
+            .zip, .zipKeyed => return self.iteratorZip(if (args.len > 0) args[0] else .undefined, if (args.len > 1) args[1] else .undefined, op == .zipKeyed),
             .dispose => return self.iteratorDispose(receiver),
             .flatMap => return self.flatMapCreate(receiver, if (args.len > 0) args[0] else .undefined),
             .map, .filter, .take, .drop => return self.makeIteratorHelper(op, receiver, if (args.len > 0) args[0] else .undefined),
@@ -7410,6 +7497,7 @@ const Parser = struct {
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("from"), iteratorCallable(.from));
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("concat"), iteratorCallable(.concat));
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("zip"), iteratorCallable(.zip));
+                try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("zipKeyed"), iteratorCallable(.zipKeyed));
             }
             return owner;
         }
@@ -14074,4 +14162,28 @@ test "ordinary Error abrupt message conversion never observes cause and cause is
         null,
     );
     try std.testing.expect(result.boolean);
+}
+
+test "Iterator zipKeyed keeps canonical keys and live own descriptor selection" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let s=Symbol('s'),p={get first(){delete p.skip;return [1]},skip:[9],['__proto__']:[5],[s]:[7]};" ++
+            "let r=Iterator.zipKeyed(p).next().value,d=Object.getOwnPropertyDescriptor(r,'__proto__');" ++
+            "Object.getPrototypeOf(r)===null&&r.first===1&&!Object.hasOwn(r,'skip')&&d.value===5&&" ++
+            "d.writable&&d.enumerable&&d.configurable&&r[s]===7",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "Iterator zipKeyed retains keyed padding and produces fresh objects across transactions" {
+    var vm: State = .{};
+    const first = try vm.run(
+        "var z=Iterator.zipKeyed({a:[1],b:[3,4]},{mode:'longest',padding:{a:7,b:8}});var first=z.next().value;first.a+':'+first.b",
+        null,
+    );
+    try std.testing.expectEqualStrings("1:3", first.string.slice());
+    try std.testing.expectError(error.MissingBinding, vm.run("z.next();missingName", null));
+    const second = try vm.run("let r=z.next().value; (r!==first)+':'+r.a+':'+r.b+':'+z.next().done", null);
+    try std.testing.expectEqualStrings("true:7:4:true", second.string.slice());
 }

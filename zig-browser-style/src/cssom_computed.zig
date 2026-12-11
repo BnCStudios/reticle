@@ -546,10 +546,15 @@ fn explicitPx(raw: []const u8) ?f64 {
     const n = number(x[0 .. x.len - 2]) orelse return null;
     return if (n >= 0 and n < 1e7) n else null;
 }
+fn isShadowName(name: []const u8) bool {
+    return word(name, "box-shadow text-shadow") != null;
+}
+
 fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const path = try makePath(ctx);
     const transform = values.isTransformList(prop.name) or values.isTransformOrigin(prop.name);
     const active_filter = values.isFilterProperty(prop.name);
+    const active_shadow = isShadowName(prop.name);
     const physical_inset = word(prop.name, "top right bottom left") != null;
     const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
     // These evaluators share finite typed math and can resolve cqw
@@ -635,7 +640,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             root_font = lengths.em;
             lengths.rem = root_font;
         }
-        if (active_filter or values.gapNeedsColor(prop.name)) {
+        if (active_filter or active_shadow or values.gapNeedsColor(prop.name)) {
             inherited_scheme = try cascadeValue(scheme_prop, winning(ctx, path, node, "color-scheme", null), inherited_scheme, lengths);
             const scheme_value = Scheme.parse(inherited_scheme.slice()) catch return error.Unsupported;
             const active_scheme = Scheme.choose(&scheme_value, .{ .preferred = ctx.preferred_color_scheme }).scheme;
@@ -678,6 +683,8 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 return resolved;
             }
         }
+        if (active_shadow and node + 1 == path.count)
+            return values.computedShadows(parent_style.slice(), same(prop.name, "box-shadow"), lengths, true);
         parent_font = node_font;
     }
     if (values.isTransformOrigin(prop.name) and lookupWide(input(raw)) != null) {
@@ -1153,4 +1160,17 @@ test "outline lengths use signed CSS-pixel snapping independent of the paint sty
     try std.testing.expectEqual(Status.unsupported, computed("outline-width", "2px", .{ .setup = &.{
         .{ .selector = "#target", .property = "zoom", .value = "2" },
     } }).status);
+}
+
+
+test "shadow lengths compute on the declaring node and current color resolves on the exposed node" {
+    const c: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
+        .{ .selector = "#container", .property = "font-size", .value = "20px" },
+        .{ .selector = "#container", .property = "text-shadow", .value = "1em -2em" },
+        .{ .selector = "#target", .property = "color", .value = "blue" },
+    } };
+    try check("text-shadow", "inherit", c, "rgb(0, 0, 255) 20px -40px 0px");
+    try check("box-shadow", "1px 2px inset, red -3px 4px calc(1px - 5px) -2px", .{}, "rgb(0, 0, 0) 1px 2px 0px 0px inset, rgb(255, 0, 0) -3px 4px 0px -2px");
+    try std.testing.expectEqual(Status.invalid, computed("box-shadow", "1px 2px -3px", .{}).status);
+    try std.testing.expectEqual(Status.invalid, computed("box-shadow", "10% 0", .{}).status);
 }
