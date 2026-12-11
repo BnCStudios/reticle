@@ -1146,6 +1146,11 @@ pub const ExactArchiveCapacity = struct {
 };
 
 /// The rendering host selects and measures the actual font for U+0030.
+pub const AhemXHeight = struct {
+    ctx: *const anyopaque,
+    measure_64: *const fn (*const anyopaque, ?FontFamily.Computed, f64, f64) ?u32,
+};
+
 pub const FontZeroMeasure = struct {
     ctx: *const anyopaque,
     advance_64: *const fn (*const anyopaque, ?FontFamily.Computed, f64, f64) ?u32,
@@ -1164,6 +1169,7 @@ pub const Program = struct {
     has_placeholder: bool = false,
     font_viewport: ?FontViewport = null,
     font_zero: ?FontZeroMeasure = null,
+    ahem_x_height: ?AhemXHeight = null,
     color_scheme_options: ColorScheme.Options = .{},
     compact_variables: bool = false,
     sparse_invalid_registration_defaults: bool = false,
@@ -1202,6 +1208,7 @@ pub const Program = struct {
         next.color_scheme_options = self.color_scheme_options;
         next.font_viewport = self.font_viewport;
         next.font_zero = self.font_zero;
+        next.ahem_x_height = self.ahem_x_height;
         self.* = next;
     }
 
@@ -1646,7 +1653,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -4019,7 +4026,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
+const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -5032,7 +5039,12 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (deferred == .outline_math) {
         if (comptime !isOutlineLength(field)) unreachable;
         const expression = try outlineExpression(deferred.outline_math);
-        const resolved = expression.forPosition(.{ .parent_font_px = bases.em, .root_font_px = bases.rem }) catch return error.UnsupportedValue;
+        const x: ?f64 = if (expression.needsXHeight()) basis: {
+            const metric = bases.ahem_x_height orelse return error.UnsupportedValue;
+            const x64 = metric.measure_64(metric.ctx, bases.family, bases.em, bases.weight) orelse return error.UnsupportedValue;
+            break :basis @as(f64, @floatFromInt(x64)) / 64;
+        } else null;
+        const resolved = expression.forPosition(.{ .parent_font_px = bases.em, .root_font_px = bases.rem, .x_height_px = x }) catch return error.UnsupportedValue;
         const px = if (comptime std.mem.eql(u8, field, "outline_width")) @max(0, resolved.px) else resolved.px;
         return .{ .source = .{ .unit = .px, .magnitude = px } };
     }
@@ -6024,7 +6036,7 @@ fn outlineExpression(raw: []const u8) ParseError!font.Expression {
             i = (std.mem.indexOfPos(u8, raw, i + 2, "*/") orelse return error.InvalidSyntax) + 1;
         } else if (raw[i] == '%') return error.InvalidSyntax;
     }
-    return font.parsePosition(raw) catch |err| switch (err) {
+    return font.parseOutlineLength(raw) catch |err| switch (err) {
         error.InvalidSyntax => error.InvalidSyntax,
         else => error.UnsupportedValue,
     };
@@ -7293,6 +7305,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_placeholder = false;
     program.font_viewport = null;
     program.font_zero = null;
+    program.ahem_x_height = null;
     program.color_scheme_options = .{};
     program.compact_variables = compact_arena != null;
     program.sparse_invalid_registration_defaults = false;

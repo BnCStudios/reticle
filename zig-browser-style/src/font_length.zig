@@ -112,14 +112,14 @@ test "decimal CSS numbers, exponent, zero and rejected spellings" {
 // CSS Values and Units Level 4 (§ viewport-relative lengths and § calc()):
 // https://www.w3.org/TR/css-values-4/#viewport-relative-lengths
 // https://www.w3.org/TR/css-values-4/#calc-notation
-pub const Basis = struct { parent_font_px: f64, root_font_px: f64, viewport: ?Viewport = null };
+pub const Basis = struct { parent_font_px: f64, root_font_px: f64, viewport: ?Viewport = null, x_height_px: ?f64 = null };
 pub const max_expression_bytes = 512;
 pub const max_expression_terms = 64;
 pub const max_expression_depth = 12;
 pub const ExpressionError = error{ InvalidSyntax, UnsupportedSyntax, ExpressionLimit, NoViewportBasis };
 
 const Coefficient = enum {
-    px, em, rem, percent, vw, vh,
+    px, em, rem, percent, vw, vh, ex,
     svw, svh, lvw, lvh, dvw, dvh,
 };
 const advanced_viewport_units = [_]Coefficient{ .svw, .svh, .lvw, .lvh, .dvw, .dvh };
@@ -139,6 +139,10 @@ pub const LengthPercentage = struct {
 };
 
 pub const Expression = struct {
+    pub fn needsXHeight(self: Expression) bool {
+        return self.coefficients[@backingInt(Coefficient.ex)] != 0;
+    }
+
     coefficients: Linear,
     /// Only a math expression clamps a negative result at computed-value
     /// time. Negative literal sizes cannot take a cascade slot.
@@ -172,6 +176,11 @@ pub const Expression = struct {
         var value = c[@backingInt(Coefficient.px)] + c[@backingInt(Coefficient.em)] * basis.parent_font_px +
             c[@backingInt(Coefficient.rem)] * basis.root_font_px +
             c[@backingInt(Coefficient.percent)] * (basis.parent_font_px / 100);
+        if (self.needsXHeight()) {
+            const x = basis.x_height_px orelse return error.UnsupportedSyntax;
+            if (!std.math.isFinite(x) or x <= 0 or x > max_px) return error.ExpressionLimit;
+            value += c[@backingInt(Coefficient.ex)] * x;
+        }
         if (c[@backingInt(Coefficient.vw)] != 0 or c[@backingInt(Coefficient.vh)] != 0) {
             const viewport = basis.viewport orelse return error.NoViewportBasis;
             value += c[@backingInt(Coefficient.vw)] * (@as(f64, @floatFromInt(viewport.width)) / 100);
@@ -211,7 +220,12 @@ fn signed(ch: u8) bool {
     return ch == '+' or ch == '-';
 }
 
-fn unitTerm(amount: f64, suffix: []const u8) ?Term {
+fn unitTerm(amount: f64, suffix: []const u8, allow_ex: bool) ?Term {
+    if (allow_ex and std.ascii.eqlIgnoreCase(suffix, "ex")) {
+        var result: Linear = @splat(0);
+        result[@backingInt(Coefficient.ex)] = amount;
+        return .{ .length = result };
+    }
     if (suffix.len == 0) return .{ .number = amount };
     for ([_]struct { []const u8, Coefficient }{
         .{ "px", .px }, .{ "em", .em }, .{ "rem", .rem }, .{ "%", .percent }, .{ "vw", .vw }, .{ "vh", .vh },
@@ -236,6 +250,7 @@ const Parser = struct {
     bytes: []const u8,
     i: usize = 0,
     terms: usize = 0,
+    allow_ex: bool = false,
 
     fn peek(p: *const Parser) ?u8 {
         return if (p.i == p.bytes.len) null else p.bytes[p.i];
@@ -324,7 +339,7 @@ const Parser = struct {
             result[@backingInt(Coefficient.px)] = physical.magnitude;
             return .{ .length = result };
         }
-        return unitTerm(scalar, p.bytes[start_unit..p.i]) orelse error.UnsupportedSyntax;
+        return unitTerm(scalar, p.bytes[start_unit..p.i], p.allow_ex) orelse error.UnsupportedSyntax;
     }
 
     fn prod(p: *Parser, depth: usize) ExpressionError!Term {
@@ -420,16 +435,20 @@ pub fn parseNonnegativeCalc(source: []const u8) ExpressionError!NonnegativeCalc 
 }
 
 pub fn parseFontSize(source: []const u8) ExpressionError!Expression {
-    return parseLinearLength(source, false);
+    return parseLinearLength(source, false, false);
 }
 
 pub fn parsePosition(source: []const u8) ExpressionError!Expression {
-    return parseLinearLength(source, true);
+    return parseLinearLength(source, true, false);
 }
 
-fn parseLinearLength(source: []const u8, signed_length: bool) ExpressionError!Expression {
+pub fn parseOutlineLength(source: []const u8) ExpressionError!Expression {
+    return parseLinearLength(source, true, true);
+}
+
+fn parseLinearLength(source: []const u8, signed_length: bool, allow_ex: bool) ExpressionError!Expression {
     if (source.len > max_expression_bytes) return error.ExpressionLimit;
-    var p: Parser = .{ .bytes = source };
+    var p: Parser = .{ .bytes = source, .allow_ex = allow_ex };
     _ = try p.trivia();
     const is_math = p.starts("calc(");
     const token = try p.atom(0, false);

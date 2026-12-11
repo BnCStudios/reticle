@@ -447,6 +447,21 @@ pub const FontSet = struct {
         return ascii_run.positionDownloaded(&.{.{ .hmtx_advance = advance, .gpos_delta = 0 }}, face.metrics.units_per_em, @intFromFloat(px), &slot) catch null;
     }
 
+    fn ahemXHeight64(ctx: *const anyopaque, family: @FieldType(intake.FontRequest, "family"), px: f64, weight: f64) ?u32 {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        const stack = family orelse return null;
+        const first = stack.at(0) orelse return null;
+        if (first != .name or !std.ascii.eqlIgnoreCase(first.name, "Ahem") or weight != 400 or
+            !std.math.isFinite(px) or px < 8 or px > 96) return null;
+        const face = self.ahem orelse return null;
+        const h = face.metrics.x_height orelse return null;
+        const scaled = px * @as(f64, @floatFromInt(h)) * 64 / @as(f64, @floatFromInt(face.metrics.units_per_em));
+        // Until fractional app-unit rules are compared with the browser,
+        // only transport measurements exact on the existing 1/64 lattice.
+        if (scaled <= 0 or scaled != @floor(scaled)) return null;
+        return @intFromFloat(scaled);
+    }
+
     pub fn provider(self: *const FontSet) intake.TextMetricsProvider {
         if (self.stock != null) return .{
             .ctx = self,
@@ -457,6 +472,7 @@ pub const FontSet = struct {
         return .{
             .ctx = self,
             .resolve = resolve,
+            .ahem_x_height_64 = if (self.ahem != null) ahemXHeight64 else null,
             .font_zero_advance_64 = if (self.captured != null) capturedZeroAdvance else null,
             .position_ascii = if (self.captured != null) positionAscii else null,
             .position_decimal_label = if (self.captured != null) positionDecimalLabel else null,

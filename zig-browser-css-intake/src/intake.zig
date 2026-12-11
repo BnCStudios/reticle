@@ -60,6 +60,7 @@ pub const PositionedAsciiGlyph = struct {
 pub const TextMetricsProvider = struct {
     ctx: *const anyopaque,
     resolve: *const fn (*const anyopaque, FontRequest) ?FaceMetrics,
+    ahem_x_height_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     font_zero_advance_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     position_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     position_decimal_label: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
@@ -7444,6 +7445,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (fixed_stock_interaction and fixed_capture_attributes) if (prefs.text_metrics) |provider| {
         if (provider.font_zero_advance_64) |measure|
             sheet.font_zero = .{ .ctx = provider.ctx, .advance_64 = measure };
+    };
+    // A locally registered Ahem file is not a CSS face until its exact
+    // verified stock stylesheet participated in this document.
+    if (loaded_ahem) if (prefs.text_metrics) |provider| {
+        if (provider.ahem_x_height_64) |measure|
+            sheet.ahem_x_height = .{ .ctx = provider.ctx, .measure_64 = measure };
     };
     // This fixed Desktop Headless Shell profile has no expanding/retracting
     // browser chrome. Do not impute those sizes in other host configurations.
