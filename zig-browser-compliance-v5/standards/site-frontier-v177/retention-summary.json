@@ -1,0 +1,16 @@
+{
+  "v176_clean_rebuild": {
+    "renderer_sha256": "249077c45851092de18a46a9fba85af7b8655a032dbfcccfbc02d59c7a37a289",
+    "retention_sha256": "43c9e4eb72a7a95b763436d3802936529d0f57296a9e973d9f6fbd279cda6f1b",
+    "retained_outcomes": 2067,
+    "changed": 0,
+    "native_nonblank_originals": 1
+  },
+  "v177": {
+    "renderer_sha256": "4fca9b56005b24aebb23bc9f7cfc9975acd1af02ec3089ed2e1d900d2b569b8c",
+    "retention_sha256": "cdb47dc39e501dae54d60ac163b7e40f9287f4359829b9f94f5ca10f234313e6",
+    "retained_outcomes": 2067,
+    "changed": 0,
+    "native_nonblank_originals": 1
+  }
+}

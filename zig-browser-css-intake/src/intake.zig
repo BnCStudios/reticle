@@ -1722,6 +1722,8 @@ const Plan = struct {
     owned_static_normal_flow_grid: bool = false,
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
+    owned_grid_column: bool = false,
+    owned_grid_column_order: ?i32 = null,
     measured_hidden_grid_control: ?struct { width: u32, height: u32 } = null,
     owned_relative_title: bool = false,
     /// Positive z-index on an intake-proved static item of a source-owned
@@ -7927,6 +7929,44 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         staticFlexStackStyle(style) and stickyViewportVisible(style) and !hiddenVisibility(style) and
                         !prefs.navigation_links and !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
                         !is_float and !clear and !is_flow_root and !unproved_direction and !button;
+                    if (state.owner) |owner| {
+                        // Any real positioned child needs its own paint/interaction
+                        // proof; do not let generic absolute intake detach it
+                        // before this bounded column validates its membership.
+                        if (plans[owner].owned_grid_column and position != .static)
+                            return error.UnsupportedOrderedGridColumnMember;
+                    }
+                    // A detached ordered column is still the positioned Grid item
+                    // from the DOM. Only its width/height contribution takes
+                    // the compact layout lane; no author positioning is erased.
+                    const ordered_grid_column = column: {
+                        const parent = grid_parent orelse break :column false;
+                        if (!fixed_stock_interaction or !standards_body or receipt == null or prefs.navigation_links or
+                            !plans[parent].owned_static_normal_flow_grid or node.parent == null or plans[parent].id != node.parent.? + 1 or
+                            !is_flex or is_grid or position != .relative or !flatFlexStackPosition(style) or
+                            !ordinaryGridHolderPaint(style) or !fixedSubtreeStyle(style) or !normalBlockTag(tag) or
+                            !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or !zeroFixedAnchorMargins(style) or
+                            style.width != null or style.min_width != null or style.max_width != null or
+                            style.height != null or style.min_height != null or style.max_height != null or style.aspect_ratio != null or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            is_float or clear or is_flow_root or button or unproved_direction or
+                            (style.flex_direction orelse .row) != .column or (style.flex_wrap orelse .nowrap) != .nowrap or
+                            (style.align_items != null and style.align_items != .normal and style.align_items != .stretch) or
+                            (style.justify_content != null and style.justify_content != .normal and
+                                style.justify_content != .start and style.justify_content != .flex_start) or
+                            (style.row_gap orelse 0) != 0 or style.flexGridColumnGap() != 0)
+                            break :column false;
+                        for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
+                            if (!isDescendant(doc, j, i)) break;
+                            if (child.parent != @as(u16, @intCast(i))) continue;
+                            if (child.kind == .element and !normalBlockTag(child.value) and
+                                !isAny(child.value, &.{ "p", "h1", "h2", "h3", "h4", "h5", "h6" }))
+                                break :column false;
+                            if (child.kind == .text and dom.trim(child.value).len != 0)
+                                break :column false;
+                        }
+                        break :column true;
+                    };
                     if (position != .static) {
                         const absolute_clipped_control = clipped_control_label and position == .absolute and
                             !isDirectBodyChild(doc, i, body_index) and state.positioned_parent != null and
@@ -7938,7 +7978,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             isAutoPositionInset(style.left) and isAutoPositionInset(style.bottom) and
                             style.z_index == null and options.scroll_y == 0;
                         if (absolute_clipped_control) style.display = .block;
-                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or flex_item or (is_flex and !sticky_flex_host and !zero_offset_relative_grid) or
+                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or (flex_item and !ordered_grid_column) or
+                            (is_flex and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
                             (!absolute_clipped_control and !absolute_svg_leaf and card_owner == null and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
                             return error.UnsupportedPositionScope;
@@ -8332,7 +8373,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and card_owner == null and !grid_replaced_host and !nested_column_subgrid and !nested_flex_item and !sticky_fill_row and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !nested_flex_item and !sticky_fill_row and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -8982,6 +9023,55 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     if (standards_body and (body_flow == null or (body_index != null and !isDescendant(doc, i, body_index.?))))
                         return error.UnsupportedBodyGeometryDocument;
+                    if (ordered_grid_column) {
+                        const parent = grid_parent.?;
+                        const owner = try addPlan(plans, &count, i, state, false, style);
+                        plans[owner].flex_item = true;
+                        plans[owner].grid_owner = parent;
+                        plans[owner].grid_item = try mapGridItem(style, plans[parent].style);
+                        plans[owner].owned_grid_flow_root = true;
+                        plans[owner].owned_grid_column = true;
+                        state.owner = owner;
+                        state.positioned_parent = owner;
+                        anonymous_body = null;
+                        states[i] = state;
+                        continue;
+                    }
+                    if (state.owner) |parent| if (plans[parent].owned_grid_column) {
+                        if (node.parent == null or plans[parent].id != node.parent.? + 1 or
+                            !normalBlockTag(tag) or (style.display orelse .block) != .block or
+                            position != .static or !ordinaryGridHolderPaint(style) or !fixedSubtreeStyle(style) or
+                            is_flex or flex_item or grid_item or is_float or clear or is_flow_root or button or unproved_direction or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            style.width != null or style.min_width != null or style.max_width != null or
+                            (style.text_decoration_line orelse .none) != .none or
+                            style.min_height != null or style.max_height != null or style.aspect_ratio != null or
+                            (style.height != null and fixedHeight(style.height) == null) or
+                            complexMargin(style) or nonPercentMargin(style.margin_left) != 0 or nonPercentMargin(style.margin_right) != 0 or
+                            marginIsNegative(style.margin_top) or marginIsNegative(style.margin_bottom) or percentagePaddingFor(style).any() or
+                            (style.align_self != null and style.align_self != .auto and style.align_self != .stretch) or
+                            (style.flex_grow orelse 0) != 0 or (style.flex_shrink orelse 1) != 1 or (style.flex_basis orelse .auto) != .auto)
+                            return error.UnsupportedOrderedGridColumnMember;
+                        for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
+                            if (!isDescendant(doc, j, i)) break;
+                            // A nested picture or authored pseudo cannot be
+                            // substituted with an empty measurement.
+                            if (child.kind == .element or
+                                (child.kind == .text and dom.trim(child.value).len != 0 and !trusted))
+                                return error.UnsupportedOrderedGridColumnMember;
+                        }
+                        for (element.attributes) |attribute| {
+                            if (dom.eq(attribute.name, "tabindex") or dom.eq(attribute.name, "contenteditable") or dom.eq(attribute.name, "role"))
+                                return error.UnsupportedOrderedGridColumnMember;
+                        }
+                        const member = try addPlan(plans, &count, i, state, false, style);
+                        plans[member].flow_parent = parent;
+                        plans[member].owned_grid_flow_leaf = true;
+                        plans[member].owned_grid_column_order = style.order orelse 0;
+                        state.owner = member;
+                        states[i] = state;
+                        continue;
+                    };
                     if (grid_replaced_host) {
                         const parent = grid_parent.?;
                         const owner = try addPlan(plans, &count, i, state, false, style);
@@ -10251,6 +10341,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .owned_intrinsic_row = plan.owned_intrinsic_row,
             .owned_grid_flow_root = plan.owned_grid_flow_root,
             .owned_grid_flow_leaf = plan.owned_grid_flow_leaf,
+            .owned_grid_column = plan.owned_grid_column,
+            .owned_grid_column_order = plan.owned_grid_column_order,
             .owned_ordinary_inline_band = plan.owned_ordinary_inline_band,
             .owned_grid_margin_after_64 = plan.owned_grid_margin_after_64,
             .owned_relative_title = plan.owned_relative_title,

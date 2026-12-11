@@ -520,6 +520,9 @@ pub const Block = struct {
     /// A direct Grid item owns separately represented static block flow.
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
+    /// Detached ordered column, compacted and replayed at its real Grid area.
+    owned_grid_column: bool = false,
+    owned_grid_column_order: ?i32 = null,
     owned_ordinary_inline_band: bool = false,
     owned_grid_margin_after_64: u32 = 0,
     /// Transaction-internal compact replay; never supplied by intake.
@@ -988,7 +991,9 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
     var prepared: [max_blocks]Prepared = undefined;
     var owned_grid_flow = false;
     for (blocks) |block| {
-        if (block.grid_flow_contents.len != 0) return error.UnsupportedGridScope;
+        if (block.grid_flow_contents.len != 0 or
+            (block.owned_grid_column and !block.owned_grid_flow_root) or
+            (block.owned_grid_column_order != null and !block.owned_grid_flow_leaf)) return error.UnsupportedGridScope;
         owned_grid_flow = owned_grid_flow or block.owned_grid_flow_root or block.owned_grid_flow_leaf;
     }
     const preflight = if (owned_grid_flow)
@@ -1668,6 +1673,12 @@ fn ownedRowOrdinary(block: Block) bool {
 /// invalidated the separately measured subtree.
 fn measuredNestedMaxContentRow(blocks: []const Block, parent: usize, opt: Options) LayoutError!u32 {
     const row = blocks[parent].flex_row orelse return error.UnsupportedFlexDescendantFlow;
+    const intrinsic = @import("intrinsic_flex_scope.zig");
+    const typed = blocks[parent].fixed_intrinsic_flex;
+    if (typed and (row.direction != .row or row.wrap or row.wrap_reverse))
+        return error.UnsupportedFlexDescendantFlow;
+    var owners: [9]intrinsic.Node = undefined;
+    owners[0] = .{ .owner = null, .kind = .{ .row = @as(u32, row.column_gap) * subpixels_per_px }, .certified = true };
     var size: u64 = 0;
     var children: usize = 0;
     for (blocks[parent + 1 ..]) |item| {
@@ -1681,8 +1692,45 @@ fn measuredNestedMaxContentRow(blocks: []const Block, parent: usize, opt: Option
             return error.UnsupportedFlexDescendantFlow;
         const sizing = item.flex_sizing orelse FlexSizing{};
         if (sizing.basis != .auto or sizing.grow != 0 or sizing.order != 0) return error.UnsupportedFlexDescendantFlow;
-        const inset = (item.padding orelse Insets.uniform(opt.padding)).horizontal() +
-            (item.border_edges orelse Insets.uniform(item.border_width)).horizontal();
+        const padding = item.padding orelse Insets.uniform(opt.padding);
+        const borders = item.border_edges orelse Insets.uniform(item.border_width);
+        if (typed and (!padding.bounded() or !borders.bounded() or !item.margin.bounded() or
+            (item.content_width orelse 0) > max_viewport_axis)) return error.UnsupportedFlexDescendantFlow;
+        const inset = padding.horizontal() + borders.horizontal();
+        if (typed) {
+            // A source-index edge above selected this real direct member.
+            // Intake's preexisting fixed-layout badge and the structural checks
+            // here are required before leaf metrics can enter the owner graph.
+            if (!item.flex_item) return error.UnsupportedFlexDescendantFlow;
+            var raw: intrinsic.Pair = .{};
+            const specified: ?u32 = if (item.content_width) |w|
+                @as(u32, if (item.box_sizing == .border_box) w -| inset else w) * subpixels_per_px
+            else
+                null;
+            if (specified == null) {
+                if (item.replaced_line) |line| {
+                    raw = .{ .min = line.width_64, .max = line.width_64 };
+                } else if (item.measured_compound_row) |compound| {
+                    raw = .{ .min = compound.width_64, .max = compound.width_64 };
+                } else if (item.text.len != 0) {
+                    if (!item.flex_precise_text or item.font == null) return error.UnsupportedFlexDescendantFlow;
+                    const measured = try intrinsicInlineSize(item);
+                    raw = .{ .min = measured.min_64, .max = measured.max_64 };
+                }
+            }
+            owners[children + 1] = .{
+                .owner = 0,
+                .kind = .{ .leaf = raw },
+                .specified_content = specified,
+                .inset = inset * subpixels_per_px,
+                .before = @intCast(item.margin.left * subpixels_per_px),
+                .after = @intCast(item.margin.right * subpixels_per_px),
+                .shrink = sizing.shrink,
+                .certified = true,
+            };
+            children += 1;
+            continue;
+        }
         const edge_margin = @as(u32, @intCast(item.margin.left + item.margin.right));
         const outer_64: u32 = if (item.content_width) |width|
             @as(u32, if (item.box_sizing == .border_box) @max(width, inset) else width + inset) * subpixels_per_px
@@ -1695,12 +1743,16 @@ fn measuredNestedMaxContentRow(blocks: []const Block, parent: usize, opt: Option
         else content: {
             if (!item.flex_precise_text or item.font == null) return error.UnsupportedFlexDescendantFlow;
             const sizes = try intrinsicInlineSize(item);
-            if (blocks[parent].fixed_intrinsic_flex and sizes.min_64 != sizes.max_64)
-                return error.UnsupportedFlexDescendantFlow;
             break :content sizes.max_64 + inset * subpixels_per_px;
         };
         size += outer_64 + @as(u64, edge_margin + if (children == 0) @as(u32, 0) else row.column_gap) * subpixels_per_px;
         children += 1;
+    }
+    if (typed) {
+        var contributions: [owners.len]intrinsic.Contribution = undefined;
+        (intrinsic.Scope{ .nodes = owners[0 .. children + 1] }).measure(contributions[0 .. children + 1]) catch
+            return error.UnsupportedFlexDescendantFlow;
+        size = contributions[0].raw.max;
     }
     if (children == 0 or size == 0 or size > @as(u64, opt.width) * subpixels_per_px)
         return error.UnsupportedFlexDescendantFlow;
@@ -2558,9 +2610,76 @@ fn ownedGridFlowLayout(children: []const Block, width_64: u32, opt: Options, scr
     return measureIntoAtGridBasis(children, own, scratch, false, width_64);
 }
 
-fn ownedGridFlowContribution(children: []const Block, width_64: u32, opt: Options) LayoutError!u32 {
+/// Measure each direct member as its own ordinary block flow, then place
+/// its measured border-box as a true flex item. No flex-item margin ever
+/// participates in ordinary sibling collapse. The flex solver retains
+/// source slots, including equal-order ties, while placing them visually.
+fn orderedGridColumnLayout(children: []const Block, width_64: u32, used_height_64: ?u32, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
+    if (children.len == 0 or children.len > max_grid_flow_children) return error.UnsupportedGridScope;
+    var clean: [max_grid_flow_children]Block = undefined;
+    for (children, clean[0..children.len]) |child, *block| {
+        if (child.flow_parent != null or child.owned_grid_column_order == null or child.margin.left != 0 or
+            child.margin.right != 0 or child.owned_grid_margin_after_64 != 0 or child.owned_grid_column)
+            return error.UnsupportedGridScope;
+        block.* = child;
+        block.margin.top = 0;
+        block.margin.bottom = 0;
+    }
+    var result = try ownedGridFlowLayout(clean[0..children.len], width_64, opt, scratch);
+    if (result.visible_child_overflow_end_64 != null) return error.UnsupportedGridScope;
+    var inputs: [max_grid_flow_children]advanced_flex.Item = undefined;
+    var slots: [max_grid_flow_children]advanced_flex.Slot = undefined;
+    var natural_64: u64 = 0;
+    for (children, scratch[0..children.len], inputs[0..children.len]) |child, box, *input| {
+        if (box.x != 0 or box.inline_offset_px64 != 0 or
+            box.model.exactWidth() + box.model.content_inset.horizontal() * subpixels_per_px != width_64)
+            return error.UnsupportedGridScope;
+        const before: u32 = @as(u32, @intCast(child.margin.top)) * subpixels_per_px;
+        const after: u32 = @as(u32, @intCast(child.margin.bottom)) * subpixels_per_px;
+        natural_64 += @as(u64, box.height_64) + before + after;
+        input.* = .{
+            .base = box.height_64,
+            .inner_base = box.height_64 - box.model.content_inset.vertical() * subpixels_per_px,
+            .min_main = box.height_64,
+            .max_main = box.height_64,
+            .cross = width_64,
+            .cross_auto = true,
+            .grow = 0,
+            .shrink = 1,
+            .order = child.owned_grid_column_order.?,
+            .main_before = before,
+            .main_after = after,
+            .cross_before = 0,
+            .cross_after = 0,
+            .alignment_override = null,
+        };
+    }
+    if (natural_64 > max_document_height * subpixels_per_px or
+        (used_height_64 != null and used_height_64.? < natural_64))
+        return error.UnsupportedGridScope;
+    const used = try advanced_flex.place(inputs[0..children.len], .{
+        .main = used_height_64,
+        .cross = width_64,
+    }, slots[0..children.len]);
+    if (used.main != (used_height_64 orelse @as(u32, @intCast(natural_64))) or used.cross != width_64)
+        return error.UnsupportedGridScope;
+    for (scratch[0..children.len], slots[0..children.len]) |*box, slot| {
+        if (slot.main_size != box.height_64 or slot.cross != 0 or slot.cross_size != width_64 or
+            slot.main + slot.main_size > used.main)
+            return error.UnsupportedGridScope;
+        box.y_64 = slot.main;
+    }
+    result.document_height = ceilPx(used.main);
+    result.document_height_64 = if (used.main % subpixels_per_px != 0) used.main else null;
+    return result;
+}
+
+fn ownedGridFlowContribution(children: []const Block, width_64: u32, opt: Options, column: bool) LayoutError!u32 {
     var scratch: [max_blocks]Prepared = undefined;
-    const reflow = try ownedGridFlowLayout(children, width_64, opt, &scratch);
+    const reflow = if (column)
+        try orderedGridColumnLayout(children, width_64, null, opt, &scratch)
+    else
+        try ownedGridFlowLayout(children, width_64, opt, &scratch);
     if (reflow.visible_child_overflow_end_64 != null) return error.UnsupportedGridScope;
     return reflow.document_height_64 orelse reflow.document_height * subpixels_per_px;
 }
@@ -2574,7 +2693,8 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
             if (parent >= i) return error.UnsupportedGridScope;
             owned_by[i] = if (blocks[parent].owned_grid_flow_root) parent else owned_by[parent];
         }
-        if ((owned_by[i] != null and !ownedGridFlowChild(block)) or
+        if ((owned_by[i] != null and (!ownedGridFlowChild(block) or
+                (blocks[owned_by[i].?].owned_grid_column != (block.owned_grid_column_order != null)))) or
             (owned_by[i] == null and block.owned_grid_flow_leaf))
             return error.UnsupportedGridScope;
     }
@@ -2634,7 +2754,10 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blo
         const slot = outer_for[i].?;
         const contents = outer[slot].grid_flow_contents;
         const parent = prepared[i];
-        const reflow = try ownedGridFlowLayout(contents, parent.model.exactWidth(), opt, &scratch);
+        const reflow = if (host.owned_grid_column)
+            try orderedGridColumnLayout(contents, parent.model.exactWidth(), parent.height_64, opt, &scratch)
+        else
+            try ownedGridFlowLayout(contents, parent.model.exactWidth(), opt, &scratch);
         const height = reflow.document_height_64 orelse reflow.document_height * subpixels_per_px;
         if (height > parent.height_64 or reflow.visible_child_overflow_end_64 != null)
             return error.UnsupportedGridScope;
@@ -2865,7 +2988,7 @@ fn solveMeasuredMinContentRows(tracks: []grid.Track, available: ?u32, gap: u32, 
             (child.content_height == null and !child.grid_intrinsic_row_leaf and child.grid_flow_contents.len == 0 and child.grid_replaced_flex == null))
             return error.UnsupportedGridScope;
         contributions[i] = if (child.grid_flow_contents.len != 0)
-            try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(columns, cell.column, item.column_span), opt)
+            try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(columns, cell.column, item.column_span), opt, child.owned_grid_column)
         else if (child.grid_replaced_flex) |stage|
             (stage.measure(gridAreaInlineWidth(columns, cell.column, item.column_span)) catch return error.UnsupportedGridScope).natural_block_64
         else if (child.content_height == null and child.text.len != 0)
@@ -2941,7 +3064,7 @@ fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch:
                 if (content.min_64 != content.max_64) return error.UnsupportedGridScope;
             }
             const base = if (!inline_axis and child.grid_flow_contents.len != 0)
-                try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(completed_inline, cell.column, item.column_span), opt)
+                try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(completed_inline, cell.column, item.column_span), opt, child.owned_grid_column)
             else if (!inline_axis and child.grid_replaced_flex != null)
                 (child.grid_replaced_flex.?.measure(gridAreaInlineWidth(completed_inline, cell.column, item.column_span)) catch return error.UnsupportedGridScope).natural_block_64
             else if (!inline_axis and child.content_height == null and child.text.len != 0)
@@ -7241,4 +7364,34 @@ test "a shared collapsed margin strut preserves fractional maxima and both signs
     try std.testing.expectEqual(@as(i32, 22 * 64 + 32), source.merge(ten).value64());
     try std.testing.expectEqual(@as(i32, 24 * 64), source.merge(twenty_four).value64());
     try std.testing.expectEqual(@as(i32, 19 * 64 + 32), source.merge(ten.include(-3)).value64());
+}
+
+
+test "Grid ordered column keeps exact source slots and noncollapsing flex margins" {
+    const track: grid.Track = .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = 1_000_000 } };
+    var scene = [_]Block{
+        .{ .id = 1, .text = "", .grid_template = .{ .columns = &.{ track, track }, .rows = &.{}, .column_gap = 5, .pinned_equal_flex_rounding = true } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{}, .owned_grid_flow_root = true, .owned_grid_column = true },
+        .{ .id = 3, .text = "", .content_height = 17, .flow_parent = 1, .owned_grid_flow_leaf = true, .owned_grid_column_order = 2, .margin = .{ .top = 4, .bottom = 6 } },
+        .{ .id = 4, .text = "", .content_height = 27, .flow_parent = 1, .owned_grid_flow_leaf = true, .owned_grid_column_order = 1, .margin = .{ .bottom = 16 } },
+        .{ .id = 5, .text = "", .content_height = 12, .flow_parent = 1, .owned_grid_flow_leaf = true, .owned_grid_column_order = 2, .margin = .{ .top = 9 } },
+        .{ .id = 6, .text = "", .flex_item = true, .grid_item = .{}, .owned_grid_flow_root = true, .owned_grid_column = true },
+        .{ .id = 7, .text = "", .content_height = 110, .flow_parent = 5, .owned_grid_flow_leaf = true, .owned_grid_column_order = 1 },
+        .{ .id = 8, .text = "", .content_height = 15 },
+    };
+    var boxes: [8]Box = undefined;
+    const opt: Options = .{ .width = 200, .height = 160, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    _ = try layout(&scene, opt, &boxes, &.{});
+    for (boxes, scene) |box, block| try std.testing.expectEqual(block.id, box.id);
+    try std.testing.expectEqual(@as(u32, 0), boxes[3].rect.y);
+    try std.testing.expectEqual(@as(u32, 47), boxes[2].rect.y);
+    try std.testing.expectEqual(@as(u32, 79), boxes[4].rect.y);
+    try std.testing.expectEqual(@as(u32, 110), boxes[1].rect.height);
+    try std.testing.expectEqual(@as(u32, 110), boxes[5].rect.height);
+    try std.testing.expectEqual(@as(u32, 110), boxes[7].rect.y);
+    try std.testing.expectEqual(@as(u32, 6240), boxes[4].horizontal.?.width_px64);
+    const published = boxes;
+    scene[4].flow_parent = 2;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&scene, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(published, boxes);
 }

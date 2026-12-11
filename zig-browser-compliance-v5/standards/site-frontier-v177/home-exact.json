@@ -1,0 +1,286 @@
+{
+  "responsive_jpeg_header_evidence": {
+    "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg": {
+      "code": 200,
+      "mime": "image/jpeg",
+      "sha256": "049d9fc871c1790d3389e4e37746cf5ed91e6ee4c94009d6bf52a96088bc4ae9",
+      "bytes": 25676,
+      "admitted_transport": true
+    }
+  },
+  "computed_image_evidence": {
+    "/media/img/icons/m24-small/arrow-right.81a74c691dc2.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "defd1e263c62ea8f4a79c4ef2c18f81a408a3c5301f3f2fe6e0a7284ff14a19f",
+      "bytes": 336,
+      "admitted_transport": true
+    },
+    "/media/img/icons/m24-small/glasses.8c98d766725a.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "283fc529c261ed63dfce4dcfe7975e2c6d1c26df8b73cd78528f6c215af9689d",
+      "bytes": 1130,
+      "admitted_transport": true
+    },
+    "/media/img/icons/social/bluesky/white.8fd522097881.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "78605402c7cb9d24a0570b52893340af6e6ff3d7aaac873ca07fb6bb7247f6e5",
+      "bytes": 759,
+      "admitted_transport": true
+    },
+    "/media/img/logos/0din/logo-0din.50589c5926d2.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "c22081377d9a4cf626bcfe89a9ad32fc0b6a5e8bdea83ae60b6273685ba77638",
+      "bytes": 456,
+      "admitted_transport": true
+    },
+    "/media/img/logos/firefox/firefox-enterprise-64.3861f1ea8672.png": {
+      "code": 200,
+      "mime": "image/png",
+      "sha256": "50f30c26f6f790af4e5e5b98c599884492c4bba65356932ca48caffd67565485",
+      "bytes": 2552,
+      "admitted_transport": true
+    },
+    "/media/img/logos/tabstack/logo-tabstack.4551b75d8e6b.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "df84ec6e3f7f8fd6dac93e8dad1d056febeb471d040c4e9ff5be0ed1bd7cf7fd",
+      "bytes": 255,
+      "admitted_transport": true
+    },
+    "/media/img/logos/thunderbird/logo-thunderbird.121e9c0fed45.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "efbc3bd5953a3ebaac1e948a8e11abc6b77a2c2720abda7b6f17429fce6136d2",
+      "bytes": 7162,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/arrow-right.a1e6e0252c06.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "7c080f1e8cccb923b717bf0916ac2f5a946ac721758a53ffc064787e9e62ccef",
+      "bytes": 185,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/caret-down-white.19fd9f88ce53.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "27579b6be8f0a7317297b3843d0eb812984e0f36dc995a862b90113d47b35500",
+      "bytes": 164,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/close.9acb8a225e09.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "b48922159fb8fd9135eeb579a89af412bdd91cb3391f635ce22e5c48bc08c2d0",
+      "bytes": 232,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/globe-white.4887e287b713.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "edf3e87878d5eb87e951cab061f7b56b0c076e1ba0d5044d48117cc073ef8e7e",
+      "bytes": 649,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/social/instagram/white.a7014a6150b3.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "2bf259afe5f595c83db466e7e540e3b76137986e1f2baa4b1c3cb998f8883866",
+      "bytes": 1509,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/social/linkedin/white.cdc0e910cc1e.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "716edd8cce3746fa41f736166fcbb00bd634003f9c5c5881945deb4f6e3792fc",
+      "bytes": 528,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/social/spotify/white.aa5334e85bae.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "b7515c6c42564d5d7135f5851f859859ae6f6f560525a164f6a04d92dec7113d",
+      "bytes": 677,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/social/tiktok/white.599403de7ac0.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "13323b248ca52dc0a651b5f2fcedcd304bba4e5cea889b6c8d19cded1edcebd0",
+      "bytes": 688,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/icons/social/youtube/white.4f314c43c69d.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "8ae7e30dc3de0f41af9170a262d44ff461807cebb836703e5375a40e7029dc79",
+      "bytes": 472,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/logos/firefox/browser/logo.eb1324e44442.svg": {
+      "code": 404,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/logos/firefox/monitor/logo.d97e5516f9e6.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "499b17c0884891ba3a59004e6a9ea8e4baf48122040561f49e87a55a9e3c904b",
+      "bytes": 4049,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/logos/firefox/relay/logo.d42a8b52e44c.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "b1e06b57322d303ba489b45275bf08fd5b9855a591091026eb08e1f385aed946",
+      "bytes": 4256,
+      "admitted_transport": true
+    },
+    "/media/protocol/img/logos/mozilla/vpn/logo.c648f487bfb8.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "0bf4f93b464b34baf06157fae0514ea02288acbf1e30fa5be935d8d2dcf0a949",
+      "bytes": 1134,
+      "admitted_transport": true
+    }
+  },
+  "html_image_evidence": {
+    "/media/img/logos/m24/lockup-black.f2ddba3f0724.svg": {
+      "code": 200,
+      "mime": "image/svg+xml",
+      "sha256": "5f352a7d1dbeff43a0f33b4bb079b43c84010e7cb37570aab7f1e3a9cd8a15d8",
+      "bytes": 1244,
+      "admitted_transport": true
+    }
+  },
+  "stock_png_sha256": "ba15d20116dc34ed421cbfe346b3d983f88c7d6dd9a345e12879b5c85edf2367",
+  "binary": "4fca9b56005b24aebb23bc9f7cfc9975acd1af02ec3089ed2e1d900d2b569b8c",
+  "document_sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+  "css": {
+    "/media/css/protocol-mozilla.eafbcba9bb2a.css": "10bf039cf7a2dd3d7fd2fe732ab038955b9435a0731ce3775684818b0d6e5605",
+    "/media/css/m24-navigation-and-footer.038277dadfff.css": "52ecfde7bf1f7b286423a30b951e63f78adf9f839e77796883b2bf4fb5cf0e5f",
+    "/media/css/m24-root.12db9edf7537.css": "c2db272c5c967ceef49d6cee07c3e738fe0e729e15e5153a9c4c4085b4080668",
+    "/media/css/m24-base.c3746f2411e1.css": "e95420911c217a8037cc47d588f0d3acf966021597ece9cbbae656ba362374f4",
+    "/media/css/m24-home.b76e8efd70d8.css": "8ddd9eb29ba218cfd2630901567ad2f1a8569439537d83dc481cb99f3aebf22b"
+  },
+  "exit": 1,
+  "stdout": 0,
+  "stderr": "Archive images: 19 authenticated SVGs, 1 authenticated indexed PNGs, 1 authenticated JPEG headers (paint not certified), 1 confirmed unavailable routes\nCSS capture fonts enrolled: 8 of 8 host-pinned faces before refusal\nCSS known unavailable local aliases recorded: 2\nCSS admission did not certify the frame: UnsupportedTextDecorationScope\nCSS admission progress: 414 rules admitted (21 exact compact), 553 proven absent; 191 of 239 projected custom declarations retained\nCSS absent type-selector branches: 10\nCSS initial pointer proof: 2 selector branches pruned in admitted groups\nzig-styled-browser: UnsupportedTextDecorationScope\n",
+  "wire": [
+    [
+      "/en-US/",
+      200
+    ],
+    [
+      "/media/css/protocol-mozilla.eafbcba9bb2a.css",
+      200
+    ],
+    [
+      "/media/css/m24-navigation-and-footer.038277dadfff.css",
+      200
+    ],
+    [
+      "/media/css/m24-root.12db9edf7537.css",
+      200
+    ],
+    [
+      "/media/css/m24-base.c3746f2411e1.css",
+      200
+    ],
+    [
+      "/media/css/m24-home.b76e8efd70d8.css",
+      200
+    ],
+    [
+      "/media/img/icons/m24-small/arrow-right.81a74c691dc2.svg",
+      200
+    ],
+    [
+      "/media/img/icons/m24-small/glasses.8c98d766725a.svg",
+      200
+    ],
+    [
+      "/media/img/icons/social/bluesky/white.8fd522097881.svg",
+      200
+    ],
+    [
+      "/media/img/logos/0din/logo-0din.50589c5926d2.svg",
+      200
+    ],
+    [
+      "/media/img/logos/firefox/firefox-enterprise-64.3861f1ea8672.png",
+      200
+    ],
+    [
+      "/media/img/logos/m24/lockup-black.f2ddba3f0724.svg",
+      200
+    ],
+    [
+      "/media/img/logos/tabstack/logo-tabstack.4551b75d8e6b.svg",
+      200
+    ],
+    [
+      "/media/img/logos/thunderbird/logo-thunderbird.121e9c0fed45.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/arrow-right.a1e6e0252c06.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/caret-down-white.19fd9f88ce53.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/close.9acb8a225e09.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/globe-white.4887e287b713.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/social/instagram/white.a7014a6150b3.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/social/linkedin/white.cdc0e910cc1e.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/social/spotify/white.aa5334e85bae.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/social/tiktok/white.599403de7ac0.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/social/youtube/white.4f314c43c69d.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/logos/firefox/browser/logo.eb1324e44442.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/logos/firefox/monitor/logo.d97e5516f9e6.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/logos/firefox/relay/logo.d42a8b52e44c.svg",
+      200
+    ],
+    [
+      "/media/protocol/img/logos/mozilla/vpn/logo.c648f487bfb8.svg",
+      200
+    ],
+    [
+      "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+      200
+    ]
+  ]
+}
