@@ -1,0 +1,41 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "old_native_sha256": "1df68375cd59b9a48ce3a27fd15dd7dcb34c5e71acb55d17eb0dc4e40ef6dcc2",
+  "new_native_sha256": "5f11ff642213c1e948c3a970795b79a94243da410f6bf699b004b6e138f94ce7",
+  "request": {
+    "property": "grid-template",
+    "raw": "[xxxxxxx0] \"a\" [xxxxxxx1] \"a\" [xxxxxxx2] \"a\" [xxxxxxx3] \"a\" [xxxxxxx4] \"a\" [xxxxxxx5] \"a\" [xxxxxxx6] \"a\" [xxxxxxx7] \"a\" [xxxxxxx8] \"a\" [xxxxxxx9] \"a\" [xxxxxxx10] \"a\" [xxxxxxx11] \"a\" [xxxxxxx12] \"a\" [xxxxxxx13] \"a\" [xxxxxxx14] \"a\" [xxxxxxx15] \"a\"",
+    "longhands": [],
+    "setup": [
+      {
+        "property": "grid-template-rows",
+        "raw": "14px"
+      },
+      {
+        "property": "color",
+        "raw": "red"
+      }
+    ]
+  },
+  "old": {
+    "status": "valid",
+    "serialized": "[xxxxxxx0] \"a\" [xxxxxxx1] \"a\" [xxxxxxx2] \"a\" [xxxxxxx3] \"a\" [xxxxxxx4] \"a\" [xxxxxxx5] \"a\" [xxxxxxx6] \"a\" [xxxxxxx7] \"a\" [xxxxxxx8] \"a\" [xxxxxxx9] \"a\" [xxxxxxx10] \"a\" [xxxxxxx11] \"a\" [xxxxxxx12] \"a\" [xxxxxxx13] \"a\" [xxxxxxx14] \"a\" [xxxxxxx15] \"a\""
+  },
+  "native": {
+    "accepted": true,
+    "declaration_admitted": false,
+    "shorthand": "",
+    "values": [],
+    "roundtrips": [],
+    "before_count": 2,
+    "set_count": 2,
+    "after_count": 2,
+    "before_text": "grid-template-rows: 14px; color: red;",
+    "after_text": "grid-template-rows: 14px; color: red;"
+  },
+  "reference": {
+    "supported": true,
+    "shorthand": "[xxxxxxx0] \"a\" [xxxxxxx1] \"a\" [xxxxxxx2] \"a\" [xxxxxxx3] \"a\" [xxxxxxx4] \"a\" [xxxxxxx5] \"a\" [xxxxxxx6] \"a\" [xxxxxxx7] \"a\" [xxxxxxx8] \"a\" [xxxxxxx9] \"a\" [xxxxxxx10] \"a\" [xxxxxxx11] \"a\" [xxxxxxx12] \"a\" [xxxxxxx13] \"a\" [xxxxxxx14] \"a\" [xxxxxxx15] \"a\"",
+    "rows": "[xxxxxxx0] auto [xxxxxxx1] auto [xxxxxxx2] auto [xxxxxxx3] auto [xxxxxxx4] auto [xxxxxxx5] auto [xxxxxxx6] auto [xxxxxxx7] auto [xxxxxxx8] auto [xxxxxxx9] auto [xxxxxxx10] auto [xxxxxxx11] auto [xxxxxxx12] auto [xxxxxxx13] auto [xxxxxxx14] auto [xxxxxxx15] auto"
+  }
+}

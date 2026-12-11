@@ -1,6 +1,7 @@
 const std = @import("std");
 const index = @import("byte_index.zig");
 const token = @import("tokenizer.zig");
+const japanese = @import("japanese_bytes.zig");
 const Allocator = std.mem.Allocator;
 pub const Encoding = index.Encoding;
 pub const InvalidMode = enum { replace, fatal };
@@ -45,7 +46,7 @@ pub fn resolveLabel(raw: []const u8) ?Encoding {
 
 pub fn canDecode(encoding: Encoding) bool {
     return switch (encoding) {
-        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined" => true,
+        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined", .shift_jis, .@"euc-jp" => true,
         else => index.singleByteIndex(encoding) != null,
     };
 }
@@ -106,6 +107,13 @@ fn decodePayload(a: Allocator, bytes: []const u8, encoding: Encoding, mode: Inva
         .@"utf-8" => try out.utf8(bytes),
         .@"utf-16le" => try out.utf16(bytes, .little),
         .@"utf-16be" => try out.utf16(bytes, .big),
+        .shift_jis, .@"euc-jp" => {
+            var cursor: japanese.Cursor = .{ .mode = if (encoding == .shift_jis) .shift_jis else .euc_jp };
+            while (cursor.next(bytes)) |unit| switch (unit) {
+                .scalar => |cp| try out.push(cp),
+                .invalid => try out.fail(),
+            };
+        },
         .@"x-user-defined" => for (bytes) |b| {
             try out.push(if (b < 0x80) b else @as(u21, b) + 0xf700);
         },
@@ -316,4 +324,31 @@ test "HTML byte sniffing precedence and bounded declarations" {
     const hint = "<meta charset=utf-8>";
     @memcpy(late[max_prescan..][0..hint.len], hint);
     try std.testing.expectEqual(Encoding.@"windows-1252", choose(&late, .{}).encoding);
+}
+
+test "legacy Japanese complete input retains tokenizer-visible ASCII and decode boundaries" {
+    const a = std.testing.allocator;
+    const first = try decode(a, "\x82\xa0\xf0\x40\x80\x82<\x82", .shift_jis, false, .replace, 64);
+    defer a.free(first);
+    try std.testing.expectEqualStrings("あ\u{e000}\u{0080}�<�", first);
+    const second = try decode(a, "\xa4\xa2\x8e\xb1\x8f\xa2\xaf\x8f\xa2<\x8f", .@"euc-jp", false, .replace, 64);
+    defer a.free(second);
+    try std.testing.expectEqualStrings("あｱ˘�<�", second);
+    try std.testing.expectError(error.InvalidEncoding, decode(a, "\x82<", .shift_jis, false, .fatal, 64));
+    try std.testing.expectError(error.InvalidEncoding, decode(a, "\x8f\xa2", .@"euc-jp", false, .fatal, 64));
+    try std.testing.expectError(error.DecodedInputTooLarge, decode(a, "\xa4\xa2", .@"euc-jp", false, .replace, 2));
+    const html = try decodeDocument(a, "<meta charset=MS932><p>\x82\xa0</p>", .{});
+    defer a.free(html.utf8);
+    try std.testing.expectEqual(Encoding.shift_jis, html.encoding);
+    try std.testing.expectEqual(Provenance.meta_prescan, html.provenance);
+    try std.testing.expectEqualStrings("<meta charset=MS932><p>あ</p>", html.utf8);
+    const transported = try decodeDocument(a, "<meta charset=MS932><p>\xa4\xa2</p>", .{ .transport_label = "X-EUC-JP" });
+    defer a.free(transported.utf8);
+    try std.testing.expectEqual(Encoding.@"euc-jp", transported.encoding);
+    try std.testing.expectEqual(Provenance.transport, transported.provenance);
+    try std.testing.expectEqualStrings("<meta charset=MS932><p>あ</p>", transported.utf8);
+    const bom = try decodeDocument(a, "\xef\xbb\xbf<p>あ</p>", .{ .transport_label = "euc-jp" });
+    try std.testing.expectEqual(Encoding.@"utf-8", bom.encoding);
+    try std.testing.expectEqual(Provenance.bom, bom.provenance);
+    try std.testing.expectEqualStrings("<p>あ</p>", bom.utf8);
 }

@@ -1,0 +1,722 @@
+[
+  {
+    "name": "map keeps destination identity, holes and length",
+    "source": "const result={length:9}; function C(n){assert.sameValue(n,3);return result;} const a=[2,,6];a.constructor={[Symbol.species]:C};const b=a.map(x=>x+1);assert.sameValue(b,result);assert.sameValue(b.length,9);assert.sameValue(1 in b,false);assert.sameValue(b[2],7);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "map keeps destination identity, holes and length",
+    "source": "\"use strict\";\nconst result={length:9}; function C(n){assert.sameValue(n,3);return result;} const a=[2,,6];a.constructor={[Symbol.species]:C};const b=a.map(x=>x+1);assert.sameValue(b,result);assert.sameValue(b.length,9);assert.sameValue(1 in b,false);assert.sameValue(b[2],7);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "concat strict length setter receiver after own indexed definitions",
+    "source": "let seen='';let dst; function C(n){assert.sameValue(n,0);dst=this;} Object.defineProperty(C.prototype,'0',{set(v){seen+='BAD';}});Object.defineProperty(C.prototype,'length',{set(v){if(this===dst&&Object.hasOwn(this,'0'))seen+=v;}});const a=[2];a.constructor={[Symbol.species]:C};const b=a.concat(3);assert.sameValue(b,dst);assert.sameValue(b[0],2);assert.sameValue(seen,'2');",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "concat strict length setter receiver after own indexed definitions",
+    "source": "\"use strict\";\nlet seen='';let dst; function C(n){assert.sameValue(n,0);dst=this;} Object.defineProperty(C.prototype,'0',{set(v){seen+='BAD';}});Object.defineProperty(C.prototype,'length',{set(v){if(this===dst&&Object.hasOwn(this,'0'))seen+=v;}});const a=[2];a.constructor={[Symbol.species]:C};const b=a.concat(3);assert.sameValue(b,dst);assert.sameValue(b[0],2);assert.sameValue(seen,'2');",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "partial output survives caught own descriptor rejection",
+    "source": "const result={};Object.defineProperty(result,'1',{value:42});function C(){return result;}const a=[8,9];a.constructor={[Symbol.species]:C};assert.throws(TypeError,()=>a.map(x=>x));assert.sameValue(result[0],8);assert.sameValue(result[1],42);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "partial output survives caught own descriptor rejection",
+    "source": "\"use strict\";\nconst result={};Object.defineProperty(result,'1',{value:42});function C(){return result;}const a=[8,9];a.constructor={[Symbol.species]:C};assert.throws(TypeError,()=>a.map(x=>x));assert.sameValue(result[0],8);assert.sameValue(result[1],42);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "splice length exception precedes source mutation",
+    "source": "const result={};Object.defineProperty(result,'length',{value:9});function C(){return result;}const a=[8,9,10];a.constructor={[Symbol.species]:C};assert.throws(TypeError,()=>a.splice(0,1));assert.sameValue(result[0],8);assert.sameValue(a[0],8);assert.sameValue(a.length,3);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "splice length exception precedes source mutation",
+    "source": "\"use strict\";\nconst result={};Object.defineProperty(result,'length',{value:9});function C(){return result;}const a=[8,9,10];a.constructor={[Symbol.species]:C};assert.throws(TypeError,()=>a.splice(0,1));assert.sameValue(result[0],8);assert.sameValue(a[0],8);assert.sameValue(a.length,3);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "slice trailing holes and custom ordinary length",
+    "source": "let log='';function C(n){log+='C'+n;Object.defineProperty(this,'length',{set(v){log+='L'+v;}});}const a=[7,,,];a.constructor={[Symbol.species]:C};const b=a.slice(0,3);assert.sameValue(log,'C3L3');assert.sameValue(b[0],7);assert.sameValue(1 in b,false);assert.sameValue(2 in b,false);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "slice trailing holes and custom ordinary length",
+    "source": "\"use strict\";\nlet log='';function C(n){log+='C'+n;Object.defineProperty(this,'length',{set(v){log+='L'+v;}});}const a=[7,,,];a.constructor={[Symbol.species]:C};const b=a.slice(0,3);assert.sameValue(log,'C3L3');assert.sameValue(b[0],7);assert.sameValue(1 in b,false);assert.sameValue(2 in b,false);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "alias source and destination are visible during map",
+    "source": "const a=[7,9];function C(){return a;}a.constructor={[Symbol.species]:C};const b=a.map((x,i)=>i===0?x+1:a[0]+x);assert.sameValue(a,b);assert.sameValue(a[0],8);assert.sameValue(a[1],17);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "alias source and destination are visible during map",
+    "source": "\"use strict\";\nconst a=[7,9];function C(){return a;}a.constructor={[Symbol.species]:C};const b=a.map((x,i)=>i===0?x+1:a[0]+x);assert.sameValue(a,b);assert.sameValue(a[0],8);assert.sameValue(a[1],17);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "actual Array returned by constructor honors restrictive index",
+    "source": "const b=[8];Object.freeze(b);function C(){return b;}const a=[2];a.constructor={[Symbol.species]:C};assert.throws(TypeError,()=>a.flat());assert.sameValue(b[0],8);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "actual Array returned by constructor honors restrictive index",
+    "source": "\"use strict\";\nconst b=[8];Object.freeze(b);function C(){return b;}const a=[2];a.constructor={[Symbol.species]:C};assert.throws(TypeError,()=>a.flat());assert.sameValue(b[0],8);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary callable constructor getter uses real receiver",
+    "source": "let log='';function Container(){}function Result(n){this.arg=n;}Object.defineProperty(Container,Symbol.species,{get(){if(this===Container)log+='S';return Result;}});const a=[1,5];a.constructor=Container;const b=a.filter(x=>x>1);assert.sameValue(log,'S');assert.sameValue(b.arg,0);assert.sameValue(b[0],5);assert.sameValue(b.length,undefined);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary callable constructor getter uses real receiver",
+    "source": "\"use strict\";\nlet log='';function Container(){}function Result(n){this.arg=n;}Object.defineProperty(Container,Symbol.species,{get(){if(this===Container)log+='S';return Result;}});const a=[1,5];a.constructor=Container;const b=a.filter(x=>x>1);assert.sameValue(log,'S');assert.sameValue(b.arg,0);assert.sameValue(b[0],5);assert.sameValue(b.length,undefined);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary constructor subclass does not need Array result",
+    "source": "class A extends Array{} function NonArray(n){this.marker=n;}Object.defineProperty(A,Symbol.species,{value:NonArray});const b=new A(1,2).map(x=>x);assert.sameValue(b.marker,2);assert.sameValue(b[1],2);assert.sameValue(Array.isArray(b),false);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "ordinary constructor subclass does not need Array result",
+    "source": "\"use strict\";\nclass A extends Array{} function NonArray(n){this.marker=n;}Object.defineProperty(A,Symbol.species,{value:NonArray});const b=new A(1,2).map(x=>x);assert.sameValue(b.marker,2);assert.sameValue(b[1],2);assert.sameValue(Array.isArray(b),false);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "array species rejects nonconstructor arrow",
+    "source": "const a=[1];a.constructor={[Symbol.species]:()=>({})};assert.throws(TypeError,()=>a.slice());",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "array species rejects nonconstructor arrow",
+    "source": "\"use strict\";\nconst a=[1];a.constructor={[Symbol.species]:()=>({})};assert.throws(TypeError,()=>a.slice());",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from gets iterator before ctor then invokes iterator and sets captured length",
+    "source": "let log='';let n=0;let dst;function C(){dst=this;log+='C';}Object.defineProperty(C.prototype,'length',{set(v){if(this===dst)log+='L'+v;}});const src={get [Symbol.iterator](){log+='G';return function(){log+='I';return {next(){log+='N';return n++===0?{value:3,done:false}:{done:true};}};};}};const a=Array.from.call(C,src,x=>{log+='M';return x+1;});assert.sameValue(log,'GCINMNL1');assert.sameValue(a,dst);assert.sameValue(a[0],4);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from gets iterator before ctor then invokes iterator and sets captured length",
+    "source": "\"use strict\";\nlet log='';let n=0;let dst;function C(){dst=this;log+='C';}Object.defineProperty(C.prototype,'length',{set(v){if(this===dst)log+='L'+v;}});const src={get [Symbol.iterator](){log+='G';return function(){log+='I';return {next(){log+='N';return n++===0?{value:3,done:false}:{done:true};}};};}};const a=Array.from.call(C,src,x=>{log+='M';return x+1;});assert.sameValue(log,'GCINMNL1');assert.sameValue(a,dst);assert.sameValue(a[0],4);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from arraylike length before constructor, hole is explicit undefined",
+    "source": "let log='';function C(n){log+='C'+n;}const src={get length(){log+='L';return 2;},get 0(){log+='G';return 4;}};const a=Array.from.call(C,src);assert.sameValue(log,'LC2G');assert.sameValue(a.length,2);assert.sameValue(a[0],4);assert.sameValue(Object.hasOwn(a,'1'),true);assert.sameValue(a[1],undefined);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from arraylike length before constructor, hole is explicit undefined",
+    "source": "\"use strict\";\nlet log='';function C(n){log+='C'+n;}const src={get length(){log+='L';return 2;},get 0(){log+='G';return 4;}};const a=Array.from.call(C,src);assert.sameValue(log,'LC2G');assert.sameValue(a.length,2);assert.sameValue(a[0],4);assert.sameValue(Object.hasOwn(a,'1'),true);assert.sameValue(a[1],undefined);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from defines over configurable readonly index without its setter",
+    "source": "function C(){Object.defineProperty(this,'0',{value:5,configurable:true});}const a=Array.from.call(C,{0:2,length:1});const p=Object.getOwnPropertyDescriptor(a,'0');assert.sameValue(p.value,2);assert.sameValue(p.writable,true);assert.sameValue(p.enumerable,true);assert.sameValue(p.configurable,true);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from defines over configurable readonly index without its setter",
+    "source": "\"use strict\";\nfunction C(){Object.defineProperty(this,'0',{value:5,configurable:true});}const a=Array.from.call(C,{0:2,length:1});const p=Object.getOwnPropertyDescriptor(a,'0');assert.sameValue(p.value,2);assert.sameValue(p.writable,true);assert.sameValue(p.enumerable,true);assert.sameValue(p.configurable,true);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from closes once if destination write fails without masking initiating exception",
+    "source": "let log='';function C(){Object.preventExtensions(this);}const src={[Symbol.iterator](){return {next(){log+='N';return {done:false,value:5};},return(){log+='R';throw new RangeError();}};}};assert.throws(TypeError,()=>Array.from.call(C,src));assert.sameValue(log,'NR');",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from closes once if destination write fails without masking initiating exception",
+    "source": "\"use strict\";\nlet log='';function C(){Object.preventExtensions(this);}const src={[Symbol.iterator](){return {next(){log+='N';return {done:false,value:5};},return(){log+='R';throw new RangeError();}};}};assert.throws(TypeError,()=>Array.from.call(C,src));assert.sameValue(log,'NR');",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from final length failure after done never closes iterator",
+    "source": "let log='';let i=0;function C(){Object.defineProperty(this,'length',{value:0});}const src={[Symbol.iterator](){return {next(){log+='N';return i++===0?{done:false,value:1}:{done:true};},return(){log+='R';return {};}};}};assert.throws(TypeError,()=>Array.from.call(C,src));assert.sameValue(log,'NN');",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from final length failure after done never closes iterator",
+    "source": "\"use strict\";\nlet log='';let i=0;function C(){Object.defineProperty(this,'length',{value:0});}const src={[Symbol.iterator](){return {next(){log+='N';return i++===0?{done:false,value:1}:{done:true};},return(){log+='R';return {};}};}};assert.throws(TypeError,()=>Array.from.call(C,src));assert.sameValue(log,'NN');",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from malformed iterator function and mapper guard ordering",
+    "source": "let log='';function C(){log+='C';}const src={get [Symbol.iterator](){log+='G';return 5;}};assert.throws(TypeError,()=>Array.from.call(C,src,5));assert.sameValue(log,'');assert.throws(TypeError,()=>Array.from.call(C,src));assert.sameValue(log,'G');",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from malformed iterator function and mapper guard ordering",
+    "source": "\"use strict\";\nlet log='';function C(){log+='C';}const src={get [Symbol.iterator](){log+='G';return 5;}};assert.throws(TypeError,()=>Array.from.call(C,src,5));assert.sameValue(log,'');assert.throws(TypeError,()=>Array.from.call(C,src));assert.sameValue(log,'G');",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from arrow constructor candidate uses standard Array",
+    "source": "const a=Array.from.call(()=>{throw new RangeError();},{length:2,1:8});assert.sameValue(Array.isArray(a),true);assert.sameValue(a.length,2);assert.sameValue(a[1],8);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "from arrow constructor candidate uses standard Array",
+    "source": "\"use strict\";\nconst a=Array.from.call(()=>{throw new RangeError();},{length:2,1:8});assert.sameValue(Array.isArray(a),true);assert.sameValue(a.length,2);assert.sameValue(a[1],8);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": null,
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "name": "unsupported boxed constructor is held rather than reported as nonconstructible",
+    "source": "const a=[2];a.constructor={[Symbol.species]:String.prototype.constructor};const b=a.filter(x=>false);assert.sameValue(b[0],String(0));assert.sameValue(b instanceof String,true);",
+    "strict": false,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "name": "unsupported boxed constructor is held rather than reported as nonconstructible",
+    "source": "\"use strict\";\nconst a=[2];a.constructor={[Symbol.species]:String.prototype.constructor};const b=a.filter(x=>false);assert.sameValue(b[0],String(0));assert.sameValue(b instanceof String,true);",
+    "strict": true,
+    "chromium": "pass",
+    "expected_hold": "UnsupportedSyntax",
+    "verified": true,
+    "baseline-harness": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "test262": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]

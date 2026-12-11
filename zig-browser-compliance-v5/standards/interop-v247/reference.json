@@ -1,0 +1,16 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cases": {
+    "shift_jis": {
+      "cases": 65793,
+      "fatal_refusals": 19132,
+      "bytes_sha256": "b61e7a2ba6060732c5dc5a2dbe2355a5e2b0377ff6551193379fe7e7f84e97e7"
+    },
+    "euc-jp": {
+      "cases": 131329,
+      "fatal_refusals": 101350,
+      "bytes_sha256": "71e40c502b21588d21ec0d965ec9c1bb2699db555356c17f6c6102c2b908f6fe"
+    }
+  },
+  "vectors_sha256": "ebcbfaee521303751dfdff051c37857d5f4708be5752b101bb840185252c7c83"
+}

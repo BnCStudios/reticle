@@ -138,6 +138,8 @@ const mixed_shorthands = [_]Mixed{
     .{ .name = "flex", .members = &.{ "flex-grow", "flex-shrink", "flex-basis" } },
     .{ .name = "flex-flow", .members = &.{ "flex-direction", "flex-wrap" } },
     .{ .name = "container", .members = &.{ "container-name", "container-type" } },
+    .{ .name = "grid", .members = &.{ "grid-template-rows", "grid-template-columns", "grid-template-areas", "grid-auto-rows", "grid-auto-columns", "grid-auto-flow" } },
+    .{ .name = "grid-template", .members = &.{ "grid-template-rows", "grid-template-columns", "grid-template-areas" } },
     .{ .name = "grid-area", .members = &.{ "grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end" } },
     .{ .name = "grid-row", .members = &.{ "grid-row-start", "grid-row-end" } },
     .{ .name = "grid-column", .members = &.{ "grid-column-start", "grid-column-end" } },
@@ -480,6 +482,12 @@ pub const Block = struct {
     fn putOrdinaryMixed(self: *Block, group: Mixed, raw: []const u8, important: bool, source: Source) Fault!bool {
         const name = group.name;
         if (raw.len == 0) return error.Invalid;
+        if (token(name, "grid grid-template") != null) {
+            const parts = try V.gridTemplateComponents(name, raw);
+            for (group.members, parts[0..group.members.len]) |member, part|
+                try self.put(member, part, important, source);
+            return true;
+        }
         if (V.isGapPaintRule(name)) {
             if (token(name, "rule-width rule-style rule-color") != null) {
                 const value = try V.gapRuleValue(name, raw, null);
@@ -882,6 +890,10 @@ pub const Block = struct {
             var parts: [5]V.Serial = undefined;
             for (vals[0..5], 0..) |value, i| parts[i] = value.value;
             result = (try V.offsetFromComponents(parts)) orelse return .{};
+        } else if (token(name, "grid grid-template") != null) {
+            var parts: [6][]const u8 = undefined;
+            for (vals[0..group.members.len], 0..) |v, i| parts[i] = v.value.slice();
+            result = (try V.gridTemplateFromComponents(name, parts[0..group.members.len])) orelse return .{};
         } else if (V.isGapPaintRule(name)) {
             if (token(name, "rule-width rule-style rule-color") != null) {
                 if (!equal(vals[0].value.slice(), vals[1].value.slice())) return .{};
@@ -1199,4 +1211,39 @@ test "gap shorthand state projects only matching list and repeat topology" {
     try b.set("rule-color", "red", "");
     try std.testing.expectEqualStrings("red", (try b.get("row-rule-color")).value.slice());
     try std.testing.expectEqualStrings("", (try b.get("column-rule")).value.slice());
+}
+
+test "grid shorthand transactions set only owned typed slots and can reproject them" {
+    var b: Block = .{};
+    try b.set("grid-auto-columns", "79px", "");
+    try b.set("grid-template", "[head] \"a a\" [aside] [main] \"b b\" 1fr [end] / 10px 30px", "");
+    try std.testing.expectEqualStrings("[head] auto [aside main] 1fr [end]", (try b.get("grid-template-rows")).value.slice());
+    try std.testing.expectEqualStrings("\"a a\" \"b b\"", (try b.get("grid-template-areas")).value.slice());
+    try std.testing.expectEqualStrings("79px", (try b.get("grid-auto-columns")).value.slice());
+    try std.testing.expectEqualStrings("[head] \"a a\" [aside main] \"b b\" 1fr [end] / 10px 30px", (try b.get("grid-template")).value.slice());
+    try b.set("grid", "10px / auto-flow dense 20px", "");
+    try std.testing.expectEqualStrings("column dense", (try b.get("grid-auto-flow")).value.slice());
+    try std.testing.expectEqualStrings("20px", (try b.get("grid-auto-columns")).value.slice());
+    try std.testing.expectEqualStrings("none", (try b.get("grid-template-areas")).value.slice());
+    try std.testing.expectEqualStrings("10px / auto-flow dense 20px", (try b.get("grid")).value.slice());
+    try b.set("grid", "auto-flow / auto-flow", "");
+    try std.testing.expectEqualStrings("column dense", (try b.get("grid-auto-flow")).value.slice());
+    try b.set("grid", "none / 10px", "");
+    try std.testing.expectEqualStrings("auto", (try b.get("grid-auto-columns")).value.slice());
+    try std.testing.expectEqualStrings("none / 10px", (try b.get("grid")).value.slice());
+    _ = try b.remove("grid-template");
+    try std.testing.expectEqualStrings("", (try b.get("grid")).value.slice());
+    try std.testing.expectEqualStrings("row", (try b.get("grid-auto-flow")).value.slice());
+}
+
+test "grid specified shorthand may fit when its typed expansion has no space" {
+    const area_grid = "[xxxxxxx0] \"a\" [xxxxxxx1] \"a\" [xxxxxxx2] \"a\" [xxxxxxx3] \"a\" [xxxxxxx4] \"a\" [xxxxxxx5] \"a\" [xxxxxxx6] \"a\" [xxxxxxx7] \"a\" [xxxxxxx8] \"a\" [xxxxxxx9] \"a\" [xxxxxxx10] \"a\" [xxxxxxx11] \"a\" [xxxxxxx12] \"a\" [xxxxxxx13] \"a\" [xxxxxxx14] \"a\" [xxxxxxx15] \"a\"";
+    const specified = V.specified("grid-template", area_grid);
+    try std.testing.expect(specified == .valid);
+    try std.testing.expectEqualStrings(area_grid, specified.valid.slice());
+    var b: Block = .{};
+    try b.set("grid-template-rows", "14px", "");
+    try std.testing.expectError(error.Unsupported, b.set("grid-template", area_grid, ""));
+    try std.testing.expectEqualStrings("14px", (try b.get("grid-template-rows")).value.slice());
+    try std.testing.expectEqualStrings("", (try b.get("grid-template-columns")).value.slice());
 }

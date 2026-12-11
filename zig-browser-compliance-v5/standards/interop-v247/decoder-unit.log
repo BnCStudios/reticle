@@ -1,0 +1,18 @@
+1/16 japanese-oracle.test.whole-string replace and fatal results across every one/two-byte and EUC auxiliary prefix...reference vectors: { 65793, 131329 }; replacement differences { 0, 0 }; fatal differences { 0, 0 }
+OK
+2/16 html_bytes.test.UTF-8 reconsumes malformed continuation and UTF-16 preserves following unit...OK
+3/16 html_bytes.test.HTML byte sniffing precedence and bounded declarations...OK
+4/16 html_bytes.test.legacy Japanese complete input retains tokenizer-visible ASCII and decode boundaries...OK
+5/16 tokenizer.test.element boundary follows HTML quoted and unquoted attribute states...OK
+6/16 tokenizer.test.data retains literal less-than and comment boundaries...OK
+7/16 tokenizer.test.RCDATA retains literal tags, and accepts correctly delimited case-insensitive end...OK
+8/16 tokenizer.test.script closes only once out of the double-escaped script state...OK
+9/16 tokenizer.test.incomplete normal tags are dropped; incomplete openers remain literal...OK
+10/16 tokenizer.test.a missing-name end tag is ignored, unlike a real or bogus comment...OK
+11/16 tokenizer.test.fixed sample corpus always consumes input in every text state...OK
+12/16 tokenizer.test.CDATA is literal only with an explicitly selected foreign namespace...OK
+13/16 tokenizer.test.comment EOF discards just the pending delimiter state...OK
+14/16 tokenizer.test.processing instruction states distinguish target, data, fallback, and EOF...OK
+15/16 tokenizer.test.DOCTYPE records preserve partial identifiers and separate EOF and bogus states...OK
+16/16 tokenizer.test.script escape-start dash-dash can return to data on the immediate closing bracket...OK
+All 16 tests passed.

@@ -11,6 +11,8 @@ pub const Placement = struct {
     left: ?cascade.Offset = null,
     level: ?i32 = null,
     parent: ?usize = null,
+    /// True only for existing admitted ordinary absolute SVG Plans.
+    integral_svg_origin: bool = false,
     static_position_parent: ?usize = null,
     owned_auto_port: ?usize = null,
     /// Inline hypothetical box at an empty immediate padding-box owner.

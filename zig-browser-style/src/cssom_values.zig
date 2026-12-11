@@ -5195,9 +5195,18 @@ fn flushLineNames(out: *Serial, pending: *Serial) Fault!void {
     try out.add("]");
     pending.len = 0;
 }
-fn templateAreaRows(input: []const u8) Fault!Serial {
+const TemplateAreaParts = struct { value: Serial, rows: Serial, areas: Serial };
+fn flushTemplateNames(canonical: *Serial, tracks: *Serial, pending: *Serial, comptime collect_parts: bool) Fault!void {
+    if (collect_parts) {
+        var copy = pending.*;
+        try flushLineNames(tracks, &copy);
+    }
+    try flushLineNames(canonical, pending);
+}
+fn templateAreaRows(input: []const u8, comptime collect_parts: bool) Fault!TemplateAreaParts {
     var raw = try trackSkip(input);
-    var rows: Serial = .{};
+    var canonical: Serial = .{};
+    var tracks: Serial = .{};
     var all_areas: Serial = .{};
     var pending: Serial = .{};
     var raw_groups: u8 = 0;
@@ -5207,9 +5216,10 @@ fn templateAreaRows(input: []const u8) Fault!Serial {
     for (0..80) |_| {
         if (raw.len == 0) {
             if (!saw_row or raw_groups > 1) return error.Invalid;
-            try flushLineNames(&rows, &pending);
-            _ = try templateAreas(all_areas.slice()); // Check equal widths and rectangular named areas.
-            return rows;
+            if (collect_parts and can_size) try joinPosition(&tracks, try one("auto"));
+            try flushTemplateNames(&canonical, &tracks, &pending, collect_parts);
+            const areas = try templateAreas(all_areas.slice()); // Check equal widths and rectangular named areas.
+            return .{ .value = canonical, .rows = tracks, .areas = areas };
         }
         if (raw[0] == '[') {
             const end = std.mem.indexOfScalar(u8, raw, ']') orelse return error.Invalid;
@@ -5224,13 +5234,14 @@ fn templateAreaRows(input: []const u8) Fault!Serial {
             }
             raw = try trackSkip(raw[end + 1 ..]);
         } else if (raw[0] == '"' or raw[0] == '\'') {
-            try flushLineNames(&rows, &pending);
+            if (collect_parts and can_size) try joinPosition(&tracks, try one("auto"));
+            try flushTemplateNames(&canonical, &tracks, &pending, collect_parts);
             raw_groups = 0;
             saw_names = false;
             var consumed: usize = 0;
             _ = try decodeQuoted(raw, &consumed);
             const area = try templateAreas(raw[0..consumed]);
-            try joinPosition(&rows, area);
+            try joinPosition(&canonical, area);
             try joinPosition(&all_areas, area);
             raw = try trackSkip(raw[consumed..]);
             saw_row = true;
@@ -5240,7 +5251,8 @@ fn templateAreaRows(input: []const u8) Fault!Serial {
             const end = try trackTokenEnd(raw);
             if (end == 0) return error.Invalid;
             const t = try trackSize(raw[0..end], null);
-            if (!same(t.value.slice(), "auto")) try joinPosition(&rows, t.value);
+            if (!same(t.value.slice(), "auto")) try joinPosition(&canonical, t.value);
+            if (collect_parts) try joinPosition(&tracks, t.value);
             raw = try trackSkip(raw[end..]);
             can_size = false;
         }
@@ -5254,7 +5266,8 @@ fn isAutoFlow(raw: []const u8) bool {
     if (!same(first, "dense")) return false;
     return same((tokens.next() catch return false) orelse return false, "auto-flow");
 }
-fn implicitFlow(raw: []const u8) Fault!Serial {
+const ImplicitFlowParts = struct { value: Serial, tracks: Serial, dense: bool };
+fn implicitFlow(raw: []const u8) Fault!ImplicitFlowParts {
     var tokens: Tokens = .{ .raw = raw };
     const first = (tokens.next() catch return error.Unsupported) orelse return error.Invalid;
     var dense = same(first, "dense");
@@ -5268,49 +5281,158 @@ fn implicitFlow(raw: []const u8) Fault!Serial {
     }
     var out = try one(if (dense) "auto-flow dense" else "auto-flow");
     const remaining = try trackSkip(raw[tokens.index..]);
+    var tracks = try one("auto");
     if (remaining.len != 0) {
         const v = trackList(remaining, null, false, false) catch |e| {
             if (e == error.Unsupported and simpleUnknownTrackFunction(remaining)) return error.Invalid;
             return e;
         };
-        if (!same(v.value.slice(), "auto")) try joinPosition(&out, v.value);
+        tracks = v.value;
+        if (!same(tracks.slice(), "auto")) try joinPosition(&out, tracks);
     }
-    return out;
+    return .{ .value = out, .tracks = tracks, .dense = dense };
 }
 fn simpleUnknownTrackFunction(raw: []const u8) bool {
     const p = std.mem.indexOfScalar(u8, raw, '(') orelse return false;
     return nameWord(raw[0..p]) and word(raw[0..p], "calc min max clamp fit-content minmax repeat var env if sibling-count sibling-index anchor-size random") == null and
         std.mem.endsWith(u8, raw, "()");
 }
-fn templateValue(name: []const u8, input: []const u8) Fault!Serial {
+const TemplateValue = struct { value: Serial, components: [6]Serial };
+fn gridTemplateValue(name: []const u8, input: []const u8, comptime collect_parts: bool) Fault!TemplateValue {
     const raw = try trackSkip(input);
-    if (word(std.mem.trimEnd(u8, raw, css_space), common_keywords ++ " none")) |value| return one(value);
+    var fields: [6]Serial = .{ try one("none"), try one("none"), try one("none"), try one("auto"), try one("auto"), try one("row") };
+    if (word(std.mem.trimEnd(u8, raw, css_space), common_keywords ++ " none")) |value| {
+        const canonical = try one(value);
+        if (!same(value, "none")) @memset(&fields, canonical);
+        return .{ .value = canonical, .components = fields };
+    }
     const slash = shapeDelimiter(raw, '/');
     const left = std.mem.trim(u8, if (slash) |at| raw[0..at] else raw, css_space);
     const right = if (slash) |at| std.mem.trim(u8, raw[at + 1 ..], css_space) else "";
     const has_areas = std.mem.indexOfAny(u8, left, "\"'") != null;
     if (std.mem.indexOfAny(u8, right, "\"'") != null) return error.Invalid;
     if (has_areas) {
-        var out = try templateAreaRows(left);
+        const parsed = try templateAreaRows(left, collect_parts);
+        var canonical = parsed.value;
+        fields[0] = parsed.rows;
+        fields[2] = parsed.areas;
         if (slash != null) {
             if (same(right, "none") or right.len == 0) return error.Invalid;
-            const v = try trackList(right, null, true, true); // explicit list, no repeat in this shorthand branch
-            try out.add(" / ");
-            try out.add(v.value.slice());
+            const v = try trackList(right, null, true, true); // explicit list, no repeat in the areas shorthand
+            fields[1] = v.value;
+            try canonical.add(" / ");
+            try canonical.add(v.value.slice());
         }
-        return out;
+        return .{ .value = canonical, .components = fields };
     }
     if (slash == null or left.len == 0 or right.len == 0) return error.Invalid;
     const lf = isAutoFlow(left);
     const rf = isAutoFlow(right);
     if ((lf or rf) and (!same(name, "grid") or (lf and rf))) return error.Invalid;
-    var out = if (lf) try implicitFlow(left) else try gridTrackValue("grid-template-rows", left, null);
-    const tail = if (rf) try implicitFlow(right) else try gridTrackValue("grid-template-columns", right, null);
-    if (same(out.slice(), "none") and same(tail.slice(), "none")) return out;
-    try out.add(" / ");
-    try out.add(tail.slice());
+    const lhs = if (lf) v: {
+        const flow = try implicitFlow(left);
+        fields[3] = flow.tracks;
+        fields[5] = try one(if (flow.dense) "dense" else "row");
+        break :v flow.value;
+    } else v: {
+        fields[0] = try gridTrackValue("grid-template-rows", left, null);
+        break :v fields[0];
+    };
+    const rhs = if (rf) v: {
+        const flow = try implicitFlow(right);
+        fields[4] = flow.tracks;
+        fields[5] = try one(if (flow.dense) "column dense" else "column");
+        break :v flow.value;
+    } else v: {
+        fields[1] = try gridTrackValue("grid-template-columns", right, null);
+        break :v fields[1];
+    };
+    var canonical = lhs;
+    if (!same(lhs.slice(), "none") or !same(rhs.slice(), "none")) {
+        try canonical.add(" / ");
+        try canonical.add(rhs.slice());
+    }
+    return .{ .value = canonical, .components = fields };
+}
+fn templateValue(name: []const u8, input: []const u8) Fault!Serial {
+    return (try gridTemplateValue(name, input, false)).value;
+}
+/// Native structured declaration expansion. Grid-template selects rows,
+/// columns and areas; grid additionally selects both auto tracks and flow.
+pub fn gridTemplateComponents(name: []const u8, input: []const u8) Fault![6]Serial {
+    if (word(name, "grid grid-template") == null) return error.Unsupported;
+    return (try gridTemplateValue(name, input, true)).components;
+}
+
+fn gridAreaProjection(rows_raw: []const u8, cols: []const u8, areas_raw: []const u8) Fault!?Serial {
+    var rows = try trackSkip(rows_raw);
+    var areas = try trackSkip(areas_raw);
+    var out: Serial = .{};
+    var count: usize = 0;
+    while (areas.len != 0) {
+        if (count == 80 or (areas[0] != '"' and areas[0] != '\'')) return null;
+        count += 1;
+        if (rows.len > 0 and rows[0] == '[') {
+            const end = std.mem.indexOfScalar(u8, rows, ']') orelse return null;
+            try joinPosition(&out, try one(rows[0 .. end + 1]));
+            rows = try trackSkip(rows[end + 1 ..]);
+        }
+        if (rows.len == 0) return null;
+        const track_end = try trackTokenEnd(rows);
+        if (track_end == 0 or trackFunction(rows[0..track_end], "repeat") != null or
+            word(rows[0..track_end], "none subgrid") != null) return null;
+        var consumed: usize = 0;
+        _ = try decodeQuoted(areas, &consumed);
+        try joinPosition(&out, try one(areas[0..consumed]));
+        if (!same(rows[0..track_end], "auto")) try joinPosition(&out, try one(rows[0..track_end]));
+        areas = try trackSkip(areas[consumed..]);
+        rows = try trackSkip(rows[track_end..]);
+    }
+    if (count == 0) return null;
+    if (rows.len > 0 and rows[0] == '[') {
+        const end = std.mem.indexOfScalar(u8, rows, ']') orelse return null;
+        try joinPosition(&out, try one(rows[0 .. end + 1]));
+        rows = try trackSkip(rows[end + 1 ..]);
+    }
+    if (rows.len != 0) return null;
+    if (!same(cols, "none")) {
+        _ = trackList(cols, null, true, true) catch return null;
+        try out.add(" / ");
+        try out.add(cols);
+    }
     return out;
 }
+
+pub fn gridTemplateFromComponents(name: []const u8, parts: []const []const u8) Fault!?Serial {
+    const full = same(name, "grid");
+    if (parts.len != (if (full) @as(usize, 6) else 3)) return error.Unsupported;
+    const template_simple = !full or (same(parts[3], "auto") and same(parts[4], "auto") and same(parts[5], "row"));
+    if (template_simple) {
+        if (!same(parts[2], "none")) return gridAreaProjection(parts[0], parts[1], parts[2]);
+        var out = try one(parts[0]);
+        if (!same(parts[0], "none") or !same(parts[1], "none")) {
+            try out.add(" / ");
+            try out.add(parts[1]);
+        }
+        return out;
+    }
+    if (!same(parts[2], "none")) return null;
+    const flow = parts[5];
+    const dense = same(flow, "dense") or same(flow, "column dense");
+    const row = word(flow, "row dense") != null;
+    const column = same(flow, "column") or same(flow, "column dense");
+    if (!row and !column) return null;
+    if (row and (!same(parts[0], "none") or !same(parts[4], "auto"))) return null;
+    if (column and (!same(parts[1], "none") or !same(parts[3], "auto"))) return null;
+    var auto_flow = try one(if (dense) "auto-flow dense" else "auto-flow");
+    const auto_track = parts[if (row) @as(usize, 3) else 4];
+    if (!same(auto_track, "auto")) try joinPosition(&auto_flow, try one(auto_track));
+    var out = if (row) auto_flow else try one(parts[0]);
+    try out.add(" / ");
+    try out.add(if (row) parts[1] else auto_flow.slice());
+    return out;
+}
+
 fn rayValue(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
     const body = trackFunction(raw, "ray") orelse return error.Invalid;
     const p = try ShapeParts.read(body);

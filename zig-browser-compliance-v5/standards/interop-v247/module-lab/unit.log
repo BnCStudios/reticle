@@ -1,0 +1,4 @@
+1/3 module_bridge.test.sealed local source resolves exact and longest namespace paths without executing exports...OK
+2/3 module_bridge.test.all module receipt fields verify before discovery; invalid or unsupported source cannot leak a prefix...OK
+3/3 import_map.test.closed authored path map prefers most specific and retains explicit blocked mapping...OK
+All 3 tests passed.

@@ -1,0 +1,27 @@
+{
+  "renderer_sha256": "52b7f1d8bd609521dc3d440dd2651496ab29adb37e68d793ce50f2c9d204a4d4",
+  "css": [
+    2995,
+    40514
+  ],
+  "javascript": [
+    9844,
+    53832
+  ],
+  "html_tree": [
+    1956,
+    1973
+  ],
+  "japanese_decoder_reference_vectors": 197122,
+  "japanese_http_control_pairs": 6,
+  "renderer_retention_count": 2067,
+  "renderer_retention_changed": 0,
+  "renderer_retention_receipt_sha256": "ad14ecdfcfbecf7daed73cbbc0ce5045e67cb1195130c4d1edac20bbfef6f980",
+  "javascript_retention_modes": 19486,
+  "javascript_retention_changed": 0,
+  "original_native_first_frames": [
+    1,
+    10
+  ],
+  "bootstrap_native_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791"
+}

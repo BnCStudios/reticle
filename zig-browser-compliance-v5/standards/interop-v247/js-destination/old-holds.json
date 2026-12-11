@@ -1,0 +1,58 @@
+[
+  {
+    "name": "custom-construct-hold",
+    "strict": false,
+    "source": "const a=[7];a.constructor={[Symbol.species]:function(){return {}}};const r=a.map(x=>x);!Array.isArray(r)&&r[0]===7",
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "exact": true
+  },
+  {
+    "name": "custom-construct-hold",
+    "strict": true,
+    "source": "\"use strict\";\nconst a=[7];a.constructor={[Symbol.species]:function(){return {}}};const r=a.map(x=>x);!Array.isArray(r)&&r[0]===7",
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "native": {
+      "kind": "boolean",
+      "value": true
+    },
+    "exact": true
+  },
+  {
+    "name": "custom-species-hold",
+    "strict": false,
+    "source": "let a=[];a.constructor={[Symbol.species]:function(){return {}}};Array.isArray(a.concat())",
+    "chromium": {
+      "kind": "boolean",
+      "value": false
+    },
+    "native": {
+      "kind": "boolean",
+      "value": false
+    },
+    "exact": true
+  },
+  {
+    "name": "custom-species-hold",
+    "strict": true,
+    "source": "\"use strict\";\nlet a=[];a.constructor={[Symbol.species]:function(){return {}}};Array.isArray(a.concat())",
+    "chromium": {
+      "kind": "boolean",
+      "value": false
+    },
+    "native": {
+      "kind": "boolean",
+      "value": false
+    },
+    "exact": true
+  }
+]

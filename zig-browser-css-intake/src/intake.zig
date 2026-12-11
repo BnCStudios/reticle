@@ -10,6 +10,7 @@ const viewport_media = @import("media.zig");
 const integrity = @import("integrity.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
+const positioned_svg_origin = @import("positioned_svg_origin.zig");
 const panel_order = @import("panel_order.zig");
 const svg_shapes = @import("svg_symbols.zig");
 pub const SvgIntegralMask = @import("svg_integral_mask.zig");
@@ -507,6 +508,9 @@ pub const Frame = struct {
     clipped_svg_labels: [8]ClippedSvgLabel = undefined,
     clipped_svg_label_count: u8 = 0,
     svg_graphics: [layout.max_blocks]?SvgGraphic = @splat(null),
+    /// Actual parent/used local SVG placement captured before flattening.
+    /// Never sufficient by itself to admit mask, effect or compositing.
+    positioned_svg_origins: positioned_svg_origin.Store = .{},
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
     diagonal_gradients: [max_diagonal_gradients]cascade.StaticBackground.DiagonalLinear.Gradient = undefined,
     diagonal_gradient_count: u8 = 0,
@@ -544,6 +548,25 @@ pub const Frame = struct {
     navigation_href_bytes: [max_navigation_href_bytes]u8 = undefined,
     navigation_href_used: usize = 0,
     navigation_href_spans: [layout.max_blocks]?HrefSpan = @splat(null),
+
+    pub fn usedPositionedSvg(self: *const Frame, slot: usize) ?positioned_svg_origin.Fact {
+        if (slot >= self.result.boxes_written or self.svg_graphics[slot] == null) return null;
+        const box = self.boxes[slot].geometry;
+        if (self.boxes[slot].source_node != box.id or box.horizontal != null or box.precise != null or box.continuations != null) return null;
+        const f = self.positioned_svg_origins.find(box.id) orelse return null;
+        if (!f.agrees(box.rect.x, box.rect.y, box.rect.width, box.rect.height)) return null;
+        var owner = false;
+        for (self.boxes[0..self.result.boxes_written]) |parent| {
+            if (parent.geometry.id != f.parent_id) continue;
+            if (owner or parent.source_node != f.parent_id or parent.geometry.horizontal != null or parent.geometry.precise != null or
+                parent.geometry.continuations != null or !std.meta.eql(f.parent_layout, [4]u32{
+                    parent.geometry.rect.x, parent.geometry.rect.y, parent.geometry.rect.width, parent.geometry.rect.height,
+                }))
+                return null;
+            owner = true;
+        }
+        return if (owner) f else null;
+    }
 
     pub fn inlineGlyphFace(self: *const Frame, box_index: usize, byte_index: usize, default: u32) u32 {
         return if (self.inlineGlyphRun(box_index, byte_index)) |run| run.face_id else default;
@@ -4607,6 +4630,7 @@ const BodyFlow = struct {
     fixed_height: ?u32,
     height_bounds: layout.HeightBounds,
     viewport_overflow_visible: bool,
+    svg_origins: ?*positioned_svg_origin.Store = null,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
         if (hasBackgroundImage(style)) return error.UnsupportedBackgroundSvgScope;
@@ -5036,7 +5060,32 @@ const BodyFlow = struct {
                 box.first_line += line_start;
                 const x = try positioned.axisOrigin(.{ .before = l, .after = r }, containing.width, box.rect.width, margin.left, margin.right, placement.auto_left, placement.auto_right, auto_x, .horizontal);
                 const y = try positioned.axisOrigin(.{ .before = t, .after = b }, containing.height, box.rect.height, margin.top, margin.bottom, placement.auto_top, placement.auto_bottom, auto_y, .vertical);
+                // The detached box and used CSS axes still share their
+                // actual parent padding origin here; do not back-calculate
+                // these from the rounded/shifted box in a paint stage.
+                const detached_svg_rect = box.rect;
+                const have_integral_svg = box.horizontal == null and box.precise == null and box.continuations == null;
                 try positioned.shift(&box, lines, @as(i64, containing.x) + x, @as(i64, containing.y) + y, opt);
+                if (self.svg_origins) |store| if (placement.integral_svg_origin and have_integral_svg and !fixed) {
+                    if (placement.parent) |parent| {
+                        if (placements[parent].position == .relative and boxes[parent].id == blocks[parent].id and box.id == block.id and
+                            boxes[parent].horizontal == null and boxes[parent].precise == null)
+                        {
+                            if (std.math.cast(i32, x)) |left| if (std.math.cast(i32, y)) |top| {
+                                const fact: positioned_svg_origin.Fact = .{
+                                    .child_id = block.id, .parent_id = blocks[parent].id,
+                                    .parent_layout = .{ boxes[parent].rect.x, boxes[parent].rect.y, boxes[parent].rect.width, boxes[parent].rect.height },
+                                    .padding_origin = .{ @intCast(containing.x), @intCast(containing.y) },
+                                    .used_inset = .{ left, top },
+                                    .detached_origin = .{ @intCast(detached_svg_rect.x), @intCast(detached_svg_rect.y) },
+                                    .used_size = .{ detached_svg_rect.width, detached_svg_rect.height },
+                                };
+                                if (fact.agrees(box.rect.x, box.rect.y, box.rect.width, box.rect.height)) store.put(fact);
+                            };
+                        }
+                    }
+                };
+
                 if (placement.parent) |parent| {
                     const relative_subgrid_box = placements[parent].position == .relative and blocks[parent].grid_owner != null and
                         (if (blocks[parent].grid_template) |template| template.subgrid_columns else false);
@@ -13045,6 +13094,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     var any_positioned = false;
     for (plans[0..frontier.count], placements[0..frontier.count]) |plan, *placement| {
         placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
+        placement.integral_svg_origin = !plan.generated and plan.svg_picture != null and
+            placement.position == .absolute and plan.positioned_parent != null;
         if (plan.owned_relative_title) placement.position = .static;
         placement.static_position_parent = plan.static_position_parent;
         placement.owned_auto_port = plan.owned_auto_port;
@@ -13538,9 +13589,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         receipt.?.container_frame = confirmed;
         next.certification = receipt.?.*;
         break :measured laid;
-    } else if (frontier.body_flow) |flow|
-        try flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic)
-    else
+    } else if (frontier.body_flow) |flow| positioned_layout: {
+        var final_flow = flow;
+        final_flow.svg_origins = &next.positioned_svg_origins;
+        break :positioned_layout try final_flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic);
+    } else
         try layout.layout(blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines);
     // The current square color emitter needs an integral horizontal
     // edge; precise transparent text can still use the native px64 track.
@@ -13575,6 +13628,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         blocks[i].content_height = host.intrinsic_height;
         const flow = frontier.body_flow orelse return error.UnsupportedContentVisibilityScope;
         const before = used.rect.y;
+        next.positioned_svg_origins = .{};
         next.result = try flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic);
         if (geometry[i].rect.y != before or geometry[i].precise != null or geometry[i].rect.height != host.intrinsic_height)
             return error.UnsupportedContentVisibilityProximity;
@@ -22638,12 +22692,44 @@ test "stock absolute SVG ornament follows real negative containing-block insets"
     try std.testing.expectEqualDeep(layout.Rect{ .x = 10, .y = 12, .width = 40, .height = 24 }, frame.boxes[0].geometry.rect);
     try std.testing.expectEqualDeep(layout.Rect{ .x = 47, .y = 33, .width = 5, .height = 5 }, frame.boxes[1].geometry.rect);
     try std.testing.expect(frame.svg_graphics[1] != null and !frame.boxes[1].geometry.actionable);
+    const placed = frame.usedPositionedSvg(1) orelse return error.MissingRealSvgOrigin;
+    try std.testing.expectEqual(frame.boxes[0].geometry.id, placed.parent_id);
+    try std.testing.expectEqual(frame.boxes[1].geometry.id, placed.child_id);
+    try std.testing.expectEqual([2]i32{ 10, 12 }, placed.padding_origin);
+    try std.testing.expectEqual([2]i32{ 37, 21 }, placed.used_inset);
+    try std.testing.expectEqual([2]i32{ 0, 0 }, placed.detached_origin);
+    try std.testing.expectEqual([2]u32{ 5, 5 }, placed.used_size);
+    try std.testing.expectEqual(positioned_svg_origin.Rect{ .x = 47, .y = -7, .width = 5, .height = 5 }, placed.aperture(40).?);
+    try std.testing.expect(frame.usedPositionedSvg(0) == null);
+    frame.boxes[1].geometry.rect.y += 1;
+    try std.testing.expect(frame.usedPositionedSvg(1) == null);
+    frame.boxes[1].geometry.rect.y -= 1;
+
     try std.testing.expectEqualStrings("M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z", frame.svgPathData(frame.svg_paths[frame.svg_graphics[1].?.start]));
     const previous = frame.result;
     prefs.initial_pointer_outside = false;
     receipt = .{};
     try std.testing.expectError(error.UnsupportedInitialFocusScope, buildWithPreferences(a, source, body_fixture_options, prefs, null, &receipt, &frame));
     try std.testing.expectEqualDeep(previous, frame.result);
+}
+
+test "stock absolute SVG ornament retains the actual padding-edge owner before projection" {
+    const source = "<!doctype html><style>body{margin:0}#owner{position:relative;left:10px;top:12px;width:40px;height:24px;padding:3px;border:2px solid black}" ++
+        "#ornament{position:absolute;display:block;right:-2px;bottom:-2px;fill:#7dd3fc}</style>" ++
+        "<div id=owner><svg id=ornament width=5 height=5 viewBox='0 0 5 5'><path d='M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z'/></svg></div>";
+    var prefs = body_fixture_preferences;
+    prefs.scroll_behavior = .static_fixed_offset;
+    prefs.initial_pointer_outside = true;
+    prefs.initial_focus = .fresh_scripts_off;
+    prefs.reference_runtime = .chromium_158_linux_headless_stock;
+    var receipt: Certification = .{};
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, prefs, null, &receipt, &frame);
+    const placed = frame.usedPositionedSvg(1) orelse return error.MissingRealSvgOrigin;
+    try std.testing.expectEqual([4]u32{ 10, 12, 50, 34 }, placed.parent_layout);
+    try std.testing.expectEqual([2]i32{ 12, 14 }, placed.padding_origin);
+    try std.testing.expectEqual([2]i32{ 43, 27 }, placed.used_inset);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 55, .y = 41, .width = 5, .height = 5 }, frame.boxes[1].geometry.rect);
 }
 
 test "wrapped capture full percentage uses measured body width rather than viewport width" {
