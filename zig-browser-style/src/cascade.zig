@@ -3677,6 +3677,29 @@ fn parseBackdropFilter(value: []const u8) ParseError!BackdropFilter {
     if (sigma < 0 or sigma > 32 or amount < 0 or amount > 4) return error.UnsupportedValue;
     return .{ .blur_saturate = .{ .sigma_px = @floatCast(sigma), .saturation = @floatCast(amount) } };
 }
+// Canonicalize only outer/inner display pairs with an existing typed
+// rendering representation; valid but unsupported roles still refuse.
+fn renderDisplay(value: []const u8) ParseError!Display {
+    var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+    const first = tokens.next() orelse return error.UnsupportedValue;
+    const second = tokens.next() orelse return keyword(first, Display, &.{
+        .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none },
+        .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid },
+        .{ "flow-root", .flow_root }, .{ "flow", .block },
+    });
+    if (tokens.next() != null) return error.UnsupportedValue;
+    const left = std.ascii.eqlIgnoreCase(first, "block") or std.ascii.eqlIgnoreCase(first, "inline");
+    const outer = if (left) first else second;
+    const inner = if (left) second else first;
+    const inline_outer = std.ascii.eqlIgnoreCase(outer, "inline");
+    if (!inline_outer and !std.ascii.eqlIgnoreCase(outer, "block")) return error.UnsupportedValue;
+    if (std.ascii.eqlIgnoreCase(inner, "flow")) return if (inline_outer) .inline_box else .block;
+    if (std.ascii.eqlIgnoreCase(inner, "flow-root")) return if (inline_outer) .inline_block else .flow_root;
+    if (std.ascii.eqlIgnoreCase(inner, "flex")) return if (inline_outer) .inline_flex else .flex;
+    if (std.ascii.eqlIgnoreCase(inner, "grid")) return if (inline_outer) .inline_grid else .grid;
+    return error.UnsupportedValue;
+}
+
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
     if (comptime @FieldType(Style, field) == ?BorderImageSource) {
         if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
@@ -3846,9 +3869,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         JustifyItems => try keyword(value, JustifyItems, &.{ .{ "normal", .normal }, .{ "stretch", .stretch }, .{ "start", .start }, .{ "center", .center } }),
         Isolation => try keyword(value, Isolation, &.{ .{ "auto", .auto }, .{ "isolate", .isolate } }),
         MixBlendMode => try keyword(value, MixBlendMode, &.{ .{ "normal", .normal }, .{ "multiply", .multiply }, .{ "luminosity", .luminosity } }),
-        Display => try keyword(value, Display, &.{
-            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid }, .{ "flow-root", .flow_root },
-        }),
+        Display => try renderDisplay(value),
         OverflowWrap => try keyword(value, OverflowWrap, &.{
             .{ "normal", .normal }, .{ "anywhere", .anywhere }, .{ "break-word", .break_word },
         }),

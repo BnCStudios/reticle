@@ -1,0 +1,16 @@
+[
+  {
+    "alias": "block flow",
+    "default_subject": "div",
+    "legacy": "block",
+    "native_svg_sha256": "98b08e8b9e62e2f1e6c025035eb2d6f5e85bbca690029a4d2b511efbf55da4da",
+    "actions": 0
+  },
+  {
+    "alias": "flow",
+    "default_subject": "div",
+    "legacy": "block",
+    "native_svg_sha256": "98b08e8b9e62e2f1e6c025035eb2d6f5e85bbca690029a4d2b511efbf55da4da",
+    "actions": 0
+  }
+]
