@@ -12,6 +12,7 @@ const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
 const pending_background = @import("pending_background_capture.zig");
 const positioned_svg_origin = @import("positioned_svg_origin.zig");
+const independent_svg_opacity = @import("independent_svg_opacity.zig");
 const panel_order = @import("panel_order.zig");
 const svg_shapes = @import("svg_symbols.zig");
 const svg_source_admission = @import("svg_source_admission.zig");
@@ -2706,17 +2707,51 @@ fn safeRgb8PaintStyles(style: cascade.Style) bool {
         style.box_shadow == null and (style.outline_style orelse .none) == .none;
 }
 
-fn ownedRgb8Placement(box: layout.Box, options: layout.Options) bool {
-    const r = box.rect;
-    const vis = box.visible orelse return false;
-    if (!std.meta.eql(r, vis) or r.width == 0 or r.height == 0 or r.width > 128 or r.height > 128 or
-        r.width * r.height > 4096 or @as(u64, r.x) + r.width > options.width or
-        @as(u64, r.y) + r.height > options.height or r.x > 32768 or r.y > 32768 or
-        box.continuations != null or box.visible_text_overflow) return false;
-    if (box.horizontal) |h| if (h.x_px64 != r.x * 64 or h.width_px64 != r.width * 64) return false;
-    if (box.precise) |v| if (!std.meta.eql(v, layout.VerticalGeometry.fromRect(r))) return false;
-    if (box.visible_precise) |v| if (!std.meta.eql(v, layout.VerticalGeometry.fromRect(r))) return false;
-    return true;
+noinline fn independentSvgOpacitySibling(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []const layout.Block, places: []const positioned.Placement) ?independent_svg_opacity.Slots {
+    if (body == null or plans.len != 3) return null;
+    var parent: ?usize = null;
+    var svg: ?usize = null;
+    var leaf: ?usize = null;
+    for (plans, blocks, places, 0..) |plan, block, p, i| {
+        if (plan.id == 0 or plan.id > doc.nodes.len or plan.generated or plan.navigation_href != null or
+            plan.flex_item or plan.flex_row != null or plan.grid_item != null or plan.grid_template != null or plan.columns != null or
+            plan.flow_root or plan.auto_visibility or plan.paint_containment or block.text.len != 0 or
+            plan.style.z_index != null or plan.style.border_image_source != null or hasPhysicalBorder(plan.style))
+            return null;
+        var paint = plan.style;
+        const opacity = paint.opacity orelse 1;
+        paint.opacity = null;
+        if (!stickyNeutralPaint(paint)) return null;
+        const node: u16 = @intCast(plan.id - 1);
+        switch (p.position) {
+            .relative => {
+                if (parent != null or opacity != 1 or plan.svg_picture != null or plan.style.background_color != null or !isDirectBodyChild(doc, node, body)) return null;
+                parent = i;
+            },
+            .absolute => {
+                if (svg != null or opacity != 1 or plan.svg_picture == null or !p.default_svg_clip or plan.style.background_color != null) return null;
+                svg = i;
+            },
+            .static => {
+                if (leaf != null or opacity <= 0 or opacity >= 1 or plan.svg_picture != null or plan.style.background_color == null or
+                    plan.style.background_color.?.a != 255 or !isDirectBodyChild(doc, node, body)) return null;
+                for (doc.nodes) |child| if (child.parent == node) return null;
+                leaf = i;
+            },
+            else => return null,
+        }
+    }
+    const o = parent orelse return null;
+    const s = svg orelse return null;
+    const l = leaf orelse return null;
+    if (places[s].parent != o or doc.nodes[plans[s].id - 1].parent != @as(u16, @intCast(plans[o].id - 1))) return null;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.parent == @as(u16, @intCast(body.?)) and i != plans[o].id - 1 and i != plans[l].id - 1 and
+            !(node.kind == .text and dom.trim(node.value).len == 0)) return null;
+        if (node.parent == @as(u16, @intCast(plans[o].id - 1)) and i != plans[s].id - 1 and
+            !(node.kind == .text and dom.trim(node.value).len == 0)) return null;
+    }
+    return .{ .owner = o, .svg = s, .leaf = l };
 }
 
 fn isDirectBodyChild(doc: dom.Document, i: usize, body_index: ?usize) bool {
@@ -13845,7 +13880,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             false;
         if ((plan.style.text_box_trim orelse .none) != .none) {
             const font = metrics orelse return error.UnsupportedTextBoxScope;
-            const node = plan.id - 1;
+            const node: u16 = @intCast(plan.id - 1);
             // Fixed, direct Latin text leaf only. Fragmented/inline contexts
             // and nested runs have independently different edge rules.
             if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
@@ -14456,10 +14491,15 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 return error.UnsupportedFractionalWidthScope;
         }
     }
-    if (any_positioned) for (plans[0..frontier.count]) |plan| {
+    const detached_opacity = if (any_positioned and standards_body and fixed_stock_interaction and loader == null and
+        options.scroll_y == 0 and frontier.root_viewport_overflow_visible and frontier.body_flow != null)
+        independentSvgOpacitySibling(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count])
+    else
+        null;
+    if (any_positioned) for (plans[0..frontier.count], 0..) |plan, slot| {
         if (plan.generated or plan.columns != null or (plan.flow_root and !(any_sticky and
             plan.style.overflow_x == .hidden and plan.style.overflow_y == .hidden)) or (plan.style.float orelse .none) != .none or
-            (plan.style.clear orelse .none) != .none or ((plan.style.opacity orelse 1) != 1 and !plan.passive_flex_rule))
+            (plan.style.clear orelse .none) != .none or ((plan.style.opacity orelse 1) != 1 and !plan.passive_flex_rule and (detached_opacity == null or detached_opacity.?.leaf != slot)))
             return error.UnsupportedPositionScope;
         if (plan.flex_item and plan.style.z_index != null)
             return error.UnsupportedPositionScope;
@@ -14665,6 +14705,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         final_flow.svg_origins = &next.positioned_svg_origins;
         break :positioned_layout try final_flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic);
     } else try layout.layout(blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines);
+    if (detached_opacity) |pair| {
+        const svg = geometry[pair.svg];
+        const phase = next.positioned_svg_origins.find(svg.id) orelse return error.UnsupportedPositionScope;
+        if (!independent_svg_opacity.disjoint(.{ .leaf = geometry[pair.leaf], .svg = svg, .owner = geometry[pair.owner], .phase = phase }, options))
+            return error.UnsupportedPositionScope;
+    }
     // The current square color emitter needs an integral horizontal
     // edge; precise transparent text can still use the native px64 track.
     for (plans[0..frontier.count], geometry[0..frontier.count]) |plan, box| {
@@ -15152,7 +15198,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     placements[i].position != .static or (plan.style.display orelse .block) != .block or
                     box.line_count != 0 or
                     !std.meta.eql(border, layout.Insets{}) or !std.meta.eql(used_padding, layout.Insets{}) or
-                    !ownedRgb8Placement(box, options) or !safeRgb8PaintStyles(plan.style) or plan.style.hasCornerPaint() or
+                    !independent_svg_opacity.fullyVisibleBoundedRgb8(box, options) or !safeRgb8PaintStyles(plan.style) or plan.style.hasCornerPaint() or
                     (plan.style.background_clip orelse .border_box) != .border_box or
                     (plan.style.background_attachment orelse .scroll) != .scroll or
                     (if (plan.style.background_color) |color| color.a != 0 else false))

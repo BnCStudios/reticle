@@ -9781,6 +9781,9 @@ const Parser = struct {
         typedAt,
         typedFill,
         typedSubarray,
+        typedSet,
+        typedCopyWithin,
+        typedReverse,
 
         fn callable(op: ByteOp) Value {
             return .{ .callable = CallableRef.method(ByteOp, op, CallableRef.byte_native_base) };
@@ -9805,6 +9808,9 @@ const Parser = struct {
                 .typedAt => "at",
                 .typedFill => "fill",
                 .typedSubarray => "subarray",
+                .typedSet => "set",
+                .typedCopyWithin => "copyWithin",
+                .typedReverse => "reverse",
                 .bufferByteLength, .viewByteLength => "get byteLength",
                 .bufferMaxByteLength => "get maxByteLength",
                 .bufferResizable => "get resizable",
@@ -9819,8 +9825,8 @@ const Parser = struct {
         fn arity(op: ByteOp) f64 {
             return switch (op) {
                 .Uint8Array => 3,
-                .ArrayBuffer, .DataView, .isView, .fromHex, .setFromHex, .fromBase64, .setFromBase64, .typedAt, .typedFill, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
-                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64, .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice, .typedSubarray => 2,
+                .ArrayBuffer, .DataView, .isView, .fromHex, .setFromHex, .fromBase64, .setFromBase64, .typedAt, .typedFill, .typedSet, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
+                .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64, .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice, .typedSubarray, .typedCopyWithin => 2,
                 else => 0,
             };
         }
@@ -9881,7 +9887,7 @@ const Parser = struct {
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("keys"), ByteOp.typedKeys.callable());
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("values"), ByteOp.typedValues.callable());
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("entries"), ByteOp.typedEntries.callable());
-            for ([_]ByteOp{ .typedAt, .typedFill, .typedSubarray }) |method|
+            for ([_]ByteOp{ .typedAt, .typedFill, .typedSubarray, .typedSet, .typedCopyWithin, .typedReverse }) |method|
                 try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii(method.functionName()), method.callable());
             try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.iterator) }, .{
                 .value = ByteOp.typedValues.callable(),
@@ -10324,6 +10330,37 @@ const Parser = struct {
         return .{ .string = output };
     }
 
+    fn copyUint8Elements(self: *Parser, source: heap.Ref, from: u32, target: heap.Ref, to: u32, count: u32) Error!void {
+        for (0..(@as(usize, count) + 63) / 64) |_| try self.charge(true);
+        self.state.byte_storage.copyView(source, from, target, to, count) catch return error.InvalidObjectRef;
+    }
+
+    fn setUint8Elements(self: *Parser, target: byte_store.View, input: Value, offset_arg: Value) Error!Value {
+        const offset = try self.arrayInteger(offset_arg);
+        if (offset < 0) return self.raiseNativeException(.RangeError);
+        if (input == .object) if (self.uint8View(input.object)) |source| {
+            if (offset > @as(f64, @floatFromInt(target.len)) or
+                @as(f64, @floatFromInt(source.len)) > @as(f64, @floatFromInt(target.len)) - offset)
+                return self.raiseNativeException(.RangeError);
+            try self.copyUint8Elements(source.owner, 0, target.owner, @intFromFloat(offset), source.len);
+            return .undefined;
+        };
+        const source = try self.arrayReceiver(input);
+        const length = try self.arrayLikeLength(source);
+        // A positive infinity is rejected only after reading source length.
+        const capacity: f64 = @floatFromInt(target.len);
+        if (offset > capacity or length > capacity - offset) return self.raiseNativeException(.RangeError);
+        const destination_start: u32 = @intFromFloat(offset);
+        for (0..@as(u32, @intFromFloat(length))) |index| {
+            try self.charge(true);
+            const value = (try self.arrayElement(source, @intCast(index))) orelse .undefined;
+            // Getter/conversion and write are interleaved. A later caught
+            // language error does not undo earlier index writes.
+            try self.uint8Set(target.owner, .{ .element = destination_start + index }, value);
+        }
+        return .undefined;
+    }
+
     fn fixedUint8Method(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
         if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
         defer self.native_dispatch_depth.leave();
@@ -10338,6 +10375,19 @@ const Parser = struct {
             return self.uint8Value(source.owner, @intFromFloat(index));
         }
         const second: Value = if (args.len > 1) args[1] else .undefined;
+        if (op == .typedSet) return self.setUint8Elements(source, first, second);
+        if (op == .typedCopyWithin) {
+            const to = try self.arrayClamp(first, source.len);
+            const from = try self.arrayClamp(second, source.len);
+            const until: u32 = if (args.len <= 2 or args[2] == .undefined) source.len else try self.arrayClamp(args[2], source.len);
+            try self.copyUint8Elements(source.owner, from, source.owner, to, @min(until -| from, @as(u32, source.len) - to));
+            return receiver;
+        }
+        if (op == .typedReverse) {
+            for (0..(@as(usize, source.len) + 127) / 128) |_| try self.charge(true);
+            self.state.byte_storage.reverseView(source.owner) catch return error.InvalidObjectRef;
+            return receiver;
+        }
         if (op == .typedFill) {
             const value: u8 = @truncate(try self.byteStoreValue(.setUint8, first));
             const from = try self.arrayClamp(second, source.len);
@@ -10380,7 +10430,7 @@ const Parser = struct {
                 const view = self.uint8View(receiver.object) orelse return self.raiseNativeException(.TypeError);
                 return if (op == .toHex) self.toHex(receiver.object, view) else self.setFromHex(receiver.object, view, first);
             },
-            .typedAt, .typedFill, .typedSubarray => return self.fixedUint8Method(op, receiver, args),
+            .typedAt, .typedFill, .typedSubarray, .typedSet, .typedCopyWithin, .typedReverse => return self.fixedUint8Method(op, receiver, args),
             .typedTag => {
                 if (receiver != .object or self.uint8View(receiver.object) == null) return .undefined;
                 return .{ .string = try String.init("Uint8Array") };

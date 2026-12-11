@@ -54,6 +54,11 @@ pub fn build(b: *std.Build) void {
     const test_byte_views = b.step("test-byte-views", "Verify native aliased fixed-length byte views and transactional writes");
     test_byte_views.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = byte_views })).step);
     test_step.dependOn(test_byte_views);
+    const byte_transfers = b.createModule(.{ .root_source_file = b.path("test/byte_transfer_transaction.zig"), .target = target, .optimize = optimize });
+    byte_transfers.addImport("vm", b.createModule(.{ .root_source_file = b.path("src/vm.zig"), .target = target, .optimize = optimize }));
+    const test_byte_transfers = b.step("test-byte-transfers", "Verify overlapping byte movement and array-like transaction ordering");
+    test_byte_transfers.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = byte_transfers })).step);
+    test_step.dependOn(test_byte_transfers);
     const map = b.addSystemCommand(&.{ "python3", "-B", "test/audit_map.py" });
     map.setCwd(b.path("."));
     const audit_map = b.step("audit-map", "List files and their native verification steps");

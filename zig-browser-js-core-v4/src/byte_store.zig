@@ -71,6 +71,28 @@ pub const Store = struct {
         @memcpy(self.bytes[destination_start..][0..count], self.bytes[source_start..][0..count]);
     }
 
+    /// Transfer an already validated fixed byte range. There is no JS
+    /// callback in this operation; directional copying preserves the
+    /// observed snapshot for overlapping views of the same backing.
+    pub fn copyView(self: *Store, from_ref: heap.Ref, from: usize, to_ref: heap.Ref, to: usize, len: usize) Error!void {
+        const source_start = try self.viewRange(from_ref, from, len);
+        const target_start = try self.viewRange(to_ref, to, len);
+        if (source_start == target_start or len == 0) return;
+        const source = self.bytes[source_start..][0..len];
+        const dest = self.bytes[target_start..][0..len];
+        if (target_start > source_start and target_start - source_start < len) {
+            std.mem.copyBackwards(u8, dest, source);
+        } else {
+            std.mem.copyForwards(u8, dest, source);
+        }
+    }
+
+    pub fn reverseView(self: *Store, ref: heap.Ref) Error!void {
+        const view_meta = self.view(ref) orelse return error.InvalidRef;
+        const start = try self.viewRange(ref, 0, view_meta.len);
+        std.mem.reverse(u8, self.bytes[start..][0..view_meta.len]);
+    }
+
     pub fn fillView(self: *Store, ref: heap.Ref, offset: usize, count: usize, value: u8) Error!void {
         const start = try self.viewRange(ref, offset, count);
         @memset(self.bytes[start..][0..count], value);
