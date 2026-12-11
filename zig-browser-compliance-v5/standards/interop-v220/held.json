@@ -1,0 +1,787 @@
+{
+  "whole_files": 30,
+  "modes": 60,
+  "files": {
+    "test/built-ins/Iterator/prototype/flatMap/argument-validation-failure-closes-underlying.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/callable.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "object"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "object"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/exhaustion-does-not-call-return.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "object"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "object"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/flattens-iterable.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/flattens-iterator.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/flattens-only-depth-1.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/get-next-method-only-once.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/get-next-method-throws.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/get-return-method-throws.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/inner-iterator-not-closed-when-inner-step-throws.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/iterable-primitives-are-not-flattened.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/iterable-to-iterator-fallback.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/iterator-already-exhausted.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/mapper-args.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/mapper-returns-closed-iterator.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/mapper-returns-non-object.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/mapper-this.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/next-method-returns-throwing-value-done.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": null,
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "chromium": {
+          "kind": "object"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": null,
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": null
+        },
+        "chromium": {
+          "kind": "object"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/non-callable-mapper.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/non-constructible.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/proto.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/result-is-iterator.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/return-is-forwarded-to-mapper-result.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/strings-are-not-flattened.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/this-non-object.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 1,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/throws-typeerror-when-generator-is-running.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "InvalidSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-advanced-in-parallel.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-closed-in-parallel.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-closed.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "UnsupportedSyntax",
+          "assertions": 0,
+          "assertion_failed": false,
+          "phase": "parse"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ],
+    "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-not-closed-when-step-throws.js": [
+      {
+        "strict": false,
+        "native": {
+          "error_name": "ObjectLimit",
+          "assertions": 4,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      },
+      {
+        "strict": true,
+        "native": {
+          "error_name": "ObjectLimit",
+          "assertions": 4,
+          "assertion_failed": false,
+          "phase": "runtime"
+        },
+        "chromium": {
+          "kind": "undefined"
+        }
+      }
+    ]
+  },
+  "note": "Native-failing, refused or zero-assertion modes are not certified. Source unchanged, pinned Chromium ran all 94."
+}

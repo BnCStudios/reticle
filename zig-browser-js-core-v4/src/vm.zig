@@ -4372,6 +4372,7 @@ const Parser = struct {
         includes,
         concat,
         dispose,
+        flatMap,
 
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
@@ -4384,7 +4385,7 @@ const Parser = struct {
             };
         }
         fn arity(op: IteratorIntrinsic) f64 {
-            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes) 1 else 0;
+            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes or op == .flatMap) 1 else 0;
         }
     };
 
@@ -4399,6 +4400,7 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, .{ .symbol = @backingInt(SymbolName.dispose) }, iteratorCallable(.dispose));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("map"), iteratorCallable(.map));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("filter"), iteratorCallable(.filter));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("flatMap"), iteratorCallable(.flatMap));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("take"), iteratorCallable(.take));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("drop"), iteratorCallable(.drop));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("toArray"), iteratorCallable(.toArray));
@@ -4562,10 +4564,13 @@ const Parser = struct {
     // These states hold only stable heap/callable refs. No raw Value or
     // BigInt slices survive between evaluation transactions.
     const ConcatOpen = struct { owner: heap.Ref, method: CallableRef };
-    const ConcatInner = struct {
+    const CompactIterator = struct {
         owner: heap.Ref,
         next: ?CallableRef, // A noncallable next fails only when stepped.
-        fn record(self: ConcatInner) IteratorRecord {
+        fn init(iter: IteratorRecord) CompactIterator {
+            return .{ .owner = iter.iterator.object, .next = if (iter.next == .callable) iter.next.callable else null };
+        }
+        fn record(self: CompactIterator) IteratorRecord {
             return .{
                 .iterator = .{ .object = self.owner },
                 .next = if (self.next) |next| .{ .callable = next } else .undefined,
@@ -4576,7 +4581,7 @@ const Parser = struct {
         open: [max_args]ConcatOpen = undefined,
         count: usize = 0,
         index: usize = 0,
-        active: ?ConcatInner = null,
+        active: ?CompactIterator = null,
         running: bool = false,
         done: bool = false,
     };
@@ -4620,7 +4625,7 @@ const Parser = struct {
                 const open = cursor.open[cursor.index];
                 cursor.index += 1;
                 const record = try self.iteratorFromCall(open.method, .{ .object = open.owner });
-                cursor.active = .{ .owner = record.iterator.object, .next = if (record.next == .callable) record.next.callable else null };
+                cursor.active = CompactIterator.init(record);
             }
             if (try self.setKeysStep(cursor.active.?.record())) |value| return value;
             cursor.active = null;
@@ -4648,6 +4653,7 @@ const Parser = struct {
         underlying: IteratorRecord,
         op: IteratorIntrinsic,
         callback: ?CallableRef = null,
+        flat_inner: ?CompactIterator = null,
         index: u64 = 0,
         remaining: f64 = 0,
         running: bool = false,
@@ -4690,7 +4696,8 @@ const Parser = struct {
             break :blk limit;
         } else 0;
         if (!has_limit and first != .callable) return self.throwAndCloseIterator(bare, .TypeError);
-        const underlying = try self.iteratorRecord(receiver);
+        const record = try self.iteratorRecord(receiver);
+        const underlying = if (op == .flatMap) CompactIterator.init(record).record() else record;
         const proto = try self.iteratorHelperPrototype();
         const ref = try self.state.objects.create(.ordinary);
         try self.state.objects.setPrototype(ref, .{ .object = proto });
@@ -4703,7 +4710,87 @@ const Parser = struct {
         return .{ .object = ref };
     }
 
+    noinline fn flatMapCreate(self: *Parser, receiver: Value, mapper: Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        return self.makeIteratorHelper(.flatMap, receiver, mapper);
+    }
+
+    fn flatMapMappedIterator(self: *Parser, mapped: Value) Error!CompactIterator {
+        if (mapped == .callable) return error.UnsupportedSyntax;
+        if (mapped != .object) return self.raiseNativeException(.TypeError);
+        const key: heap.Key = .{ .symbol = @backingInt(SymbolName.iterator) };
+        const method = try self.propertyGet(.{ .object = mapped.object, .key = key });
+        const record = switch (method) {
+            .null, .undefined => try self.iteratorRecord(mapped),
+            .callable => try self.iteratorFromCall(method.callable, mapped),
+            else => return self.raiseNativeException(.TypeError),
+        };
+        return CompactIterator.init(record);
+    }
+
+    noinline fn flatMapNext(self: *Parser, helper: *IteratorHelper) Error!?Value {
+        if (helper.running) return self.raiseNativeException(.TypeError);
+        if (helper.done) return null;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNativeException(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        helper.running = true;
+        defer helper.running = false;
+        errdefer {
+            helper.flat_inner = null;
+            helper.done = true;
+        }
+        while (true) {
+            if (helper.flat_inner) |inner| {
+                // An inner step throw closes the outer only; an ordinary
+                // exhausted inner is discarded without calling its return.
+                const next = self.setKeysStep(inner.record()) catch |err| {
+                    try self.iteratorCloseOnThrow(helper.underlying, err);
+                    return err;
+                };
+                if (next) |item| return item;
+                helper.flat_inner = null;
+                helper.index += 1;
+            }
+            // Outer step failures do not close the same iterator.
+            const outer = (try self.setKeysStep(helper.underlying)) orelse {
+                helper.done = true;
+                return null;
+            };
+            const index: Value = .{ .number = @floatFromInt(helper.index) };
+            const mapped = self.callFunction(helper.callback.?, &.{ outer, index }, .undefined) catch |err| {
+                try self.iteratorCloseOnThrow(helper.underlying, err);
+                return err;
+            };
+            helper.flat_inner = self.flatMapMappedIterator(mapped) catch |err| {
+                try self.iteratorCloseOnThrow(helper.underlying, err);
+                return err;
+            };
+        }
+    }
+
+    noinline fn flatMapClose(self: *Parser, helper: *IteratorHelper) Error!void {
+        if (helper.running) return self.raiseNativeException(.TypeError);
+        if (helper.done) return;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNativeException(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        helper.running = true;
+        defer helper.running = false;
+        helper.done = true;
+        if (helper.flat_inner) |inner| {
+            helper.flat_inner = null;
+            self.setKeysClose(inner.record()) catch |err| {
+                // Close outer after inner, preserving the first script error.
+                // Engine refusals do not masquerade as JavaScript throws.
+                try self.iteratorCloseOnThrow(helper.underlying, err);
+                return err;
+            };
+        }
+        try self.setKeysClose(helper.underlying);
+    }
+
     fn iteratorHelperNext(self: *Parser, helper: *IteratorHelper) Error!?Value {
+        if (helper.op == .flatMap) return self.flatMapNext(helper);
         if (helper.running) return self.raiseNativeException(.TypeError);
         if (helper.done) return null;
         helper.running = true;
@@ -4747,6 +4834,7 @@ const Parser = struct {
     }
 
     fn iteratorHelperClose(self: *Parser, helper: *IteratorHelper) Error!void {
+        if (helper.op == .flatMap) return self.flatMapClose(helper);
         if (helper.running) return self.raiseNativeException(.TypeError);
         if (helper.done) return;
         helper.done = true;
@@ -4926,6 +5014,7 @@ const Parser = struct {
             .from => return self.iteratorFrom(if (args.len > 0) args[0] else .undefined),
             .concat => return self.iteratorConcat(args),
             .dispose => return self.iteratorDispose(receiver),
+            .flatMap => return self.flatMapCreate(receiver, if (args.len > 0) args[0] else .undefined),
             .map, .filter, .take, .drop => return self.makeIteratorHelper(op, receiver, if (args.len > 0) args[0] else .undefined),
             .some, .every, .find, .forEach, .reduce => return self.iteratorTerminal(op, receiver, args),
             .join => return self.iteratorJoin(receiver, if (args.len > 0) args[0] else .undefined),
@@ -13297,6 +13386,28 @@ test "Iterator dispose restores guarded dispatch after native nesting and a scri
         "let f=Iterator.prototype[Symbol.dispose],hits=0;let inner={return(){hits++;throw 5}};" ++
             "let outer={return(){return f.call(inner)}};try{f.call(outer)}catch(e){if(e===5)hits+=2};" ++
             "inner.return=function(){hits+=4;return false};f.call(outer);hits===7",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "Iterator flatMap carries stable inner ownership across transactions" {
+    var vm: State = .{};
+    const first = try vm.run(
+        "var f=[4,5].values().flatMap((v,i)=>[v,v+i+1]);f.next().value",
+        null,
+    );
+    try std.testing.expectEqual(@as(f64, 4), first.number);
+    try std.testing.expectError(error.MissingBinding, vm.run("f.next();missingName", null));
+    const second = try vm.run("f.next().value", null);
+    try std.testing.expectEqual(@as(f64, 5), second.number);
+}
+
+test "Iterator flatMap closes active inner before outer and preserves first script throw" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let l='',p={next(){return {value:1}},return(){l+='o';throw 3}},q={next(){return {value:2}},return(){l+='i';throw 7}};" ++
+            "let f=Iterator.prototype.flatMap.call(p,()=>q);f.next();let err;try{f.return()}catch(e){err=e};l==='io'&&err===7&&f.return().done",
         null,
     );
     try std.testing.expect(result.boolean);

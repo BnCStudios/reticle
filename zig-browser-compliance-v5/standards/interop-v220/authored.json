@@ -1,0 +1,366 @@
+[
+  {
+    "name": "mixed-inner-and-order",
+    "strict": false,
+    "source": "let x=[2,3,4].values().flatMap((v,i)=>i===0?[v,v+1]:i===1?[]:{next(){return {value:v+i}}});x.take(5).join(':')",
+    "chromium": {
+      "kind": "string",
+      "value": "2:3:6:6:6"
+    },
+    "native": {
+      "kind": "string",
+      "value": "2:3:6:6:6"
+    },
+    "passing": true
+  },
+  {
+    "name": "mixed-inner-and-order",
+    "strict": true,
+    "source": "\"use strict\";\nlet x=[2,3,4].values().flatMap((v,i)=>i===0?[v,v+1]:i===1?[]:{next(){return {value:v+i}}});x.take(5).join(':')",
+    "chromium": {
+      "kind": "string",
+      "value": "2:3:6:6:6"
+    },
+    "native": {
+      "kind": "string",
+      "value": "2:3:6:6:6"
+    },
+    "passing": true
+  },
+  {
+    "name": "close-unstarted-outer-only",
+    "strict": false,
+    "source": "let n=0,m=0,p={next(){n++;return {value:1}},return(){m++;return {}}};let h=Iterator.prototype.flatMap.call(p,x=>[x]);h.return();h.return();n+':'+m+':'+h.next().done",
+    "chromium": {
+      "kind": "string",
+      "value": "0:1:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "0:1:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "close-unstarted-outer-only",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0,m=0,p={next(){n++;return {value:1}},return(){m++;return {}}};let h=Iterator.prototype.flatMap.call(p,x=>[x]);h.return();h.return();n+':'+m+':'+h.next().done",
+    "chromium": {
+      "kind": "string",
+      "value": "0:1:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "0:1:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "inner-step-failure-closes-outer-only",
+    "strict": false,
+    "source": "let logs='';let p={next(){return {value:1}},return(){logs+='o';return {}}};let q={next(){throw 7},return(){logs+='i';return {}}};let h=Iterator.prototype.flatMap.call(p,()=>q);let err;try{h.next()}catch(e){err=e};logs+':'+err+':'+h.next().done",
+    "chromium": {
+      "kind": "string",
+      "value": "o:7:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "o:7:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "inner-step-failure-closes-outer-only",
+    "strict": true,
+    "source": "\"use strict\";\nlet logs='';let p={next(){return {value:1}},return(){logs+='o';return {}}};let q={next(){throw 7},return(){logs+='i';return {}}};let h=Iterator.prototype.flatMap.call(p,()=>q);let err;try{h.next()}catch(e){err=e};logs+':'+err+':'+h.next().done",
+    "chromium": {
+      "kind": "string",
+      "value": "o:7:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "o:7:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "outer-step-no-close",
+    "strict": false,
+    "source": "let n=0,p={next(){throw 7},return(){n++;return {}}};let h=Iterator.prototype.flatMap.call(p,()=>[1]);try{h.next()}catch(e){n+':'+e+':'+h.next().done}",
+    "chromium": {
+      "kind": "string",
+      "value": "0:7:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "0:7:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "outer-step-no-close",
+    "strict": true,
+    "source": "\"use strict\";\nlet n=0,p={next(){throw 7},return(){n++;return {}}};let h=Iterator.prototype.flatMap.call(p,()=>[1]);try{h.next()}catch(e){n+':'+e+':'+h.next().done}",
+    "chromium": {
+      "kind": "string",
+      "value": "0:7:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "0:7:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "return-closes-inner-then-outer-first-throw",
+    "strict": false,
+    "source": "let logs='';let p={next(){return {value:1}},return(){logs+='o';throw 3}};let q={next(){return {value:4}},return(){logs+='i';throw 7}};let h=Iterator.prototype.flatMap.call(p,()=>q);h.next();let err;try{h.return()}catch(e){err=e};logs+':'+err+':'+h.return().done",
+    "chromium": {
+      "kind": "string",
+      "value": "io:7:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "io:7:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "return-closes-inner-then-outer-first-throw",
+    "strict": true,
+    "source": "\"use strict\";\nlet logs='';let p={next(){return {value:1}},return(){logs+='o';throw 3}};let q={next(){return {value:4}},return(){logs+='i';throw 7}};let h=Iterator.prototype.flatMap.call(p,()=>q);h.next();let err;try{h.return()}catch(e){err=e};logs+':'+err+':'+h.return().done",
+    "chromium": {
+      "kind": "string",
+      "value": "io:7:true"
+    },
+    "native": {
+      "kind": "string",
+      "value": "io:7:true"
+    },
+    "passing": true
+  },
+  {
+    "name": "explicit-close-inner-then-outer",
+    "strict": false,
+    "source": "let logs='';let p={next(){return {value:1}},return(){logs+='o';return {}}};let q={next(){return {value:4}},return(){logs+='i';return {}}};let h=Iterator.prototype.flatMap.call(p,()=>q);h.next();h.return();logs",
+    "chromium": {
+      "kind": "string",
+      "value": "io"
+    },
+    "native": {
+      "kind": "string",
+      "value": "io"
+    },
+    "passing": true
+  },
+  {
+    "name": "explicit-close-inner-then-outer",
+    "strict": true,
+    "source": "\"use strict\";\nlet logs='';let p={next(){return {value:1}},return(){logs+='o';return {}}};let q={next(){return {value:4}},return(){logs+='i';return {}}};let h=Iterator.prototype.flatMap.call(p,()=>q);h.next();h.return();logs",
+    "chromium": {
+      "kind": "string",
+      "value": "io"
+    },
+    "native": {
+      "kind": "string",
+      "value": "io"
+    },
+    "passing": true
+  },
+  {
+    "name": "inner-null-method-fallback",
+    "strict": false,
+    "source": "let calls=0,p={get [Symbol.iterator](){calls++;return null},next(){return calls++===1?{value:8}:{done:true}}};[1].values().flatMap(()=>p).join(':')+':'+calls",
+    "chromium": {
+      "kind": "string",
+      "value": "8:3"
+    },
+    "native": {
+      "kind": "string",
+      "value": "8:3"
+    },
+    "passing": true
+  },
+  {
+    "name": "inner-null-method-fallback",
+    "strict": true,
+    "source": "\"use strict\";\nlet calls=0,p={get [Symbol.iterator](){calls++;return null},next(){return calls++===1?{value:8}:{done:true}}};[1].values().flatMap(()=>p).join(':')+':'+calls",
+    "chromium": {
+      "kind": "string",
+      "value": "8:3"
+    },
+    "native": {
+      "kind": "string",
+      "value": "8:3"
+    },
+    "passing": true
+  },
+  {
+    "name": "not-iterable-closes-outer",
+    "strict": false,
+    "source": "let calls=0,p={next(){return {value:1}},return(){calls++;return {}}};let h=Iterator.prototype.flatMap.call(p,()=> 'x');try{h.next()}catch(e){e.name+':'+calls}",
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError:1"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError:1"
+    },
+    "passing": true
+  },
+  {
+    "name": "not-iterable-closes-outer",
+    "strict": true,
+    "source": "\"use strict\";\nlet calls=0,p={next(){return {value:1}},return(){calls++;return {}}};let h=Iterator.prototype.flatMap.call(p,()=> 'x');try{h.next()}catch(e){e.name+':'+calls}",
+    "chromium": {
+      "kind": "string",
+      "value": "TypeError:1"
+    },
+    "native": {
+      "kind": "string",
+      "value": "TypeError:1"
+    },
+    "passing": true
+  },
+  {
+    "name": "inner-next-mutation-captured",
+    "strict": false,
+    "source": "let p={next(){p.next=function(){throw 9};return {value:5}}};let h=[1].values().flatMap(()=>p);h.next().value+':'+h.next().value",
+    "chromium": {
+      "kind": "string",
+      "value": "5:5"
+    },
+    "native": {
+      "kind": "string",
+      "value": "5:5"
+    },
+    "passing": true
+  },
+  {
+    "name": "inner-next-mutation-captured",
+    "strict": true,
+    "source": "\"use strict\";\nlet p={next(){p.next=function(){throw 9};return {value:5}}};let h=[1].values().flatMap(()=>p);h.next().value+':'+h.next().value",
+    "chromium": {
+      "kind": "string",
+      "value": "5:5"
+    },
+    "native": {
+      "kind": "string",
+      "value": "5:5"
+    },
+    "passing": true
+  },
+  {
+    "name": "before-invalid-mapper-no-next",
+    "strict": false,
+    "source": "let l='';let p={get next(){l+='n'},return(){l+='r';return {}}};try{Iterator.prototype.flatMap.call(p,null)}catch(e){l+':'+e.name}",
+    "chromium": {
+      "kind": "string",
+      "value": "r:TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "r:TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "before-invalid-mapper-no-next",
+    "strict": true,
+    "source": "\"use strict\";\nlet l='';let p={get next(){l+='n'},return(){l+='r';return {}}};try{Iterator.prototype.flatMap.call(p,null)}catch(e){l+':'+e.name}",
+    "chromium": {
+      "kind": "string",
+      "value": "r:TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "r:TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "exact-mapper-this-args-and-index",
+    "strict": false,
+    "source": "let s='';[4,5].values().flatMap(function(x,i){'use strict';s+=x+':'+i+':'+(this===undefined)+':'+arguments.length+';';return []}).next();s",
+    "chromium": {
+      "kind": "string",
+      "value": "4:0:true:2;5:1:true:2;"
+    },
+    "native": {
+      "kind": "string",
+      "value": "4:0:true:2;5:1:true:2;"
+    },
+    "passing": true
+  },
+  {
+    "name": "exact-mapper-this-args-and-index",
+    "strict": true,
+    "source": "\"use strict\";\nlet s='';[4,5].values().flatMap(function(x,i){'use strict';s+=x+':'+i+':'+(this===undefined)+':'+arguments.length+';';return []}).next();s",
+    "chromium": {
+      "kind": "string",
+      "value": "4:0:true:2;5:1:true:2;"
+    },
+    "native": {
+      "kind": "string",
+      "value": "4:0:true:2;5:1:true:2;"
+    },
+    "passing": true
+  },
+  {
+    "name": "live-iterable-receiver",
+    "strict": false,
+    "source": "let hits=0,q={};q[Symbol.iterator]=function(){if(this===q&&arguments.length===0)hits++;return [8].values()};[2].values().flatMap(()=>q).join(':')+':'+hits",
+    "chromium": {
+      "kind": "string",
+      "value": "8:1"
+    },
+    "native": {
+      "kind": "string",
+      "value": "8:1"
+    },
+    "passing": true
+  },
+  {
+    "name": "live-iterable-receiver",
+    "strict": true,
+    "source": "\"use strict\";\nlet hits=0,q={};q[Symbol.iterator]=function(){if(this===q&&arguments.length===0)hits++;return [8].values()};[2].values().flatMap(()=>q).join(':')+':'+hits",
+    "chromium": {
+      "kind": "string",
+      "value": "8:1"
+    },
+    "native": {
+      "kind": "string",
+      "value": "8:1"
+    },
+    "passing": true
+  },
+  {
+    "name": "same-helper-reentry",
+    "strict": false,
+    "source": "let h,l='';let p={next(){return {value:5}},return(){l+='r';return {}}};h=Iterator.prototype.flatMap.call(p,()=>{try{h.next()}catch(e){l+=e.name};return [5]});h.next().value+':'+l",
+    "chromium": {
+      "kind": "string",
+      "value": "5:TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "5:TypeError"
+    },
+    "passing": true
+  },
+  {
+    "name": "same-helper-reentry",
+    "strict": true,
+    "source": "\"use strict\";\nlet h,l='';let p={next(){return {value:5}},return(){l+='r';return {}}};h=Iterator.prototype.flatMap.call(p,()=>{try{h.next()}catch(e){l+=e.name};return [5]});h.next().value+':'+l",
+    "chromium": {
+      "kind": "string",
+      "value": "5:TypeError"
+    },
+    "native": {
+      "kind": "string",
+      "value": "5:TypeError"
+    },
+    "passing": true
+  }
+]

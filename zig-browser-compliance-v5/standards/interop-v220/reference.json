@@ -1,0 +1,1324 @@
+[
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/argument-effect-order.js",
+    "oid": "4683a3024c0fe89b955cf0ce3ccf64c06f467b47",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/argument-effect-order.js",
+    "oid": "4683a3024c0fe89b955cf0ce3ccf64c06f467b47",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/argument-validation-failure-closes-underlying.js",
+    "oid": "3f491c5deff7acfbe9e8bc2f71faf88e8a4ecf9e",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/argument-validation-failure-closes-underlying.js",
+    "oid": "3f491c5deff7acfbe9e8bc2f71faf88e8a4ecf9e",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/callable.js",
+    "oid": "0626011c7d5090310eb6a383b75d31534888178c",
+    "strict": false,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/callable.js",
+    "oid": "0626011c7d5090310eb6a383b75d31534888178c",
+    "strict": true,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/completed-after-abrupt-completion.js",
+    "oid": "e8f8f3e9b2df5b2c8e00287caabeea6a4c1719e5",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/completed-after-abrupt-completion.js",
+    "oid": "e8f8f3e9b2df5b2c8e00287caabeea6a4c1719e5",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/exhaustion-does-not-call-return.js",
+    "oid": "a33ef7ed16d199d5d5ac331f2211f83b163b3792",
+    "strict": false,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/exhaustion-does-not-call-return.js",
+    "oid": "a33ef7ed16d199d5d5ac331f2211f83b163b3792",
+    "strict": true,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/flattens-iterable.js",
+    "oid": "6668426d51cbb68f7154b9b5ad696d7a20fdb07e",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/flattens-iterable.js",
+    "oid": "6668426d51cbb68f7154b9b5ad696d7a20fdb07e",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/flattens-iterator.js",
+    "oid": "da236b0fabc1f4088bf815c51db5458f032fb7c0",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/flattens-iterator.js",
+    "oid": "da236b0fabc1f4088bf815c51db5458f032fb7c0",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/flattens-only-depth-1.js",
+    "oid": "1ed5e8b52c65c74752c56ef266328ce1247985f8",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/flattens-only-depth-1.js",
+    "oid": "1ed5e8b52c65c74752c56ef266328ce1247985f8",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/get-next-method-only-once.js",
+    "oid": "feb5c7094ea13419cf92934e12e0d94584dfdbfc",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/get-next-method-only-once.js",
+    "oid": "feb5c7094ea13419cf92934e12e0d94584dfdbfc",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/get-next-method-throws.js",
+    "oid": "a5ae5fababa90ad767d19b83ba66959f40d455ec",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/get-next-method-throws.js",
+    "oid": "a5ae5fababa90ad767d19b83ba66959f40d455ec",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/get-return-method-throws.js",
+    "oid": "e51b9e3336304ac1d1ac773dce3683fc0dd9c1c9",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/get-return-method-throws.js",
+    "oid": "e51b9e3336304ac1d1ac773dce3683fc0dd9c1c9",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/inner-iterator-not-closed-when-inner-step-throws.js",
+    "oid": "de1d4bed371cc596a6a915bb90a4c7be199fb491",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/inner-iterator-not-closed-when-inner-step-throws.js",
+    "oid": "de1d4bed371cc596a6a915bb90a4c7be199fb491",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/is-function.js",
+    "oid": "8d2ed6202a6292afcbe6723065ceb7d8c14bf5da",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 1,
+      "assertion_failed": true,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/is-function.js",
+    "oid": "8d2ed6202a6292afcbe6723065ceb7d8c14bf5da",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 1,
+      "assertion_failed": true,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/iterable-primitives-are-not-flattened.js",
+    "oid": "e3eed45277e53ecff70f529288349b0bd1dfcc12",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/iterable-primitives-are-not-flattened.js",
+    "oid": "e3eed45277e53ecff70f529288349b0bd1dfcc12",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/iterable-to-iterator-fallback.js",
+    "oid": "0324025e68ff1020abc553b8c8b3438710998d0b",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/iterable-to-iterator-fallback.js",
+    "oid": "0324025e68ff1020abc553b8c8b3438710998d0b",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/iterator-already-exhausted.js",
+    "oid": "ef17517fe935db6c8292696477280b0d15deef93",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/iterator-already-exhausted.js",
+    "oid": "ef17517fe935db6c8292696477280b0d15deef93",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/iterator-return-method-throws.js",
+    "oid": "5d8eb462914e56647fbc1d51dd20e9b3dcfaa110",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/iterator-return-method-throws.js",
+    "oid": "5d8eb462914e56647fbc1d51dd20e9b3dcfaa110",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/length.js",
+    "oid": "2f61836806807cc6446c18c66fbc9fe13189a73a",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/length.js",
+    "oid": "2f61836806807cc6446c18c66fbc9fe13189a73a",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-args.js",
+    "oid": "07594d3ca8d7eb5281e2004124dc658ad7199f5d",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-args.js",
+    "oid": "07594d3ca8d7eb5281e2004124dc658ad7199f5d",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-returns-closed-iterator.js",
+    "oid": "e44010a733199007490396b77a6ffb5cc3102130",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-returns-closed-iterator.js",
+    "oid": "e44010a733199007490396b77a6ffb5cc3102130",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-returns-non-object.js",
+    "oid": "c40ce55f83c2bb45e0c222b88c532b5bb98f6483",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-returns-non-object.js",
+    "oid": "c40ce55f83c2bb45e0c222b88c532b5bb98f6483",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-this.js",
+    "oid": "dee13a7208b8a2169c09857a0b53239f4d95cd2f",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-this.js",
+    "oid": "dee13a7208b8a2169c09857a0b53239f4d95cd2f",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-throws-then-closing-iterator-also-throws.js",
+    "oid": "41fd2e1204f24404b849c898b0589cfbed026a3f",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-throws-then-closing-iterator-also-throws.js",
+    "oid": "41fd2e1204f24404b849c898b0589cfbed026a3f",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-throws.js",
+    "oid": "8e77c245dfe565a43096d84c5b25d1e908fe25db",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/mapper-throws.js",
+    "oid": "8e77c245dfe565a43096d84c5b25d1e908fe25db",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/name.js",
+    "oid": "d0a24e862f870c02a068ca28d44f4548797a26c7",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/name.js",
+    "oid": "d0a24e862f870c02a068ca28d44f4548797a26c7",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-returns-non-object.js",
+    "oid": "3a427325cdbd92959a7b09b44e73b0d53e8a30a9",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-returns-non-object.js",
+    "oid": "3a427325cdbd92959a7b09b44e73b0d53e8a30a9",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-returns-throwing-done.js",
+    "oid": "7dac1daa2ef1260b3961ec532375a4c9e9520a80",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-returns-throwing-done.js",
+    "oid": "7dac1daa2ef1260b3961ec532375a4c9e9520a80",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-returns-throwing-value-done.js",
+    "oid": "ece5b2d777c99d3e681176d21672ab3d65459ed3",
+    "strict": false,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-returns-throwing-value-done.js",
+    "oid": "ece5b2d777c99d3e681176d21672ab3d65459ed3",
+    "strict": true,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-returns-throwing-value.js",
+    "oid": "c11cfacd6ababeca43efd5be9ad9ec8b9a2444b7",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-returns-throwing-value.js",
+    "oid": "c11cfacd6ababeca43efd5be9ad9ec8b9a2444b7",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-throws.js",
+    "oid": "aef686179217523dce892cf733ed3aef3e14df7c",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/next-method-throws.js",
+    "oid": "aef686179217523dce892cf733ed3aef3e14df7c",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/non-callable-mapper.js",
+    "oid": "b596288ec6e6ba72f300af764e635e30dfa18aa7",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/non-callable-mapper.js",
+    "oid": "b596288ec6e6ba72f300af764e635e30dfa18aa7",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/non-constructible.js",
+    "oid": "e2adfb424143a040b47d4a2eff27827b37245de1",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/non-constructible.js",
+    "oid": "e2adfb424143a040b47d4a2eff27827b37245de1",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/prop-desc.js",
+    "oid": "97266ef53ca6408f8cbb1958fad64e5ecf82ef43",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/prop-desc.js",
+    "oid": "97266ef53ca6408f8cbb1958fad64e5ecf82ef43",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 2,
+      "assertion_failed": true,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/proto.js",
+    "oid": "60feb748e41e0126529d3d680d219a1948a5bac0",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/proto.js",
+    "oid": "60feb748e41e0126529d3d680d219a1948a5bac0",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/result-is-iterator.js",
+    "oid": "e85cf38aba5076dd447704651fafaece589fed77",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/result-is-iterator.js",
+    "oid": "e85cf38aba5076dd447704651fafaece589fed77",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/return-is-forwarded-to-mapper-result.js",
+    "oid": "004911659a1bb3463d23736c4983df9b22239b3e",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/return-is-forwarded-to-mapper-result.js",
+    "oid": "004911659a1bb3463d23736c4983df9b22239b3e",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/return-is-forwarded-to-underlying-iterator.js",
+    "oid": "cf2a3a475554c117fcad84a52415cbec88b49076",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/return-is-forwarded-to-underlying-iterator.js",
+    "oid": "cf2a3a475554c117fcad84a52415cbec88b49076",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/return-is-not-forwarded-after-exhaustion.js",
+    "oid": "d970908da34656c6663b88321871bfa417a58461",
+    "strict": false,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/return-is-not-forwarded-after-exhaustion.js",
+    "oid": "d970908da34656c6663b88321871bfa417a58461",
+    "strict": true,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/strings-are-not-flattened.js",
+    "oid": "25848607669955b3330759139fb1d62089d3245e",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/strings-are-not-flattened.js",
+    "oid": "25848607669955b3330759139fb1d62089d3245e",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/this-non-callable-next.js",
+    "oid": "871f6223f6c590444256037d3007a2a87bee8f03",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/this-non-callable-next.js",
+    "oid": "871f6223f6c590444256037d3007a2a87bee8f03",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/this-non-object.js",
+    "oid": "8893a15046c0f594f360de0987be4c41c1d8eea1",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/this-non-object.js",
+    "oid": "8893a15046c0f594f360de0987be4c41c1d8eea1",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/this-plain-iterator.js",
+    "oid": "677d6adbcc84eea8cb3f318ff7eef3664088f367",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/this-plain-iterator.js",
+    "oid": "677d6adbcc84eea8cb3f318ff7eef3664088f367",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/throws-typeerror-when-generator-is-running.js",
+    "oid": "106ae33b1ec14720c6127f49f9662be83be29246",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/throws-typeerror-when-generator-is-running.js",
+    "oid": "106ae33b1ec14720c6127f49f9662be83be29246",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "InvalidSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-advanced-in-parallel.js",
+    "oid": "0d2f9f677e802715f826be7dd62e389c4dbcaef8",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-advanced-in-parallel.js",
+    "oid": "0d2f9f677e802715f826be7dd62e389c4dbcaef8",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-closed-in-parallel.js",
+    "oid": "be65e4fba8e8b924a506dbd1220db0e739845cc4",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-closed-in-parallel.js",
+    "oid": "be65e4fba8e8b924a506dbd1220db0e739845cc4",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-closed.js",
+    "oid": "9f54585ed882abaf0bf05e4eb4b2a96ce39e3c0d",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-closed.js",
+    "oid": "9f54585ed882abaf0bf05e4eb4b2a96ce39e3c0d",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-not-closed-when-step-throws.js",
+    "oid": "57d5b2a5a77f3cfcd86c8d87e0c321366037dd0a",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/prototype/flatMap/underlying-iterator-not-closed-when-step-throws.js",
+    "oid": "57d5b2a5a77f3cfcd86c8d87e0c321366037dd0a",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]
