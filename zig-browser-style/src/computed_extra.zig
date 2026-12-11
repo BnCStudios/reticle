@@ -48,7 +48,7 @@ fn boxKind(name: []const u8) ?Box {
     }
     return null;
 }
-pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, border_color, overflow, grid, text_decoration, text_emphasis };
+pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, border_color, gap_paint_rule, overflow, grid, text_decoration, text_emphasis };
 fn borderColorScope(name: []const u8) ?Scope {
     if (eq(name, "border-color")) return .whole;
     if (word(name, "border-block-color border-inline-color") != null) return .pair;
@@ -65,6 +65,7 @@ pub fn borderColorShorthand(name: []const u8) bool {
 
 pub fn stateGroup(name: []const u8) ?StateGroup {
     if (borderColorScope(name) != null) return .border_color;
+    if (V.isGapPaintRule(name)) return .gap_paint_rule;
     if (word(name, "text-emphasis text-emphasis-style text-emphasis-color") != null)
         return .text_emphasis;
     if (word(name, "text-decoration text-decoration-line text-decoration-thickness text-decoration-style text-decoration-color") != null)

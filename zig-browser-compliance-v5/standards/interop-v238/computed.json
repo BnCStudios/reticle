@@ -1,0 +1,2290 @@
+{
+  "probe_sha256": "38846e9c85db7a0e7b8260212c59df9e381e2053da0c8980aac754054198e8cc",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "fixtures": {
+    "/css/css-gaps/parsing/gap-decorations-rule-shorthand-computed.html": {
+      "source_sha256": "384a21cbf393747f62a095fb99a4f1a7e9730ee1cbc6e55125c670b9481e5582",
+      "reference": {
+        "status": 0,
+        "results": [
+          {
+            "name": "Property column-rule value '5px solid currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'rgb(0, 0, 255) 10px solid'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'dotted'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'repeat(auto, 5px solid rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'repeat(4, 15px dotted rgb(0, 255, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value '5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value '15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value '5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value '10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value '5px solid currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value 'rgb(0, 0, 255) 10px solid'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value 'dotted'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value 'repeat(auto, 5px solid rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value 'repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value 'repeat(4, 15px dotted rgb(0, 255, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value 'repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value '5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value '15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value 'repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value 'repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value '5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property row-rule value '10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value '5px solid currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value 'rgb(0, 0, 255) 10px solid'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value 'dotted'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value 'repeat(auto, 5px solid rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value 'repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value 'repeat(4, 15px dotted rgb(0, 255, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value 'repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value '5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value '15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value 'repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value 'repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value '5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property rule value '10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))'",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "operations": [
+        {
+          "args": [
+            "column-rule",
+            "5px solid currentcolor",
+            "5px solid rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [],
+          "unsupported": false,
+          "serialized": "5px solid rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px solid rgb(0, 255, 0)",
+            "computed_roundtrip": "5px solid rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "rgb(0, 0, 255) 10px solid",
+            "10px solid rgb(0, 0, 255)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "5px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "solid"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px solid rgb(0, 0, 255)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px solid rgb(0, 0, 255)",
+            "computed_roundtrip": "10px solid rgb(0, 0, 255)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "dotted",
+            "3px dotted rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "solid"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 0, 255)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "3px dotted rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "3px dotted rgb(0, 255, 0)",
+            "computed_roundtrip": "3px dotted rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "repeat(auto, 5px solid rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "3px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(0, 0, 255))",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(auto, rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "repeat(4, 15px dotted rgb(0, 255, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(auto, 5px, 10px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(auto, solid, dotted)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(auto, rgb(255, 255, 0), rgb(0, 128, 0))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(4, 15px dotted rgb(0, 255, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(4, 15px dotted rgb(0, 255, 255))",
+            "computed_roundtrip": "repeat(4, 15px dotted rgb(0, 255, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(4, 15px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(4, dotted)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(4, rgb(0, 255, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))",
+            "computed_roundtrip": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(1, 15px, 10px, 15px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(1, ridge, dotted, double)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(1, rgb(255, 0, 0), rgb(0, 255, 0), rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))",
+            "computed_roundtrip": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "5px, repeat(4, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "double, repeat(4, ridge)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(58, 58, 16), repeat(4, rgb(18, 18, 18))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))",
+            "computed_roundtrip": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "15px, repeat(3, 3px, 10px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dashed, repeat(3, double, dotted)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0), repeat(3, rgb(255, 0, 0), rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))",
+            "computed_roundtrip": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(4, 5px), repeat(3, 5px, 10px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(4, solid), repeat(3, solid, dotted)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(4, rgb(255, 0, 255)), repeat(3, rgb(0, 0, 255), rgb(0, 128, 128))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(auto, 5px), 13px, 10px, 15px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(auto, solid), dotted, dotted, double"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(auto, rgb(255, 0, 255)), rgb(0, 0, 128), rgb(0, 128, 128), rgb(0, 0, 128)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)",
+            "computed_roundtrip": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "5px, repeat(auto, 5px), 10px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "solid, repeat(auto, solid), dotted"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(255, 0, 255), repeat(auto, rgb(255, 0, 255)), rgb(0, 128, 128)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))",
+            "computed_roundtrip": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "5px solid currentcolor",
+            "5px solid rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "5px solid rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px solid rgb(0, 255, 0)",
+            "computed_roundtrip": "5px solid rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "rgb(0, 0, 255) 10px solid",
+            "10px solid rgb(0, 0, 255)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "5px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "solid"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px solid rgb(0, 0, 255)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px solid rgb(0, 0, 255)",
+            "computed_roundtrip": "10px solid rgb(0, 0, 255)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "dotted",
+            "3px dotted rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "10px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "solid"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 0, 255)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "3px dotted rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "3px dotted rgb(0, 255, 0)",
+            "computed_roundtrip": "3px dotted rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "repeat(auto, 5px solid rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "3px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "dotted"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(0, 0, 255))",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(auto, 5px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(auto, solid)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(auto, rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "repeat(4, 15px dotted rgb(0, 255, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(auto, 5px, 10px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(auto, solid, dotted)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(auto, rgb(255, 255, 0), rgb(0, 128, 0))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(4, 15px dotted rgb(0, 255, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(4, 15px dotted rgb(0, 255, 255))",
+            "computed_roundtrip": "repeat(4, 15px dotted rgb(0, 255, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(4, 15px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(4, dotted)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(4, rgb(0, 255, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))",
+            "computed_roundtrip": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(1, 15px, 10px, 15px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(1, ridge, dotted, double)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(1, rgb(255, 0, 0), rgb(0, 255, 0), rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))",
+            "computed_roundtrip": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "5px, repeat(4, 5px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "double, repeat(4, ridge)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(58, 58, 16), repeat(4, rgb(18, 18, 18))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))",
+            "computed_roundtrip": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "15px, repeat(3, 3px, 10px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "dashed, repeat(3, double, dotted)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 255, 0), repeat(3, rgb(255, 0, 0), rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))",
+            "computed_roundtrip": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(4, 5px), repeat(3, 5px, 10px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(4, solid), repeat(3, solid, dotted)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(4, rgb(255, 0, 255)), repeat(3, rgb(0, 0, 255), rgb(0, 128, 128))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(auto, 5px), 13px, 10px, 15px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(auto, solid), dotted, dotted, double"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(auto, rgb(255, 0, 255)), rgb(0, 0, 128), rgb(0, 128, 128), rgb(0, 0, 128)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)",
+            "computed_roundtrip": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "row-rule",
+            "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "5px, repeat(auto, 5px), 10px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "solid, repeat(auto, solid), dotted"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(255, 0, 255), repeat(auto, rgb(255, 0, 255)), rgb(0, 128, 128)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))",
+            "computed_roundtrip": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "5px solid currentcolor",
+            "5px solid rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "10px, repeat(4, 20px, 30px), repeat(auto, 5px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "dotted, repeat(4, hidden, ridge), repeat(auto, solid)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 128, 128), repeat(4, rgb(0, 128, 128), rgb(255, 0, 255)), repeat(auto, rgb(255, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "5px solid rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px solid rgb(0, 255, 0)",
+            "computed_roundtrip": "5px solid rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "rgb(0, 0, 255) 10px solid",
+            "10px solid rgb(0, 0, 255)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "5px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "solid"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0)"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "5px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "solid"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px solid rgb(0, 0, 255)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px solid rgb(0, 0, 255)",
+            "computed_roundtrip": "10px solid rgb(0, 0, 255)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "dotted",
+            "3px dotted rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "solid"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 0, 255)"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "10px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "solid"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 0, 255)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "3px dotted rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "3px dotted rgb(0, 255, 0)",
+            "computed_roundtrip": "3px dotted rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "repeat(auto, 5px solid rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "3px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0)"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "3px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "dotted"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(0, 0, 255))",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(auto, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(auto, solid)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(auto, rgb(0, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(auto, 5px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(auto, solid)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(auto, rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(255, 255, 0), 10px dotted rgb(0, 128, 0))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "repeat(4, 15px dotted rgb(0, 255, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(auto, 5px, 10px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(auto, solid, dotted)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(auto, rgb(255, 255, 0), rgb(0, 128, 0))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(auto, 5px, 10px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(auto, solid, dotted)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(auto, rgb(255, 255, 0), rgb(0, 128, 0))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(4, 15px dotted rgb(0, 255, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(4, 15px dotted rgb(0, 255, 255))",
+            "computed_roundtrip": "repeat(4, 15px dotted rgb(0, 255, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(4, 15px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(4, dotted)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(4, rgb(0, 255, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(4, 15px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(4, dotted)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(4, rgb(0, 255, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))",
+            "computed_roundtrip": "repeat(1, 15px ridge rgb(255, 0, 0), 10px dotted rgb(0, 255, 0), 15px double rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(1, 15px, 10px, 15px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(1, ridge, dotted, double)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(1, rgb(255, 0, 0), rgb(0, 255, 0), rgb(0, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(1, 15px, 10px, 15px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(1, ridge, dotted, double)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(1, rgb(255, 0, 0), rgb(0, 255, 0), rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))",
+            "computed_roundtrip": "5px double rgb(58, 58, 16), repeat(4, 5px ridge rgb(18, 18, 18))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "5px, repeat(4, 5px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "double, repeat(4, ridge)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(58, 58, 16), repeat(4, rgb(18, 18, 18))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "5px, repeat(4, 5px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "double, repeat(4, ridge)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(58, 58, 16), repeat(4, rgb(18, 18, 18))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))",
+            "computed_roundtrip": "15px dashed rgb(0, 255, 0), repeat(3, 3px double rgb(255, 0, 0), 10px dotted rgb(0, 0, 255))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "15px, repeat(3, 3px, 10px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dashed, repeat(3, double, dotted)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0), repeat(3, rgb(255, 0, 0), rgb(0, 0, 255))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "15px, repeat(3, 3px, 10px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "dashed, repeat(3, double, dotted)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(0, 255, 0), repeat(3, rgb(255, 0, 0), rgb(0, 0, 255))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))",
+            "computed_roundtrip": "repeat(4, 5px solid rgb(255, 0, 255)), repeat(3, 5px solid rgb(0, 0, 255), 10px dotted rgb(0, 128, 128))"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(4, 5px), repeat(3, 5px, 10px)"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(4, solid), repeat(3, solid, dotted)"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(4, rgb(255, 0, 255)), repeat(3, rgb(0, 0, 255), rgb(0, 128, 128))"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(4, 5px), repeat(3, 5px, 10px)"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(4, solid), repeat(3, solid, dotted)"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(4, rgb(255, 0, 255)), repeat(3, rgb(0, 0, 255), rgb(0, 128, 128))"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)",
+            "computed_roundtrip": "repeat(auto, 5px solid rgb(255, 0, 255)), 13px dotted rgb(0, 0, 128), 10px dotted rgb(0, 128, 128), 15px double rgb(0, 0, 128)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "repeat(auto, 5px), 13px, 10px, 15px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "repeat(auto, solid), dotted, dotted, double"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "repeat(auto, rgb(255, 0, 255)), rgb(0, 0, 128), rgb(0, 128, 128), rgb(0, 0, 128)"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "repeat(auto, 5px), 13px, 10px, 15px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "repeat(auto, solid), dotted, dotted, double"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "repeat(auto, rgb(255, 0, 255)), rgb(0, 0, 128), rgb(0, 128, 128), rgb(0, 0, 128)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)",
+            "computed_roundtrip": "5px solid rgb(255, 0, 255), repeat(auto, 5px solid rgb(255, 0, 255)), 10px dotted rgb(0, 128, 128)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "rule",
+            "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "5px, repeat(auto, 5px), 10px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "solid, repeat(auto, solid), dotted"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(255, 0, 255), repeat(auto, rgb(255, 0, 255)), rgb(0, 128, 128)"
+            },
+            {
+              "property": "row-rule-width",
+              "value": "5px, repeat(auto, 5px), 10px"
+            },
+            {
+              "property": "row-rule-style",
+              "value": "solid, repeat(auto, solid), dotted"
+            },
+            {
+              "property": "row-rule-color",
+              "value": "rgb(255, 0, 255), repeat(auto, rgb(255, 0, 255)), rgb(0, 128, 128)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))",
+            "computed_roundtrip": "10px dotted rgb(0, 128, 128), repeat(4, 20px hidden rgb(0, 128, 128), 30px ridge rgb(255, 0, 255)), repeat(auto, 5px solid rgb(255, 0, 255))"
+          },
+          "match": true
+        }
+      ],
+      "qualifies": true,
+      "requests": [
+        [
+          "/css/css-gaps/parsing/gap-decorations-rule-shorthand-computed.html",
+          "384a21cbf393747f62a095fb99a4f1a7e9730ee1cbc6e55125c670b9481e5582"
+        ],
+        [
+          "/resources/testharness.js",
+          "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+        ],
+        [
+          "/resources/testharnessreport.js",
+          "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+        ],
+        [
+          "/css/support/computed-testcommon.js",
+          "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+        ]
+      ],
+      "unserved_requests": []
+    },
+    "/css/css-multicol/parsing/column-rule-computed.html": {
+      "source_sha256": "ee92a6c7754218944d6fae0fe4372d56d92c58501df2151c82df71359e8f06b8",
+      "reference": {
+        "status": 0,
+        "results": [
+          {
+            "name": "Property column-rule value '10px'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'dotted'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value '0px none rgb(255, 0, 255)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value '10px dotted rgb(255, 0, 255)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'medium hidden currentcolor'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Property column-rule value 'medium solid currentcolor'",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "operations": [
+        {
+          "args": [
+            "column-rule",
+            "10px",
+            "10px rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [],
+          "unsupported": false,
+          "serialized": "10px rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px rgb(0, 255, 0)",
+            "computed_roundtrip": "10px rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "dotted",
+            "3px dotted rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "none"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "3px dotted rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "3px dotted rgb(0, 255, 0)",
+            "computed_roundtrip": "3px dotted rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "0px none rgb(255, 0, 255)",
+            "0px rgb(255, 0, 255)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "3px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "0px rgb(255, 0, 255)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "0px rgb(255, 0, 255)",
+            "computed_roundtrip": "0px rgb(255, 0, 255)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "10px dotted rgb(255, 0, 255)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "0px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "none"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(255, 0, 255)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "10px dotted rgb(255, 0, 255)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "10px dotted rgb(255, 0, 255)",
+            "computed_roundtrip": "10px dotted rgb(255, 0, 255)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "medium hidden currentcolor",
+            "3px hidden rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "10px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "dotted"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(255, 0, 255)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "3px hidden rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "3px hidden rgb(0, 255, 0)",
+            "computed_roundtrip": "3px hidden rgb(0, 255, 0)"
+          },
+          "match": true
+        },
+        {
+          "args": [
+            "column-rule",
+            "medium solid currentcolor",
+            "3px solid rgb(0, 255, 0)"
+          ],
+          "flat": [
+            {
+              "selector": "#target",
+              "property": "color",
+              "value": "lime"
+            }
+          ],
+          "inlineHistory": [
+            {
+              "property": "column-rule-width",
+              "value": "3px"
+            },
+            {
+              "property": "column-rule-style",
+              "value": "hidden"
+            },
+            {
+              "property": "column-rule-color",
+              "value": "rgb(0, 255, 0)"
+            }
+          ],
+          "unsupported": false,
+          "serialized": "3px solid rgb(0, 255, 0)",
+          "parent": "body",
+          "native": {
+            "status": "valid",
+            "supported": true,
+            "computed_property_exposed": true,
+            "computed": "3px solid rgb(0, 255, 0)",
+            "computed_roundtrip": "3px solid rgb(0, 255, 0)"
+          },
+          "match": true
+        }
+      ],
+      "qualifies": true,
+      "requests": [
+        [
+          "/css/css-multicol/parsing/column-rule-computed.html",
+          "ee92a6c7754218944d6fae0fe4372d56d92c58501df2151c82df71359e8f06b8"
+        ],
+        [
+          "/resources/testharness.js",
+          "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa"
+        ],
+        [
+          "/resources/testharnessreport.js",
+          "3777176fc736b0a78cf7617b9613b220f635daae7536ec7ebb99c61dbb525aae"
+        ],
+        [
+          "/css/support/computed-testcommon.js",
+          "20bd767e8a8bd9e4857a29aecfd52cad305ed4af1cf73a5064916a8a1d38ab01"
+        ]
+      ],
+      "unserved_requests": []
+    }
+  }
+}

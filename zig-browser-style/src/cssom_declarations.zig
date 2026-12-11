@@ -142,6 +142,11 @@ const mixed_shorthands = [_]Mixed{
     .{ .name = "grid-row", .members = &.{ "grid-row-start", "grid-row-end" } },
     .{ .name = "grid-column", .members = &.{ "grid-column-start", "grid-column-end" } },
     .{ .name = "column-rule", .members = &.{ "column-rule-width", "column-rule-style", "column-rule-color" } },
+    .{ .name = "row-rule", .members = &.{ "row-rule-width", "row-rule-style", "row-rule-color" } },
+    .{ .name = "rule", .members = &.{ "column-rule-width", "column-rule-style", "column-rule-color", "row-rule-width", "row-rule-style", "row-rule-color" } },
+    .{ .name = "rule-width", .members = &.{ "column-rule-width", "row-rule-width" } },
+    .{ .name = "rule-style", .members = &.{ "column-rule-style", "row-rule-style" } },
+    .{ .name = "rule-color", .members = &.{ "column-rule-color", "row-rule-color" } },
     .{ .name = "animation", .members = &V.animation_longhands },
     .{ .name = "transition", .members = &V.transition_longhands },
     .{ .name = "place-content", .members = &.{ "align-content", "justify-content" } },
@@ -475,6 +480,16 @@ pub const Block = struct {
     fn putOrdinaryMixed(self: *Block, group: Mixed, raw: []const u8, important: bool, source: Source) Fault!bool {
         const name = group.name;
         if (raw.len == 0) return error.Invalid;
+        if (V.isGapPaintRule(name)) {
+            if (token(name, "rule-width rule-style rule-color") != null) {
+                const value = try V.gapRuleValue(name, raw, null);
+                for (group.members) |member| try self.put(member, value, important, source);
+            } else {
+                const parts = try V.gapShorthandComponents(raw);
+                for (group.members, 0..) |member, i| try self.put(member, parts[i % parts.len], important, source);
+            }
+            return true;
+        }
         if (token(name, "animation transition") != null) {
             _ = try accepted(name, raw);
             const list = try V.timelineComponents(name, raw);
@@ -574,7 +589,7 @@ pub const Block = struct {
                 try self.putComponent(member, val orelse serial("initial"), important, source, val == null);
             return true;
         }
-        if (same(name, "border") or same(name, "outline") or same(name, "column-rule") or isBorderSide(name)) {
+        if (same(name, "border") or same(name, "outline") or isBorderSide(name)) {
             const is_outline = same(name, "outline");
             const w = if (is_outline) "outline-width" else "border-top-width";
             const t = if (is_outline) "outline-style" else "border-top-style";
@@ -867,9 +882,17 @@ pub const Block = struct {
             var parts: [5]V.Serial = undefined;
             for (vals[0..5], 0..) |value, i| parts[i] = value.value;
             result = (try V.offsetFromComponents(parts)) orelse return .{};
-        } else if (same(name, "column-rule")) {
-            for (border_default, 0..) |d, i| if (!equal(vals[i].value.slice(), d)) try addPart(&result, vals[i].value.slice(), " ");
-            if (result.len == 0) result = serial("medium");
+        } else if (V.isGapPaintRule(name)) {
+            if (token(name, "rule-width rule-style rule-color") != null) {
+                if (!equal(vals[0].value.slice(), vals[1].value.slice())) return .{};
+                result = vals[0].value;
+            } else {
+                const parts = [3][]const u8{ vals[0].value.slice(), vals[1].value.slice(), vals[2].value.slice() };
+                if (same(name, "rule")) {
+                    for (parts, 0..) |part, i| if (!equal(part, vals[i + 3].value.slice())) return .{};
+                }
+                result = (try V.gapShorthandFromLonghands(parts, null)) orelse return .{};
+            }
         } else if (same(name, "flex")) {
             for (vals[0..group.members.len]) |v| try addPart(&result, v.value.slice(), " ");
         } else if (isGridPlacement(name)) {
@@ -1161,4 +1184,19 @@ test "place alignment atomically expands and reconstitutes both axes" {
     _ = try decl.remove("place-items");
     try std.testing.expectEqualStrings("", (try decl.get("justify-items")).value.slice());
     try std.testing.expectEqualStrings("center", (try decl.get("align-content")).value.slice());
+}
+
+test "gap shorthand state projects only matching list and repeat topology" {
+    var b: Block = .{};
+    try b.set("rule", "5px solid red, repeat(auto, 8px dotted blue, 3px double green)", "");
+    try std.testing.expectEqualStrings("repeat(auto, dotted, double)", (try b.get("row-rule-style")).value.slice()["solid, ".len..]);
+    const before = (try b.get("rule")).value;
+    try std.testing.expectEqualStrings("5px solid red, repeat(auto, 8px dotted blue, 3px double green)", before.slice());
+    try b.set("row-rule-width", "5px, repeat(auto, 8px)", "");
+    try std.testing.expectEqualStrings("", (try b.get("row-rule")).value.slice());
+    try std.testing.expectEqualStrings("", (try b.get("rule")).value.slice());
+    try std.testing.expectEqualStrings(before.slice(), (try b.get("column-rule")).value.slice());
+    try b.set("rule-color", "red", "");
+    try std.testing.expectEqualStrings("red", (try b.get("row-rule-color")).value.slice());
+    try std.testing.expectEqualStrings("", (try b.get("column-rule")).value.slice());
 }

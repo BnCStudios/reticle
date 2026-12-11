@@ -22,7 +22,7 @@ const Writer = struct {
         const self: *Writer = @ptrCast(@alignCast(ctx));
         self.len = 0;
         self.state = .{};
-        _ = try self.state.run(script, .{ .ctx = self, .call = call });
+        _ = try self.state.run(script, .{ .ctx = self, .call_with_view = call });
         // No document/host reads or cross-script globals. This makes staged
         // writes observationally equivalent in this subset even when the
         // inserted stream contains another script. Reject shared bindings or
@@ -31,22 +31,26 @@ const Writer = struct {
         return self.staged[0..self.len];
     }
 
-    fn call(ctx: *anyopaque, path: []const u8, args: []const vm.Value) ?vm.Value {
+    fn call(ctx: *anyopaque, path: []const u8, args: []const vm.Value, view: vm.View) ?vm.Value {
         const self: *Writer = @ptrCast(@alignCast(ctx));
+        return self.stage(path, args, view);
+    }
+
+    fn stage(self: *Writer, path: []const u8, args: []const vm.Value, view: ?vm.View) ?vm.Value {
         const linefeed = std.mem.eql(u8, path, "document.writeln");
         if (!linefeed and !std.mem.eql(u8, path, "document.write")) return null;
         const extra: usize = @intFromBool(linefeed);
         if (self.len > self.staged.len - extra) return null;
         var remaining = self.staged.len - extra - self.len;
+        var numeric: vm.String = undefined;
+        var bigint_decimal: [vm.bigint_decimal_capacity]u8 = undefined;
         for (args) |*arg| {
-            var numeric: vm.String = undefined;
-            const value = writePrimitive(arg, &numeric) orelse return null;
+            const value = writePrimitive(arg, view, &numeric, &bigint_decimal) orelse return null;
             if (value.len > remaining) return null;
             remaining -= value.len;
         }
         for (args) |*arg| {
-            var numeric: vm.String = undefined;
-            const value = writePrimitive(arg, &numeric) orelse unreachable;
+            const value = writePrimitive(arg, view, &numeric, &bigint_decimal) orelse unreachable;
             @memcpy(self.staged[self.len..][0..value.len], value);
             self.len += value.len;
         }
@@ -61,7 +65,7 @@ const Writer = struct {
 /// Web IDL DOMString converts these primitives via ECMAScript ToString.
 /// Every Number uses the VM's decimal formatter rather than a second approximation.
 /// Objects and symbols still require separate host/user-code semantics.
-fn writePrimitive(arg: *const vm.Value, numeric: *vm.String) ?[]const u8 {
+fn writePrimitive(arg: *const vm.Value, view: ?vm.View, numeric: *vm.String, bigint_decimal: []u8) ?[]const u8 {
     return switch (arg.*) {
         .string => arg.string.utf8() catch null,
         .undefined => "undefined",
@@ -71,6 +75,7 @@ fn writePrimitive(arg: *const vm.Value, numeric: *vm.String) ?[]const u8 {
             numeric.* = vm.formatDecimalNumber(value) catch break :blk null;
             break :blk numeric.utf8() catch null;
         },
+        .bigint => (view orelse return null).formatBigInt(arg.*, bigint_decimal) catch null,
         else => null,
     };
 }
@@ -103,11 +108,11 @@ test "document.write preflights all conversions and bytes before appending anyth
     @memset(&w.staged, 'x');
     w.len = w.staged.len - 4;
     const prior_len = w.len;
-    try std.testing.expect(Writer.call(w, "document.writeln", &.{.{ .boolean = true }}) == null);
-    try std.testing.expect(Writer.call(w, "document.write", &.{ .{ .boolean = true }, .{ .symbol = 1 } }) == null);
+    try std.testing.expect(w.stage("document.writeln", &.{.{ .boolean = true }}, null) == null);
+    try std.testing.expect(w.stage("document.write", &.{ .{ .boolean = true }, .{ .symbol = 1 } }, null) == null);
     try std.testing.expectEqual(prior_len, w.len);
     try std.testing.expectEqualStrings("xxxx", w.staged[prior_len..]);
-    try std.testing.expect(Writer.call(w, "document.write", &.{.{ .boolean = true }}) != null);
+    try std.testing.expect(w.stage("document.write", &.{.{ .boolean = true }}, null) != null);
     try std.testing.expectEqual(w.staged.len, w.len);
     try std.testing.expectEqualStrings("true", w.staged[prior_len..]);
 }
@@ -122,4 +127,33 @@ test "parser writes share decimal Number conversion including exponent threshold
         if (row.kind == .text and std.mem.eql(u8, row.value, "1.5|0.30000000000000004|0.000001|1e-7|1e+21|100000000000000000000|0|9007199254740992")) return;
     }
     return error.TestUnexpectedResult;
+}
+
+test "parser writes BigInt arguments synchronously without exposing transaction values" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const body = "<!doctype html><body><script>document.write('<p>',123456789012345678901234567890n,'|');" ++
+        "document.writeln(-(2n**100n),'|',0n,'</p>')</script>";
+    const result = try observe(a, body, .{});
+    for (result.rows) |row| {
+        if (row.kind == .text and std.mem.eql(u8, row.value, "123456789012345678901234567890|-1267650600228229401496703205376|0")) return;
+    }
+    return error.TestUnexpectedResult;
+}
+
+test "overlength BigInt parser write leaves previous staged bytes unchanged" {
+    const a = std.testing.allocator;
+    const writer = try a.create(Writer);
+    defer a.destroy(writer);
+    writer.* = .{};
+    @memset(&writer.staged, 'x');
+    writer.len = writer.staged.len - 5;
+    const prior = writer.len;
+    try std.testing.expectError(error.HostRejected, writer.state.run("document.write('p',12345678901234567890n)", .{
+        .ctx = writer,
+        .call_with_view = Writer.call,
+    }));
+    try std.testing.expectEqual(prior, writer.len);
+    try std.testing.expectEqualStrings("xxxxx", writer.staged[prior..]);
 }

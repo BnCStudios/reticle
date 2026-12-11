@@ -546,12 +546,35 @@ pub const OrdinaryRasterFigure = struct {
     }
 };
 
+/// One width-first, independently admitted nested content contribution.
+/// Only owned Grid flow may call this; the input is a real local BoxModel,
+/// not a viewport or estimated track width. The producer must be deterministic
+/// and side-effect-free across trial and final measurement. It owns no paint.
+pub const OwnedGridNestedContent = struct {
+    parent_id: u32,
+    source_id: u32,
+    ctx: *const anyopaque,
+    measure: *const fn (*const anyopaque, Basis) ?Used,
+
+    pub const Basis = struct {
+        parent_id: u32,
+        source_id: u32,
+        containing_px64: u32,
+        content_px64: u32,
+    };
+    pub const Used = struct {
+        inline_px64: u32,
+        block_px64: u32,
+    };
+};
+
 pub const Block = struct {
     id: u32,
     text: []const u8,
     kind: BlockKind = .text,
     disabled: bool = false,
     content_width: ?u32 = null,
+    owned_grid_nested_content: ?*const OwnedGridNestedContent = null,
     relative_width: ?u32 = null,
     fractional_width: ?FractionalWidth = null,
     intrinsic_width: ?IntrinsicWidth = null,
@@ -1142,6 +1165,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
     var owned_grid_flow = false;
     for (blocks) |block| {
         if (block.grid_flow_contents.len != 0 or
+            (block.owned_grid_nested_content != null and !block.owned_grid_flow_leaf) or
             (block.owned_grid_column and !block.owned_grid_flow_root) or
             (block.owned_grid_column_order != null and !block.owned_grid_flow_leaf) or
             ((block.ordered_grid_picture != null or block.ordered_grid_summary) and
@@ -4728,7 +4752,35 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 return error.InvalidMetrics;
             break :owned (try figure.used(model.exactWidth())).line_64;
         } else null;
-        var content_64: u32 = figure_line orelse picture_height orelse block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse block.replaced_column_height_64 orelse
+        const nested_grid_height: ?u32 = if (block.owned_grid_nested_content) |nested| measured: {
+            const parent = block.flow_parent orelse return error.UnsupportedGridScope;
+            // A terminal direct source leaf in the ordinary block sequence.
+            // Other role adapters or generic children cannot share its slot.
+            if (grid_basis_64 == null or parent >= i or !blocks[parent].owned_grid_flow_leaf or
+                nested.source_id == 0 or nested.parent_id == 0 or nested.source_id == nested.parent_id or
+                block.id != nested.source_id or blocks[parent].id != nested.parent_id or
+                !ownedGridFlowChild(block) or block.disabled or block.text.len != 0 or block.font != null or
+                block.ordered_grid_picture != null or block.ordered_grid_summary or block.owned_grid_column_order != null or
+                block.ordinary_raster_figure != null or block.content_height != null or
+                block.replaced_column_height_64 != null or block.flex_flow_height_64 != null or
+                block.signed_tabs != null or block.clipped_initial_indent != null or
+                !std.meta.eql(block.margin, Margins{}) or model.content_inset.horizontal() != 0 or
+                model.content_inset.vertical() != 0 or model.exactWidth() == 0 or
+                model.exactWidth() != prepared[parent].model.exactWidth())
+                return error.UnsupportedGridScope;
+            for (blocks[i + 1 ..]) |later|
+                if (later.flow_parent == i or later.grid_owner == i or later.admitted_flex_owner == i)
+                    return error.UnsupportedGridScope;
+            const fit = nested.measure(nested.ctx, .{
+                .parent_id = nested.parent_id, .source_id = nested.source_id,
+                .containing_px64 = prepared[parent].model.exactWidth(), .content_px64 = model.exactWidth(),
+            }) orelse return error.UnsupportedGridScope;
+            if (fit.inline_px64 != model.exactWidth() or fit.block_px64 == 0 or
+                fit.block_px64 > max_document_height * subpixels_per_px)
+                return error.UnsupportedGridScope;
+            break :measured fit.block_px64;
+        } else null;
+        var content_64: u32 = nested_grid_height orelse figure_line orelse picture_height orelse block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse block.replaced_column_height_64 orelse
             (if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0);
         if (block.clipped_initial_indent) |indent| {
             const now = block.font orelse return error.UnsupportedTextIndent;
@@ -8655,5 +8707,87 @@ test "owned nested column heading uses fractional shaped cross and line height w
     blocks[3].owned_column_flex_text.?.parent = 185;
     blocks[3].text = "React title";
     try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "typed nested Grid contribution drives the real centered Subgrid row" {
+    const wide = grid.Track{ .flex = .{ .factor = grid.scale, .minimum = .{ .px_64 = 0 } } };
+    const columns = [_]grid.Track{ .{ .fixed = .{ .px_64 = 32 * 64 } }, wide, .{ .fixed = .{ .px_64 = 16 * 64 } } };
+    const inner_columns = [_]grid.Track{wide};
+    const Probe = struct {
+        bad_fit: bool = false,
+        fn measure(raw: *const anyopaque, b: OwnedGridNestedContent.Basis) ?OwnedGridNestedContent.Used {
+            const self: *const @This() = @ptrCast(@alignCast(raw));
+            if (b.parent_id != 5 or b.source_id != 6 or b.containing_px64 != b.content_px64)
+                return null;
+            const cols = [_]grid.Track{.{ .flex = .{ .factor = grid.scale, .minimum = .{ .px_64 = 0 } } }};
+            const rows = [_]grid.Track{ .auto, .auto };
+            const nodes = [_]subgrid_scene.Node{
+                .{ .parent = null, .content = .{ .container = .{ .columns = .{ .independent = &cols }, .rows = &rows, .row_gap = 2 * 64 } } },
+                .{ .parent = 0, .content = .{ .leaf = .{ .ctx = &self.bad_fit, .measure = child } } },
+                .{ .parent = 0, .content = .{ .leaf = .{ .ctx = &self.bad_fit, .measure = child } } },
+            };
+            var placed: [nodes.len]grid.Rect = undefined;
+            const scene = subgrid_scene.format(&nodes, b.content_px64, &placed) catch return null;
+            const inline_size = if (self.bad_fit) placed[0].width - 1 else placed[0].width;
+            return .{ .inline_px64 = inline_size, .block_px64 = scene.height };
+        }
+        fn child(_: *const anyopaque, available: u32) ?u32 {
+            // Measurable leaf wraps a second line below its real content
+            // width; the child never sees the outer viewport or track cap.
+            if (available < 80 * 64) return null;
+            return if (available < 200 * 64) 20 * 64 else 10 * 64;
+        }
+    };
+    var probe: Probe = .{};
+    var adapter: OwnedGridNestedContent = .{ .parent_id = 5, .source_id = 6, .ctx = &probe, .measure = Probe.measure };
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .grid_template = .{ .columns = &columns, .rows = &.{} } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_owner = 0, .grid_item = .{ .column_start = 1 },
+            .grid_template = .{ .columns = &.{}, .rows = &.{}, .subgrid_columns = true } },
+        .{ .id = 3, .text = "", .flex_item = true, .grid_owner = 1, .grid_item = .{},
+            .grid_template = .{ .columns = &inner_columns, .rows = &.{} },
+            .centered_independent_subgrid_child = true, .relative_width = 100, .box_sizing = .border_box,
+            .max_width = .{ .px = 300 }, .auto_margin = .{ .left = true, .right = true },
+            .padding = .{ .left = 9, .right = 3 } },
+        .{ .id = 4, .text = "", .flex_item = true, .grid_owner = 2, .grid_item = .{},
+            .owned_grid_flow_root = true, .padding = .{ .left = 4, .right = 6 } },
+        .{ .id = 5, .text = "", .flow_parent = 3, .owned_grid_flow_leaf = true, .padding = .{ .left = 3, .right = 2 } },
+        .{ .id = 6, .text = "", .flow_parent = 4, .owned_grid_flow_leaf = true, .owned_grid_nested_content = &adapter },
+        .{ .id = 7, .text = "", .flow_parent = 4, .owned_grid_flow_leaf = true, .content_height = 7 },
+    };
+    var opt: Options = .{ .width = 448, .height = 120, .gap = 0, .padding = 0, .outer = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    const first = try layout(&blocks, opt, &boxes, &.{});
+    try std.testing.expectEqual(@as(u32, 273), boxes[5].rect.width);
+    try std.testing.expectEqual(@as(u32, 22), boxes[5].rect.height);
+    try std.testing.expectEqual(@as(u32, 22), boxes[6].rect.y);
+    try std.testing.expectEqual(@as(u32, 29), first.document_height);
+    opt.width = 239;
+    const second = try layout(&blocks, opt, &boxes, &.{});
+    try std.testing.expectEqual(@as(u32, 164), boxes[5].rect.width);
+    try std.testing.expectEqual(@as(u32, 42), boxes[5].rect.height);
+    try std.testing.expectEqual(@as(u32, 42), boxes[6].rect.y);
+    try std.testing.expectEqual(@as(u32, 49), second.document_height);
+    const before = boxes;
+    adapter.parent_id = 4;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
+    adapter.parent_id = 6;
+    blocks[4].id = 6;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
+    adapter.parent_id = 5;
+    blocks[4].id = 5;
+    probe.bad_fit = true;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
+    probe.bad_fit = false;
+    blocks[6].flow_parent = 5;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
+    blocks[6].flow_parent = 4;
+    blocks[4].flow_parent = 5;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
     try std.testing.expectEqualDeep(before, boxes);
 }

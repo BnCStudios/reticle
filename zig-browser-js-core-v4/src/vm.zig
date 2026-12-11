@@ -220,6 +220,14 @@ pub const Host = struct {
 pub const View = struct {
     store: *const bigint_core.Store,
 
+    /// Borrowed synchronous conversion only. The bytes go into caller
+    /// storage and no VM-owned reference or view outlives the callback.
+    pub fn formatBigInt(self: View, value: Value, output: []u8) Error![]const u8 {
+        if (value != .bigint) return error.BigIntTypeError;
+        var fuel: usize = default_steps;
+        return bigint_core.format(try self.store.get(value.bigint), output, &fuel);
+    }
+
     pub fn same(self: View, a: Value, b: Value) Error!bool {
         if (a == .bigint and b == .bigint)
             return (try self.store.get(a.bigint)).order(try self.store.get(b.bigint)) == .eq;
@@ -423,9 +431,7 @@ pub const State = struct {
     collection_serial: u64 = 0,
 
     pub fn formatBigInt(self: *const State, value: Value, output: []u8) Error![]const u8 {
-        if (value != .bigint) return error.BigIntTypeError;
-        var fuel: usize = default_steps;
-        return bigint_core.format(try self.bigints.get(value.bigint), output, &fuel);
+        return (View{ .store = &self.bigints }).formatBigInt(value, output);
     }
 
     const Remap = struct { old: bigint_core.Ref, new: bigint_core.Ref };

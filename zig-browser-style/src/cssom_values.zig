@@ -2710,7 +2710,9 @@ pub fn computedTextDecoration(raw: []const u8, ctx: LengthContext) Fault!Serial 
     if (!same(parts[3].slice(), "currentcolor")) {
         const colors = @import("color_cssom.zig");
         parts[3] = switch (colors.computed(parts[3].slice(), .{
-            .current = ctx.current_color, .font_px = ctx.em, .scheme = ctx.filter_color_scheme,
+            .current = ctx.current_color,
+            .font_px = ctx.em,
+            .scheme = ctx.filter_color_scheme,
         })) {
             .valid => |v| try one(v.slice()),
             .invalid => return error.Invalid,
@@ -7044,6 +7046,14 @@ pub fn gapRuleInitial(name: []const u8) ?[]const u8 {
     return if (gapRule(name)) |g| g.initial() else null;
 }
 
+pub fn isGapPaintRule(name: []const u8) bool {
+    const g = gapRule(name) orelse return false;
+    return switch (g) {
+        .shorthand, .width, .style, .color => true,
+        else => false,
+    };
+}
+
 pub fn gapNeedsColor(name: []const u8) bool {
     const g = gapRule(name) orelse return false;
     return g == .color or g == .shorthand;
@@ -7088,17 +7098,17 @@ fn gapColor(raw: []const u8, context: ?LengthContext) Fault!Serial {
     return colorToken(raw);
 }
 
-fn gapShorthand(raw: []const u8, context: ?LengthContext) Fault!Serial {
+fn gapShorthandAtoms(raw: []const u8, context: ?LengthContext) Fault![3]Serial {
     var buffer: [8][]const u8 = undefined;
     const parts = try valueTokens(raw, &buffer);
     if (parts.len > 3) return error.Invalid;
     var width: ?Serial = null;
-    var style: ?[]const u8 = null;
+    var style: ?Serial = null;
     var color: ?Serial = null;
     for (parts) |p| {
-        if (word(p, border_styles)) |s| {
+        if (word(p, border_styles)) |st| {
             if (style != null) return error.Invalid;
-            style = s;
+            style = try one(st);
         } else if (gapWidth(p, context)) |w| {
             if (width != null) return error.Invalid;
             width = w;
@@ -7107,19 +7117,26 @@ fn gapShorthand(raw: []const u8, context: ?LengthContext) Fault!Serial {
             color = gapColor(p, context) catch |ce| return if (e == error.Unsupported and ce == error.Invalid) e else ce;
         }
     }
-    if (context != null) {
-        var out = width orelse try one("3px");
-        if (style) |st| {
-            if (!same(st, "none")) try emitGeneratedTerm(&out, st);
-        }
-        try emitGeneratedTerm(&out, (color orelse try gapColor("currentcolor", context)).slice());
-        return out;
+    return .{
+        width orelse try one(if (context == null) "medium" else "3px"),
+        style orelse try one("none"),
+        color orelse try gapColor("currentcolor", context),
+    };
+}
+
+fn appendGapAtom(out: *Serial, components: [3][]const u8, computed: bool) Fault!void {
+    var serialized_part: Serial = .{};
+    for (components, [_][]const u8{ "medium", "none", "currentcolor" }, 0..) |component, initial, i| {
+        if ((computed and i != 1) or !same(component, initial)) try emitGeneratedTerm(&serialized_part, component);
     }
+    try out.add(if (serialized_part.len == 0) "medium" else serialized_part.slice());
+}
+
+fn gapShorthand(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    const components = try gapShorthandAtoms(raw, context);
     var out: Serial = .{};
-    if (width) |w| if (!same(w.slice(), "medium")) try emitGeneratedTerm(&out, w.slice());
-    if (style) |st| if (!same(st, "none")) try emitGeneratedTerm(&out, st);
-    if (color) |c| if (!same(c.slice(), "currentcolor")) try emitGeneratedTerm(&out, c.slice());
-    return if (out.len == 0) one("medium") else out;
+    try appendGapAtom(&out, .{ components[0].slice(), components[1].slice(), components[2].slice() }, context != null);
+    return out;
 }
 
 fn gapAtom(g: GapRule, raw: []const u8, context: ?LengthContext) Fault!Serial {
@@ -7188,6 +7205,97 @@ fn gapRuleList(g: GapRule, input: []const u8, context: ?LengthContext) Fault!Ser
         items += 1;
         if (comma) |i| remaining = remaining[i + 1 ..] else break;
     }
+    return out;
+}
+
+const GapListCursor = struct {
+    rest: ?[]const u8,
+    fn next(self: *GapListCursor) ?[]const u8 {
+        const raw = self.rest orelse return null;
+        const comma = shapeDelimiter(raw, ',');
+        self.rest = if (comma) |i| raw[i + 1 ..] else null;
+        return gapTrim(if (comma) |i| raw[0..i] else raw);
+    }
+};
+
+/// Setter expansion preserves every comma/repeat level and explicit
+/// defaults. It is not legal to use the grammar's painted list cycling
+/// when determining what CSSStyleDeclaration stores for each longhand.
+pub fn gapShorthandComponents(raw: []const u8) Fault![3]Serial {
+    // Reuse complete shape admission before expanding any component.
+    _ = try gapRuleValue("rule", raw, null);
+    var out: [3]Serial = @splat(.{});
+    var list: GapListCursor = .{ .rest = raw };
+    var first = true;
+    while (list.next()) |entry| {
+        if (!first) for (&out) |*x| try x.add(", ");
+        first = false;
+        if (trackFunction(entry, "repeat")) |body| {
+            const separator = shapeDelimiter(body, ',') orelse return error.Invalid;
+            const count = try gapRepeatCount(gapTrim(body[0..separator]), null);
+            for (&out) |*x| {
+                try x.add("repeat(");
+                try x.add(count.slice());
+            }
+            var nested: GapListCursor = .{ .rest = body[separator + 1 ..] };
+            while (nested.next()) |piece| {
+                const parts = try gapShorthandAtoms(piece, null);
+                for (&out, parts) |*x, part| {
+                    try x.add(", ");
+                    try x.add(part.slice());
+                }
+            }
+            for (&out) |*x| try x.add(")");
+        } else {
+            const parts = try gapShorthandAtoms(entry, null);
+            for (&out, parts) |*x, part| try x.add(part.slice());
+        }
+    }
+    return out;
+}
+
+/// CSSOM may only project a shorthand if all three independently stored
+/// longhands have coincident list/repeat structure. Painting may instead
+/// use each property's independent repeating list; that is a different
+/// operation from serialization.
+pub fn gapShorthandFromLonghands(components: [3][]const u8, context: ?LengthContext) Fault!?Serial {
+    var clean: [3]Serial = undefined;
+    for (components, [_]GapRule{ .width, .style, .color }, 0..) |part, g, i| {
+        clean[i] = try gapRuleList(g, part, context);
+    }
+    var lists = [3]GapListCursor{ .{ .rest = clean[0].slice() }, .{ .rest = clean[1].slice() }, .{ .rest = clean[2].slice() } };
+    var out: Serial = .{};
+    while (lists[0].next()) |w| {
+        const st = lists[1].next() orelse return null;
+        const color = lists[2].next() orelse return null;
+        if (out.len != 0) try out.add(", ");
+        if (trackFunction(w, "repeat")) |body| {
+            const a = shapeDelimiter(body, ',') orelse unreachable;
+            const second = trackFunction(st, "repeat") orelse return null;
+            const third = trackFunction(color, "repeat") orelse return null;
+            const b = shapeDelimiter(second, ',') orelse unreachable;
+            const c = shapeDelimiter(third, ',') orelse unreachable;
+            const count = gapTrim(body[0..a]);
+            if (!same(count, gapTrim(second[0..b])) or !same(count, gapTrim(third[0..c]))) return null;
+            try out.add("repeat(");
+            try out.add(count);
+            var ws: GapListCursor = .{ .rest = body[a + 1 ..] };
+            var styles: GapListCursor = .{ .rest = second[b + 1 ..] };
+            var colors: GapListCursor = .{ .rest = third[c + 1 ..] };
+            while (ws.next()) |item| {
+                const ss = styles.next() orelse return null;
+                const cc = colors.next() orelse return null;
+                try out.add(", ");
+                try appendGapAtom(&out, .{ item, ss, cc }, context != null);
+            }
+            if (styles.next() != null or colors.next() != null) return null;
+            try out.add(")");
+        } else {
+            if (trackFunction(st, "repeat") != null or trackFunction(color, "repeat") != null) return null;
+            try appendGapAtom(&out, .{ w, st, color }, context != null);
+        }
+    }
+    if (lists[1].next() != null or lists[2].next() != null) return null;
     return out;
 }
 
