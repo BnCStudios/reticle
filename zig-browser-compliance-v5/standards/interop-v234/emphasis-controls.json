@@ -1,0 +1,351 @@
+{
+  "native": "d855f61ff7853650a913dc5ceec89c89fe661fd94596ee0c58fb29c201d385b9",
+  "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "results": [
+    {
+      "property": "text-emphasis",
+      "raw": "open",
+      "setup": [
+        [
+          "#target",
+          "writing-mode",
+          "vertical-rl"
+        ]
+      ],
+      "expected": "open sesame rgb(0, 0, 0)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "open sesame rgb(0, 0, 0)",
+        "computed_roundtrip": "open sesame rgb(0, 0, 0)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "filled",
+      "setup": [
+        [
+          "#target",
+          "writing-mode",
+          "horizontal-tb"
+        ]
+      ],
+      "expected": "dot rgb(0, 0, 0)",
+      "browser_supports": true,
+      "native": {
+        "status": "unsupported",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": false,
+      "declared_hold": true
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "open circle red",
+      "setup": [],
+      "expected": "open circle rgb(255, 0, 0)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "open circle rgb(255, 0, 0)",
+        "computed_roundtrip": "open circle rgb(255, 0, 0)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "red sesame open",
+      "setup": [],
+      "expected": "open sesame rgb(255, 0, 0)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "open sesame rgb(255, 0, 0)",
+        "computed_roundtrip": "open sesame rgb(255, 0, 0)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "'x' blue",
+      "setup": [],
+      "expected": "\"x\" rgb(0, 0, 255)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "\"x\" rgb(0, 0, 255)",
+        "computed_roundtrip": "\"x\" rgb(0, 0, 255)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "none rgb(6 56 106 / .7)",
+      "setup": [],
+      "expected": "none rgba(6, 56, 106, 0.7)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "none rgba(6, 56, 106, 0.7)",
+        "computed_roundtrip": "none rgba(6, 56, 106, 0.7)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "currentcolor",
+      "setup": [
+        [
+          "#target",
+          "color",
+          "rebeccapurple"
+        ]
+      ],
+      "expected": "none rgb(102, 51, 153)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "none rgb(102, 51, 153)",
+        "computed_roundtrip": "none rgb(102, 51, 153)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "red blue",
+      "setup": [],
+      "expected": "none rgb(0, 0, 0)",
+      "browser_supports": false,
+      "native": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "dot triangle",
+      "setup": [],
+      "expected": "none rgb(0, 0, 0)",
+      "browser_supports": false,
+      "native": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "inherit",
+      "setup": [
+        [
+          "#container",
+          "text-emphasis",
+          "open sesame"
+        ],
+        [
+          "#container",
+          "color",
+          "red"
+        ],
+        [
+          "#target",
+          "color",
+          "blue"
+        ]
+      ],
+      "expected": "open sesame rgb(0, 0, 255)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "open sesame rgb(0, 0, 255)",
+        "computed_roundtrip": "open sesame rgb(0, 0, 255)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "inherit",
+      "setup": [
+        [
+          "#container",
+          "text-emphasis",
+          "open sesame lime"
+        ],
+        [
+          "#target",
+          "color",
+          "blue"
+        ]
+      ],
+      "expected": "open sesame rgb(0, 255, 0)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "open sesame rgb(0, 255, 0)",
+        "computed_roundtrip": "open sesame rgb(0, 255, 0)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "unset",
+      "setup": [
+        [
+          "#container",
+          "text-emphasis",
+          "dot"
+        ],
+        [
+          "#target",
+          "color",
+          "blue"
+        ]
+      ],
+      "expected": "dot rgb(0, 0, 255)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "dot rgb(0, 0, 255)",
+        "computed_roundtrip": "dot rgb(0, 0, 255)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis",
+      "raw": "light-dark(red, blue) dot",
+      "setup": [
+        [
+          "#target",
+          "color-scheme",
+          "dark"
+        ]
+      ],
+      "expected": "dot rgb(0, 0, 255)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "dot rgb(0, 0, 255)",
+        "computed_roundtrip": "dot rgb(0, 0, 255)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis-color",
+      "raw": "inherit",
+      "setup": [
+        [
+          "#container",
+          "text-emphasis-color",
+          "currentcolor"
+        ],
+        [
+          "#container",
+          "color",
+          "red"
+        ],
+        [
+          "#target",
+          "color",
+          "blue"
+        ]
+      ],
+      "expected": "rgb(0, 0, 255)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(0, 0, 255)",
+        "computed_roundtrip": "rgb(0, 0, 255)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis-color",
+      "raw": "inherit",
+      "setup": [
+        [
+          "#container",
+          "text-emphasis-color",
+          "rgb(251, 0, 1)"
+        ],
+        [
+          "#target",
+          "color",
+          "blue"
+        ]
+      ],
+      "expected": "rgb(251, 0, 1)",
+      "browser_supports": true,
+      "native": {
+        "status": "valid",
+        "supported": true,
+        "computed_property_exposed": true,
+        "computed": "rgb(251, 0, 1)",
+        "computed_roundtrip": "rgb(251, 0, 1)"
+      },
+      "match": true,
+      "declared_hold": false
+    },
+    {
+      "property": "text-emphasis-color",
+      "raw": "not-a-color",
+      "setup": [],
+      "expected": "rgb(0, 0, 0)",
+      "browser_supports": false,
+      "native": {
+        "status": "invalid",
+        "supported": false,
+        "computed_property_exposed": true,
+        "computed": "",
+        "computed_roundtrip": ""
+      },
+      "match": true,
+      "declared_hold": false
+    }
+  ]
+}

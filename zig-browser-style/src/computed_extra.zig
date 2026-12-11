@@ -48,8 +48,10 @@ fn boxKind(name: []const u8) ?Box {
     }
     return null;
 }
-pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, overflow, grid, text_decoration };
+pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin, scroll_padding, border_radius, border_style, overflow, grid, text_decoration, text_emphasis };
 pub fn stateGroup(name: []const u8) ?StateGroup {
+    if (word(name, "text-emphasis text-emphasis-style text-emphasis-color") != null)
+        return .text_emphasis;
     if (word(name, "text-decoration text-decoration-line text-decoration-thickness text-decoration-style text-decoration-color") != null)
         return .text_decoration;
     if (radiusProperty(name)) return .border_radius;
@@ -199,6 +201,7 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (eq(name, "word-space-transform")) return .{ .initial = "none", .inherited = true };
     if (eq(name, "text-decoration")) return .{ .initial = "none" };
     if (eq(name, "text-decoration-skip-spaces")) return .{ .initial = "none" };
+    if (eq(name, "text-emphasis")) return .{ .initial = "none currentcolor", .inherited = true };
     if (eq(name, "text-emphasis-position")) return .{ .initial = "over", .inherited = true };
     if (eq(name, "text-emphasis-style")) return .{ .initial = "none", .inherited = true };
     if (V.isTransformOrigin(name) or eq(name, "object-position")) return .{ .initial = "50% 50%" };
@@ -600,6 +603,49 @@ fn emphasis(raw: []const u8, position: bool, vertical_writing: bool) F!S {
     try s.add(shape);
     return s;
 }
+/// Native style and color components. Preserve the contextual color token
+/// until the queried element so inherited emphasis uses the actual child ink.
+pub fn emphasisShorthand(raw: []const u8, c: V.LengthContext, resolve_current: bool) F!S {
+    const parsed = try words(raw);
+    var style = try V.one("none");
+    var color = try V.one("currentcolor");
+    var style_raw: S = .{};
+    var seen_color = false;
+    for (parsed.slice()) |item| {
+        if (word(item, "none filled open dot circle double-circle triangle sesame") != null or
+            (item.len > 0 and (item[0] == '"' or item[0] == '\'')))
+        {
+            if (style_raw.len != 0) try style_raw.add(" ");
+            try style_raw.add(item);
+        } else {
+            if (seen_color) return error.Invalid;
+            seen_color = true;
+            if (!eq(item, "currentcolor")) {
+                const colors = @import("color_cssom.zig");
+                color = switch (colors.computed(item, .{
+                    .current = c.current_color, .font_px = c.em, .scheme = c.filter_color_scheme,
+                })) {
+                    .valid => |v| try V.one(v.slice()),
+                    .invalid => return error.Invalid,
+                    .unsupported => return error.Unsupported,
+                };
+            }
+        }
+    }
+    if (style_raw.len != 0) {
+        const t = style_raw.slice();
+        // The pinned horizontal shorthand serializes implicit filled as
+        // dot, while CSS Text Decoration specifies circle. Don't silently
+        // turn that unresolved interoperability boundary into a mark.
+        if (!c.vertical_writing and word(t, "filled open") != null) return error.Unsupported;
+        style = if (t[0] == '\'' or t[0] == '"') try stringLiteral(t) else try emphasis(t, false, c.vertical_writing);
+    }
+    if (resolve_current and eq(color.slice(), "currentcolor"))
+        color = try V.one(c.current_color orelse "rgb(0, 0, 0)");
+    try append(&style, color.slice(), " ");
+    return style;
+}
+
 fn stringLiteral(raw: []const u8) F!S {
     if (raw.len < 2 or (raw[0] != '"' and raw[0] != '\'') or raw[raw.len - 1] != raw[0]) return error.Unsupported;
     var out = try V.one("\"");
@@ -830,6 +876,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
         if (tok.len == 2 and !eq(tok[1], "auto-phrase")) return error.Invalid;
         return if (tok.len == 1) V.one(first) else pair(try V.one(first), try V.one("auto-phrase"));
     }
+    if (eq(name, "text-emphasis")) return emphasisShorthand(raw, c, false);
     if (eq(name, "text-emphasis-position") or eq(name, "text-emphasis-style")) return emphasis(raw, eq(name, "text-emphasis-position"), c.vertical_writing);
     if (eq(name, "font-language-override")) return language(raw);
     if (eq(name, "font-palette")) {

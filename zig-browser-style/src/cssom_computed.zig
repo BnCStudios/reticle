@@ -572,6 +572,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const transform = values.isTransformList(prop.name) or values.isTransformOrigin(prop.name);
     const active_filter = values.isFilterProperty(prop.name);
     const active_shadow = isShadowName(prop.name);
+    const active_emphasis = same(prop.name, "text-emphasis");
     const physical_inset = word(prop.name, "top right bottom left") != null;
     const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
     // These evaluators share finite typed math and can resolve cqw
@@ -610,7 +611,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 word(d.property, "row-rule-style column-rule-style") != null and path.nodeFor(d.selector).? + 1 == path.count and
                 word(d.value, "solid dotted dashed double groove ridge inset outset") != null) continue;
             if (same(d.property, "writing-mode") and (same(d.value, "horizontal-tb") or
-                (same(prop.name, "text-emphasis-style") and word(d.value, "vertical-lr vertical-rl") != null))) continue;
+                ((active_emphasis or same(prop.name, "text-emphasis-style")) and word(d.value, "vertical-lr vertical-rl") != null))) continue;
             if (same(d.property, "direction") and same(d.value, "ltr")) continue;
             // text-fit serialization preserves percentages and never uses the
             // line-height to derive a length; these witnesses are safe here.
@@ -641,7 +642,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
         const px = parent_font.slice();
         const em = number(px[0 .. px.len - 2]) orelse return error.Unsupported;
         var lengths: values.LengthContext = .{ .em = em, .rem = root_font, .viewport_width = @floatFromInt(ctx.viewport_width), .viewport_height = @floatFromInt(ctx.viewport_height) };
-        if (same(prop.name, "text-emphasis-style")) {
+        if (active_emphasis or same(prop.name, "text-emphasis-style")) {
             if (winning(ctx, path, node, "writing-mode", null)) |wm| vertical_writing = !same(wm, "horizontal-tb");
             lengths.vertical_writing = vertical_writing;
         }
@@ -657,7 +658,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             root_font = lengths.em;
             lengths.rem = root_font;
         }
-        if (active_filter or active_shadow or same(prop.name, "text-decoration") or values.gapNeedsColor(prop.name)) {
+        if (active_filter or active_shadow or active_emphasis or same(prop.name, "text-decoration") or values.gapNeedsColor(prop.name)) {
             inherited_scheme = try cascadeValue(scheme_prop, winning(ctx, path, node, "color-scheme", null), inherited_scheme, lengths);
             const scheme_value = Scheme.parse(inherited_scheme.slice()) catch return error.Unsupported;
             const active_scheme = Scheme.choose(&scheme_value, .{ .preferred = ctx.preferred_color_scheme }).scheme;
@@ -700,6 +701,8 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 return resolved;
             }
         }
+        if (active_emphasis and node + 1 == path.count)
+            return Extra.emphasisShorthand(parent_style.slice(), lengths, true);
         if (active_shadow and node + 1 == path.count)
             return values.computedShadows(parent_style.slice(), same(prop.name, "box-shadow"), lengths, true);
         parent_font = node_font;
@@ -730,7 +733,7 @@ fn concreteColor(raw: []const u8, current: ?[]const u8, font: f64, scheme_used: 
     };
 }
 fn colorCore(name: []const u8, initial: []const u8, raw: []const u8, ctx: Context) Fault!S {
-    const deferred_decoration_color = same(name, "text-decoration-color");
+    const deferred_decoration_color = word(name, "text-decoration-color text-emphasis-color") != null;
     if (ctx.inline_history.len != 0) {
         if (!deferred_decoration_color) return error.Unsupported;
         for (ctx.inline_history) |d| {
@@ -1230,4 +1233,14 @@ test "decoration computes color at the queried descendant and serializes actual 
     try check("text-decoration-color", "inherit", c, "rgb(0, 255, 0)");
     try check("text-decoration", "underline red from-font", .{}, "underline from-font rgb(255, 0, 0)");
     try check("text-decoration", "underline calc(0.5em + 2px) dashed currentcolor", .{}, "underline 10px dashed");
+}
+
+
+test "emphasis caches real color and style components with the target currentcolor" {
+    try check("text-emphasis", "'*'", .{}, "\"*\" rgb(0, 0, 0)");
+    const c: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
+        .{ .selector = "#container", .property = "text-emphasis", .value = "open sesame" },
+        .{ .selector = "#target", .property = "color", .value = "lime" },
+    } };
+    try check("text-emphasis", "inherit", c, "open sesame rgb(0, 255, 0)");
 }
