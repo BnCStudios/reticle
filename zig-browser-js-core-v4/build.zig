@@ -42,6 +42,13 @@ pub fn build(b: *std.Build) void {
     hex_transactions.addImport("vm", b.createModule(.{ .root_source_file = b.path("src/vm.zig"), .target = target, .optimize = optimize }));
     test_byte_hex.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = hex_transactions })).step);
     test_step.dependOn(test_byte_hex);
+    const byte_base64 = b.createModule(.{ .root_source_file = b.path("src/byte_base64.zig"), .target = target, .optimize = optimize });
+    const test_byte_base64 = b.step("test-byte-base64", "Verify pure bounded Uint8Array Base64 transformations");
+    test_byte_base64.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = byte_base64 })).step);
+    const base64_transactions = b.createModule(.{ .root_source_file = b.path("test/byte_base64_transaction.zig"), .target = target, .optimize = optimize });
+    base64_transactions.addImport("vm", b.createModule(.{ .root_source_file = b.path("src/vm.zig"), .target = target, .optimize = optimize }));
+    test_byte_base64.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = base64_transactions })).step);
+    test_step.dependOn(test_byte_base64);
     const map = b.addSystemCommand(&.{ "python3", "-B", "test/audit_map.py" });
     map.setCwd(b.path("."));
     const audit_map = b.step("audit-map", "List files and their native verification steps");

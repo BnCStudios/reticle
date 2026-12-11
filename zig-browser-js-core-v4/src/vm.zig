@@ -3,6 +3,7 @@ const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
+const byte_base64 = @import("byte_base64.zig");
 const byte_hex = @import("byte_hex.zig");
 const string_units = @import("string_units.zig");
 const uri = @import("uri_codec.zig");
@@ -9774,6 +9775,9 @@ const Parser = struct {
         fromHex,
         toHex,
         setFromHex,
+        fromBase64,
+        toBase64,
+        setFromBase64,
 
         fn callable(op: ByteOp) Value {
             return .{ .callable = CallableRef.method(ByteOp, op, CallableRef.byte_native_base) };
@@ -9809,7 +9813,7 @@ const Parser = struct {
         fn arity(op: ByteOp) f64 {
             return switch (op) {
                 .Uint8Array => 3,
-                .ArrayBuffer, .DataView, .isView, .fromHex, .setFromHex, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
+                .ArrayBuffer, .DataView, .isView, .fromHex, .setFromHex, .fromBase64, .setFromBase64, .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64, .getFloat16, .getBigInt64, .getBigUint64 => 1,
                 .setInt8, .setUint8, .setInt16, .setUint16, .setInt32, .setUint32, .setFloat32, .setFloat64, .setFloat16, .setBigInt64, .setBigUint64, .bufferSlice => 2,
                 else => 0,
             };
@@ -9861,6 +9865,8 @@ const Parser = struct {
             try self.applyOwnDescriptor(object, try heap.Key.fromAscii("BYTES_PER_ELEMENT"), .{ .value = .{ .number = 1 } });
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("toHex"), ByteOp.toHex.callable());
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("setFromHex"), ByteOp.setFromHex.callable());
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("toBase64"), ByteOp.toBase64.callable());
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("setFromBase64"), ByteOp.setFromBase64.callable());
         } else if (brand == .typed) {
             try self.byteGetter(object, "buffer", .typedBuffer);
             try self.byteGetter(object, "byteOffset", .typedByteOffset);
@@ -9911,6 +9917,7 @@ const Parser = struct {
         if (op == .Uint8Array) {
             try self.applyOwnDescriptor(object, try heap.Key.fromAscii("BYTES_PER_ELEMENT"), .{ .value = .{ .number = 1 } });
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("fromHex"), ByteOp.fromHex.callable());
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("fromBase64"), ByteOp.fromBase64.callable());
         }
         if (op == .ArrayBuffer)
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("isView"), ByteOp.isView.callable());
@@ -10165,7 +10172,7 @@ const Parser = struct {
         return result;
     }
 
-    fn writeHexPrefix(self: *Parser, owner: heap.Ref, decoded: []const u8) Error!void {
+    fn writeBytePrefix(self: *Parser, owner: heap.Ref, decoded: []const u8) Error!void {
         for (decoded, 0..) |byte, index| self.state.byte_storage.write(owner, index, 1, false, byte) catch
             return error.InvalidObjectRef;
     }
@@ -10183,7 +10190,7 @@ const Parser = struct {
         }
         const ctor = ByteOp.Uint8Array.callable().callable;
         const output = try self.constructByteObject(.Uint8Array, ctor, &.{.{ .number = @floatFromInt(result.written) }}, ctor);
-        try self.writeHexPrefix(output.object, decoded[0..result.written]);
+        try self.writeBytePrefix(output.object, decoded[0..result.written]);
         return output;
     }
 
@@ -10200,11 +10207,15 @@ const Parser = struct {
         }
         // A caught language exception leaves completed writes observable to
         // aliases. A host refusal never publishes an incomplete transaction.
-        try self.writeHexPrefix(owner, decoded[0..result.written]);
+        try self.writeBytePrefix(owner, decoded[0..result.written]);
         if (result.status == .invalid_digit) return self.raiseNativeException(.SyntaxError);
+        return self.byteWriteResult(result.read, result.written);
+    }
+
+    fn byteWriteResult(self: *Parser, read: usize, written: usize) Error!Value {
         const record = try self.state.objects.create(.ordinary);
-        try self.putOwn(record, try heap.Key.fromAscii("read"), .{ .number = @floatFromInt(result.read) });
-        try self.putOwn(record, try heap.Key.fromAscii("written"), .{ .number = @floatFromInt(result.written) });
+        try self.putOwn(record, try heap.Key.fromAscii("read"), .{ .number = @floatFromInt(read) });
+        try self.putOwn(record, try heap.Key.fromAscii("written"), .{ .number = @floatFromInt(written) });
         return .{ .object = record };
     }
 
@@ -10228,11 +10239,97 @@ const Parser = struct {
         return .{ .string = output };
     }
 
+    fn base64Option(self: *Parser, options: Value, name: []const u8) Error!Value {
+        const key = try heap.Key.fromAscii(name);
+        return switch (options) {
+            .undefined => .undefined,
+            .object => self.propertyGet(.{ .object = options.object, .key = key }),
+            .callable => self.ordinaryCallableMember(options.callable, key, false),
+            else => self.raiseNativeException(.TypeError),
+        };
+    }
+
+    fn base64Alphabet(self: *Parser, options: Value) Error!byte_base64.Alphabet {
+        const selected = try self.base64Option(options, "alphabet");
+        if (selected == .undefined) return .base64;
+        if (selected != .string) return self.raiseNativeException(.TypeError);
+        if (std.mem.eql(u8, selected.string.slice(), "base64")) return .base64;
+        if (std.mem.eql(u8, selected.string.slice(), "base64url")) return .base64url;
+        return self.raiseNativeException(.TypeError);
+    }
+
+    fn base64Last(self: *Parser, options: Value) Error!byte_base64.Last {
+        const selected = try self.base64Option(options, "lastChunkHandling");
+        if (selected == .undefined) return .loose;
+        if (selected != .string) return self.raiseNativeException(.TypeError);
+        const name = selected.string.slice();
+        if (std.mem.eql(u8, name, "loose")) return .loose;
+        if (std.mem.eql(u8, name, "strict")) return .strict;
+        if (std.mem.eql(u8, name, "stop-before-partial")) return .stop;
+        return self.raiseNativeException(.TypeError);
+    }
+
+    fn decodeBase64(self: *Parser, into: ?heap.Ref, input: Value, options: Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        if (input != .string) return self.raiseNativeException(.TypeError);
+        const alphabet = try self.base64Alphabet(options);
+        const last = try self.base64Last(options);
+        var decoded: [(max_string / 4) * 3]u8 = undefined;
+        const capacity = if (into) |owner|
+            @min(decoded.len, (self.uint8View(owner) orelse return self.raiseNativeException(.TypeError)).len)
+        else
+            decoded.len;
+        const result = byte_base64.decode(input.string.slice(), decoded[0..capacity], alphabet, last, self.budget);
+        self.budget -= result.steps;
+        if (result.status == .work_limit) return error.WorkLimit;
+        const bytes = decoded[0..result.written];
+        if (into) |owner| {
+            // Completed tuples are visible to aliases after a caught SyntaxError.
+            try self.writeBytePrefix(owner, bytes);
+            if (result.status == .syntax) return self.raiseNativeException(.SyntaxError);
+            return self.byteWriteResult(result.read, result.written);
+        }
+        if (result.status == .syntax) return self.raiseNativeException(.SyntaxError);
+        const ctor = ByteOp.Uint8Array.callable().callable;
+        const output = try self.constructByteObject(.Uint8Array, ctor, &.{.{ .number = @floatFromInt(bytes.len) }}, ctor);
+        try self.writeBytePrefix(output.object, bytes);
+        return output;
+    }
+
+    fn toBase64(self: *Parser, owner: heap.Ref, options: Value) Error!Value {
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        const alphabet = try self.base64Alphabet(options);
+        const omit_padding = (try self.base64Option(options, "omitPadding")).truthy();
+        const view = self.uint8View(owner) orelse return self.raiseNativeException(.TypeError);
+        const enc = byte_base64.encoder(alphabet, omit_padding);
+        var output: String = .{};
+        const size = enc.calcSize(view.len);
+        if (size > output.buf.len) return error.StringLimit;
+        if (view.len > self.budget) return error.WorkLimit;
+        self.budget -= view.len;
+        var bytes: [(max_string / 4) * 3]u8 = undefined;
+        for (bytes[0..view.len], 0..) |*byte, index|
+            byte.* = @intCast(self.state.byte_storage.read(owner, index, 1, false) catch return error.InvalidObjectRef);
+        output.len = (enc.encode(output.buf[0..size], bytes[0..view.len])).len;
+        return .{ .string = output };
+    }
+
     fn byteCall(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         switch (op) {
             .ArrayBuffer, .DataView, .Uint8Array, .typedArrayConstructor => return self.raiseNativeException(.TypeError),
             .fromHex => return self.fromHex(first),
+            .fromBase64 => return self.decodeBase64(null, first, if (args.len > 1) args[1] else .undefined),
+            .setFromBase64, .toBase64 => {
+                if (receiver != .object or self.uint8View(receiver.object) == null)
+                    return self.raiseNativeException(.TypeError);
+                return if (op == .toBase64)
+                    self.toBase64(receiver.object, first)
+                else
+                    self.decodeBase64(receiver.object, first, if (args.len > 1) args[1] else .undefined);
+            },
             .setFromHex, .toHex => {
                 if (receiver != .object) return self.raiseNativeException(.TypeError);
                 const view = self.uint8View(receiver.object) orelse return self.raiseNativeException(.TypeError);
