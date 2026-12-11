@@ -1,0 +1,1072 @@
+[
+  {
+    "path": "test/built-ins/Iterator/zip/basic-longest.js",
+    "oid": "c74895e8e288cf04b93468b67ece16cc6a15c670",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/basic-longest.js",
+    "oid": "c74895e8e288cf04b93468b67ece16cc6a15c670",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/basic-shortest.js",
+    "oid": "8487c0fe7e93f4ccadec5af4b0ff84afd3e4b5cc",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/basic-shortest.js",
+    "oid": "8487c0fe7e93f4ccadec5af4b0ff84afd3e4b5cc",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/basic-strict.js",
+    "oid": "d41ec7e56bff9ff2283abc7422e825d35b1287e6",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/basic-strict.js",
+    "oid": "d41ec7e56bff9ff2283abc7422e825d35b1287e6",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "HostRejected",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/is-function.js",
+    "oid": "fe2167e94c44db3195628e8c7edb8f5b7a196812",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/is-function.js",
+    "oid": "fe2167e94c44db3195628e8c7edb8f5b7a196812",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-containing-string-objects.js",
+    "oid": "12a402e508f85446bc9d07100a29ffa43140738f",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-containing-string-objects.js",
+    "oid": "12a402e508f85446bc9d07100a29ffa43140738f",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-after-reading-options.js",
+    "oid": "539b66267feb63ea1f8ab4b9d7fa187f15e81129",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-after-reading-options.js",
+    "oid": "539b66267feb63ea1f8ab4b9d7fa187f15e81129",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "oid": "948006fbe2bcaec99534ce9b2d59445dfb96c992",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-get-iterator-flattenable-abrupt-completion.js",
+    "oid": "948006fbe2bcaec99534ce9b2d59445dfb96c992",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-iterator-step-value-abrupt-completion.js",
+    "oid": "a9c15a21bfff947d81ed9591fdd98efd2558102e",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration-iterator-step-value-abrupt-completion.js",
+    "oid": "a9c15a21bfff947d81ed9591fdd98efd2558102e",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration.js",
+    "oid": "e1f97f0806e576711e1109f0470eb0309d62219f",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-iteration.js",
+    "oid": "e1f97f0806e576711e1109f0470eb0309d62219f",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-primitive.js",
+    "oid": "62cf113cc2420ddb5de19afa0162654dad02f398",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": null,
+      "assertions": 15,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterables-primitive.js",
+    "oid": "62cf113cc2420ddb5de19afa0162654dad02f398",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": null,
+      "assertions": 15,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-non-iterable.js",
+    "oid": "51277a481c448f3c2a628488b247e4b792a2b3fc",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-non-iterable.js",
+    "oid": "51277a481c448f3c2a628488b247e4b792a2b3fc",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-iterator-close-abrupt-completion.js",
+    "oid": "5e832ae5be02917ae2a38bd60b1726fad5d61641",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-iterator-close-abrupt-completion.js",
+    "oid": "5e832ae5be02917ae2a38bd60b1726fad5d61641",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-iterator-step-value-abrupt-completion.js",
+    "oid": "b1972c4e917e1062ca696b9732f4b5b454c2abdb",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-iterator-step-value-abrupt-completion.js",
+    "oid": "b1972c4e917e1062ca696b9732f4b5b454c2abdb",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-longest-iterator-close-abrupt-completion.js",
+    "oid": "14e9446ea09604e9b28d56f8c6124485d474bd71",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-longest-iterator-close-abrupt-completion.js",
+    "oid": "14e9446ea09604e9b28d56f8c6124485d474bd71",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-shortest-iterator-close-abrupt-completion.js",
+    "oid": "0ea88a04e5a5ca5d4aa187f2501421e9287f561b",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-shortest-iterator-close-abrupt-completion.js",
+    "oid": "0ea88a04e5a5ca5d4aa187f2501421e9287f561b",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-strict-checks-remaining-done.js",
+    "oid": "dbd8ee5097ec2b45f522f876f96853f71acd358b",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-strict-checks-remaining-done.js",
+    "oid": "dbd8ee5097ec2b45f522f876f96853f71acd358b",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-close-i-is-not-zero-abrupt-completion.js",
+    "oid": "883a6dff0b98905a816ff53513a62d0275ffef6f",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-close-i-is-not-zero-abrupt-completion.js",
+    "oid": "883a6dff0b98905a816ff53513a62d0275ffef6f",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-close-i-is-zero-abrupt-completion.js",
+    "oid": "63646bd924dd9fa6b2fec84b40171d49e19c74f5",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-close-i-is-zero-abrupt-completion.js",
+    "oid": "63646bd924dd9fa6b2fec84b40171d49e19c74f5",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-step-abrupt-completion.js",
+    "oid": "9ef82da6a690d682705cda213fc5a9d52d7d9da6",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration-strict-iterator-step-abrupt-completion.js",
+    "oid": "9ef82da6a690d682705cda213fc5a9d52d7d9da6",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration.js",
+    "oid": "7d4a2d33ae62ad45b03a76941aa4d8a2009d5f33",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/iterator-zip-iteration.js",
+    "oid": "7d4a2d33ae62ad45b03a76941aa4d8a2009d5f33",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/length.js",
+    "oid": "418ca6dce4d7141f732b61fc09307e0f60a45db5",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/length.js",
+    "oid": "418ca6dce4d7141f732b61fc09307e0f60a45db5",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/name.js",
+    "oid": "e147c5d6279674e8cc6fd03c74e56e83f1075a22",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/name.js",
+    "oid": "e147c5d6279674e8cc6fd03c74e56e83f1075a22",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/non-constructible.js",
+    "oid": "6132d244b3e7a709547cba5b6bbaf7d1f6ed9df6",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/non-constructible.js",
+    "oid": "6132d244b3e7a709547cba5b6bbaf7d1f6ed9df6",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": null,
+      "assertions": 1,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/options-mode.js",
+    "oid": "b73aac997f5e4380ee77e212f7ed9a6defbffff6",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/options-mode.js",
+    "oid": "b73aac997f5e4380ee77e212f7ed9a6defbffff6",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/options-padding.js",
+    "oid": "fabad71466c695b56542b5cfc26efd9b4219c0a4",
+    "strict": false,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/options-padding.js",
+    "oid": "fabad71466c695b56542b5cfc26efd9b4219c0a4",
+    "strict": true,
+    "chromium": {
+      "kind": "object"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/options.js",
+    "oid": "d523a65e0064b0f0ce7f71ea59eb4db4f3bd0de1",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/options.js",
+    "oid": "d523a65e0064b0f0ce7f71ea59eb4db4f3bd0de1",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-get-iterator-abrupt-completion.js",
+    "oid": "0a5c9b0579b926685d28c4144ba818b6cf374888",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-get-iterator-abrupt-completion.js",
+    "oid": "0a5c9b0579b926685d28c4144ba818b6cf374888",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-iterator-close-abrupt-completion.js",
+    "oid": "0613da2ff5d622eb1ff49b766d5e6c5070bb6b02",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-iterator-close-abrupt-completion.js",
+    "oid": "0613da2ff5d622eb1ff49b766d5e6c5070bb6b02",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-iterator-step-value-abrupt-completion.js",
+    "oid": "833977eab14f12e6caf48917153b91f3e513df87",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration-iterator-step-value-abrupt-completion.js",
+    "oid": "833977eab14f12e6caf48917153b91f3e513df87",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration.js",
+    "oid": "9797e220d5f4816e8485ea598592305919272434",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/padding-iteration.js",
+    "oid": "9797e220d5f4816e8485ea598592305919272434",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/prop-desc.js",
+    "oid": "7e07c43ac9871b4ce5ca111573b680a7cbe5ac4e",
+    "strict": false,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/prop-desc.js",
+    "oid": "7e07c43ac9871b4ce5ca111573b680a7cbe5ac4e",
+    "strict": true,
+    "chromium": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/proto.js",
+    "oid": "21727bc518fe17e274470a06bb4a6972deae4705",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/proto.js",
+    "oid": "21727bc518fe17e274470a06bb4a6972deae4705",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/result-arrays-are-fresh.js",
+    "oid": "c6a81bda808b12fd1d7c67b036769e25217fd931",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/result-arrays-are-fresh.js",
+    "oid": "c6a81bda808b12fd1d7c67b036769e25217fd931",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/result-is-iterator.js",
+    "oid": "f85d17fafb3690c9787b8c1dd856a166acf91d09",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/result-is-iterator.js",
+    "oid": "f85d17fafb3690c9787b8c1dd856a166acf91d09",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/suspended-start-iterator-close-calls-next.js",
+    "oid": "916ad840981e77d62d10bffeb966889528a85da7",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/suspended-start-iterator-close-calls-next.js",
+    "oid": "916ad840981e77d62d10bffeb966889528a85da7",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/suspended-start-iterator-close-calls-return.js",
+    "oid": "20cd09d631bc84a01ad7b2a559d0b9c45215296d",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/suspended-start-iterator-close-calls-return.js",
+    "oid": "20cd09d631bc84a01ad7b2a559d0b9c45215296d",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/suspended-yield-iterator-close-calls-next.js",
+    "oid": "1a5683bf65a272e195d45b05c6ecd48d2dfdee14",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/suspended-yield-iterator-close-calls-next.js",
+    "oid": "1a5683bf65a272e195d45b05c6ecd48d2dfdee14",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/suspended-yield-iterator-close-calls-return.js",
+    "oid": "be55f0128e203d7a8834c7641a44cb005d9878eb",
+    "strict": false,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  {
+    "path": "test/built-ins/Iterator/zip/suspended-yield-iterator-close-calls-return.js",
+    "oid": "be55f0128e203d7a8834c7641a44cb005d9878eb",
+    "strict": true,
+    "chromium": {
+      "kind": "undefined"
+    },
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+]

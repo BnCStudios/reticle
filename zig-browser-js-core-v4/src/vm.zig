@@ -408,6 +408,7 @@ pub const State = struct {
     iterator_helper_prototype: ?heap.Ref = null,
     iterator_helpers: [heap.max_objects]?Parser.IteratorHelper = @splat(null),
     iterator_concats: [heap.max_objects]?Parser.ConcatCursor = @splat(null),
+    iterator_zips: [heap.max_objects]?Parser.ZipCursor = @splat(null),
     iterator_wrappers: [heap.max_objects]?Parser.IteratorRecord = @splat(null),
     iterator_functions: [@typeInfo(Parser.IteratorIntrinsic).@"enum".field_names.len]?heap.Ref = @splat(null),
     collection_function_properties: [@typeInfo(CollectionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
@@ -4373,6 +4374,7 @@ const Parser = struct {
         concat,
         dispose,
         flatMap,
+        zip,
 
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
@@ -4385,7 +4387,7 @@ const Parser = struct {
             };
         }
         fn arity(op: IteratorIntrinsic) f64 {
-            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes or op == .flatMap) 1 else 0;
+            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes or op == .flatMap or op == .zip) 1 else 0;
         }
     };
 
@@ -4586,6 +4588,216 @@ const Parser = struct {
         done: bool = false,
     };
 
+    const ZipMode = enum { shortest, longest, strict };
+    const ZipCursor = struct {
+        items: [max_args]?CompactIterator = @splat(null),
+        count: usize = 0,
+        open: usize = 0,
+        mode: ZipMode,
+        padding: ?heap.Ref = null,
+        yielded: bool = false,
+        running: bool = false,
+        done: bool = false,
+    };
+
+    fn zipRequiredIterable(self: *Parser, value: Value) Error!IteratorRecord {
+        if (value == .callable) return error.UnsupportedSyntax;
+        if (value != .object) return self.raiseNativeException(.TypeError);
+        const method = try self.propertyGet(.{ .object = value.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } });
+        if (method != .callable) return self.raiseNativeException(.TypeError);
+        return self.iteratorFromCall(method.callable, value);
+    }
+
+    // Slot occurrences, not object identities, are closed in reverse.
+    // The input iterator, when included, is first in acquisition order.
+    noinline fn zipCloseAll(self: *Parser, cursor: *ZipCursor, input: ?IteratorRecord, cause: ?Error) Error!void {
+        var completion = cause;
+        var i = cursor.count;
+        while (i > 0) {
+            i -= 1;
+            const item = cursor.items[i] orelse continue;
+            cursor.items[i] = null;
+            cursor.open -= 1;
+            if (completion) |err| {
+                try self.iteratorCloseOnThrow(item.record(), err);
+            } else {
+                self.setKeysClose(item.record()) catch |err| switch (err) {
+                    error.ScriptThrow, error.BigIntTypeError, error.SymbolTypeError => completion = err,
+                    else => return err,
+                };
+            }
+        }
+        if (input) |record| {
+            if (completion) |err| {
+                try self.iteratorCloseOnThrow(record, err);
+            } else {
+                try self.setKeysClose(record);
+            }
+        }
+        if (completion) |err| return err;
+    }
+
+    noinline fn zipReadPadding(self: *Parser, cursor: *ZipCursor, setting: Value) Error!void {
+        const padding = self.zipRequiredIterable(setting) catch |err| {
+            try self.zipCloseAll(cursor, null, err);
+            return err;
+        };
+        // Keep padding in the existing transaction-owned heap. No borrowed
+        // String/BigInt data is stored in the zip cursor.
+        const owner: ?heap.Ref = if (cursor.count > 0) try self.state.objects.create(.array) else null;
+        var i: usize = 0;
+        while (i < cursor.count) : (i += 1) {
+            const next = self.setKeysStep(padding) catch |err| {
+                try self.zipCloseAll(cursor, null, err);
+                return err;
+            };
+            const value = next orelse {
+                cursor.padding = owner;
+                return;
+            };
+            try self.state.objects.put(owner.?, .{ .index = @intCast(i) }, value);
+        }
+        self.setKeysClose(padding) catch |err| {
+            try self.zipCloseAll(cursor, null, err);
+            return err;
+        };
+        cursor.padding = owner;
+    }
+
+    noinline fn iteratorZip(self: *Parser, iterables: Value, options: Value) Error!Value {
+        if (iterables == .callable or options == .callable) return error.UnsupportedSyntax;
+        if (iterables != .object or (options != .undefined and options != .object)) return self.raiseNative(.TypeError);
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        const mode: ZipMode = if (options == .object) blk: {
+            const chosen = try self.propertyGet(.{ .object = options.object, .key = try heap.Key.fromAscii("mode") });
+            if (chosen == .undefined) break :blk .shortest;
+            if (chosen != .string) return self.raiseNative(.TypeError);
+            break :blk std.meta.stringToEnum(ZipMode, chosen.string.slice()) orelse return self.raiseNative(.TypeError);
+        } else .shortest;
+        const padding = if (options == .object and mode == .longest)
+            try self.propertyGet(.{ .object = options.object, .key = try heap.Key.fromAscii("padding") })
+        else
+            .undefined;
+        if (padding == .callable) return error.UnsupportedSyntax;
+        if (padding != .undefined and padding != .object) return self.raiseNative(.TypeError);
+
+        const input = try self.zipRequiredIterable(iterables);
+        var cursor: ZipCursor = .{ .mode = mode };
+        while (true) {
+            const next = self.setKeysStep(input) catch |err| {
+                try self.zipCloseAll(&cursor, null, err);
+                return err;
+            };
+            const item = next orelse break;
+            if (cursor.count == cursor.items.len) return error.ArgumentLimit;
+            const iterator = self.iteratorFlattenableObject(item) catch |err| {
+                try self.zipCloseAll(&cursor, input, err);
+                return err;
+            };
+            cursor.items[cursor.count] = iterator;
+            cursor.count += 1;
+            cursor.open += 1;
+        }
+        if (padding != .undefined) try self.zipReadPadding(&cursor, padding);
+        const proto = try self.iteratorHelperPrototype();
+        const owner = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(owner, .{ .object = proto });
+        self.state.iterator_zips[owner.slot] = cursor;
+        return .{ .object = owner };
+    }
+
+    fn zipPaddingValue(self: *Parser, cursor: *const ZipCursor, index: usize) Error!Value {
+        const owner = cursor.padding orelse return .undefined;
+        return (try self.state.objects.get(owner, .{ .index = @intCast(index) })) orelse .undefined;
+    }
+
+    noinline fn zipStrictTail(self: *Parser, cursor: *ZipCursor) Error!void {
+        for (cursor.items[1..cursor.count], 1..) |slot, i| {
+            const item = slot orelse unreachable;
+            // Strict mode checks only Done after column zero ends. A
+            // forbidden Value read would invoke a getter on a discarded row.
+            const next = self.stepIterator(item.record(), false) catch |err| {
+                cursor.items[i] = null;
+                cursor.open -= 1;
+                try self.zipCloseAll(cursor, null, err);
+                return err;
+            };
+            if (next != null) return self.zipCloseAll(cursor, null, self.raiseNativeException(.TypeError));
+            cursor.items[i] = null;
+            cursor.open -= 1;
+        }
+    }
+
+    noinline fn zipNext(self: *Parser, cursor: *ZipCursor) Error!?Value {
+        if (cursor.running) return self.raiseNativeException(.TypeError);
+        if (cursor.done) return null;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNativeException(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        cursor.running = true;
+        defer cursor.running = false;
+        errdefer cursor.done = true;
+        if (cursor.open == 0) {
+            cursor.done = true;
+            return null;
+        }
+        var row: [max_args]Value = undefined;
+        for (cursor.items[0..cursor.count], 0..) |slot, i| {
+            if (slot) |item| {
+                const next = self.setKeysStep(item.record()) catch |err| {
+                    cursor.items[i] = null;
+                    cursor.open -= 1;
+                    try self.zipCloseAll(cursor, null, err);
+                    return err;
+                };
+                if (next) |value| {
+                    row[i] = value;
+                    continue;
+                }
+                cursor.items[i] = null;
+                cursor.open -= 1;
+                switch (cursor.mode) {
+                    .shortest => {
+                        cursor.done = true;
+                        try self.zipCloseAll(cursor, null, null);
+                        return null;
+                    },
+                    .strict => {
+                        cursor.done = true;
+                        if (i == 0)
+                            try self.zipStrictTail(cursor)
+                        else
+                            try self.zipCloseAll(cursor, null, self.raiseNativeException(.TypeError));
+                        return null;
+                    },
+                    .longest => if (cursor.open == 0) {
+                        cursor.done = true;
+                        return null;
+                    },
+                }
+            }
+            row[i] = try self.zipPaddingValue(cursor, i);
+        }
+        const result = try self.state.objects.create(.array);
+        for (row[0..cursor.count], 0..) |value, i|
+            try self.state.objects.put(result, .{ .index = @intCast(i) }, value);
+        cursor.yielded = true;
+        return .{ .object = result };
+    }
+
+    noinline fn zipClose(self: *Parser, cursor: *ZipCursor) Error!void {
+        if (cursor.running) return self.raiseNativeException(.TypeError);
+        if (cursor.done) return;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNativeException(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        // Closing from suspended-start completes before visiting return
+        // hooks, unlike resuming an already yielded row for close.
+        cursor.running = cursor.yielded;
+        defer cursor.running = false;
+        cursor.done = true;
+        try self.zipCloseAll(cursor, null, null);
+    }
+
     noinline fn iteratorConcat(self: *Parser, args: []const Value) Error!Value {
         if (args.len > max_args) return error.ArgumentLimit;
         if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
@@ -4716,7 +4928,7 @@ const Parser = struct {
         return self.makeIteratorHelper(.flatMap, receiver, mapper);
     }
 
-    fn flatMapMappedIterator(self: *Parser, mapped: Value) Error!CompactIterator {
+    fn iteratorFlattenableObject(self: *Parser, mapped: Value) Error!CompactIterator {
         if (mapped == .callable) return error.UnsupportedSyntax;
         if (mapped != .object) return self.raiseNativeException(.TypeError);
         const key: heap.Key = .{ .symbol = @backingInt(SymbolName.iterator) };
@@ -4762,7 +4974,7 @@ const Parser = struct {
                 try self.iteratorCloseOnThrow(helper.underlying, err);
                 return err;
             };
-            helper.flat_inner = self.flatMapMappedIterator(mapped) catch |err| {
+            helper.flat_inner = self.iteratorFlattenableObject(mapped) catch |err| {
                 try self.iteratorCloseOnThrow(helper.underlying, err);
                 return err;
             };
@@ -5013,6 +5225,7 @@ const Parser = struct {
             .ctor => return self.raiseNative(.TypeError),
             .from => return self.iteratorFrom(if (args.len > 0) args[0] else .undefined),
             .concat => return self.iteratorConcat(args),
+            .zip => return self.iteratorZip(if (args.len > 0) args[0] else .undefined, if (args.len > 1) args[1] else .undefined),
             .dispose => return self.iteratorDispose(receiver),
             .flatMap => return self.flatMapCreate(receiver, if (args.len > 0) args[0] else .undefined),
             .map, .filter, .take, .drop => return self.makeIteratorHelper(op, receiver, if (args.len > 0) args[0] else .undefined),
@@ -5033,6 +5246,14 @@ const Parser = struct {
             },
             .helperNext, .helperReturn => {
                 if (receiver != .object) return self.raiseNative(.TypeError);
+                const zipped = &self.state.iterator_zips[receiver.object.slot];
+                if (zipped.* != null) {
+                    if (op == .helperReturn) {
+                        try self.zipClose(&zipped.*.?);
+                        return self.makeIteratorResult(null);
+                    }
+                    return self.makeIteratorResult(try self.zipNext(&zipped.*.?));
+                }
                 const concatenated = &self.state.iterator_concats[receiver.object.slot];
                 if (concatenated.* != null) {
                     if (op == .helperReturn) {
@@ -5136,6 +5357,8 @@ const Parser = struct {
         const receiver = record.iterator.object;
         if (record.next != .callable) return self.raiseNativeException(.TypeError);
         if (record.next.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .helperNext) {
+            if (self.state.iterator_zips[receiver.slot] != null)
+                return self.zipNext(&self.state.iterator_zips[receiver.slot].?);
             if (self.state.iterator_concats[receiver.slot] != null)
                 return self.concatNext(&self.state.iterator_concats[receiver.slot].?);
             if (self.state.iterator_helpers[receiver.slot] != null)
@@ -6985,6 +7208,7 @@ const Parser = struct {
                 try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.iteratorPrototype() } });
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("from"), iteratorCallable(.from));
                 try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("concat"), iteratorCallable(.concat));
+                try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("zip"), iteratorCallable(.zip));
             }
             return owner;
         }
@@ -13411,4 +13635,26 @@ test "Iterator flatMap closes active inner before outer and preserves first scri
         null,
     );
     try std.testing.expect(result.boolean);
+}
+
+test "Iterator zip longest keeps captured padding and live column progress across transactions" {
+    var vm: State = .{};
+    const first = try vm.run(
+        "var z=Iterator.zip([[1,2],[3]],{mode:'longest',padding:[8,9]});z.next().value.join(':')",
+        null,
+    );
+    try std.testing.expectEqualStrings("1:3", first.string.slice());
+    try std.testing.expectError(error.MissingBinding, vm.run("z.next();missingName", null));
+    const last = try vm.run("z.next().value.join(':')+':'+z.next().done", null);
+    try std.testing.expectEqualStrings("2:9:true", last.string.slice());
+}
+
+test "Iterator zip strict unequal tail checks done without value" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let n=0;let b={next(){return {get value(){throw 7}}},return(){n++;return {}}};" ++
+            "let z=Iterator.zip([[],b],{mode:'strict'});let why;try{z.next()}catch(e){why=e.name};why+':'+n+':'+z.next().done",
+        null,
+    );
+    try std.testing.expectEqualStrings("TypeError:1:true", result.string.slice());
 }
