@@ -1,0 +1,77 @@
+{
+  "no_fonts": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ]
+  },
+  "exact": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "Archive stock fallback catalog: 13 of 13 exact unavailable descriptors\nCSS admission refused: normalized rule 0, byte 0: UnsupportedValue\nzig-styled-browser: UncertifiedStylesheet\n",
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ]
+  },
+  "html_mutated": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "Archive stock fallback catalog: 0 of 13 exact unavailable descriptors\nCSS admission did not certify the frame: UnprovedArchiveFontFallback\nzig-styled-browser: UnprovedArchiveFontFallback\n",
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ]
+  },
+  "sheet_mutated": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "Archive stock fallback catalog: 0 of 13 exact unavailable descriptors\nCSS admission did not certify the frame: UnprovedArchiveFontFallback\nzig-styled-browser: UnprovedArchiveFontFallback\n",
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ]
+  },
+  "wrong_font": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "zig-styled-browser: WrongReferenceFace\n",
+    "requests": []
+  },
+  "wrong_viewport": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "zig-styled-browser: InvalidArchiveFontFallbackArguments\n",
+    "requests": []
+  },
+  "wrong_site": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "zig-styled-browser: InvalidArchiveFontFallbackArguments\n",
+    "requests": []
+  },
+  "chromium": {
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ],
+    "blocked_requests": [],
+    "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "png_sha256": "753a8e894ee303284c511ddeea69017edc16444f4f31d029036e390d45ae2480",
+    "scripts_enabled": false,
+    "network_mode": "offline"
+  }
+}

@@ -123,6 +123,19 @@ pub fn encodeLocalPolygon(a: std.mem.Allocator, g: cascade.OrthogonalClip.Geomet
     return encodeRows(a,raw,w,h,3);
 }
 
+pub fn encodePeelRgb(a:std.mem.Allocator, pixels:[]const [3]u8,w:u32,h:u32) ![]u8 {
+    if(w==0 or h==0 or @as(u64,w)*h>100_000 or pixels.len!=w*h)return error.UnprovedCalibratedPeelScope;
+    const stride=w*3+1;
+    const raw=try a.alloc(u8,stride*h);
+    defer a.free(raw);
+    for(0..h)|y|{
+        const row=raw[y*stride..][0..stride];
+        row[0]=0;
+        @memcpy(row[1..],std.mem.sliceAsBytes(pixels[y*w..][0..w]));
+    }
+    return encodeRows(a,raw,w,h,3);
+}
+
 fn encodeRows(a: std.mem.Allocator, raw: []const u8, w: u32, h: u32, channels: u32) ![]u8 {
     const byte_count = raw.len;
     const z = try a.alloc(u8, 2 + byte_count + 5 * ((byte_count + 65534) / 65535) + 4);

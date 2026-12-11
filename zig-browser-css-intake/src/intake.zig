@@ -372,6 +372,10 @@ pub const SvgBackground = union(enum) {
     diagonal_linear: DiagonalLinearPaint,
 };
 pub const DiagonalLinearPaint = struct { index: u8, rect: layout.Rect };
+pub const CalibratedPeelPaint = struct {
+    plan: cascade.PeelComposition.Plan,
+    ink: cascade.Color,
+};
 pub const LocalPolygonPaint = struct {
     owner: usize,
     geometry: cascade.OrthogonalClip.Geometry,
@@ -422,6 +426,7 @@ pub const Frame = struct {
     diagonal_gradients: [max_diagonal_gradients]cascade.StaticBackground.DiagonalLinear.Gradient = undefined,
     diagonal_gradient_count: u8 = 0,
     local_polygon: ?LocalPolygonPaint = null,
+    calibrated_peel: ?CalibratedPeelPaint = null,
     card_decorations: [32]CardDecoration = undefined,
     card_decoration_count: u8 = 0,
     card_rasters: [4]CardRaster = undefined,
@@ -1179,6 +1184,7 @@ fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, inde
         break :computed computed;
     } else try program.computeResolvedWithScratchForRender(element, parents, inline_source, inherited, allocator, scratch_allocator);
     if (!indexes[index].attrs.hidden and resolved.style.display != .none) {
+        if (resolved.style.filter == .calibrated_peel10) return error.UnprovedCalibratedPeelScope;
         if (resolved.style.text_overflow == .ellipsis and !dom.eq(element.tag, "select"))
             return error.UnsupportedTextOverflowScope;
         if (clipTag(resolved.style.clip_path) == .polygon) return error.UnsupportedClipPathGeometry;
@@ -1243,6 +1249,8 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
     inline for (.{ .before, .after }) |target| {
         const generated = try program.computeGeneratedWithScratch(target, element, ancestors, origin, storage.allocator(), scratch_allocator);
         if (generated.style.display != .none) {
+            if (generated.style.filter == .calibrated_peel10 and generated.style.content != null)
+                return error.UnprovedCalibratedPeelScope;
             if (generated.style.content) |content| switch (content) {
                 .suppressed => {},
                 .empty => {
@@ -1785,6 +1793,7 @@ const Plan = struct {
     sticky_backdrop_row: bool = false,
     sticky_fill_row: bool = false,
     sticky_intrinsic_member: bool = false,
+    sticky_transparent_member: bool = false,
     max_content_toolbar: bool = false,
     fixed_intrinsic_flex: bool = false,
     owned_intrinsic_row: bool = false,
@@ -7403,6 +7412,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         break :linked stage;
     } else null;
     defer if (container_stage) |stage| allocator.destroy(stage);
+    if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
+        prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
+        (std.ascii.findIgnoreCase(compiler_source, "drop-shadow(") != null or std.ascii.findIgnoreCase(source, "drop-shadow(") != null) and
+        try bindCalibratedPeel(allocator, variable_storage.allocator(),doc,indexes,sheet,options,next))
+    {
+        out.* = next.*;
+        return;
+    }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
         try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
     {
@@ -9575,6 +9592,26 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const parent = admitted_flex_owner orelse break :header false;
                         break :header plans[parent].sticky_fill_row and node.parent != null and plans[parent].id == node.parent.? + 1;
                     };
+                    const sticky_transparent_member = preserve: {
+                        if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or position != .static or
+                            !isAny(tag, &.{ "div", "span" }) or generated.active() or generated.first_letter != null or
+                            generated_scope_count != 0 or unproved_direction or !stickyNeutralPaint(style) or
+                            style.background_color != null or style.z_index != null or style.width != null or style.height != null or
+                            style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+                            style.aspect_ratio != null or style.hasColumns() or !zeroRowMargins(style) or
+                            hasPhysicalBorder(style) or !zeroIntrinsicPadding(style) or percentagePaddingFor(style).any() or
+                            (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+                            (style.justify_content != null and style.justify_content != .normal and
+                                style.justify_content != .start and style.justify_content != .flex_start) or
+                            (style.align_items != null and style.align_items != .normal and
+                                style.align_items != .stretch and style.align_items != .center) or
+                            style.flexGridColumnGap() != 0 or (style.row_gap orelse 0) != 0 or
+                            (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0 or (style.order orelse 0) != 0)
+                            break :preserve false;
+                        const parent = admitted_flex_owner orelse break :preserve false;
+                        break :preserve (plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) and
+                            node.parent != null and plans[parent].id == node.parent.? + 1;
+                    };
                     const max_content_toolbar = intrinsic_row: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or !dom.eq(tag, "div") or
                             position != .static or opacity != 1 or generated.active() or generated_scope_count != 0 or
@@ -9642,7 +9679,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -10517,9 +10554,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 state.positioned_parent = owner;
                             }
                             state.admitted_flex_parent = owner;
-                            if (nested_flex_item or sticky_fill_row or sticky_intrinsic_member or max_content_toolbar or fixed_intrinsic_flex) {
+                            if (nested_flex_item or sticky_fill_row or sticky_intrinsic_member or sticky_transparent_member or max_content_toolbar or fixed_intrinsic_flex) {
                                 plans[owner].sticky_fill_row = sticky_fill_row;
                                 plans[owner].sticky_intrinsic_member = sticky_intrinsic_member;
+                                plans[owner].sticky_transparent_member = sticky_transparent_member;
                                 plans[owner].flex_item = true;
                                 plans[owner].max_content_toolbar = max_content_toolbar;
                                 plans[owner].fixed_intrinsic_flex = fixed_intrinsic_flex;
@@ -11799,6 +11837,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .nested_max_row = plan.max_content_toolbar or plan.fixed_intrinsic_flex or plan.sticky_intrinsic_member,
             .sticky_fill_row = plan.sticky_fill_row,
             .sticky_intrinsic_member = plan.sticky_intrinsic_member,
+            .sticky_transparent_member = plan.sticky_transparent_member,
             .sticky_backdrop_row = plan.sticky_backdrop_row,
             .fixed_intrinsic_flex = plan.fixed_intrinsic_flex,
             .owned_intrinsic_row = plan.owned_intrinsic_row,
@@ -12065,9 +12104,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const parent = block.admitted_flex_owner orelse row_owner orelse return error.UnsupportedStickyFlexScope;
                 const node = doc.nodes[plan.id - 1];
                 if (node.parent == null or plans[parent].id != node.parent.? + 1) return error.UnsupportedStickyFlexScope;
-                if (plans[parent].sticky_nested_row or plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member) {
-                    if (plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member) {
-                        const nested = plans[parent].sticky_fill_row and plan.sticky_intrinsic_member;
+                if (plans[parent].sticky_nested_row or plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) {
+                    if (plans[parent].sticky_fill_row or plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) {
+                        const nested = (plans[parent].sticky_fill_row and plan.sticky_intrinsic_member) or
+                            ((plans[parent].sticky_intrinsic_member or plans[parent].sticky_transparent_member) and plan.sticky_transparent_member);
                         if (!stickyNeutralPaint(plan.style) or plan.generated or block.text.len != 0 or
                             plan.navigation_href != null or plan.svg_picture != null or plan.inline_svg_line != null or
                             block.grid_template != null or placement.position != .static or placement.level != null or
@@ -12512,12 +12552,15 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const owner = (plan.flow_parent orelse plan.admitted_flex_owner) orelse return error.UnsupportedStickyFlexScope;
         const row = geometry[i];
         const wrapper = geometry[owner];
-        if (row.precise != null or row.horizontal != null or !containmentRect(wrapper.rect, row.rect))
-            return error.UnsupportedStickyFlexScope;
+        if (row.horizontal) |axis| {
+            if (!plan.sticky_transparent_member or axis.x_px64 != row.rect.x * 64 or axis.width_px64 != row.rect.width * 64)
+                return error.UnsupportedStickyFlexScope;
+        }
+        if (row.precise != null or !containmentRect(wrapper.rect, row.rect)) return error.UnsupportedStickyFlexScope;
         for (sticky_flex_owners[0..frontier.count], geometry[0..frontier.count]) |parent, item| {
             if (parent != i) continue;
             if (item.horizontal) |horizontal| {
-                if (!plan.sticky_intrinsic_member or horizontal.x_px64 != item.rect.x * 64 or
+                if ((!plan.sticky_intrinsic_member and !plan.sticky_transparent_member) or horizontal.x_px64 != item.rect.x * 64 or
                     horizontal.width_px64 != item.rect.width * 64 or horizontal.content_px64 % 64 != 0)
                     return error.UnsupportedStickyFlexScope;
             }
@@ -13328,6 +13371,165 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     if (frontier.inline_blend_pending != 0) return error.UnsupportedBlendPaintSource;
     if (frontier.local_polygon_host) |host|
         try bindLocalPolygon(doc, states, next, plans[0..frontier.count], host, options);
+}
+
+// The filter enum carries no implicit paint permission. This explicit
+// profile owns exactly one nested absolute leaf and both different clips.
+noinline fn bindCalibratedPeel(alloc:std.mem.Allocator, arena:std.mem.Allocator, doc:dom.Document, indexes:[]const NodeInfo,
+    sheet:*const cascade.Program, opt:layout.Options, out:*Frame) !bool
+{
+    if (opt.scroll_y != 0 or @as(u64,opt.width)*opt.height>100_000) return false;
+    var root:?u16=null;
+    var body:?u16=null;
+    var head:?u16=null;
+    var divs:[3]u16=undefined;
+    var len:usize=0;
+    for(doc.nodes,0..) |node,i| {
+        if (node.kind == .text) {
+            if (dom.trim(node.value).len!=0 and
+                (if (node.parent) |n| !isAny(doc.nodes[n].value,&.{"style","title"}) else true))
+                return false;
+            continue;
+        }
+        if (node.kind != .element) continue;
+        if (dom.eq(node.value,"html")) {
+            if(root!=null or node.parent!=null)return false;
+            root=@intCast(i);
+        } else if(dom.eq(node.value,"head")) {
+            if(head!=null or node.parent!=root or root==null)return false;
+            head=@intCast(i);
+        } else if(dom.eq(node.value,"body")) {
+            if(body!=null or node.parent!=root or root==null)return false;
+            body=@intCast(i);
+        } else if(dom.eq(node.value,"div")){
+            const wanted=if(len==0) body else @as(?u16,divs[len-1]);
+            if(len==divs.len or wanted==null or node.parent!=wanted)return false;
+            divs[len]=@intCast(i);
+            len+=1;
+        } else if(isAny(node.value,&.{"style","link","meta","title"})){
+            if(head==null or node.parent!=head)return false;
+        } else return false;
+    }
+    const r=root orelse return false;
+    const b=body orelse return false;
+    if(len!=3)return false;
+    const tree=[_]u16{r,b,divs[0],divs[1],divs[2]};
+    var parents:[5]cascade.Element=undefined;
+    var state:cascade.Computed=.{};
+    var root_computed:cascade.Computed=.{};
+    var values:[5]cascade.Style=undefined;
+    for(tree,0..) |node,i|{
+        const item=indexes[node];
+        if(item.attrs.hidden)return false;
+        const e=item.element orelse return false;
+        for(e.attributes) |attr| if(!isAny(attr.name,&.{"id","class","style"})) return false;
+        state=try sheet.computeResolvedWithScratchForRender(e,parents[0..i],item.attrs.style,state,arena,alloc);
+        if(state.background_color_paint != null)return error.UnprovedCalibratedPeelScope;
+        if(i==0)root_computed=state;
+        const generated=try observeGenerated(sheet,e,parents[0..i],state,alloc);
+        if(generated.active() or generated.first_letter!=null)return false;
+        values[i]=state.style;
+        var j=i;
+        while(j>0):(j-=1)parents[j]=parents[j-1];
+        parents[0]=e;
+    }
+    if(values[3].filter!=.calibrated_peel10)return false;
+    try peelMetadata(alloc,arena,doc,indexes,sheet,r,head orelse return false,root_computed);
+    for(0..2) |i| {
+        try checkTableTypography(&values[i]);
+        if(i==1){
+            if(try tableMargin(values[i].margin_left)!=0 or try tableMargin(values[i].margin_right)!=0 or
+                try tableMargin(values[i].margin_top)!=0 or try tableMargin(values[i].margin_bottom)!=0)return error.UnprovedCalibratedPeelScope;
+            values[i].margin_left=null;values[i].margin_right=null;values[i].margin_top=null;values[i].margin_bottom=null;
+        }
+    }
+    const bg=values[1].background_color orelse return error.UnprovedCalibratedPeelScope;
+    if(bg.a!=255)return error.UnprovedCalibratedPeelScope;
+    values[1].background_color=null;
+    if(!std.meta.eql(values[0],cascade.Style{}) or !std.meta.eql(values[1],cascade.Style{}))return error.UnprovedCalibratedPeelScope;
+    const outer_on=peelOverflow(&values[2],.hidden) orelse return error.UnprovedCalibratedPeelScope;
+    const source_on=peelOverflow(&values[3],.clip) orelse return error.UnprovedCalibratedPeelScope;
+    values[3].filter=null;
+    const ink=values[4].background_color orelse return error.UnprovedCalibratedPeelScope;
+    if(ink.a!=255)return error.UnprovedCalibratedPeelScope;
+    values[4].background_color=null;
+    const raw=values[4].clip_path orelse return error.UnprovedCalibratedPeelScope;
+    values[4].clip_path=null;
+    if(raw!=.local_polygon)return error.UnprovedCalibratedPeelScope;
+    const pivot=values[4].transform_origin;
+    values[4].transform_origin=null;
+    const transf=values[4].transform orelse return error.UnprovedCalibratedPeelScope;
+    values[4].transform=null;
+    const axis=cascade.AxisExchange.Transform.fromTyped(transf) catch return error.UnprovedCalibratedPeelScope;
+    const viewport:cascade.PeelComposition.Rect64=.{.x=0,.y=0,.width=opt.width*64,.height=opt.height*64};
+    const outer=try peelRect(&values[2],viewport,opt);
+    const owner=try peelRect(&values[3],outer,opt);
+    const leaf=try peelRect(&values[4],owner,opt);
+    const shape=cascade.GroupPolygon.Shape.parse(raw.local_polygon) catch return error.UnprovedCalibratedPeelScope;
+    // One shape belongs solely to this source. No sibling is fabricated.
+    const plan=cascade.PeelComposition.bind(shape,leaf,shape,leaf,axis,pivot,
+        if(source_on) owner else viewport,
+        .{.x_64=4*64,.y_64=6*64,.blur_64=10*64,.rgb=.{0,0,0},.alpha=0.16},
+        if(outer_on) outer else null) catch return error.UnprovedCalibratedPeelScope;
+    out.canvas_color=bg;
+    out.body_geometry=.{.x=0,.y=0,.width=opt.width,.height=0};
+    out.result.document_height=opt.height;
+    out.calibrated_peel=.{.plan=plan,.ink=ink};
+    return true;
+}
+
+// Keep this bounded direct cascade separate from the large generic
+// computed subject dispatcher; the existing launcher stack cannot grow.
+noinline fn peelMetadata(alloc:std.mem.Allocator,arena:std.mem.Allocator,doc:dom.Document,indexes:[]const NodeInfo,
+    sheet:*const cascade.Program,root:u16,head:u16,root_computed:cascade.Computed) !void
+{
+    const rt=indexes[root].element orelse return error.UnprovedCalibratedPeelScope;
+    const hd=indexes[head].element orelse return error.UnprovedCalibratedPeelScope;
+    const head_computed=try sheet.computeResolvedWithScratchForRender(hd,&.{rt},indexes[head].attrs.style,root_computed,arena,alloc);
+    try provePeelMetadataStyle(alloc,sheet,hd,&.{rt},head_computed);
+    for(doc.nodes,0..) |node,i| {
+        if(node.kind!=.element or node.parent!=head)continue;
+        const e=indexes[i].element orelse return error.UnprovedCalibratedPeelScope;
+        const st=try sheet.computeResolvedWithScratchForRender(e,&.{hd,rt},indexes[i].attrs.style,head_computed,arena,alloc);
+        try provePeelMetadataStyle(alloc,sheet,e,&.{hd,rt},st);
+    }
+}
+
+fn provePeelMetadataStyle(alloc:std.mem.Allocator,sheet:*const cascade.Program,e:cascade.Element,parents:[]const cascade.Element,st:cascade.Computed) !void {
+    const generated=try observeGenerated(sheet,e,parents,st,alloc);
+    if(st.background_color_paint!=null or generated.active() or generated.first_letter!=null)
+        return error.UnprovedCalibratedPeelScope;
+    var clean=st.style;
+    try checkTableTypography(&clean);
+    if(clean.display != null and clean.display != .none)return error.UnprovedCalibratedPeelScope;
+    clean.display=null;
+    if(!std.meta.eql(clean,cascade.Style{}))return error.UnprovedCalibratedPeelScope;
+}
+
+fn peelOverflow(s:*cascade.Style, expected:cascade.Overflow) ?bool {
+    const x=s.overflow_x orelse .visible;
+    const y=s.overflow_y orelse .visible;
+    if (x!=y or (x!=expected and x!=.visible)) return null;
+    s.overflow_x=null;s.overflow_y=null;
+    return x==expected;
+}
+
+fn peelRect(s:*cascade.Style, parent:cascade.PeelComposition.Rect64, opt:layout.Options) !cascade.PeelComposition.Rect64 {
+    try checkTableTypography(s);
+    if(s.position!=.absolute or (s.display orelse .block)!=.block)return error.UnprovedCalibratedPeelScope;
+    const x=s.left orelse return error.UnprovedCalibratedPeelScope;
+    const y=s.top orelse return error.UnprovedCalibratedPeelScope;
+    const w=s.width orelse return error.UnprovedCalibratedPeelScope;
+    const h=s.height orelse return error.UnprovedCalibratedPeelScope;
+    if(x!=.px or y!=.px or w!=.px or h!=.px or w.px==0 or h.px==0 or
+        w.px>opt.width or h.px>opt.height)return error.UnprovedCalibratedPeelScope;
+    const left=parent.x+@as(i64,x.px)*64;
+    const top=parent.y+@as(i64,y.px)*64;
+    if(left<0 or top<0 or left+@as(i64,w.px)*64>@as(i64,opt.width)*64 or
+        top+@as(i64,h.px)*64>@as(i64,opt.height)*64)return error.UnprovedCalibratedPeelScope;
+    s.position=null;s.display=null;s.left=null;s.top=null;s.width=null;s.height=null;
+    if(!std.meta.eql(s.*,cascade.Style{}))return error.UnprovedCalibratedPeelScope;
+    return .{.x=left,.y=top,.width=w.px*64,.height=h.px*64};
 }
 
 fn bindLocalPolygon(doc: dom.Document, states: []const State, next: *Frame, plans: []const Plan, node: usize, options: layout.Options) !void {

@@ -254,6 +254,13 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         decorated = body.precise != null;
     }
     const canvas_color = if (page.canvas_color) |rgb| colorOf(rgb) else paper;
+    if(page.calibrated_peel!=null){
+        if(page.result.boxes_written!=0 or page.result.lines_written!=0 or
+            page.body_paint!=null or page.backdrops.count!=0 or options.scroll_y!=0 or
+            page.local_polygon!=null)return error.UnprovedCalibratedPeelScope;
+        try addEvent(&events,allocator,0,.{.peel10=&page.calibrated_peel.?});
+        decorated=true;
+    }
     var paint_indices: [layout.max_blocks]usize = undefined;
     const painted = paint_indices[0..page.result.boxes_written];
     for (painted, 0..) |*entry, i| entry.* = i;
@@ -821,6 +828,7 @@ const PaintMaterial = union(enum) {
     layered: intake.LayeredPaint,
     diagonal_linear: struct { paint: intake.DiagonalLinearPaint, page: *const intake.Frame },
     local_polygon: *const intake.LocalPolygonPaint,
+    peel10: *const intake.CalibratedPeelPaint,
     conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
     underline: Underline,
@@ -1847,7 +1855,7 @@ fn writeOrderedPlate(w: *std.Io.Writer, allocator: std.mem.Allocator, opaque_can
                 },
                 .ordered_plate => |p| if (intersectsInk(box,p.bounds)) return error.UnprovedNativePlate,
                 // A standalone tiled gradient is not an authenticated ordered plate prefix.
-                .diagonal_linear, .repeat_diagonal, .local_polygon => return error.UnprovedNativePlate,
+                .diagonal_linear, .repeat_diagonal, .local_polygon, .peel10 => return error.UnprovedNativePlate,
                 else => return error.UnprovedNativePlate,
             }
         }
@@ -2033,6 +2041,21 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,");
                     try w.writeAll(b64);
                     try w.writeAll("\"/>\n");
+                },
+                .peel10 => |owned| {
+                    if(in_group or canvas[3]!=1 or rects.len!=0 or placed.len!=1)return error.UnprovedCalibratedPeelScope;
+                    const backdrop:[3]u8=.{@intFromFloat(@round(canvas[0]*255)),@intFromFloat(@round(canvas[1]*255)),@intFromFloat(@round(canvas[2]*255))};
+                    const raster=try @import("peel10.zig").paint(allocator,owned.plan,options.width,options.height,.{.source_draws=1},
+                         .{owned.ink.r,owned.ink.g,owned.ink.b},backdrop);
+                    defer allocator.free(raster.alpha);
+                    defer allocator.free(raster.rgb);
+                    const png=try conic_png.encodePeelRgb(allocator,raster.rgb,options.width,options.height);
+                    defer allocator.free(png);
+                    const encoder=std.base64.standard.Encoder;
+                    const b64=try allocator.alloc(u8,encoder.calcSize(png.len));
+                    defer allocator.free(b64);
+                    _=encoder.encode(b64,png);
+                    try w.print("<image data-kind=\"native-calibrated-peel10\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,{s}\"/>\n",.{options.width,options.height,b64});
                 },
                 .local_polygon => |clip| {
                     if (in_group) return error.UnsupportedClipPathGeometry;

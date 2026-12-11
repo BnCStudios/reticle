@@ -1,0 +1,334 @@
+[
+  {
+    "name": "real-owned-nested-left",
+    "chromium": {
+      "sticky": [
+        0,
+        18,
+        180,
+        64
+      ],
+      "fill": [
+        5,
+        18,
+        168,
+        64
+      ],
+      "left": [
+        5,
+        40,
+        51,
+        20
+      ],
+      "one": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "two": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "live": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "alternate": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "a": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "alt": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "b": [
+        32,
+        44,
+        24,
+        12
+      ],
+      "right": [
+        145,
+        45,
+        28,
+        10
+      ]
+    },
+    "bytes": 1893,
+    "pixel_delta": 0
+  },
+  {
+    "name": "actual-leaf-width-winner-changes-row",
+    "chromium": {
+      "sticky": [
+        0,
+        18,
+        180,
+        64
+      ],
+      "fill": [
+        5,
+        18,
+        168,
+        64
+      ],
+      "left": [
+        5,
+        40,
+        57,
+        20
+      ],
+      "one": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "two": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "live": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "alternate": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "a": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "alt": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "b": [
+        32,
+        44,
+        30,
+        12
+      ],
+      "right": [
+        145,
+        45,
+        28,
+        10
+      ]
+    },
+    "bytes": 1893,
+    "pixel_delta": 0
+  },
+  {
+    "name": "css-selects-one-dormant-branch",
+    "chromium": {
+      "sticky": [
+        0,
+        18,
+        180,
+        64
+      ],
+      "fill": [
+        5,
+        18,
+        168,
+        64
+      ],
+      "left": [
+        5,
+        42,
+        56,
+        16
+      ],
+      "one": [
+        5,
+        42,
+        25,
+        16
+      ],
+      "two": [
+        5,
+        42,
+        25,
+        16
+      ],
+      "live": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alternate": [
+        5,
+        42,
+        25,
+        16
+      ],
+      "a": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alt": [
+        5,
+        42,
+        25,
+        16
+      ],
+      "b": [
+        37,
+        44,
+        24,
+        12
+      ],
+      "right": [
+        145,
+        45,
+        28,
+        10
+      ]
+    },
+    "bytes": 1893,
+    "pixel_delta": 0
+  },
+  {
+    "name": "wider-filled-row-keeps-left-intrinsic",
+    "chromium": {
+      "sticky": [
+        0,
+        18,
+        230,
+        64
+      ],
+      "fill": [
+        5,
+        18,
+        218,
+        64
+      ],
+      "left": [
+        5,
+        40,
+        51,
+        20
+      ],
+      "one": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "two": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "live": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "alternate": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "a": [
+        5,
+        40,
+        20,
+        20
+      ],
+      "alt": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "b": [
+        32,
+        44,
+        24,
+        12
+      ],
+      "right": [
+        195,
+        45,
+        28,
+        10
+      ]
+    },
+    "bytes": 1893,
+    "pixel_delta": 0
+  },
+  {
+    "name": "nested-child-stacks-independently",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedPositionScope"
+  },
+  {
+    "name": "nested-ink-not-neutral",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedFlexItem"
+  },
+  {
+    "name": "row-can-grow-and-rebind-fails",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedFlexContainer"
+  },
+  {
+    "name": "overlarge-child-needs-overflow-proof",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedFlexDescendantFlow"
+  },
+  {
+    "name": "scroll-interaction-not-admitted",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedBackdropFilterStructure"
+  },
+  {
+    "name": "competing-active-branch",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedFlexDescendantFlow"
+  },
+  {
+    "name": "wrapper-cannot-discard-own-padding",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedFlexContainer"
+  },
+  {
+    "name": "unsupported-nested-flex-grandchild",
+    "bytes": 0,
+    "hold": "zig-styled-browser: UnsupportedFlexContainer"
+  }
+]

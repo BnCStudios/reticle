@@ -232,7 +232,8 @@ pub const BackgroundClip = enum { border_box, padding_box, content_box };
 pub const BackgroundAttachment = enum { scroll, fixed, local };
 /// Non-none filter functions (even visually identity functions) need
 /// separate stacking/isolation and containing-block semantics.
-pub const Filter = enum { none };
+pub const PeelComposition = @import("peel_composition.zig");
+pub const Filter = enum { none, calibrated_peel10 };
 pub const BackdropFilter = union(enum) {
     none,
     blur_saturate: struct { sigma_px: f32, saturation: f32 },
@@ -3777,7 +3778,13 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         PaintRadius.Pair => try PaintRadius.corner(value),
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
         Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),
-        Filter => try keyword(value, Filter, &.{.{ "none", .none }}),
+        Filter => filter: {
+            if (std.ascii.eqlIgnoreCase(value, "none")) break :filter .none;
+            const parsed = PeelComposition.DropShadow.parse(value) catch return error.UnsupportedValue;
+            if (parsed.x_64 != 4*64 or parsed.y_64 != 6*64 or parsed.blur_64 != 10*64 or
+                parsed.alpha != 0.16 or !std.meta.eql(parsed.rgb, [3]f64{0,0,0})) return error.UnsupportedValue;
+            break :filter .calibrated_peel10;
+        },
         BackdropFilter => try parseBackdropFilter(value),
         TextDecorationColor => if (std.ascii.eqlIgnoreCase(value, "currentcolor")) .current_color else ink: {
             const basic = ColorCSSOM.paintSolidBackground(value, .{}) orelse return error.UnsupportedValue;

@@ -1,0 +1,56 @@
+{
+  "visibly_author_styled_metadata_held": {
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnprovedCalibratedPeelScope\nCSS admission progress: 5 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedCalibratedPeelScope\n",
+      "requests": [
+        "/",
+        "/base.css"
+      ]
+    },
+    "chromium": {
+      "requests": [
+        "/",
+        "/base.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "6cba2039e38959b67d4f55d5fc113b8a10d4ea8990143a9c1c00acaef573885a",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "rgb_sha256": "3ffb467d27a7333b6ef549bb0118e429aeac4faf828ecfb0e4537286f232dd03"
+    },
+    "assets": {
+      "/": "9b3387fc9019643a23e819204307b3f3afdb1dc88a9d4e9d146ac4b7b6d67838",
+      "/base.css": "95bfaf9c79891f9d1ab726185fa997b6069e0cdb971895a36c233cf58aee7b4b"
+    }
+  },
+  "generated_additional_source_held": {
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFloatScope\nCSS admission progress: 5 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFloatScope\n",
+      "requests": [
+        "/",
+        "/base.css"
+      ]
+    },
+    "chromium": {
+      "requests": [
+        "/",
+        "/base.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "81a6e486e6b0641e3d5f6642579d17febe68a86a21a81577126d3ccf6d1359b6",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "rgb_sha256": "e52366d241ee6fdfa5922ad1eee954f3e13630c448a47e4aae7d62e45935dbef"
+    },
+    "assets": {
+      "/": "9b3387fc9019643a23e819204307b3f3afdb1dc88a9d4e9d146ac4b7b6d67838",
+      "/base.css": "dbb7b69b0d53f27d90c94aa806f00617ac4c6d9b9f8ba61662923ae8148fcb66"
+    }
+  }
+}
