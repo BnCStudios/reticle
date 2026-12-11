@@ -1,0 +1,25 @@
+{
+  "scope": "Unchanged archived Three.js inputs. Exact CSS bytes authenticated before module/startup hold; no JS startup or page output.",
+  "renderer_sha256": "7754dd3bee791bd027a2c0916b8070d74a275df2c8bf4a54400179ce64bcf373",
+  "html_sha256": "022a3727ba58f70020ab9a48ac27d510e4881426f75db6d5838f044e1ed18430",
+  "css_sha256": "57bbd270f4befef0dc767537cd803c30cab549f84aac1bbe86c748520bdfc3fe",
+  "observed": {
+    "legacy": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "requests": [
+        "/examples/webgl_geometry_cube.html"
+      ],
+      "diag": "zig-styled-browser: UnsupportedExternalStylesheet\n"
+    },
+    "sealed": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "requests": [
+        "/examples/webgl_geometry_cube.html",
+        "/examples/main.css"
+      ],
+      "diag": "zig-styled-browser: UnboundScriptedStartup\n"
+    }
+  }
+}

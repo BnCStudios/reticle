@@ -13,6 +13,7 @@ const static_xhtml = @import("static_xhtml_page.zig");
 const intake = @import("intake");
 const layout = @import("layout");
 const ExteriorShadow = @import("exterior_shadow.zig");
+const capsule_paint_owner = @import("capsule_paint_owner.zig");
 const burin = @import("burin");
 const native_text = @import("trusted_text");
 const Instance = burin.instance.Instance;
@@ -399,6 +400,19 @@ const PaintInput = struct {
 };
 
 fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
+    return paintPreparedFrameObserved(allocator, page, options, generation, identities, fonts, null, output);
+}
+
+// Synchronous private verification hook; never retains Frame or event slices.
+// No external call may inject an owner witness into produced canvas output.
+const CapsuleReplay = struct {
+    expected: capsule_paint_owner.Identity,
+    query: capsule_paint_owner.Rect,
+    result: ?CapsuleWitness = null,
+};
+
+fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, output: *std.Io.Writer) !void {
+    if (capsule_replay) |replay| replay.result = null;
     const input = try PaintInput.borrow(page);
     try certifyDottedFrames(page, input.boxes, options);
     const clip = [4]f32{ 0, 0, float(options.width), float(options.height) };
@@ -909,6 +923,8 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     defer svg.deinit();
     if (fonts != null or decorated) {
         try writeNativePaintSvg(&svg.writer, allocator, options, canvas_color, instances.storage[0..instances.count], events.items, fonts);
+        if (capsule_replay) |replay| replay.result =
+            completedRootCapsule(events.items, instances.count, options, replay.expected, replay.query) catch null;
     } else {
         try burin.svg_export.writeSvg(&svg.writer, options.width, options.height, canvas_color, instances.storage[0..instances.count]);
     }
@@ -1108,6 +1124,49 @@ const PaintMaterial = union(enum) {
 };
 const PaintEvent = struct { before_rect: usize, material: PaintMaterial };
 
+const CapsuleWitness = struct {
+    event_index: usize,
+    before_rect: usize,
+    fill: capsule_paint_owner.Candidate,
+    viewport_clip: capsule_paint_owner.Rect,
+};
+
+// Call only from same-frame ordinary writer with both completed native
+// streams (not on a convenient prefix). This classifies the opaque fill
+// and its effective hard viewport clip; it does not attest overlap,
+// earlier reads or suffix effects, device SVG placement, or filter scope.
+fn completedRootCapsule(
+    placed: []const PaintEvent,
+    rect_count: usize,
+    options: layout.Options,
+    source: capsule_paint_owner.Identity,
+    query: capsule_paint_owner.Rect,
+) !CapsuleWitness {
+    const clip: capsule_paint_owner.Rect = .{
+        .l = 0, .t = 0,
+        .r = std.math.cast(i32, options.width) orelse return error.UnprovedCapsuleOwner,
+        .b = std.math.cast(i32, options.height) orelse return error.UnprovedCapsuleOwner,
+    };
+    var cursor: capsule_paint_owner.Cursor = .{};
+    var witness: ?CapsuleWitness = null;
+    for (placed, 0..) |event, i| {
+        try cursor.visit(event.before_rect, rect_count, switch (event.material) {
+            .open_group, .open_rounded_svg_group => .begin_group,
+            .close_group => .end_group,
+            .open_scroll_glyph_clip => .begin_clip,
+            .close_scroll_glyph_clip => .end_clip,
+            else => .none,
+        });
+        if (event.material != .rounded) continue;
+        const fill = event.material.rounded.capsule_candidate orelse continue;
+        if (!std.meta.eql(fill.source, source)) continue;
+        if (!cursor.root() or witness != null or !fill.covers(clip, query)) return error.UnprovedCapsuleOwner;
+        witness = .{ .event_index = i, .before_rect = event.before_rect, .fill = fill, .viewport_clip = clip };
+    }
+    if (!cursor.root()) return error.UnprovedCapsuleOwner;
+    return witness orelse error.UnprovedCapsuleOwner;
+}
+
 const max_paint_events = max_instances + 6 * layout.max_blocks;
 
 fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before_rect: usize, material: PaintMaterial) !void {
@@ -1239,7 +1298,14 @@ const RoundedContour = struct {
         return c.w > 0 and c.h > 0;
     }
 };
-const RoundedPaint = struct { outer: RoundedContour, inner: ?RoundedContour = null, color: [4]f32 };
+const RoundedPaint = struct {
+    outer: RoundedContour,
+    inner: ?RoundedContour = null,
+    color: [4]f32,
+    // Private metadata carried by the actual native background fill.
+    // No clip/source phase or full-paint authority from the emitter alone.
+    capsule_candidate: ?capsule_paint_owner.Candidate = null,
+};
 
 fn addRounded(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, contour: RoundedContour, hole: ?RoundedContour, color: [4]f32) !void {
     if (!contour.nonempty()) return;
@@ -1458,7 +1524,22 @@ fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Al
             try addRounded(events, allocator, index, contour, report_padding, edge.color);
             if (bg) |rgb| try addRounded(events, allocator, index, fill_contour, null, colorOf(rgb));
         }
-    } else if (bg) |rgb| try addRounded(events, allocator, index, fill_contour, null, colorOf(rgb));
+    } else if (bg) |rgb| {
+        const before_fill = events.items.len;
+        try addRounded(events, allocator, index, fill_contour, null, colorOf(rgb));
+        if (events.items.len == before_fill + 1) {
+            const placed = &events.items[before_fill].material.rounded;
+            var used_radii: [4][2]f64 = undefined;
+            for (placed.outer.radii, &used_radii) |r, *out| out.* = .{ r.x, r.y };
+            placed.capsule_candidate = capsule_paint_owner.Candidate.capture(
+                .{ .node = item.source_node, .box_id = box.id },
+                .{ placed.outer.x, placed.outer.y, placed.outer.w, placed.outer.h },
+                used_radii, placed.color,
+                item.opacity == 1 and item.background_clip == .border_box and !background_image and
+                    item.inset_shadow == null and placed.inner == null and box.continuations == null,
+            );
+        }
+    }
     return events.items.len != before;
 }
 
@@ -2771,5 +2852,65 @@ fn paintBorder(queue: *PaintQueue, box: layout.Rect, width: u32, options: layout
             .width = edge.width,
             .height = bottom - top,
         }, fill, id);
+    }
+}
+
+
+test "actual rounded owner from native HTML through finished ordinary writer" {
+    const a = std.testing.allocator;
+    const width = 120;
+    const height = 100;
+    const options: layout.Options = .{
+        .width = width, .height = height, .outer = 0, .padding = 0, .gap = 0,
+        .cell_width = 10, .line_height = 18,
+    };
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture };
+    const fixtures = [_]struct{ source: []const u8, witnessed: bool }{
+        .{ .source = "<!doctype html><style>body{margin:0}main{width:80px;height:40px;border-radius:20px;background:white}</style><main></main>", .witnessed = true },
+        .{ .source = "<!doctype html><style>body{margin:0}main{width:80px;height:40px;border-radius:20px;background:white;opacity:0.5}</style><main></main>", .witnessed = false },
+        .{ .source = "<!doctype html><style>body{margin:0}main{width:80px;height:40px;border-radius:18px;background:white}</style><main></main>", .witnessed = false },
+    };
+    const page = try a.create(intake.Frame);
+    defer a.destroy(page);
+    for (fixtures) |fixture| {
+        var normal: std.Io.Writer.Allocating = .init(a);
+        defer normal.deinit();
+        try snapshotWithPreferences(a,fixture.source,options,prefs,null,null,&normal.writer);
+        try std.testing.expect(std.mem.indexOf(u8,normal.written(),"rounded-box") != null);
+        page.* = .{};
+        try intake.buildWithPreferences(a,fixture.source,options,prefs,null,null,page);
+        if (page.canvas_color == null) page.canvas_color = .{ .r=255,.g=255,.b=255 };
+        page.fallback_text_color = cascade.systemRgb(.canvas_text,.light);
+        const input = try PaintInput.borrow(page);
+        var item: ?intake.StyledBox = null;
+        for (input.boxes) |box| if (box.geometry.rect.width == 80 and box.geometry.rect.height == 40) {
+            try std.testing.expect(item == null);
+            item = box;
+        };
+        const source = item orelse return error.MissingAuthoredCapsule;
+        const r = source.geometry.rect;
+        const x: i32 = @intCast(r.x);
+        const y: i32 = @intCast(r.y);
+        var probe: CapsuleReplay = .{
+            .expected = .{ .node = source.source_node, .box_id = source.geometry.id },
+            .query = .{ .l = x+16, .t = y+8, .r = x+64, .b = y+32 },
+        };
+        var queried: std.Io.Writer.Allocating = .init(a);
+        defer queried.deinit();
+        try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,&queried.writer);
+        try std.testing.expectEqualSlices(u8,normal.written(),queried.written());
+        std.debug.print("fixture expected={any} got={any} source={any} box={any}\n", .{ fixture.witnessed, probe.result != null, probe.expected, r });
+        try std.testing.expectEqual(fixture.witnessed,probe.result != null);
+        if (probe.result) |got| {
+            try std.testing.expectEqual(probe.expected,got.fill.source);
+            try std.testing.expectEqual(capsule_paint_owner.Rect{.l=x,.t=y,.r=x+80,.b=y+40},got.fill.contour);
+            try std.testing.expectEqual(capsule_paint_owner.Rect{.l=0,.t=0,.r=width,.b=height},got.viewport_clip);
+            probe.query.r += 200;
+            var over: std.Io.Writer.Allocating = .init(a);
+            defer over.deinit();
+            try paintPreparedFrameObserved(a,page,options,1,null,null,&probe,&over.writer);
+            try std.testing.expect(probe.result == null);
+            try std.testing.expectEqualSlices(u8,normal.written(),over.written());
+        }
     }
 }

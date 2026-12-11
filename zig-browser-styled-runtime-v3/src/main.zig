@@ -20,7 +20,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -712,30 +712,49 @@ fn runJourney(host: *JourneyHost, port: u16, path: []const u8) !void {
     }
 }
 
-/// A deliberately separate, single-sheet loopback event profile. Both
-/// resources are explicitly pinned; the origin is identity only.
+/// A deliberately separate, digest-pinned loopback event profile.
 fn runCapturedScripted(init: std.process.Init, port_raw: []const u8, path: []const u8, args: []const []const u8) !void {
-    if (args.len < 4 or (args.len - 4) % 3 != 0 or (args.len - 4) / 3 > 8)
-        return error.InvalidCapturedScriptedArguments;
-    const count = (args.len - 4) / 3;
-    const Activation = struct { generation: u32, id: []const u8 };
-    var activations: [8]Activation = undefined;
-    for (activations[0..count], 0..) |*action, i| {
-        const offset = 4 + 3 * i;
-        if (!std.mem.eql(u8, args[offset], "--activate")) return error.InvalidCapturedScriptedArguments;
-        action.* = .{
-            .generation = try number(u32, args[offset + 1], error.InvalidCapturedScriptedArguments),
-            .id = args[offset + 2],
-        };
-    }
+    if (args.len < 4 or (args.len - 4) % 3 != 0) return error.InvalidCapturedScriptedArguments;
     const port = try number(u16, port_raw, error.InvalidPort);
     const origin = try transport.CaptureOrigin.parse(args[0]);
     const html_sha = try captureScriptedSha(args[1]);
-    const href = args[2];
-    const css_sha = try captureScriptedSha(args[3]);
-    var canonical_buffer: [513]u8 = undefined;
-    const route = try transport.capturedStylesheetPath(path, origin, href, &canonical_buffer);
-    if (std.mem.eql(u8, path, route)) return error.InvalidCapturedScriptedArguments;
+    var sheets: [scripted.max_sealed_stylesheets]scripted.SealedStylesheet.Entry = undefined;
+    sheets[0] = .{ .href = args[2], .sha256 = try captureScriptedSha(args[3]), .bytes = &.{} };
+    var sheet_count: usize = 1;
+    const Activation = struct { generation: u32, id: []const u8 };
+    var activations: [8]Activation = undefined;
+    var activation_count: usize = 0;
+    var offset: usize = 4;
+    while (offset < args.len) : (offset += 3) {
+        const flag = args[offset];
+        if (std.mem.eql(u8, flag, "--stylesheet")) {
+            if (activation_count != 0 or sheet_count == sheets.len) return error.InvalidCapturedScriptedArguments;
+            sheets[sheet_count] = .{
+                .href = args[offset + 1],
+                .sha256 = try captureScriptedSha(args[offset + 2]),
+                .bytes = &.{},
+            };
+            sheet_count += 1;
+        } else if (std.mem.eql(u8, flag, "--activate")) {
+            if (activation_count == activations.len) return error.InvalidCapturedScriptedArguments;
+            activations[activation_count] = .{
+                .generation = try number(u32, args[offset + 1], error.InvalidCapturedScriptedArguments),
+                .id = args[offset + 2],
+            };
+            activation_count += 1;
+        } else return error.InvalidCapturedScriptedArguments;
+    }
+
+    var canonical_buffers: [scripted.max_sealed_stylesheets][513]u8 = undefined;
+    var canonical_routes: [scripted.max_sealed_stylesheets][]const u8 = undefined;
+    for (sheets[0..sheet_count], 0..) |sheet, i| {
+        const route = try transport.capturedStylesheetPath(path, origin, sheet.href, &canonical_buffers[i]);
+        if (std.mem.eql(u8, path, route)) return error.InvalidCapturedScriptedArguments;
+        for (canonical_routes[0..i]) |prior| {
+            if (std.mem.eql(u8, prior, route)) return error.InvalidCapturedScriptedArguments;
+        }
+        canonical_routes[i] = route;
+    }
 
     const html_buf = try init.gpa.alloc(u8, paint.document_byte_limit);
     defer init.gpa.free(html_buf);
@@ -746,12 +765,21 @@ fn runCapturedScripted(init: std.process.Init, port_raw: []const u8, path: []con
     if (!std.mem.eql(u8, &actual, &html_sha)) return error.StylesheetIntegrityMismatch;
     const css_buf = try init.gpa.alloc(u8, scripted.max_sealed_stylesheet_bytes);
     defer init.gpa.free(css_buf);
-    const css = try transport.fetchCapturedStylesheetAt(init.io, port, path, origin, href, css_buf);
-    const sealed = try scripted.SealedStylesheet.init(init.gpa, html_sha, href, css_sha, css);
+    var used: usize = 0;
+    for (sheets[0..sheet_count]) |*sheet| {
+        if (used == css_buf.len) return error.StylesheetLimit;
+        const body = try transport.fetchCapturedStylesheetAt(init.io, port, path, origin, sheet.href, css_buf[used..]);
+        if (body.len == 0) return error.StylesheetLimit;
+        std.crypto.hash.sha2.Sha256.hash(body, &actual, .{});
+        if (!std.mem.eql(u8, &actual, &sheet.sha256)) return error.StylesheetIntegrityMismatch;
+        sheet.bytes = body;
+        used += body.len;
+    }
+    const sealed = try scripted.SealedStylesheet.initMany(init.gpa, html_sha, sheets[0..sheet_count]);
     defer sealed.deinit();
     var page = try scripted.Page.initWithStyles(init.gpa, captured.body, &sealed);
     defer page.deinit();
-    for (activations[0..count]) |action| try page.activate(action.generation, action.id);
+    for (activations[0..activation_count]) |action| try page.activate(action.generation, action.id);
 
     var snapshot: std.Io.Writer.Allocating = .init(init.gpa);
     defer snapshot.deinit();

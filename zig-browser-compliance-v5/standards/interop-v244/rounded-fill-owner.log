@@ -1,0 +1,6 @@
+1/1 frame.test.actual rounded owner from native HTML through finished ordinary writer...fixture expected=true got=true source=.{ .node = 2, .box_id = 2 } box=.{ .x = 0, .y = 0, .width = 80, .height = 40 }
+fixture expected=false got=false source=.{ .node = 2, .box_id = 2 } box=.{ .x = 0, .y = 0, .width = 80, .height = 40 }
+fixture expected=false got=false source=.{ .node = 2, .box_id = 2 } box=.{ .x = 0, .y = 0, .width = 80, .height = 40 }
+OK
+All 1 tests passed.
+63M	/tmp/vercel243-emitter-live/cache.7SNxDZH9
