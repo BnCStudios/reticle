@@ -684,6 +684,7 @@ const Attrs = struct {
     rel: ?[]const u8 = null,
     href: ?[]const u8 = null,
     duplicate_href: bool = false,
+    duplicate_heading_metadata: bool = false,
     title: ?[]const u8 = null,
     integrity: ?[]const u8 = null,
     crossorigin: ?[]const u8 = null,
@@ -777,6 +778,7 @@ fn opening(source: []const u8, name: []const u8, sink: ?*AttributeBuffer) !Openi
     // DOM element name slices borrow directly from the original document.
     var i = @intFromPtr(name.ptr) - @intFromPtr(source.ptr) + name.len;
     var attrs: Attrs = .{};
+    var saw_target = false;
     const attr_start = if (sink) |buffer| buffer.used else 0;
     while (i < source.len) {
         if (whitespace(source[i]) or (source[i] == '/' and i + 1 < source.len and source[i + 1] == '>')) {
@@ -821,6 +823,11 @@ fn opening(source: []const u8, name: []const u8, sink: ?*AttributeBuffer) !Openi
         if (dom.eq(key, "hidden")) attrs.hidden = true;
         if (dom.eq(key, "disabled")) attrs.disabled = true;
         if (dom.eq(key, "href") and attrs.href != null) attrs.duplicate_href = true;
+        if (dom.eq(key, "rel") and attrs.rel != null) attrs.duplicate_heading_metadata = true;
+        if (dom.eq(key, "target")) {
+            attrs.duplicate_heading_metadata = attrs.duplicate_heading_metadata or saw_target;
+            saw_target = true;
+        }
         const slots = .{
             .{ "id", &attrs.id },                   .{ "class", &attrs.classes },                 .{ "style", &attrs.style },
             .{ "media", &attrs.media },             .{ "type", &attrs.kind },                     .{ "rel", &attrs.rel },
@@ -898,12 +905,18 @@ pub const TreeAttrs = struct {
 fn parsedAttrs(item: TreeAttrs, buffer: *AttributeBuffer) !Attrs {
     const start = buffer.used;
     var out: Attrs = .{};
+    var saw_target = false;
     for (item.attributes) |attr| {
         if (item.hidden_override == false and dom.eq(attr.name, "hidden")) continue;
         try buffer.append(start, attr.name, attr.value);
         if (dom.eq(attr.name, "hidden")) out.hidden = true;
         if (dom.eq(attr.name, "disabled")) out.disabled = true;
         if (dom.eq(attr.name, "href") and out.href != null) out.duplicate_href = true;
+        if (dom.eq(attr.name, "rel") and out.rel != null) out.duplicate_heading_metadata = true;
+        if (dom.eq(attr.name, "target")) {
+            out.duplicate_heading_metadata = out.duplicate_heading_metadata or saw_target;
+            saw_target = true;
+        }
         const fields = .{
             .{ "id", &out.id },                   .{ "class", &out.classes },                 .{ "style", &out.style },
             .{ "media", &out.media },             .{ "type", &out.kind },                     .{ "rel", &out.rel },
@@ -8522,16 +8535,18 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style.direction == .rtl or style.visibility == .hidden or
                             (style.vertical_align orelse .baseline) != .baseline)
                             return error.UnsupportedOrderedGridHeading;
-                        for (element.attributes) |attribute| switch (anchor) {
-                            true => if (!dom.eq(attribute.name, "href") and !dom.eq(attribute.name, "id") and
-                                !dom.eq(attribute.name, "class") and !std.ascii.startsWithIgnoreCase(attribute.name, "data-"))
-                                return error.UnsupportedOrderedGridHeading,
-                            false => if (!dom.eq(attribute.name, "id") and !dom.eq(attribute.name, "class"))
-                                return error.UnsupportedOrderedGridHeading,
+                        var metadata: @import("fixed_heading_link.zig").Policy = .{
+                            .profile_inert = columnHeadingInteractionProfile(fixed_stock_interaction, prefs.navigation_links, options.scroll_y),
                         };
+                        for (element.attributes) |attribute| {
+                            if (dom.eq(attribute.name, "id") or dom.eq(attribute.name, "class")) continue;
+                            if (anchor and (dom.eq(attribute.name, "href") or std.ascii.startsWithIgnoreCase(attribute.name, "data-"))) continue;
+                            if (!anchor or !metadata.note(attribute.name, attribute.value))
+                                return error.UnsupportedOrderedGridHeading;
+                        }
                         if (anchor) {
                             const href = node_attrs.href orelse return error.UnsupportedOrderedGridHeading;
-                            if (href.len == 0 or node_attrs.duplicate_href or
+                            if (href.len == 0 or node_attrs.duplicate_href or node_attrs.duplicate_heading_metadata or !metadata.finish(href) or
                                 (style.display != null and style.display != .inline_box) or
                                 generated.after == null or !inklessColumnHeadingOverlay(generated.after.?) or
                                 state.positioned_parent != h.flow_parent or style.color == null)

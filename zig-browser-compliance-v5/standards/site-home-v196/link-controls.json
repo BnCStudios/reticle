@@ -1,0 +1,1494 @@
+{
+  "absent": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 4394,
+    "actions": 0,
+    "overlay_rects": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"220\"/></clipPath>",
+      "<rect width=\"1280\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect x=\"18.000\" y=\"0.000000\" width=\"1244.000\" height=\"169.187500\" fill=\"#eeeeee\"/>",
+      "<rect x=\"18.000\" y=\"100.000000\" width=\"616.000\" height=\"35.187500\" fill=\"#eeeeee\"/>",
+      "<rect x=\"18.000\" y=\"0.000\" width=\"616.000\" height=\"100.000\" fill=\"#116699\"/>",
+      "<rect x=\"18.000\" y=\"139.187500\" width=\"616.000\" height=\"30.000000\" fill=\"#332288\"/>",
+      "<rect x=\"18.000\" y=\"169.187500\" width=\"1244.000\" height=\"12.000000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"18.000\" y=\"169.187500\" width=\"1244.000\" height=\"12.000000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      18,
+      105,
+      1262,
+      182
+    ],
+    "rgb_delta_pixels": 4032
+  },
+  "original": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 4394,
+    "actions": 0,
+    "overlay_rects": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"220\"/></clipPath>",
+      "<rect width=\"1280\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect x=\"18.000\" y=\"0.000000\" width=\"1244.000\" height=\"169.187500\" fill=\"#eeeeee\"/>",
+      "<rect x=\"18.000\" y=\"100.000000\" width=\"616.000\" height=\"35.187500\" fill=\"#eeeeee\"/>",
+      "<rect x=\"18.000\" y=\"0.000\" width=\"616.000\" height=\"100.000\" fill=\"#116699\"/>",
+      "<rect x=\"18.000\" y=\"139.187500\" width=\"616.000\" height=\"30.000000\" fill=\"#332288\"/>",
+      "<rect x=\"18.000\" y=\"169.187500\" width=\"1244.000\" height=\"12.000000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"18.000\" y=\"169.187500\" width=\"1244.000\" height=\"12.000000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      18,
+      105,
+      1262,
+      182
+    ],
+    "rgb_delta_pixels": 4032
+  },
+  "permuted": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 4394,
+    "actions": 0,
+    "overlay_rects": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1280\" height=\"220\"/></clipPath>",
+      "<rect width=\"1280\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect x=\"18.000\" y=\"0.000000\" width=\"1244.000\" height=\"169.187500\" fill=\"#eeeeee\"/>",
+      "<rect x=\"18.000\" y=\"100.000000\" width=\"616.000\" height=\"35.187500\" fill=\"#eeeeee\"/>",
+      "<rect x=\"18.000\" y=\"0.000\" width=\"616.000\" height=\"100.000\" fill=\"#116699\"/>",
+      "<rect x=\"18.000\" y=\"139.187500\" width=\"616.000\" height=\"30.000000\" fill=\"#332288\"/>",
+      "<rect x=\"18.000\" y=\"169.187500\" width=\"1244.000\" height=\"12.000000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"18.000\" y=\"169.187500\" width=\"1244.000\" height=\"12.000000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      18,
+      105,
+      1262,
+      182
+    ],
+    "rgb_delta_pixels": 4032
+  },
+  "fractional": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39456,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39456,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39456,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39456,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39456,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39456,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79680,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "32f58b8659a74dce35f9ca3fc29e1272457d53b793fe4af6cd4c721d360a36e3",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 4394,
+    "actions": 0,
+    "overlay_rects": 0,
+    "boxes": [
+      "<defs><clipPath id=\"viewport\"><rect width=\"1281\" height=\"220\"/></clipPath>",
+      "<rect width=\"1281\" height=\"220\" fill=\"#ffffff\"/>",
+      "<rect x=\"18.000\" y=\"0.000000\" width=\"1245.000\" height=\"169.187500\" fill=\"#eeeeee\"/>",
+      "<rect x=\"18.000\" y=\"100.000000\" width=\"617.000\" height=\"35.187500\" fill=\"#eeeeee\"/>",
+      "<rect x=\"18.000\" y=\"0.000\" width=\"617.000\" height=\"100.000\" fill=\"#116699\"/>",
+      "<rect x=\"18.000\" y=\"139.187500\" width=\"617.000\" height=\"30.000000\" fill=\"#332288\"/>",
+      "<rect x=\"18.000\" y=\"169.187500\" width=\"1245.000\" height=\"12.000000\" fill=\"#ff0000\"/>"
+    ],
+    "red": [
+      "<rect x=\"18.000\" y=\"169.187500\" width=\"1245.000\" height=\"12.000000\" fill=\"#ff0000\"/>"
+    ],
+    "drawn_text": [],
+    "rgb_delta_bbox": [
+      18,
+      105,
+      1263,
+      182
+    ],
+    "rgb_delta_pixels": 4035
+  },
+  "only-target": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "only-rel": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "opener": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "duplicate-token": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "duplicate-target": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "duplicate-rel": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "unknown-target": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "download": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "ping": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "focus": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "005bcf844dbb21d685576a0bed10d266cefa8bbfcea21655905e23372f1b21ba",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexContainer\n",
+    "native_stdout_bytes": 0
+  },
+  "attribute-paint": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "0fa226faada1fe215db14e70194f29d2e2ea310543ef885d4bc1b337a88be334",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 13 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "span-pair": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "frag-url": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  },
+  "nonhttps": {
+    "chromium": [
+      [
+        "tile",
+        [
+          1152,
+          0,
+          39424,
+          10828
+        ],
+        4
+      ],
+      [
+        "h3",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        4
+      ],
+      [
+        "a",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        2
+      ],
+      [
+        "span",
+        [
+          1152,
+          6400,
+          39424,
+          2252
+        ],
+        1
+      ],
+      [
+        "picture",
+        [
+          1152,
+          0,
+          39424,
+          6400
+        ],
+        0
+      ],
+      [
+        "summary",
+        [
+          1152,
+          8908,
+          39424,
+          1920
+        ],
+        0
+      ],
+      [
+        "next",
+        [
+          1152,
+          10828,
+          79616,
+          768
+        ],
+        0
+      ]
+    ],
+    "png_sha256": "e924ca6190ccebddddad5bfce76315cc91980a9229a8f2cef722e2e4159aa6c1",
+    "native_return": 1,
+    "native_err": "CSS capture fonts enrolled: 2 of 2 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedOrderedGridHeading\nCSS admission progress: 12 rules admitted (1 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrderedGridHeading\n",
+    "native_stdout_bytes": 0
+  }
+}
