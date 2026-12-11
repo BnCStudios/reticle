@@ -92,6 +92,13 @@ pub fn build(b: *std.Build) void {
         .target = b.graph.host,
         .optimize = .ReleaseSafe,
     }));
+    // This is the real HTML CLI, whose parser observation modes import js_vm.
+    // Keep the module graph consistent with the HTML-oracle package build.
+    fragment_cli.root_module.addImport("js_vm", b.createModule(.{
+        .root_source_file = b.path("../zig-browser-js-core-v4/src/vm.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }));
     const fragments_gate = b.addSystemCommand(&.{
         python,     "-B",                                   "../zig-browser-compliance-v5/standards/wide_html_fragments_v16.py",
         "--source", wpt_git,                                "--source-files",

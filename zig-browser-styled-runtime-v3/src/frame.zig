@@ -4,6 +4,7 @@ const svg_viewport_geometry = @import("svg_viewport_geometry.zig");
 const backdrop_witness = @import("backdrop_witness.zig");
 const uniform_backdrop = @import("uniform_backdrop.zig");
 const conic_png = @import("conic_png.zig");
+const native_integral_mask_paint = @import("native_integral_mask_paint.zig");
 const wide_gamut_tile = @import("wide_gamut_tile.zig");
 const dashed_border = @import("dashed_border.zig");
 const dotted_fit = @import("dotted_fit.zig");
@@ -2769,31 +2770,13 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll(b64);
                     try w.writeAll("\"/>\n");
                 },
-                .integral_svg_mask => |mask| {
-                    if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1 or !mask.ownsOrderedSources())
-                        return error.UnprovedIntegralSvgMask;
-                    const backdrop: [3]u8 = .{
-                        @intFromFloat(@round(canvas[0] * 255)), @intFromFloat(@round(canvas[1] * 255)), @intFromFloat(@round(canvas[2] * 255)),
-                    };
-                    const tile = try intake.SvgIntegralMask.render(.{
-                        .scope = .{ .matched_unique_local_resource = true, .integral_unit_host_identity = true, .user_space_units_on_mask_and_contents = true, .rectangular_hidden_overflow = true, .plain_srgb_opaque_white_consumer_over_opaque_canvas = true },
-                        .mode = mask.mode,
-                        .host_origin = mask.host_origin,
-                        .viewport_width = std.math.cast(u16, options.width) orelse return error.UnprovedIntegralSvgMask,
-                        .viewport_height = std.math.cast(u16, options.height) orelse return error.UnprovedIntegralSvgMask,
-                        .canvas = backdrop,
-                        .mask_region = mask.mask_region,
-                        .target = mask.target,
-                        .shapes_in_paint_order = mask.shapes[0..mask.count],
-                    });
-                    const png = try conic_png.encodePeelRgb(allocator, &tile.pixels, 24, 24);
-                    defer allocator.free(png);
-                    const enc = std.base64.standard.Encoder;
-                    const b64 = try allocator.alloc(u8, enc.calcSize(png.len));
-                    defer allocator.free(b64);
-                    _ = enc.encode(b64, png);
-                    try w.print("<image data-kind=\"native-integral-svg-mask\" x=\"{d}\" y=\"{d}\" width=\"24\" height=\"24\" href=\"data:image/png;base64,{s}\"/>\n", .{ tile.origin.x, tile.origin.y, b64 });
-                },
+                .integral_svg_mask => |mask| try native_integral_mask_paint.write(w, allocator, mask, canvas, .{
+                    .in_group = in_group,
+                    .rect_count = rects.len,
+                    .placed_count = placed.len,
+                    .viewport_width = options.width,
+                    .viewport_height = options.height,
+                }),
                 .svg_rect2 => |scope| {
                     if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1) return error.UnprovedSvgRectScope;
                     const backdrop: [3]u8 = .{ @intFromFloat(@round(canvas[0] * 255)), @intFromFloat(@round(canvas[1] * 255)), @intFromFloat(@round(canvas[2] * 255)) };

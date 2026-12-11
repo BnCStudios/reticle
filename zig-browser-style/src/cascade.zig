@@ -1,4 +1,7 @@
 const std = @import("std");
+const FontShorthandModule = @import("font_shorthand.zig");
+const FontShorthand = FontShorthandModule.FontShorthand;
+const fontBoundaryError = FontShorthandModule.fontBoundaryError;
 const vars = @import("variables.zig");
 pub const RegisteredProperties = vars.registered;
 pub const customName = vars.isName;
@@ -6020,128 +6023,6 @@ fn computeLineHeightMinimum(units: f64, bases: FontBases) ParseError!Height {
     // unsupported fractional or font-metric-dependent minima disappear.
     return computedLength("min_height", .{ .unit = .px, .magnitude = units * leading.px }, bases);
 }
-
-fn fontBoundaryError(err: FontFamily.Error) ParseError {
-    return switch (err) {
-        error.FontFamilyLimit => error.ComputedFontFamilyLimit,
-        error.InvalidSyntax => error.InvalidSyntax,
-        error.UnsupportedSyntax => error.UnsupportedValue,
-    };
-}
-
-// Only font subproperties that the certified renderer models are admitted.
-// The parser validates every component before taking any cascade slot.
-const FontShorthand = struct {
-    size: []const u8,
-    weight: []const u8 = "normal",
-    leading: []const u8 = "normal",
-    family: []const u8,
-    wide: ?[]const u8 = null,
-
-    const Cursor = struct {
-        source: []const u8,
-        cursor: usize = 0,
-
-        fn trivia(self: *Cursor) ParseError!void {
-            while (self.cursor < self.source.len) {
-                if (std.mem.indexOfScalar(u8, " \t\r\n\x0c", self.source[self.cursor]) != null) {
-                    self.cursor += 1;
-                } else if (std.mem.startsWith(u8, self.source[self.cursor..], "/*")) {
-                    self.cursor = (std.mem.indexOfPos(u8, self.source, self.cursor + 2, "*/") orelse return error.InvalidSyntax) + 2;
-                } else return;
-            }
-        }
-
-        fn next(self: *Cursor) ParseError!?[]const u8 {
-            try self.trivia();
-            if (self.cursor == self.source.len) return null;
-            const start = self.cursor;
-            if (self.source[self.cursor] == '/') {
-                self.cursor += 1;
-                return self.source[start..self.cursor];
-            }
-            var depth: usize = 0;
-            while (self.cursor < self.source.len) : (self.cursor += 1) {
-                const ch = self.source[self.cursor];
-                if (depth == 0 and (std.mem.indexOfScalar(u8, " \t\r\n\x0c/", ch) != null)) break;
-                if (std.mem.startsWith(u8, self.source[self.cursor..], "/*")) {
-                    if (depth == 0) break;
-                    self.cursor = (std.mem.indexOfPos(u8, self.source, self.cursor + 2, "*/") orelse return error.InvalidSyntax) + 1;
-                    continue;
-                }
-                switch (ch) {
-                    '(' => {
-                        if (depth == 12) return error.ComputedLengthLimit;
-                        depth += 1;
-                    },
-                    ')' => {
-                        if (depth == 0) return error.InvalidSyntax;
-                        depth -= 1;
-                    },
-                    '\\', '"', '\'' => return error.UnsupportedValue,
-                    else => {},
-                }
-            }
-            if (depth != 0 or self.cursor == start) return error.InvalidSyntax;
-            return self.source[start..self.cursor];
-        }
-    };
-
-    fn exactWord(token: []const u8, options: []const u8) bool {
-        var it = std.mem.tokenizeScalar(u8, options, ' ');
-        while (it.next()) |item| if (std.ascii.eqlIgnoreCase(item, token)) return true;
-        return false;
-    }
-
-    fn parse(raw: []const u8) ParseError!FontShorthand {
-        if (raw.len > FontFamily.max_source_bytes) return error.ComputedFontFamilyLimit;
-        var parser: Cursor = .{ .source = raw };
-        var tok = (try parser.next()) orelse return error.InvalidSyntax;
-        if (exactWord(tok, "inherit initial unset revert revert-layer")) {
-            try parser.trivia();
-            if (parser.cursor != raw.len) return error.InvalidSyntax;
-            return .{ .size = tok, .family = tok, .weight = tok, .leading = tok, .wide = tok };
-        }
-        var normal_count: usize = 0;
-        var weight: ?[]const u8 = null;
-        while (true) {
-            if (exactWord(tok, "normal")) {
-                normal_count += 1;
-                if (normal_count > (if (weight != null) @as(usize, 3) else 4)) return error.InvalidSyntax;
-            } else if (exactWord(tok, "italic oblique small-caps ultra-condensed extra-condensed condensed semi-condensed semi-expanded expanded extra-expanded ultra-expanded caption icon menu message-box small-caption status-bar")) {
-                return error.UnsupportedValue;
-            } else if (!exactWord(tok, "medium") and !std.mem.endsWith(u8, tok, "%")) {
-                if (TextStyle.parseWeight(tok)) |parsed| {
-                    if (parsed != .value or weight != null or normal_count > 3) return error.InvalidSyntax;
-                    weight = tok;
-                } else |_| break;
-            } else break;
-            tok = (try parser.next()) orelse return error.InvalidSyntax;
-        }
-        const size = tok;
-        if (!exactWord(size, "medium")) _ = font.parseFontSize(size) catch |err| switch (err) {
-            error.InvalidSyntax => return error.InvalidSyntax,
-            error.ExpressionLimit => return error.ComputedLengthLimit,
-            else => return error.UnsupportedValue,
-        };
-        try parser.trivia();
-        var leading: []const u8 = "normal";
-        if (parser.cursor < raw.len and raw[parser.cursor] == '/') {
-            parser.cursor += 1;
-            leading = (try parser.next()) orelse return error.InvalidSyntax;
-            _ = LineHeight.parse(leading) catch |err| switch (err) {
-                error.InvalidSyntax => return error.InvalidSyntax,
-                error.LineHeightLimit => return error.ComputedLineHeightLimit,
-                else => return error.UnsupportedValue,
-            };
-        }
-        try parser.trivia();
-        const family = raw[parser.cursor..];
-        const checked = FontFamily.parse(family) catch |err| return fontBoundaryError(err);
-        if (checked != .stack) return error.InvalidSyntax;
-        return .{ .size = size, .weight = weight orelse "normal", .leading = leading, .family = family };
-    }
-};
 
 fn putFontShorthand(declarations: *Declarations, raw: []const u8, important: bool) ParseError!void {
     const shorthand = FontShorthand.parse(raw) catch |err| switch (err) {

@@ -18,7 +18,12 @@ pub fn build(b: *std.Build) void {
         .optimize = .ReleaseSafe,
     });
     const probe = b.addObject(.{ .name = "layout-boundary-proof", .root_module = verify });
-    const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("layout.zig"), b.path("freestanding.zig") }, .check = true });
+    const fmt = b.addFmt(.{
+        .paths = &.{b.path(".")},
+        .exclude_paths = &.{ b.path(".zig-cache"), b.path("zig-out") },
+        .check = true,
+    });
+    b.step("audit-format", "Check formatting across the layout package").dependOn(&fmt.step);
     const boundaries = b.step("audit-boundaries", "Check formatting and compile without an OS");
     boundaries.dependOn(&fmt.step);
     boundaries.dependOn(&probe.step);

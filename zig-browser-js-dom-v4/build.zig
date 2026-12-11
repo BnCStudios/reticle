@@ -18,12 +18,24 @@ pub fn build(b: *std.Build) void {
     core.addImport("intake", intake);
     core.addImport("vm", vm);
     core.addImport("events", events);
-    const cli = b.addExecutable(.{ .name = "zig-js-page", .root_module = b.createModule(.{ .root_source_file = b.path("src/cli.zig"), .target = target, .optimize = optimize }) });
+    const self_hosted = b.option(bool, "self-hosted-native", "Use Zig's self-hosted backend for native CLI and test builds") orelse false;
+    const backend: ?bool = if (self_hosted) false else null;
+    const cli = b.addExecutable(.{
+        .name = "zig-js-page",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/cli.zig"),
+            .target = target,
+            .optimize = optimize,
+            .strip = if (self_hosted) true else null,
+        }),
+        .use_llvm = backend,
+        .use_lld = backend,
+    });
     cli.root_module.addImport("page", core);
     b.installArtifact(cli);
     const cli_tests = b.addSystemCommand(&.{ "python3", "-B", "test/test_cli.py" });
     cli_tests.addArtifactArg(cli);
-    const native = b.addRunArtifact(b.addTest(.{ .root_module = core }));
+    const native = b.addRunArtifact(b.addTest(.{ .root_module = core, .use_llvm = backend, .use_lld = backend }));
     const fmt = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build.zig") }, .check = true });
     const audit = b.step("audit", "Run native and actual CLI tests");
     audit.dependOn(&fmt.step);

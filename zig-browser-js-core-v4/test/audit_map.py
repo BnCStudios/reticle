@@ -2,7 +2,7 @@
 from pathlib import Path
 
 TARGETS = {"bigint.zig":"test-bigint", "vm.zig":"test-js-core",
-           "cli.zig":"test-js-core", "freestanding.zig":"audit"}
+           "cli.zig":"test-js-core", "freestanding.zig":"audit", "number_text.zig":"test-number-text"}
 for path in sorted(Path("src").glob("*.zig")):
     lines = path.read_text().splitlines()
     tests = sum(line.startswith("test ") for line in lines)

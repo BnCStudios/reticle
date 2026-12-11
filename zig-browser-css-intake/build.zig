@@ -17,20 +17,48 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const module = core(b, target, optimize);
-    const cli = b.addExecutable(.{ .name = "zig-css-intake", .root_module = b.createModule(.{
+    const self_hosted = b.option(bool, "self-hosted-native", "Use Zig's self-hosted backend for native CLI and test builds") orelse false;
+    const backend: ?bool = if (self_hosted) false else null;
+    const cli_root = b.createModule(.{
         .root_source_file = b.path("src/cli.zig"),
         .target = target,
         .optimize = optimize,
-    }) });
+        .strip = if (self_hosted) true else null,
+    });
+    const cli = b.addExecutable(.{
+        .name = "zig-css-intake",
+        .root_module = cli_root,
+        .use_llvm = backend,
+        .use_lld = backend,
+    });
     cli.root_module.addImport("intake", module);
     b.installArtifact(cli);
-    const native = b.addRunArtifact(b.addTest(.{ .root_module = module }));
+    const native = b.addRunArtifact(b.addTest(.{ .root_module = module, .use_llvm = backend, .use_lld = backend }));
     const cli_tests = b.addSystemCommand(&.{ "python3", "test/test_cli.py" });
     cli_tests.setCwd(b.path("."));
     cli_tests.addArtifactArg(cli);
     const test_step = b.step("test", "Test real HTML to computed style to layout and JSON");
     test_step.dependOn(&native.step);
     test_step.dependOn(&cli_tests.step);
+    const picture_attributes = b.createModule(.{
+        .root_source_file = b.path("src/picture_source_attributes.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    picture_attributes.addImport("cascade", module.import_table.get("cascade").?);
+    const test_picture_attributes = b.step("test-picture-source-attributes", "Verify ordered picture source admission");
+    test_picture_attributes.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = picture_attributes })).step);
+    test_step.dependOn(test_picture_attributes);
+    const svg_source = b.createModule(.{
+        .root_source_file = b.path("src/svg_source_admission.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    svg_source.addImport("cascade", module.import_table.get("cascade").?);
+    svg_source.addImport("dom", module.import_table.get("dom").?);
+    const test_svg_source = b.step("test-svg-source-admission", "Verify static SVG source predicates");
+    test_svg_source.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = svg_source })).step);
+    test_step.dependOn(test_svg_source);
     const check = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build.zig") }, .check = true });
     const audit = b.step("audit", "Run the tests and require clean formatting");
     audit.dependOn(test_step);

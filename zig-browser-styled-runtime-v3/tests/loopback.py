@@ -12,6 +12,11 @@ import unittest
 import xml.etree.ElementTree as ET
 
 CLI = Path(sys.argv.pop(1)).resolve()
+CONFIRM_FIXTURE = Path(__file__).resolve().parents[2] / "zig-browser-js-dom-v4/fixtures/confirm.html"
+if len(sys.argv) > 1 and sys.argv[1] == "--confirm-fixture":
+    CONFIRM_FIXTURE = Path(sys.argv[2])
+    del sys.argv[1:3]
+
 NS = "{http://www.w3.org/2000/svg}"
 RECT = ("x", "y", "width", "height")
 PAGE = b"""<style>.hide{display:none}.ready{color:#123456}</style>
@@ -313,8 +318,9 @@ button{color:#220000}.pick{color:#330000}#one{color:#440000}
             ("expanded distinct and ordered duplicate", [*routes[:23], routes[0]], routes[:23], True,
              [*routes[:23], routes[0]], None),
             ("expanded exact bound", routes[:32], routes[:32], True, routes[:32], None),
-            ("certified capture admits beyond legacy compiled rule cap", routes[:32], routes[:32], True, routes[:32], None),
-            ("certified capture still enforces aggregate rule cap", routes[:32], routes[:32], True, routes[:32], b"RuleLimit"),
+            ("managed capture exceeds legacy 256-rule cap", routes[:32], routes[:32], True, routes[:32], None),
+            ("managed capture accepts the exact aggregate rule cap", routes[:32], routes[:32], True, routes[:32], None),
+            ("managed capture rejects the next aggregate rule", routes[:32], routes[:32], True, routes[:32], b"RuleLimit"),
             ("expanded identity bound", routes, routes, True, (), b"InvalidCaptureStylesheetRoute"),
             ("expanded occurrence bound", [routes[0]] * 33, routes[:1], True,
              routes[:1] * 32, b"StylesheetLimit"),
@@ -329,13 +335,24 @@ button{color:#220000}.pick{color:#330000}#one{color:#440000}
                     live_responses = {**responses, **{
                         route:(200, "text/css", b"/* empty sheet */") for route in routes[29:32]
                     }}
-                if name == "certified capture still enforces aggregate rule cap":
-                    # Transport remains within its byte/identity bounds, but
-                    # 32 sheets × 9 matching rules exceed the 256-rule compiler cap.
+                if name == "managed capture exceeds legacy 256-rule cap":
                     live_responses = {
                         route: (status, mime, body * 9)
                         for route, (status, mime, body) in responses.items()
                     }
+                elif name in ("managed capture accepts the exact aggregate rule cap",
+                            "managed capture rejects the next aggregate rule"):
+                    # Unauthenticated, managed fixed capture has a 512-rule
+                    # aggregate cap: 2 inline rules + 30*16 + 2*15 linked.
+                    # The negative case adds one linked rule with identical
+                    # route/occurrence counts, well below transport byte limits.
+                    live_responses = {}
+                    for i, route in enumerate(routes[:32]):
+                        status, mime, body = responses[route]
+                        count = 16 if i < 30 else 15
+                        if i == 31 and error is not None:
+                            count += 1
+                        live_responses[route] = status, mime, body * count
                 response, req = exchange_assets(markup(hrefs), live_responses, args(names, expanded))
                 if error in (b"InvalidCaptureStylesheetIdentity", b"InvalidCaptureStylesheetRoute"):
                     self.assertEqual(req, [])
@@ -617,7 +634,7 @@ button{color:#220000}.pick{color:#330000}#one{color:#440000}
         self.assertNotIn("#123456", [x.get("fill") for x in glyphs])
 
     def test_native_script_from_live_http_revises_actual_burin_frame(self):
-        source = (Path(__file__).resolve().parents[2] / "zig-browser-js-dom-v4/fixtures/confirm.html").read_bytes()
+        source = CONFIRM_FIXTURE.read_bytes()
         code, before, err = exchange(source, args=("--scripted",))
         self.assertEqual((code, err), (0, b""))
         code, after, err = exchange(source, args=("--activate", "1", "confirm"))

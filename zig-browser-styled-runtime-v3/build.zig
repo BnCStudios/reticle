@@ -73,47 +73,72 @@ pub fn build(b: *std.Build) void {
     inline for (.{ "dom", "cascade", "layout" }) |name|
         stable.addImport(name, intake.import_table.get(name).?);
 
-    const root = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
+    const self_hosted_cli = b.option(bool, "self-hosted-cli", "Use the Zig self-hosted backend for the CLI") orelse false;
+    const root = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (self_hosted_cli) true else null,
+    });
     root.addImport("transport", transport);
     root.addImport("browser_tree", tree);
     root.addImport("painter", painter);
     root.addImport("scripted_page", page);
     root.addImport("stable_page", stable);
-    const cli = b.addExecutable(.{ .name = "zig-styled-browser", .root_module = root });
+    const cli = b.addExecutable(.{
+        .name = "zig-styled-browser",
+        .root_module = root,
+        .use_llvm = if (self_hosted_cli) false else null,
+        .use_lld = if (self_hosted_cli) false else null,
+    });
     b.installArtifact(cli);
 
     const integration = b.addSystemCommand(&.{ "python3", "-B", "tests/loopback.py" });
     integration.addArtifactArg(cli);
+    integration.addArg("--confirm-fixture");
+    integration.addFileArg(b.path("../zig-browser-js-dom-v4/fixtures/confirm.html"));
     const journey_io = b.addSystemCommand(&.{ "python3", "-B", "tests/journey_http.py" });
     journey_io.addArtifactArg(cli);
     journey_io.addArgs(&.{
         b.option([]const u8, "font-regular", "Pinned Noto Sans Regular path for the local journey fixture") orelse "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
         b.option([]const u8, "font-bold", "Pinned Noto Sans Bold path for the local journey fixture") orelse "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
     });
-    b.step("test-journey", "Verify actual loopback links, revisions, atomic failures and cached history").dependOn(&journey_io.step);
+    const journey_step = b.step("test-journey", "Verify actual loopback links, revisions, atomic failures and cached history");
+    journey_step.dependOn(&journey_io.step);
+    const self_hosted_tests = b.option(bool, "self-hosted-tests", "Use the Zig self-hosted backend for native package tests") orelse false;
+    const test_backend: ?bool = if (self_hosted_tests) false else null;
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
     tests.dependOn(&integration.step);
-    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = transport })).step);
+    tests.dependOn(journey_step);
+    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = transport, .use_llvm = test_backend, .use_lld = test_backend })).step);
     const diagnostic_stream = b.addSystemCommand(&.{ "python3", "-B", "tests/diagnostic_stream.py" });
     diagnostic_stream.addArtifactArg(cli);
     tests.dependOn(&diagnostic_stream.step);
-    const xml_unit = b.addTest(.{ .root_module = b.createModule(.{
-        .root_source_file = b.path("src/static_xhtml.zig"),
-        .target = target,
-        .optimize = optimize,
-    }) });
+    const xml_unit = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/static_xhtml.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
     const xml_cli = b.addSystemCommand(&.{ "python3", "-B", "tests/static_xhtml.py" });
     xml_cli.addArtifactArg(cli);
     const xml_step = b.step("test-static-xhtml", "Verify the bounded XML parser and MIME-specific snapshot");
     xml_step.dependOn(&b.addRunArtifact(xml_unit).step);
     xml_step.dependOn(&xml_cli.step);
     tests.dependOn(xml_step);
-    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = stable })).step);
-    const journey_unit = b.addTest(.{ .root_module = b.createModule(.{
-        .root_source_file = b.path("src/journey_http.zig"),
-        .target = target,
-        .optimize = optimize,
-    }) });
+    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = stable, .use_llvm = test_backend, .use_lld = test_backend })).step);
+    const journey_unit = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/journey_http.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
     tests.dependOn(&b.addRunArtifact(journey_unit).step);
     if (b.option([]const u8, "chromium", "Pinned Chromium 158.0.8127.107 path for the stable page comparison")) |chromium| {
         const compare = b.addSystemCommand(&.{ "python3", "-B", "tests/stable_chromium.py", "--chromium", chromium, "--zig" });
@@ -124,12 +149,25 @@ pub fn build(b: *std.Build) void {
         const comparison = b.step("test-stable", "Compare the stable page interaction with pinned Chromium");
         comparison.dependOn(&install_evidence.step);
     }
-    const point_tests = b.addTest(.{ .root_module = b.createModule(.{
-        .root_source_file = b.path("src/point_border.zig"),
-        .target = target,
-        .optimize = optimize,
-    }) });
+    const point_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/point_border.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
     tests.dependOn(&b.addRunArtifact(point_tests).step);
+    const integral_mask = b.addTest(.{
+        .root_module = painter,
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+        .filters = &.{"actual integral SVG mask writer consumes owned partial gray alpha"},
+    });
+    const test_mask = b.step("test-integral-mask-paint", "Verify the actual integral SVG mask writer transaction");
+    test_mask.dependOn(&b.addRunArtifact(integral_mask).step);
+    tests.dependOn(test_mask);
     const point = b.addExecutable(.{ .name = "zig-point-border-probe", .root_module = b.createModule(.{
         .root_source_file = b.path("src/point_border_probe.zig"),
         .target = target,

@@ -13,6 +13,7 @@ const positioned = @import("positioned.zig");
 const positioned_svg_origin = @import("positioned_svg_origin.zig");
 const panel_order = @import("panel_order.zig");
 const svg_shapes = @import("svg_symbols.zig");
+const svg_source_admission = @import("svg_source_admission.zig");
 pub const SvgIntegralMask = @import("svg_integral_mask.zig");
 const svg_mask_inline = @import("svg_mask_inline.zig");
 pub const SvgIntegralMaskPaint = struct {
@@ -1233,6 +1234,7 @@ fn clippedContainedRect(raw: ?layout.Rect, scope: ?layout.Rect) ?layout.Rect {
 
 const responsive_image_sizes = @import("responsive_image_sizes.zig");
 const picture_source = @import("picture_source.zig");
+const picture_source_attributes = @import("picture_source_attributes.zig");
 
 fn responsiveImageSelection(element: cascade.Element, origin: []const u8, viewport: u32) !?responsive_image_sizes.Result {
     if (!dom.eq(element.tag, "img")) return null;
@@ -5807,44 +5809,6 @@ fn passiveEmptyClip(style: cascade.Style, tag: []const u8, fixed_stock: bool, ar
     return true;
 }
 
-/// Does not validate path commands; the real extractor still performs
-/// that check and never synthesizes a missing or malformed source path.
-fn directCurrentColorStroke(attrs: []const cascade.Attribute) bool {
-    var stroke = false;
-    var no_fill = false;
-    var positive_width = false;
-    for (attrs) |attr| {
-        if (dom.eq(attr.name, "stroke")) {
-            if (stroke or !dom.eq(attr.value, "currentColor")) return false;
-            stroke = true;
-        } else if (dom.eq(attr.name, "fill")) {
-            if (no_fill or !dom.eq(attr.value, "none")) return false;
-            no_fill = true;
-        } else if (dom.eq(attr.name, "stroke-width")) {
-            if (positive_width) return false;
-            const width = std.fmt.parseFloat(f64, dom.trim(attr.value)) catch return false;
-            if (!std.math.isFinite(width) or width <= 0 or width > 128) return false;
-            positive_width = true;
-        }
-    }
-    return stroke and no_fill and positive_width;
-}
-
-// The reset waiver is restricted to ordinary replaced-body layout with
-// its own fixed SVG viewport. Inherited CSS stroke is checked separately;
-// presentation stroke and per-node interactions cannot enter this scope.
-fn onlyPassiveViewBoxAttributes(attrs: []const cascade.Attribute) bool {
-    for (attrs) |attr|
-        if (!isAny(attr.name, &.{ "xmlns", "width", "height", "viewBox" })) return false;
-    return true;
-}
-
-noinline fn isClosedSourceColorPath(attrs: []const cascade.Attribute) bool {
-    var segments: [svg_shapes.max_path_segments]svg_shapes.PathSegment = undefined;
-    _ = svg_shapes.directOwnedCurrentColorFill(attrs, &segments) catch return false;
-    return true;
-}
-
 fn ownedClosedSvgPathGroup(doc: dom.Document, indexes: []const NodeInfo, host: usize) ?svg_shapes.OwnedColorPathGroup {
     const group = soleInlineGraphicChild(doc, host, "g") orelse return null;
     const path = soleInlineGraphicChild(doc, group, "path") orelse return null;
@@ -5884,7 +5848,7 @@ const SvgAttributes = struct {
             if (isAny(el.tag, &.{ "circle", "ellipse", "g" }))
                 return sheet.canKeepOwnedSvgOvalPaint(el, original);
             if (self.doc.nodes[i].parent == host and dom.eq(el.tag, "path") and
-                soleInlineGraphicChild(self.doc, host, "path") == @as(?usize, i) and directCurrentColorStroke(el.attributes))
+                soleInlineGraphicChild(self.doc, host, "path") == @as(?usize, i) and svg_source_admission.directCurrentColorStroke(el.attributes))
                 return sheet.canKeepOwnedSvgPathOrGroupZeroReset(el, original);
         };
         if (cloned_under_use == null) if (self.owned_translated_group) |group| {
@@ -5900,7 +5864,7 @@ const SvgAttributes = struct {
             const host = self.owned_reset_host orelse return false;
             if (self.doc.nodes[i].parent != host or soleInlineGraphicChild(self.doc, host, "path") != @as(?usize, i))
                 return false;
-            return sheet.canKeepOwnedSvgPathOrGroupZeroReset(el, original) and isClosedSourceColorPath(el.attributes);
+            return sheet.canKeepOwnedSvgPathOrGroupZeroReset(el, original) and svg_source_admission.isClosedSourceColorPath(el.attributes);
         }
         if (cloned_under_use) |use_node| {
             // Cloned symbol is the sole child of use. Its path siblings
@@ -6564,32 +6528,6 @@ const ColumnPicture = struct {
     fit: layout.OrderedGridPicture,
 };
 
-fn pictureNodeAttributes(element: cascade.Element, img: bool, origin: []const u8) !picture_source.Source {
-    var media: ?[]const u8 = null;
-    var mime: ?[]const u8 = null;
-    var list: ?[]const u8 = null;
-    var sizes: ?[]const u8 = null;
-    var w: ?u32 = null;
-    var h: ?u32 = null;
-    var src = false;
-    var lazy = false;
-    for (element.attributes) |attr| {
-        if (dom.eq(attr.name, "srcset") and list == null) list = attr.value else if (dom.eq(attr.name, "sizes") and sizes == null) sizes = attr.value else if (dom.eq(attr.name, "media") and !img and media == null) media = attr.value else if (dom.eq(attr.name, "type") and !img and mime == null) mime = attr.value else if (dom.eq(attr.name, "width") and w == null) w = try html_image.attrsDimension(attr.value) else if (dom.eq(attr.name, "height") and h == null) h = try html_image.attrsDimension(attr.value) else if (dom.eq(attr.name, "loading") and img and !lazy and dom.eq(attr.value, "lazy")) lazy = true else if (dom.eq(attr.name, "src") and img and !src) {
-            const route = if (std.mem.startsWith(u8, attr.value, origin)) attr.value[origin.len..] else attr.value;
-            if (!OfflineImageCapture.rootResourcePath(route)) return error.UnsupportedOrderedGridPicture;
-            src = true;
-        } else if (!img or !isAny(attr.name, &.{ "alt", "id", "class" })) return error.UnsupportedOrderedGridPicture;
-    }
-    if (img and (!src or !lazy)) return error.UnsupportedOrderedGridPicture;
-    return .{
-        .media = media,
-        .type = mime,
-        .srcset = list orelse return error.UnsupportedOrderedGridPicture,
-        .sizes = sizes orelse return error.UnsupportedOrderedGridPicture,
-        .dimensions = .{ .width = w orelse return error.UnsupportedOrderedGridPicture, .height = h orelse return error.UnsupportedOrderedGridPicture },
-    };
-}
-
 fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture) !ColumnPicture {
     var pic: ?u16 = null;
     var replacement: ?u16 = null;
@@ -6607,7 +6545,7 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
         } else if (pic != null and node.parent == pic and replacement == null and dom.eq(node.value, "source")) {
             if (n == sources.len) return error.UnsupportedOrderedGridPicture;
             source_ids[n] = @intCast(j);
-            sources[n] = try pictureNodeAttributes(indexes[j].element.?, false, images.origin);
+            sources[n] = try picture_source_attributes.parseAttributes(indexes[j].element.?.attributes, .source, images.origin);
             n += 1;
         } else if (pic != null and node.parent == pic and replacement == null and dom.eq(node.value, "img")) {
             replacement = @intCast(j);
@@ -6615,7 +6553,7 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     }
     const picture_id = pic orelse return error.UnsupportedOrderedGridPicture;
     const img_id = replacement orelse return error.UnsupportedOrderedGridPicture;
-    const img = try pictureNodeAttributes(indexes[img_id].element.?, true, images.origin);
+    const img = try picture_source_attributes.parseAttributes(indexes[img_id].element.?.attributes, .img, images.origin);
     const chosen = try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
     const decoded = images.availablePictureGeometry(chosen.candidate.route) orelse return error.UnprovedOrderedGridPictureAsset;
     const hint = chosen.hint;
@@ -12041,7 +11979,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (if (plans[parent].sticky_svg_anchor) .inline_owned else .none)
                         else if (standards_body and !flex_item and fixed_in_flow and position == .static and
                             isDirectBodyChild(doc, i, frontier.body_index) and
-                            (style.stroke == null or style.stroke.? == .none) and onlyPassiveViewBoxAttributes(element.attributes))
+                            (style.stroke == null or style.stroke.? == .none) and svg_source_admission.onlyPassiveViewBoxAttributes(element.attributes))
                             .block_closed_fill
                         else
                             .none;
@@ -24886,7 +24824,7 @@ const OwnedAdjacentDesktop = struct {
             const graphic_node = one[0];
             const gel = indexes[graphic_node].element orelse return fault;
             for (gel.attributes) |attr| _ = try attribute(gel, attr.name);
-            if (!dom.eq(gel.tag, "svg") or !onlyPassiveViewBoxAttributes(gel.attributes)) return fault;
+            if (!dom.eq(gel.tag, "svg") or !svg_source_admission.onlyPassiveViewBoxAttributes(gel.attributes)) return fault;
             const graphic = try resolve(proof_alloc, scratch, doc, indexes, sheet, shell, graphic_node, control);
             var vg = graphic.style;
             if (vg.display != .block or (vg.position orelse .static) != .static or
