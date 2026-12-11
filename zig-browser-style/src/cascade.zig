@@ -240,6 +240,7 @@ pub const BackdropFilter = union(enum) {
 
 pub const Translate = @import("translate_values.zig");
 pub const TransformOrigin = @import("transform_origin.zig");
+pub const AxisExchange = @import("axis_exchange.zig");
 pub const SvgLab = @import("svg_vector_lab.zig").Lab;
 pub const SvgFill = union(enum) { none, current_color, rgb: Color, vector_lab: SvgLab };
 pub const SvgStrokeWidth = struct {
@@ -589,6 +590,7 @@ pub const Element = struct {
     react_archive_svg_path: bool = false,
     // Only set after a scoped static candidate roster is validated.
     authenticated_responsive_img: bool = false,
+    authenticated_picture_source: bool = false,
     pub fn validate(e: Element) error{ElementLimit}!void {
         const max_classes = elementClassLimit(e.archive_attribute_budget, e.react_archive_metadata, e.broad_class_inventory);
         const class_bytes: usize = if (e.archive_attribute_budget) max_archive_class_bytes else max_ident_bytes;
@@ -601,8 +603,8 @@ pub const Element = struct {
         for (e.attributes) |attribute| {
             const svg_d = e.archive_attribute_budget and e.react_archive_metadata and e.react_archive_svg_path and
                 std.mem.eql(u8, e.tag, "path") and std.mem.eql(u8, attribute.name, "d");
-            const responsive_metadata = e.authenticated_responsive_img and std.mem.eql(u8, e.tag, "img") and
-                std.mem.eql(u8, attribute.name, "srcset");
+            const responsive_metadata = ((e.authenticated_responsive_img and std.mem.eql(u8, e.tag, "img")) or
+                (e.authenticated_picture_source and std.mem.eql(u8, e.tag, "source"))) and std.mem.eql(u8, attribute.name, "srcset");
             const cap = if (svg_d) max_react_archive_svg_d else if (responsive_metadata) 2048 else attr_bytes;
             if (attribute.name.len > max_ident_bytes or attribute.value.len > cap) return error.ElementLimit;
         }
@@ -3767,7 +3769,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         BorderStyle => Visual.borderStyle(value) orelse error.UnsupportedValue,
         ColumnRuleColor => try parseBorderColor(value),
         TransformOrigin.Value => try TransformOrigin.Value.parse(value),
-        Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) try Translate.list(value) else try Translate.individual(value),
+        Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) Translate.list(value) catch (AxisExchange.Transform.parse(value) catch return error.UnsupportedValue).typed() else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
         Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),
@@ -10453,7 +10455,8 @@ test "fixed capture recovers confirmed invalid identifiers without ignoring real
     try std.testing.expect(!provablyInvalidCaptureDeclaration("min-width", "calc(10px)"));
 }
 
-test "archived diagonal variable declarations are typed without admitting a signed-axis matrix" {
+test "archived diagonal variable declarations and signed-axis matrix are typed independently" {
     try checkArchiveInline("background-image:linear-gradient(-45.00deg, var(--peel-paper) 23.20px, var(--peel-shade) 61.20px, var(--peel-highlight) 76.20px, var(--peel-crease) 79.20px)");
-    try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("transform:translate(-112px, -112px) matrix(-0.0000, -1.0000, -1.0000, -0.0000, 0, 0)"));
+    try checkArchiveInline("transform:translate(-112px, -112px) matrix(-0.0000, -1.0000, -1.0000, -0.0000, 0, 0)");
+    try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("transform:matrix(0,2,-1,0,0,0)"));
 }

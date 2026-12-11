@@ -154,6 +154,31 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 .{ .path = route, .svg = .{ .sha256 = digest, .size = len } };
             image_route_count += 1;
             i += 4;
+        } else if ((std.mem.eql(u8, args[i], "--expect-picture-png-geometry") or
+            std.mem.eql(u8, args[i], "--expect-picture-jpeg-geometry")) and i + 5 < args.len)
+        {
+            const route = args[i + 1];
+            if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
+                return error.UnprovedBackgroundImageRoute;
+            for (image_routes[0..image_route_count]) |row| if (std.mem.eql(u8, route, row.path))
+                return error.UnprovedBackgroundImageRoute;
+            var digest: [32]u8 = undefined;
+            if (args[i + 2].len != 64) return error.UnprovedBackgroundImageDigest;
+            _ = std.fmt.hexToBytes(&digest, args[i + 2]) catch return error.UnprovedBackgroundImageDigest;
+            const len = try number(u32, args[i + 3], error.UnprovedBackgroundImageOutcome);
+            const width = try number(u16, args[i + 4], error.UnprovedBackgroundImageOutcome);
+            const height = try number(u16, args[i + 5], error.UnprovedBackgroundImageOutcome);
+            const png = std.mem.eql(u8, args[i], "--expect-picture-png-geometry");
+            if (len == 0 or len > (if (png) @as(u32, 256 * 1024) else 65535) or
+                width == 0 or width > 1024 or height == 0 or height > 1024)
+                return error.UnprovedBackgroundImageOutcome;
+            image_routes[image_route_count] = .{ .path = route, .picture = .{
+                .pin = .{ .sha256 = digest, .size = len },
+                .mime = if (png) .png else .jpeg,
+                .upright = .{ .width = width, .height = height },
+            } };
+            image_route_count += 1;
+            i += 6;
         } else if (std.mem.eql(u8, args[i], "--expect-image-unavailable") and i + 1 < args.len) {
             const route = args[i + 1];
             if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
@@ -396,7 +421,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var image_capture: ?paint.OfflineImageCapture.Capture = if (image_digest) |digest| .{
         .expected = digest, .origin = capture_origin_raw.?, .document_path = document_path orelse transport.fixture_path,
         .routes = image_routes[0..image_route_count],
-        .witness = .{ .ctx = &image_wire, .observe = ImageWire.observe, .observe_svg = ImageWire.observeSvg, .observe_png = ImageWire.observePng, .observe_jpeg = ImageWire.observeJpeg },
+        .witness = .{ .ctx = &image_wire, .observe = ImageWire.observe, .observe_svg = ImageWire.observeSvg, .observe_png = ImageWire.observePng, .observe_picture_png = ImageWire.observePicturePng, .observe_jpeg = ImageWire.observeJpeg },
     } else null;
     if (port == null and document_path != null) return error.InvalidViewportArgument;
     if (expanded_capture_css_budget and capture_route_count + foreign_count == 0)
@@ -780,6 +805,13 @@ const ImageWire = struct {
         const bytes = try self.storage.alloc(u8, count);
         errdefer self.storage.free(bytes);
         return transport.observeAvailablePng(self.io, self.port, path, bytes);
+    }
+
+    fn observePicturePng(ctx: *anyopaque, path: []const u8, count: usize) ![]const u8 {
+        const self: *ImageWire = @ptrCast(@alignCast(ctx));
+        const bytes = try self.storage.alloc(u8, count);
+        errdefer self.storage.free(bytes);
+        return transport.observeAvailablePicturePng(self.io, self.port, path, bytes);
     }
 
     fn observe(ctx: *anyopaque, path: []const u8) !paint.OfflineImageCapture.Status {

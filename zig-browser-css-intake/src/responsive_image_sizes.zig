@@ -111,6 +111,16 @@ fn sourceSize(raw: []const u8, viewport: u32) Error!u32 {
 }
 
 pub fn select(srcset: []const u8, sizes: []const u8, origin: []const u8, width: u32) Error!Result {
+    return selectInner(srcset, sizes, origin, width, false);
+}
+
+/// Width descriptors normalize against one positive source size. Equal
+/// widths have equal normalized density; the first authored entry wins.
+pub fn selectPicture(srcset: []const u8, sizes: []const u8, origin: []const u8, width: u32) Error!Result {
+    return selectInner(srcset, sizes, origin, width, true);
+}
+
+fn selectInner(srcset: []const u8, sizes: []const u8, origin: []const u8, width: u32, preserve_first_equal_density: bool) Error!Result {
     if (srcset.len == 0 or srcset.len > max_srcset_bytes or !std.mem.startsWith(u8, origin, "https://"))
         return error.UnsupportedResponsiveImage;
     const size = try sourceSize(sizes, width);
@@ -121,10 +131,14 @@ pub fn select(srcset: []const u8, sizes: []const u8, origin: []const u8, width: 
     var count: usize = 0;
     while (tokens.next()) |entry| {
         const c = try candidate(entry, origin);
-        if (c.width <= previous or count == max_candidates) return error.UnsupportedResponsiveImage;
+        if (c.width < previous or count == max_candidates) return error.UnsupportedResponsiveImage;
+        count += 1;
+        if (c.width == previous) {
+            if (!preserve_first_equal_density) return error.UnsupportedResponsiveImage;
+            continue;
+        }
         previous = c.width;
         last = c;
-        count += 1;
         if (chosen == null and c.width * 64 >= size) chosen = c;
     }
     const winner = chosen orelse last orelse return error.UnsupportedResponsiveImage;
@@ -142,4 +156,13 @@ test "revision selection follows the actual width descriptor and first matching 
     try std.testing.expectError(error.UnsupportedResponsiveImage, select("/400.jpg 400w, https://elsewhere.example/top.jpg 500w", sizes, origin, 350));
     try std.testing.expectError(error.UnsupportedResponsiveImage, select("/400.jpg 400w,/repeat.jpg 400w", sizes, origin, 350));
     try std.testing.expectError(error.UnsupportedResponsiveImage, select("/400.jpg 400w,/x.jpg 500w", "(max-width: 700px) 200px, 400px", origin, 350));
+}
+
+test "a picture's earlier equal normalized density remains selected" {
+    const origin = "https://fixture.example";
+    const srcset = "/400.jpg 400w, /800-first.jpg 800w, /800-later.jpg 800w";
+    try std.testing.expectEqualStrings("/800-first.jpg", (try selectPicture(srcset, "800px", origin, 1200)).route);
+    try std.testing.expectEqualStrings("/800-first.jpg", (try selectPicture(srcset, "1200px", origin, 1200)).route);
+    try std.testing.expectError(error.UnsupportedResponsiveImage, selectPicture("/a.jpg 800w, https://out.example/b.jpg 800w", "800px", origin, 1200));
+    try std.testing.expectError(error.UnsupportedResponsiveImage, select(srcset, "800px", origin, 1200));
 }

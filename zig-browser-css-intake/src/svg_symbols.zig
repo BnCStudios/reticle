@@ -53,7 +53,13 @@ pub const Stroke = struct {
     join: Join,
 };
 
+pub const Oval = struct {
+    kind: enum { circle, ellipse },
+    cx: f64, cy: f64, rx: f64, ry: f64,
+    origin_rotation: ?f64 = null,
+};
 pub const Path = struct {
+    oval: ?Oval = null,
     /// Numeric, grammar-checked path data only. XML markup is never carried.
     data: []const u8,
     rule: Rule,
@@ -383,6 +389,30 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
             try picture.push(try pathPrimitive(doc, reader, i, paint, color, null));
             continue;
         }
+        if (keyword(node.value, "ellipse") or keyword(node.value, "circle")) {
+            if (saw_use or reader.direct_path_fill != null) return error.UnsupportedSvgTopology;
+            try picture.push(try ovalPrimitive(doc, reader, i, paint, color));
+            continue;
+        }
+        if (keyword(node.value, "g")) {
+            if (saw_use or reader.direct_path_fill != null or !reader.paints(i, null))
+                return error.UnprovenSvgPrimitiveStyle;
+            var inherited = paint;
+            // No transforms, opacity, clip, IDs/classes, or other group effects:
+            // these children stay ordered; only passive presentation inherits.
+            for (reader.attrs(i)) |attr|
+                if (!(try attributeStyle(attr, &inherited))) return error.UnsupportedSvgAttribute;
+            const begin = picture.count;
+            for (doc.nodes[i + 1 ..], i + 1..) |shape, j| {
+                if (shape.parent != @as(u16, @intCast(i))) continue;
+                if (shape.kind == .text and onlySpace(shape.value)) continue;
+                if (shape.kind != .element or (!keyword(shape.value, "circle") and !keyword(shape.value, "ellipse")))
+                    return error.UnsupportedSvgTopology;
+                try picture.push(try ovalPrimitive(doc, reader, j, inherited, color));
+            }
+            if (begin == picture.count) return error.UnsupportedSvgTopology;
+            continue;
+        }
         if (!keyword(node.value, "use") or saw_use or picture.count != 0) return error.UnsupportedSvgTopology;
         saw_use = true;
         if (!reader.paints(i, null)) return error.UnprovenSvgPrimitiveStyle;
@@ -423,6 +453,63 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
         }
     }
     return picture;
+}
+
+fn ovalNumber(raw: []const u8) !f64 {
+    const part = dom.trim(raw);
+    var at: usize = 0;
+    const n = try numeric(part, &at);
+    if (at != part.len or @abs(n) > 4096) return error.UnsupportedSvgAttribute;
+    return n;
+}
+
+fn ovalPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inherited: ShapeStyle, color: cascade.Color) !Path {
+    if ((index + 1 < doc.nodes.len and doc.nodes[index + 1].parent == @as(u16, @intCast(index))) or
+        !reader.paints(index, null)) return error.UnprovenSvgPrimitiveStyle;
+    const circle = keyword(doc.nodes[index].value, "circle");
+    var style = inherited;
+    var cx: ?f64 = null;
+    var cy: ?f64 = null;
+    var rx: ?f64 = null;
+    var ry: ?f64 = null;
+    var rotation: ?f64 = null;
+    for (reader.attrs(index)) |attr| {
+        const target: ?*?f64 =
+            if (keyword(attr.name, "cx")) &cx
+            else if (keyword(attr.name, "cy")) &cy
+            else if (keyword(attr.name, if (circle) "r" else "rx")) &rx
+            else if (!circle and keyword(attr.name, "ry")) &ry
+            else null;
+        if (target) |slot| {
+            if (slot.* != null) return error.UnsupportedSvgAttribute;
+            slot.* = try ovalNumber(attr.value);
+        } else if (keyword(attr.name, "transform")) {
+            const raw = dom.trim(attr.value);
+            if (rotation != null or !std.mem.startsWith(u8, raw, "rotate(") or !std.mem.endsWith(u8, raw, ")"))
+                return error.UnsupportedSvgAttribute;
+            rotation = try ovalNumber(raw[7 .. raw.len - 1]);
+            if (@abs(rotation.?) > 360) return error.UnsupportedSvgAttribute;
+        } else if (!(try attributeStyle(attr, &style))) return error.UnsupportedSvgAttribute;
+    }
+    const x_radius = rx orelse return error.UnsupportedSvgAttribute;
+    const y_radius = if (circle) x_radius else ry orelse return error.UnsupportedSvgAttribute;
+    if (x_radius <= 0 or y_radius <= 0 or style.inherited_fill == .vector_lab or style.inherited_stroke == .vector_lab)
+        return error.UnsupportedSvgAttribute;
+    const stroke_ink = style.inherited_stroke.resolve(color);
+    return .{
+        .data = "",
+        .oval = .{
+            .kind = if (circle) .circle else .ellipse,
+            .cx = cx orelse 0, .cy = cy orelse 0, .rx = x_radius, .ry = y_radius,
+            .origin_rotation = rotation,
+        },
+        .rule = style.inherited_rule,
+        .paint = style.inherited_fill.resolve(color),
+        .stroke = if (stroke_ink.a != 0 and style.inherited_width > 0) .{
+            .ink = stroke_ink, .width = style.inherited_width,
+            .cap = style.inherited_cap, .join = style.inherited_join,
+        } else null,
+    };
 }
 
 fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inherited: ShapeStyle, color: cascade.Color, cloned_under_use: ?usize) !Path {

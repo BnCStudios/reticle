@@ -1580,11 +1580,19 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
             continue;
         }
         if (path.fill.a == 0 and path.stroke == null) continue;
+        if (path.oval_index) |slot| {
+            const oval = svg.page.svg_ovals[slot];
+            switch (oval.kind) {
+                .circle => try w.print("<circle cx=\"{d}\" cy=\"{d}\" r=\"{d}\"", .{ oval.cx, oval.cy, oval.rx }),
+                .ellipse => try w.print("<ellipse cx=\"{d}\" cy=\"{d}\" rx=\"{d}\" ry=\"{d}\"", .{ oval.cx, oval.cy, oval.rx, oval.ry }),
+            }
+            if (oval.origin_rotation) |angle| try w.print(" transform=\"rotate({d})\"", .{angle});
+        } else try w.writeAll("<path");
         if (path.fill.a == 0) {
-            try w.writeAll("<path fill=\"none\"");
+            try w.writeAll(" fill=\"none\"");
         } else {
             const color = colorOf(path.fill);
-            try w.print("<path fill=\"#{s}\" fill-rule=\"{s}\"", .{ colorHex(color), @tagName(path.rule) });
+            try w.print(" fill=\"#{s}\" fill-rule=\"{s}\"", .{ colorHex(color), @tagName(path.rule) });
             try writeFillAlpha(w, color[3]);
         }
         if (path.stroke) |stroke| {
@@ -1594,11 +1602,14 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
             });
             if (stroke.ink.a != 255) try w.print(" stroke-opacity=\"{d:.8}\"", .{stroke_color[3]});
         }
-        try w.writeAll(" d=\"");
-        // Strict SVG command, punctuation and numeric grammar has already
-        // validated the owned token stream. No markup enters this branch.
-        try w.writeAll(svg.page.svgPathData(path));
-        try w.writeAll("\"/>\n");
+        if (path.oval_index == null) {
+            try w.writeAll(" d=\"");
+            // Strict SVG command, punctuation and numeric grammar has already
+            // validated the owned token stream. No markup enters this branch.
+            try w.writeAll(svg.page.svgPathData(path));
+            try w.writeAll("\"");
+        }
+        try w.writeAll("/>\n");
     }
     try w.writeAll("</svg>\n");
     if (svg.graphic.cover) try w.writeAll("</g>\n");
@@ -1653,7 +1664,7 @@ fn writeIntegralGamutSvg(w: *std.Io.Writer, svg: SvgPaint, in_group: bool) !bool
     const h = svg.horizontal orelse return false;
     const path = svg.page.svg_paths[svg.graphic.start];
     const lab = path.vector_lab orelse return false;
-    if (path.stroke != null or h.x_px64 % 64 != 0 or svg.vertical.y_64 % 64 != 0 or
+    if (path.oval_index != null or path.stroke != null or h.x_px64 % 64 != 0 or svg.vertical.y_64 % 64 != 0 or
         h.width_px64 % 64 != 0 or svg.vertical.height_64 % 64 != 0)
         return false;
     const width = h.width_px64 / 64;
@@ -1834,7 +1845,7 @@ fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, optio
     var hulls: [intake.SvgSymbols.max_paths - 1]intake.SvgPathCoverage.Hull = undefined;
     var used: usize = 0;
     for (paths[1..]) |path| {
-        if (path.vector_lab != null or path.stroke != null) return error.UnsupportedSvgFill;
+        if (path.oval_index != null or path.vector_lab != null or path.stroke != null) return error.UnsupportedSvgFill;
         if (path.fill.a == 0) continue;
         const typed = try intake.SvgSymbols.decodePath(svg.page.svgPathData(path), storage[max..]);
         hulls[used] = try intake.SvgPathCoverage.visualHull(typed);

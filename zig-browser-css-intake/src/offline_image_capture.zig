@@ -10,12 +10,24 @@ pub const Status = bg.MissingStatus;
 pub const max_svg_bytes: usize = 8192;
 pub const SvgPin = struct { sha256: [32]u8, size: usize };
 pub const PngPin = SvgPin;
+pub const rgba_png_geometry = @import("rgba_png_geometry.zig");
+const picture_source = @import("picture_source.zig");
+pub const PicturePin = struct {
+    pin: SvgPin,
+    mime: picture_source.Mime,
+    // Independently decoded pixel geometry (including orientation) bound
+    // to this positive publisher-current digest, not a natural-size hint.
+    upright: picture_source.Dimensions,
+};
+pub const PictureGeometry = struct { mime: picture_source.Mime, size: picture_source.Dimensions };
 pub const jpeg_header = @import("jpeg_header.zig");
 pub const Route = struct {
     path: []const u8,
     svg: ?SvgPin = null,
     png: ?PngPin = null,
     jpeg_header: ?SvgPin = null,
+    picture: ?PicturePin = null,
+    picture_geometry: ?PictureGeometry = null,
     status: ?Status = null,
     bytes: ?[]const u8 = null,
 };
@@ -25,6 +37,7 @@ pub const Witness = struct {
     observe: *const fn (*anyopaque, []const u8) anyerror!Status,
     observe_svg: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
     observe_jpeg: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
+    observe_picture_png: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
     observe_png: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
 };
 
@@ -66,12 +79,14 @@ pub const Capture = struct {
         for (self.routes) |*row| {
             row.status = null;
             row.bytes = null;
+            row.picture_geometry = null;
         }
         if (!std.mem.eql(u8, &self.expected, &actual) or
             self.routes.len == 0 or self.routes.len > max_routes)
             return error.UnprovedBackgroundCaptureSource;
-        const Outcome = union(enum) { missing: Status, image: []const u8 };
+        const Outcome = union(enum) { missing: Status, image: []const u8, picture: PictureGeometry };
         var outcomes: [max_routes]Outcome = undefined;
+        var total_picture_bytes: usize = 0;
         for (self.routes, 0..) |row, i| {
             if (!bg.rootResourcePath(row.path)) return error.UnprovedBackgroundImageRoute;
             if (row.svg) |pin| if (pin.size == 0 or pin.size > max_svg_bytes or self.witness.observe_svg == null)
@@ -80,11 +95,43 @@ pub const Capture = struct {
                 return error.UnprovedBackgroundImageRoute;
             if (row.jpeg_header) |pin| if (row.svg != null or row.png != null or pin.size == 0 or pin.size > jpeg_header.max_bytes or self.witness.observe_jpeg == null)
                 return error.UnprovedBackgroundImageRoute;
+            if (row.picture) |entry| {
+                if (row.svg != null or row.png != null or row.jpeg_header != null or entry.pin.size == 0 or
+                    entry.upright.width == 0 or entry.upright.height == 0 or entry.upright.width > 1024 or entry.upright.height > 1024)
+                    return error.UnprovedBackgroundImageRoute;
+                switch (entry.mime) {
+                    .png => if (entry.pin.size > rgba_png_geometry.max_bytes or self.witness.observe_picture_png == null)
+                        return error.UnprovedBackgroundImageRoute,
+                    .jpeg => if (entry.pin.size > jpeg_header.max_bytes or self.witness.observe_jpeg == null)
+                        return error.UnprovedBackgroundImageRoute,
+                }
+                total_picture_bytes += entry.pin.size;
+                if (total_picture_bytes > 512 * 1024) return error.UnprovedBackgroundImageRoute;
+            }
             for (self.routes[0..i]) |previous| if (std.mem.eql(u8, previous.path, row.path))
                 return error.UnprovedBackgroundImageRoute;
         }
         for (self.routes, 0..) |row, i| {
-            outcomes[i] = if (row.svg orelse row.png orelse row.jpeg_header) |pin| pinned: {
+            outcomes[i] = if (row.picture) |entry| measured: {
+                const observe = if (entry.mime == .png) self.witness.observe_picture_png.? else self.witness.observe_jpeg.?;
+                const bytes = try observe(self.witness.ctx, row.path, entry.pin.size);
+                if (bytes.len != entry.pin.size) return error.UnprovedBackgroundImageOutcome;
+                var sha: [32]u8 = undefined;
+                Sha.hash(bytes, &sha, .{});
+                if (!std.mem.eql(u8, &sha, &entry.pin.sha256)) return error.UnprovedBackgroundImageDigest;
+                const actual_size: picture_source.Dimensions = switch (entry.mime) {
+                    .png => size: {
+                        const d = try rgba_png_geometry.measure(allocator, bytes);
+                        break :size .{ .width = d.width, .height = d.height };
+                    },
+                    .jpeg => size: {
+                        const d = try jpeg_header.read(bytes);
+                        break :size .{ .width = d.width, .height = d.height };
+                    },
+                };
+                if (!std.meta.eql(actual_size, entry.upright)) return error.UnprovedBackgroundImageOutcome;
+                break :measured .{ .picture = .{ .mime = entry.mime, .size = actual_size } };
+            } else if (row.svg orelse row.png orelse row.jpeg_header) |pin| pinned: {
                 const observer = if (row.jpeg_header != null) self.witness.observe_jpeg.? else if (row.png != null) self.witness.observe_png.? else self.witness.observe_svg.?;
                 const bytes = try observer(self.witness.ctx, row.path, pin.size);
                 if (bytes.len != pin.size) return error.UnprovedBackgroundImageOutcome;
@@ -102,6 +149,7 @@ pub const Capture = struct {
         for (self.routes, outcomes[0..self.routes.len]) |*row, outcome| switch (outcome) {
             .missing => |status| row.status = status,
             .image => |bytes| row.bytes = bytes,
+            .picture => |geometry| row.picture_geometry = geometry,
         };
         self.verified = true;
     }
@@ -145,6 +193,18 @@ pub const Capture = struct {
         return null;
     }
 
+    pub fn pictureGeometryEnabled(self: *const Capture) bool {
+        if (!self.verified) return false;
+        for (self.routes) |row| if (row.picture_geometry != null) return true;
+        return false;
+    }
+
+    pub fn availablePictureGeometry(self: *const Capture, route: []const u8) ?PictureGeometry {
+        if (!self.verified or !bg.rootResourcePath(route)) return null;
+        for (self.routes) |row| if (std.mem.eql(u8, route, row.path)) return row.picture_geometry;
+        return null;
+    }
+
     pub fn receiptDigest(self: *const Capture) [32]u8 {
         std.debug.assert(self.verified);
         var digest: Transcript = .{ .digest = Sha.init(.{}) };
@@ -152,7 +212,15 @@ pub const Capture = struct {
         digest.append(&self.expected);
         for (self.routes) |row| {
             digest.append(row.path);
-            if (row.svg orelse row.png orelse row.jpeg_header) |pin| {
+            if (row.picture) |entry| {
+                digest.append(if (entry.mime == .png) "200/image/png;picture-geometry/v1" else "200/image/jpeg;picture-geometry/v1");
+                digest.append(&entry.pin.sha256);
+                var dimensions: [12]u8 = undefined;
+                std.mem.writeInt(u32, dimensions[0..4], entry.upright.width, .little);
+                std.mem.writeInt(u32, dimensions[4..8], entry.upright.height, .little);
+                std.mem.writeInt(u32, dimensions[8..12], @intCast(entry.pin.size), .little);
+                digest.append(&dimensions);
+            } else if (row.svg orelse row.png orelse row.jpeg_header) |pin| {
                 digest.append(if (row.jpeg_header != null) "200/image/jpeg;header-only" else if (row.png != null) "200/image/png" else "200/image/svg+xml");
                 digest.append(&pin.sha256);
             } else digest.append(&.{@intFromEnum(row.status.?)});

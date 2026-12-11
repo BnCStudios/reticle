@@ -329,6 +329,7 @@ const Span = struct {
 
 pub const SvgViewport = svg_shapes.Band;
 pub const SvgPath = struct {
+    oval_index: ?u8 = null,
     slice: HrefSpan,
     fill: cascade.Color,
     vector_lab: ?cascade.SvgLab = null,
@@ -387,6 +388,8 @@ pub const Frame = struct {
     svg_bytes_used: usize = 0,
     svg_paths: [96]SvgPath = undefined,
     svg_path_count: u8 = 0,
+    svg_ovals: [16]svg_shapes.Oval = undefined,
+    svg_oval_count: u8 = 0,
     svg_graphics: [layout.max_blocks]?SvgGraphic = @splat(null),
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
     diagonal_gradients: [max_diagonal_gradients]cascade.StaticBackground.DiagonalLinear.Gradient = undefined,
@@ -491,7 +494,15 @@ pub const Frame = struct {
         for (svg.items()) |primitive| {
             if (primitive.data.len > self.svg_bytes.len - self.svg_bytes_used or self.svg_path_count == self.svg_paths.len)
                 return error.SvgPathLimit;
+            const oval_index = if (primitive.oval) |oval| own: {
+                if (self.svg_oval_count == self.svg_ovals.len) return error.SvgPathLimit;
+                const slot = self.svg_oval_count;
+                self.svg_ovals[slot] = oval;
+                self.svg_oval_count += 1;
+                break :own @as(?u8, slot);
+            } else null;
             self.svg_paths[self.svg_path_count] = .{
+                .oval_index = oval_index,
                 .slice = .{ .start = @intCast(self.svg_bytes_used), .len = @intCast(primitive.data.len) },
                 .fill = primitive.paint,
                 .vector_lab = primitive.vector_lab,
@@ -1025,6 +1036,7 @@ fn clippedContainedRect(raw: ?layout.Rect, scope: ?layout.Rect) ?layout.Rect {
 }
 
 const responsive_image_sizes = @import("responsive_image_sizes.zig");
+const picture_source = @import("picture_source.zig");
 
 fn responsiveImageSelection(element: cascade.Element, origin: []const u8, viewport: u32) !?responsive_image_sizes.Result {
     if (!dom.eq(element.tag, "img")) return null;
@@ -1046,10 +1058,18 @@ fn responsiveImageSelection(element: cascade.Element, origin: []const u8, viewpo
 }
 
 fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes, stage: ?*stages.Stage) !cascade.Computed {
-    return computeScoped(program,doc,indexes,index,inherited,allocator,scratch_allocator,implied_shell,boxes,stage,.ordinary,null);
+    return computeScopedSubject(program, doc, indexes, index, inherited, allocator, scratch_allocator, implied_shell, boxes, stage, .ordinary, null, false);
 }
 
 fn computeScoped(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes, stage: ?*stages.Stage, native_ink: cascade.Program.NativeInkScope, native_plate: ?*cascade.Program.NativePlateInk) !cascade.Computed {
+    return computeScopedSubject(program, doc, indexes, index, inherited, allocator, scratch_allocator, implied_shell, boxes, stage, native_ink, native_plate, false);
+}
+
+fn computeSubject(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes, stage: ?*stages.Stage, positively_owned_picture_subject: bool) !cascade.Computed {
+    return computeScopedSubject(program, doc, indexes, index, inherited, allocator, scratch_allocator, implied_shell, boxes, stage, .ordinary, null, positively_owned_picture_subject);
+}
+
+fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes, stage: ?*stages.Stage, native_ink: cascade.Program.NativeInkScope, native_plate: ?*cascade.Program.NativePlateInk, positively_owned_picture_subject: bool) !cascade.Computed {
     const inline_source = indexes[index].attrs.style;
     if (inline_source) |source| {
         if (source.len > max_inline) return error.InlineStyleLimit;
@@ -1076,7 +1096,13 @@ fn computeScoped(program: *const cascade.Program, doc: dom.Document, indexes: []
         count += 1;
     }
     var element = indexes[index].element.?;
-    if (program.responsive_image_origin) |origin| {
+    if (positively_owned_picture_subject) {
+        if (program.responsive_image_origin == null or stage != null)
+            return error.UnsupportedOrderedGridPicture;
+        if (dom.eq(element.tag, "img")) element.authenticated_responsive_img = true
+        else if (dom.eq(element.tag, "source")) element.authenticated_picture_source = true
+        else return error.UnsupportedOrderedGridPicture;
+    } else if (program.responsive_image_origin) |origin| {
         if (try responsiveImageSelection(element, origin, program.responsive_image_viewport) != null)
             element.authenticated_responsive_img = true;
     }
@@ -1743,6 +1769,7 @@ const Plan = struct {
     owned_grid_column: bool = false,
     owned_grid_column_order: ?i32 = null,
     owned_column_heading: ?ColumnHeading = null,
+    owned_column_picture: ?ColumnPicture = null,
     measured_hidden_grid_control: ?struct { width: u32, height: u32 } = null,
     owned_relative_title: bool = false,
     /// Positive z-index on an intake-proved static item of a source-owned
@@ -5762,6 +5789,108 @@ fn equalZeroMinimumColumns(style: cascade.Style) bool {
     return true;
 }
 
+const ColumnPicture = struct {
+    source_img: u16,
+    fit: layout.OrderedGridPicture,
+};
+
+fn pictureNodeAttributes(element: cascade.Element, img: bool, origin: []const u8) !picture_source.Source {
+    var media: ?[]const u8 = null;
+    var mime: ?[]const u8 = null;
+    var list: ?[]const u8 = null;
+    var sizes: ?[]const u8 = null;
+    var w: ?u32 = null;
+    var h: ?u32 = null;
+    var src = false;
+    var lazy = false;
+    for (element.attributes) |attr| {
+        if (dom.eq(attr.name, "srcset") and list == null) list = attr.value
+        else if (dom.eq(attr.name, "sizes") and sizes == null) sizes = attr.value
+        else if (dom.eq(attr.name, "media") and !img and media == null) media = attr.value
+        else if (dom.eq(attr.name, "type") and !img and mime == null) mime = attr.value
+        else if (dom.eq(attr.name, "width") and w == null) w = try html_image.attrsDimension(attr.value)
+        else if (dom.eq(attr.name, "height") and h == null) h = try html_image.attrsDimension(attr.value)
+        else if (dom.eq(attr.name, "loading") and img and !lazy and dom.eq(attr.value, "lazy")) lazy = true
+        else if (dom.eq(attr.name, "src") and img and !src) {
+            const route = if (std.mem.startsWith(u8, attr.value, origin)) attr.value[origin.len..] else attr.value;
+            if (!OfflineImageCapture.rootResourcePath(route)) return error.UnsupportedOrderedGridPicture;
+            src = true;
+        } else if (!img or !isAny(attr.name, &.{ "alt", "id", "class" })) return error.UnsupportedOrderedGridPicture;
+    }
+    if (img and (!src or !lazy)) return error.UnsupportedOrderedGridPicture;
+    return .{
+        .media = media, .type = mime, .srcset = list orelse return error.UnsupportedOrderedGridPicture,
+        .sizes = sizes orelse return error.UnsupportedOrderedGridPicture,
+        .dimensions = .{ .width = w orelse return error.UnsupportedOrderedGridPicture, .height = h orelse return error.UnsupportedOrderedGridPicture },
+    };
+}
+
+fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize,
+    inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture) !ColumnPicture
+{
+    var pic: ?u16 = null;
+    var replacement: ?u16 = null;
+    var sources: [8]picture_source.Source = undefined;
+    var source_ids: [8]u16 = undefined;
+    var n: usize = 0;
+    for (doc.nodes[holder + 1 ..], holder + 1..) |node, j| {
+        if (!isDescendant(doc, j, holder)) break;
+        if (node.kind == .text and dom.trim(node.value).len == 0) continue;
+        if (node.kind != .element or indexes[j].attrs.hidden or indexes[j].attrs.style != null)
+            return error.UnsupportedOrderedGridPicture;
+        if (pic == null and node.parent == @as(u16, @intCast(holder)) and dom.eq(node.value, "picture")) {
+            if (indexes[j].element.?.attributes.len != 0) return error.UnsupportedOrderedGridPicture;
+            pic = @intCast(j);
+        } else if (pic != null and node.parent == pic and replacement == null and dom.eq(node.value, "source")) {
+            if (n == sources.len) return error.UnsupportedOrderedGridPicture;
+            source_ids[n] = @intCast(j);
+            sources[n] = try pictureNodeAttributes(indexes[j].element.?, false, images.origin);
+            n += 1;
+        } else if (pic != null and node.parent == pic and replacement == null and dom.eq(node.value, "img")) {
+            replacement = @intCast(j);
+        } else return error.UnsupportedOrderedGridPicture;
+    }
+    const picture_id = pic orelse return error.UnsupportedOrderedGridPicture;
+    const img_id = replacement orelse return error.UnsupportedOrderedGridPicture;
+    const img = try pictureNodeAttributes(indexes[img_id].element.?, true, images.origin);
+    const chosen = try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
+    const decoded = images.availablePictureGeometry(chosen.candidate.route) orelse return error.UnprovedOrderedGridPictureAsset;
+    const hint = chosen.hint;
+    if ((chosen.type != null and chosen.type.? != decoded.mime) or decoded.size.width != chosen.candidate.width or
+        @as(u64, decoded.size.width) * hint.height != @as(u64, decoded.size.height) * hint.width or
+        hint.width != img.dimensions.?.width or hint.height != img.dimensions.?.height)
+        return error.UnprovedOrderedGridPictureAsset;
+
+    var generated: GeneratedBoxes = .{};
+    const picture_css = try compute(sheet, doc, indexes, picture_id, inherited, allocator, scratch, implied_shell, &generated, null);
+    if (generated.active() or generated.first_letter != null or !columnHeadingNeutralBox(picture_css.style) or
+        (picture_css.style.display != null and picture_css.style.display != .inline_box) or
+        (picture_css.style.position orelse .static) != .static or (picture_css.style.white_space orelse .normal) != .normal)
+        return error.UnsupportedOrderedGridPicture;
+    for (source_ids[0..n]) |source_id| {
+        generated = .{};
+        const source_css = try computeSubject(sheet, doc, indexes, source_id, picture_css, allocator, scratch, implied_shell, &generated, null, true);
+        if (generated.active() or generated.first_letter != null or !columnHeadingNeutralBox(source_css.style) or
+            (source_css.style.display != null and source_css.style.display != .none) or
+            (source_css.style.position orelse .static) != .static)
+            return error.UnsupportedOrderedGridPicture;
+    }
+    generated = .{};
+    const image_css = try computeSubject(sheet, doc, indexes, img_id, picture_css, allocator, scratch, implied_shell, &generated, null, true);
+    var neutral = image_css.style;
+    if (generated.active() or generated.first_letter != null or neutral.display != .block or
+        (neutral.position orelse .static) != .static or image_css.width_authored or neutral.width != null or
+        neutral.height == null or neutral.height.? != .auto or neutral.max_width == null or neutral.max_width.? != .percent or neutral.max_width.?.percent != 100 or
+        (neutral.white_space orelse .normal) != .normal)
+        return error.UnsupportedOrderedGridPicture;
+    neutral.height = null;
+    neutral.max_width = null;
+    if (!columnHeadingNeutralBox(neutral)) return error.UnsupportedOrderedGridPicture;
+    return .{ .source_img = img_id, .fit = .{
+        .width = decoded.size.width, .height = decoded.size.height, .max_inline = hint.width,
+    } };
+}
+
 const ColumnHeading = struct {
     anchor: u16,
     span: u16,
@@ -9571,14 +9700,30 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             (style.align_self != null and style.align_self != .auto and style.align_self != .stretch) or
                             (style.flex_grow orelse 0) != 0 or (style.flex_shrink orelse 1) != 1 or (style.flex_basis orelse .auto) != .auto)
                             return error.UnsupportedOrderedGridColumnMember;
-                        for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
+                        const picture: ?ColumnPicture = picture: {
+                            if (column_heading != null or !fixed_stock_interaction or !fixed_capture_attributes or
+                                !standards_body or receipt == null or prefs.navigation_links or options.scroll_y != 0 or
+                                container_stage != null or style.height != null or !zeroIntrinsicPadding(style) or
+                                hasPhysicalBorder(style) or (style.white_space orelse .normal) != .normal or
+                                (style.background_color != null and style.background_color.?.a != 0) or
+                                !columnHeadingNeutralBox(plans[parent].style))
+                                break :picture null;
+                            const images = prefs.offline_images orelse break :picture null;
+                            if (!images.pictureGeometryEnabled()) break :picture null;
+                            for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
+                                if (!isDescendant(doc, j, i)) break;
+                                if (child.kind == .element and child.parent == @as(u16, @intCast(i)) and dom.eq(child.value, "picture"))
+                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed,
+                                        variable_storage.allocator(), allocator, implied_shell, images);
+                            }
+                            break :picture null;
+                        };
+                        if (picture == null) for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                             if (!isDescendant(doc, j, i)) break;
-                            // A nested picture or authored pseudo cannot be
-                            // substituted with an empty measurement.
                             if ((child.kind == .element and column_heading == null) or
                                 (child.kind == .text and dom.trim(child.value).len != 0 and !trusted))
                                 return error.UnsupportedOrderedGridColumnMember;
-                        }
+                        };
                         for (element.attributes) |attribute| {
                             if (dom.eq(attribute.name, "tabindex") or dom.eq(attribute.name, "contenteditable") or dom.eq(attribute.name, "role"))
                                 return error.UnsupportedOrderedGridColumnMember;
@@ -9588,7 +9733,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         plans[member].owned_grid_flow_leaf = true;
                         plans[member].owned_grid_column_order = style.order orelse 0;
                         plans[member].owned_column_heading = column_heading;
+                        plans[member].owned_column_picture = picture;
                         state.owner = member;
+                        if (picture != null) {
+                            // The checked wrapper/member consumes the exact
+                            // coextensive IMG geometry, but never its paint.
+                            // Validation occurs after native final placement.
+                            state.paint_clipped = true;
+                        }
                         states[i] = state;
                         continue;
                     };
@@ -10866,6 +11018,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             .owned_grid_flow_leaf = plan.owned_grid_flow_leaf,
             .owned_grid_column = plan.owned_grid_column,
             .owned_grid_column_order = plan.owned_grid_column_order,
+            .ordered_grid_picture = if (plan.owned_column_picture) |picture| picture.fit else null,
             .owned_ordinary_inline_band = plan.owned_ordinary_inline_band,
             .owned_grid_margin_after_64 = plan.owned_grid_margin_after_64,
             .owned_relative_title = plan.owned_relative_title,
@@ -11438,7 +11591,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         const t = try cascade.Translate.Value.plus(plan.style.transform orelse .{}, plan.style.translate orelse .{});
         const unit = layout.subpixels_per_px;
         const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-        if (t.reflected()) {
+        if (t.reflected() or t.exchange != null) {
             // Only an opaque rectangular leaf is invariant under reflection.
             const block = blocks[i];
             const color = plan.style.background_color orelse return error.UnsupportedTranslationScope;
@@ -11450,14 +11603,54 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 box.horizontal != null or box.continuations != null or plan.paint_containment or plan.auto_visibility)
                 return error.UnsupportedTranslationScope;
         }
-        const shift = t.boundaryShift(plan.style.transform_origin, @floatFromInt(box.rect.width), @as(f64, @floatFromInt(raw.height_64)) / unit) catch return error.UnsupportedTranslationPrecision;
-        try positioned.shift(box, &next.lines, shift[0], shift[1], options);
+        if (t.exchange != null) {
+            if (box.actionable or box.line_count != 0 or box.precise != null or options.scroll_y != 0 or
+                plan.style.translate != null or plan.style.z_index != null or
+                (plan.style.filter != null and plan.style.filter.? != .none) or
+                (plan.style.backdrop_filter != null and plan.style.backdrop_filter.? != .none) or
+                (plan.style.mix_blend_mode orelse .normal) != .normal)
+                return error.UnsupportedTranslationScope;
+            const axis = cascade.AxisExchange.Transform.fromTyped(t) catch return error.UnsupportedTranslationPrecision;
+            const used = axis.bind(plan.style.transform_origin, .{
+                .x = @as(i64, box.rect.x) * unit,
+                .y = @as(i64, box.rect.y) * unit,
+            }, @as(i64, box.rect.width) * unit, @as(i64, box.rect.height) * unit) catch return error.UnsupportedTranslationPrecision;
+            if (@mod(used.min.x, unit) != 0 or @mod(used.min.y, unit) != 0 or
+                @mod(used.max.x, unit) != 0 or @mod(used.max.y, unit) != 0 or
+                used.min.x < 0 or used.min.y < 0 or used.max.x > @as(i64, options.width) * unit or
+                used.max.y > @as(i64, options.height) * unit)
+                return error.UnsupportedTranslationPrecision;
+            box.rect = .{
+                .x = @intCast(@divExact(used.min.x, unit)), .y = @intCast(@divExact(used.min.y, unit)),
+                .width = @intCast(@divExact(used.max.x - used.min.x, unit)),
+                .height = @intCast(@divExact(used.max.y - used.min.y, unit)),
+            };
+            box.visible = box.rect;
+            box.visible_precise = null;
+        } else {
+            const shift = t.boundaryShift(plan.style.transform_origin, @floatFromInt(box.rect.width), @as(f64, @floatFromInt(raw.height_64)) / unit) catch return error.UnsupportedTranslationPrecision;
+            try positioned.shift(box, &next.lines, shift[0], shift[1], options);
+        }
         const final = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
         const end = final.y_64 + final.height_64;
         const extent = next.result.document_height_64 orelse next.result.document_height * unit;
         if (end > extent) {
             next.result.document_height = layout.ceilPx(end);
             next.result.document_height_64 = if (end % unit != 0) end else null;
+        }
+    }
+    // An exchanged leaf establishes a stacking context. This flat
+    // renderer only certifies it when no other box can affect its raster.
+    for (plans[0..count], 0..) |plan, i| {
+        const t = plan.style.transform orelse continue;
+        if (t.exchange == null) continue;
+        for (plans[0..count], 0..) |other, j| {
+            if (i == j) continue;
+            if (other.style.box_shadow != null or other.style.outline_style != null or
+                (other.style.filter != null and other.style.filter.? != .none) or
+                (other.style.backdrop_filter != null and other.style.backdrop_filter.? != .none) or
+                clippedContainedRect(geometry[i].visible, geometry[j].visible) != null)
+                return error.UnsupportedTranslationScope;
         }
     }
     for (plans[0..count], 0..) |host_plan, host_index| {
@@ -11533,6 +11726,24 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
     for (plans[0..count], geometry[0..count], blocks[0..count], 0..) |plan, box, block, i| {
+        if (plan.owned_column_picture) |picture| {
+            const parent = plan.flow_parent orelse return error.UnprovedOrderedGridPicturePaint;
+            const tile = geometry[parent];
+            const w = if (box.horizontal) |axis| axis.width_px64 else box.rect.width * layout.subpixels_per_px;
+            const x = if (box.horizontal) |axis| axis.x_px64 else box.rect.x * layout.subpixels_per_px;
+            const owner_w = if (tile.horizontal) |axis| axis.content_px64 else tile.rect.width * layout.subpixels_per_px;
+            const owner_x = if (tile.horizontal) |axis| axis.x_px64 else tile.rect.x * layout.subpixels_per_px;
+            const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const tv = tile.precise orelse layout.VerticalGeometry.fromRect(tile.rect);
+            const requested = try picture.fit.heightFor(owner_w);
+            if (!fixed_stock_interaction or prefs.navigation_links or options.scroll_y != 0 or
+                !plans[parent].owned_grid_column or w != owner_w or x != owner_x or requested != v.height_64 or
+                v.y_64 < tv.y_64 or @as(u64, v.y_64) + v.height_64 > @as(u64, tv.y_64) + tv.height_64 or
+                v.y_64 < options.height * layout.subpixels_per_px or box.visible != null or box.actionable or
+                box.line_count != 0 or box.continuations != null or picture.source_img >= doc.nodes.len or
+                !dom.eq(doc.nodes[picture.source_img].value, "img") or !isDescendant(doc, picture.source_img, plan.id - 1))
+                return error.UnprovedOrderedGridPicturePaint;
+        }
         if (plan.owned_column_heading != null) {
             const parent = plan.flow_parent orelse return error.UnsupportedOrderedGridHeading;
             const tile = geometry[parent];

@@ -28,22 +28,25 @@ pub const Axis = struct {
         return @intFromFloat(exact);
     }
 };
+pub const Exchange = enum { positive_positive, positive_negative, negative_positive, negative_negative };
 pub const Value = struct {
     enabled: bool = false,
+    exchange: ?Exchange = null,
     reflect_x: bool = false,
     reflect_y: bool = false,
     x: Axis = .{},
     y: Axis = .{},
     pub fn plus(a: Value, b: Value) E!Value {
-        if (b.reflected()) return error.UnsupportedValue;
-        return .{ .enabled = a.enabled or b.enabled, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.plus(b.x), .y = try a.y.plus(b.y) };
+        if (b.reflected() or b.exchange != null) return error.UnsupportedValue;
+        return .{ .enabled = a.enabled or b.enabled, .exchange = a.exchange, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.plus(b.x), .y = try a.y.plus(b.y) };
     }
     pub fn withFont(a: Value, em: f64, rem: f64) E!Value {
-        return .{ .enabled = a.enabled, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.withFont(em, rem), .y = try a.y.withFont(em, rem) };
+        return .{ .enabled = a.enabled, .exchange = a.exchange, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.withFont(em, rem), .y = try a.y.withFont(em, rem) };
     }
     pub fn reflected(t: Value) bool { return t.reflect_x or t.reflect_y; }
     /// The bounds of a uniform rectangle under T(pivot) S(-1) T(-pivot).
     pub fn boundaryShift(t: Value, origin: ?Origin.Value, w: f64, h: f64) E![2]i64 {
+        if (t.exchange != null) return error.UnsupportedValue;
         const x = try t.x.resolve(w);
         const y = try t.y.resolve(h);
         if (!t.reflected()) return .{ x,y };

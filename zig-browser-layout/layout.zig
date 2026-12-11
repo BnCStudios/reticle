@@ -431,6 +431,23 @@ pub const StretchSizing = packed struct {
 
 pub const CardTextAlignment = enum { start, center, end };
 
+/// Authenticated, geometry-only picture contribution in one detached
+/// ordered column. The actual viewport decision is owned by intake.
+pub const OrderedGridPicture = struct {
+    width: u32,
+    height: u32,
+    max_inline: u32,
+    pub fn heightFor(self: OrderedGridPicture, width_64: u32) LayoutError!u32 {
+        if (self.width == 0 or self.height == 0 or self.width > 1024 or self.height > 1024 or
+            self.max_inline == 0 or self.max_inline > max_viewport_axis or width_64 == 0 or
+            width_64 > self.max_inline * subpixels_per_px)
+            return error.UnsupportedGridScope;
+        const height = @as(u64, width_64) * self.height / self.width;
+        if (height == 0 or height > max_viewport_axis * subpixels_per_px) return error.UnsupportedGridScope;
+        return @intCast(height);
+    }
+};
+
 pub const Block = struct {
     id: u32,
     text: []const u8,
@@ -531,6 +548,7 @@ pub const Block = struct {
     /// Detached ordered column, compacted and replayed at its real Grid area.
     owned_grid_column: bool = false,
     owned_grid_column_order: ?i32 = null,
+    ordered_grid_picture: ?OrderedGridPicture = null,
     owned_ordinary_inline_band: bool = false,
     owned_grid_margin_after_64: u32 = 0,
     /// Transaction-internal compact replay; never supplied by intake.
@@ -1001,7 +1019,8 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
     for (blocks) |block| {
         if (block.grid_flow_contents.len != 0 or
             (block.owned_grid_column and !block.owned_grid_flow_root) or
-            (block.owned_grid_column_order != null and !block.owned_grid_flow_leaf)) return error.UnsupportedGridScope;
+            (block.owned_grid_column_order != null and !block.owned_grid_flow_leaf) or
+            (block.ordered_grid_picture != null and block.owned_grid_column_order == null)) return error.UnsupportedGridScope;
         owned_grid_flow = owned_grid_flow or block.owned_grid_flow_root or block.owned_grid_flow_leaf;
     }
     const preflight = if (owned_grid_flow)
@@ -3884,7 +3903,17 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 !std.meta.eql(block.margin, Margins{}))
                 return error.InvalidMetrics;
         }
-        var content_64: u32 = block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse
+        const picture_height: ?u32 = if (block.ordered_grid_picture) |fit| picture: {
+            const width = grid_basis_64 orelse return error.UnsupportedGridScope;
+            if (!block.owned_grid_flow_leaf or block.owned_grid_column_order == null or
+                !plainOwnedFlowChild(block) or block.flow_parent != null or block.text.len != 0 or
+                block.content_height != null or !std.meta.eql(block.margin, Margins{}) or
+                model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
+                model.exactWidth() != width)
+                return error.UnsupportedGridScope;
+            break :picture try fit.heightFor(width);
+        } else null;
+        var content_64: u32 = picture_height orelse block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse
             (if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0);
         if (block.clipped_initial_indent) |indent| {
             const now = block.font orelse return error.UnsupportedTextIndent;
