@@ -1,0 +1,18 @@
+{
+  "figure_evidence": {
+    "code": 200,
+    "mime": "image/png",
+    "sha256": "777b33a4c4dd42b5148e94a2fbc306f78dd7f11462b09af5d1a0d69a13f99e96",
+    "bytes": 55626,
+    "admitted_transport": true,
+    "figure": true,
+    "width": 1376,
+    "height": 515
+  },
+  "document_sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+  "stock_png_sha256": "ba15d20116dc34ed421cbfe346b3d983f88c7d6dd9a345e12879b5c85edf2367",
+  "exit": 1,
+  "stdout": 0,
+  "stderr": "Archive images: 19 authenticated SVGs, 1 authenticated indexed PNGs, 1 authenticated JPEG headers (paint not certified), 4 confirmed unavailable routes\nCSS capture fonts enrolled: 8 of 8 host-pinned faces before refusal\nCSS known unavailable local aliases recorded: 2\nCSS admission did not certify the frame: UnsupportedFlexItem\nCSS admission progress: 414 rules admitted (21 exact compact), 553 proven absent; 191 of 239 projected custom declarations retained\nCSS absent type-selector branches: 10\nCSS initial pointer proof: 2 selector branches pruned in admitted groups\nzig-styled-browser: UnsupportedFlexItem\n",
+  "figure_wire_status": 200
+}

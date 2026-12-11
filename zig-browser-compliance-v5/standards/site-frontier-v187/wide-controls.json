@@ -1,0 +1,260 @@
+[
+  {
+    "name": "compact-absolute-clipped",
+    "chromium_boxes": [
+      [
+        0,
+        0,
+        110,
+        48,
+        "rgb(8, 126, 164)"
+      ],
+      [
+        4,
+        4,
+        40,
+        40,
+        "rgb(8, 126, 164)"
+      ],
+      [
+        3,
+        23.5,
+        1,
+        1,
+        "rgb(8, 126, 164)"
+      ]
+    ],
+    "native_frame_bytes": 2147,
+    "captures": [
+      {
+        "dpr": 1,
+        "changed_pixels": 0,
+        "diff_box": null,
+        "max_channel_delta": 0
+      },
+      {
+        "dpr": 2,
+        "changed_pixels": 0,
+        "diff_box": null,
+        "max_channel_delta": 0
+      },
+      {
+        "dpr": 4,
+        "changed_pixels": 0,
+        "diff_box": null,
+        "max_channel_delta": 0
+      }
+    ]
+  },
+  {
+    "name": "wide-shapes-real-react-label",
+    "chromium_boxes": [
+      [
+        0,
+        0,
+        110,
+        48,
+        "rgb(8, 126, 164)"
+      ],
+      [
+        4,
+        4,
+        40,
+        40,
+        "rgb(8, 126, 164)"
+      ],
+      [
+        52,
+        9,
+        46.59375,
+        30,
+        "rgb(36, 33, 117)"
+      ]
+    ],
+    "native_frame_bytes": 4610,
+    "captures": [
+      {
+        "dpr": 1,
+        "changed_pixels": 261,
+        "diff_box": [
+          53,
+          18,
+          99,
+          32
+        ],
+        "max_channel_delta": 111
+      },
+      {
+        "dpr": 2,
+        "changed_pixels": 1043,
+        "diff_box": [
+          107,
+          34,
+          197,
+          63
+        ],
+        "max_channel_delta": 222
+      },
+      {
+        "dpr": 4,
+        "changed_pixels": 3204,
+        "diff_box": [
+          214,
+          68,
+          393,
+          125
+        ],
+        "max_channel_delta": 222
+      }
+    ]
+  },
+  {
+    "name": "wide-gap-change-moves-real-glyphs",
+    "chromium_boxes": [
+      [
+        0,
+        0,
+        110,
+        48,
+        "rgb(8, 126, 164)"
+      ],
+      [
+        4,
+        4,
+        40,
+        40,
+        "rgb(8, 126, 164)"
+      ],
+      [
+        58,
+        9,
+        46.59375,
+        30,
+        "rgb(36, 33, 117)"
+      ]
+    ],
+    "native_frame_bytes": 4610,
+    "captures": [
+      {
+        "dpr": 1,
+        "changed_pixels": 261,
+        "diff_box": [
+          59,
+          18,
+          105,
+          32
+        ],
+        "max_channel_delta": 111
+      },
+      {
+        "dpr": 2,
+        "changed_pixels": 1043,
+        "diff_box": [
+          119,
+          34,
+          209,
+          63
+        ],
+        "max_channel_delta": 222
+      },
+      {
+        "dpr": 4,
+        "changed_pixels": 3204,
+        "diff_box": [
+          238,
+          68,
+          417,
+          125
+        ],
+        "max_channel_delta": 222
+      }
+    ]
+  },
+  {
+    "name": "wide-cascade-color-wins",
+    "chromium_boxes": [
+      [
+        0,
+        0,
+        110,
+        48,
+        "rgb(8, 126, 164)"
+      ],
+      [
+        4,
+        4,
+        40,
+        40,
+        "rgb(8, 126, 164)"
+      ],
+      [
+        52,
+        9,
+        46.59375,
+        30,
+        "rgb(183, 21, 66)"
+      ]
+    ],
+    "native_frame_bytes": 4610,
+    "captures": [
+      {
+        "dpr": 1,
+        "changed_pixels": 261,
+        "diff_box": [
+          53,
+          18,
+          99,
+          32
+        ],
+        "max_channel_delta": 117
+      },
+      {
+        "dpr": 2,
+        "changed_pixels": 1043,
+        "diff_box": [
+          107,
+          34,
+          197,
+          63
+        ],
+        "max_channel_delta": 234
+      },
+      {
+        "dpr": 4,
+        "changed_pixels": 3204,
+        "diff_box": [
+          214,
+          68,
+          393,
+          125
+        ],
+        "max_channel_delta": 234
+      }
+    ]
+  },
+  {
+    "name": "missing-trusted-shaping",
+    "hold": "zig-styled-browser: UnsupportedFloatScope",
+    "bytes": 0
+  },
+  {
+    "name": "unproved-visible-label-background",
+    "hold": "zig-styled-browser: UnsupportedFloatScope",
+    "bytes": 0
+  },
+  {
+    "name": "oversized-gap-resizing-required",
+    "hold": "zig-styled-browser: UnsupportedSvgFlexViewport",
+    "bytes": 0
+  },
+  {
+    "name": "foreign-competing-child",
+    "hold": "zig-styled-browser: UnsupportedFloatScope",
+    "bytes": 0
+  },
+  {
+    "name": "normal-wrap-multiple-words",
+    "hold": "zig-styled-browser: UnsupportedFloatScope",
+    "bytes": 0
+  }
+]

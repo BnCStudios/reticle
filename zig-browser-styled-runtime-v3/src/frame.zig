@@ -265,9 +265,14 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         painted[at] = index;
     }
     var barriers: intake.BackdropLedger.Cursor = .{ .source = &page.backdrops };
+    var pending_rounded_label: ?usize = null;
     for (painted) |box_index| {
         const item = page.boxes[box_index];
         const box = item.geometry;
+        const close_rounded = pending_rounded_label != null;
+        if (close_rounded and (pending_rounded_label.? != box_index or item.rounded_svg_text_owner == null or
+            box.visible == null or box.line_count != 1 or item.hidden_box_paint))
+            return error.UnsupportedRoundedSvgOwner;
         if (page.local_polygon) |local_clip| if (local_clip.owner == box_index) {
             if (page.result.boxes_written != 1 or options.scroll_y != 0 or page.backdrops.count != 0 or
                 instances.count != 0 or events.items.len != 0 or !std.meta.eql(local_clip.rect,box.rect))
@@ -480,7 +485,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 svg_vertical.y_64 += line.offset_y_64;
                 svg_vertical.height_64 = line.svg_height_64;
             }
-            try addEvent(&events, allocator, instances.count, .{ .svg = .{
+            const svg_paint: SvgPaint = .{
                 .graphic = graphic,
                 .page = page,
                 .rect = if (item.inline_svg_line) |line|
@@ -494,7 +499,15 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 .vertical = svg_vertical,
                 .inline_strut = item.inline_svg_line != null and !graphic.exact_block_viewport,
                 .scroll_y = options.scroll_y,
-            } });
+            };
+            if (graphic.rounded_followed_by_label) |label_slot| {
+                if (close_rounded or graphic.rounded_clip_owner == null or label_slot != box_index + 1 or
+                    label_slot >= page.result.boxes_written or page.boxes[label_slot].rounded_svg_text_owner != graphic.rounded_clip_owner)
+                    return error.UnsupportedRoundedSvgOwner;
+                try addEvent(&events, allocator, instances.count, .{ .open_rounded_svg_group = svg_paint });
+                pending_rounded_label = label_slot;
+            }
+            try addEvent(&events, allocator, instances.count, .{ .svg = svg_paint });
             decorated = true;
         };
         if (item.column_rule) |rule| {
@@ -652,7 +665,12 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         }
         if (item.opacity != 1)
             try addEvent(&events, allocator, instances.count, .close_group);
+        if (close_rounded) {
+            try addEvent(&events, allocator, instances.count, .close_group);
+            pending_rounded_label = null;
+        }
     }
+    if (pending_rounded_label != null) return error.UnsupportedRoundedSvgOwner;
     barriers.finish() catch return error.UnsupportedBackdropFilterPaint;
     var svg: std.Io.Writer.Allocating = .init(allocator);
     defer svg.deinit();
@@ -806,6 +824,7 @@ const PaintMaterial = union(enum) {
     conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
     underline: Underline,
+    open_rounded_svg_group: SvgPaint,
     open_group: f64,
     close_group,
 };
@@ -1538,6 +1557,32 @@ fn snapOverlayEdge(value: u32) u32 {
     return ((value + unit / 2) / unit) * unit;
 }
 
+fn writeRoundedSvgOwnerOpen(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, owner: u16) !void {
+    if (svg.graphic.cover or svg.scroll_y != 0 or owner >= svg.page.result.boxes_written)
+        return error.UnsupportedRoundedSvgOwner;
+    const host = svg.page.boxes[owner];
+    const rect = host.geometry.rect;
+    if (host.hidden_box_paint or host.geometry.actionable or rect.width == 0 or rect.height == 0)
+        return error.UnsupportedRoundedSvgOwner;
+    const wpx: f64 = @floatFromInt(rect.width);
+    const hpx: f64 = @floatFromInt(rect.height);
+    const radii = try cascade.PaintRadius.resolve(host.radii, wpx, hpx);
+    // One circular uniform radius retains the authored rect semantics of
+    // the CSS overflow shape. Unequal/elliptical radii are not projected.
+    for (radii) |r| if (r.x != radii[0].x or r.y != radii[0].x)
+        return error.UnsupportedRoundedSvgOwner;
+    if (radii[0].x == 0) return error.UnsupportedRoundedSvgOwner;
+    try w.print("<clipPath id=\"svg-owner-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" rx=\"{d}\">" ++
+        "</rect></clipPath><g clip-path=\"url(#svg-owner-{d})\"",
+        .{ event_id, rect.x, rect.y, rect.width, rect.height, radii[0].x, event_id });
+    if (svg.graphic.clipped_label_index) |slot| {
+        const label = svg.page.clipped_svg_labels[slot];
+        try w.print(" data-css-clipped-label=\"{d}\" data-css-clipped-label-layout-px64=\"{d} {d} 64 64\"",
+            .{ label.source_node, label.x_64, label.y_64 });
+    }
+    try w.writeAll(">\n");
+}
+
 fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wide_gamut_first: bool) !void {
     const v = svg.graphic.view_box;
     const exact_viewport = if (svg.graphic.exact_block_viewport)
@@ -1553,31 +1598,8 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
     const ph = if (exact_viewport) |r| r.height else if (snap_viewport) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
     const px = if (exact_viewport) |r| r.x else svg.rect.x * layout.subpixels_per_px;
     const pw = if (exact_viewport) |r| r.width else svg.rect.width * layout.subpixels_per_px;
-    if (svg.graphic.rounded_clip_owner) |owner| {
-        if (svg.graphic.cover or svg.scroll_y != 0 or owner >= svg.page.result.boxes_written)
-            return error.UnsupportedRoundedSvgOwner;
-        const host = svg.page.boxes[owner];
-        const rect = host.geometry.rect;
-        if (host.hidden_box_paint or host.geometry.actionable or rect.width == 0 or rect.height == 0)
-            return error.UnsupportedRoundedSvgOwner;
-        const wpx: f64 = @floatFromInt(rect.width);
-        const hpx: f64 = @floatFromInt(rect.height);
-        const radii = try cascade.PaintRadius.resolve(host.radii, wpx, hpx);
-        // One circular uniform radius retains the authored rect semantics of
-        // the CSS overflow shape. Unequal/elliptical radii are not projected.
-        for (radii) |r| if (r.x != radii[0].x or r.y != radii[0].x)
-            return error.UnsupportedRoundedSvgOwner;
-        if (radii[0].x == 0) return error.UnsupportedRoundedSvgOwner;
-        try w.print("<clipPath id=\"svg-owner-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" rx=\"{d}\">" ++
-            "</rect></clipPath><g clip-path=\"url(#svg-owner-{d})\"",
-            .{ event_id, rect.x, rect.y, rect.width, rect.height, radii[0].x, event_id });
-        if (svg.graphic.clipped_label_index) |slot| {
-            const label = svg.page.clipped_svg_labels[slot];
-            try w.print(" data-css-clipped-label=\"{d}\" data-css-clipped-label-layout-px64=\"{d} {d} 64 64\"",
-                .{ label.source_node, label.x_64, label.y_64 });
-        }
-        try w.writeAll(">\n");
-    }
+    const single_round_clip = if (svg.graphic.rounded_followed_by_label == null) svg.graphic.rounded_clip_owner else null;
+    if (single_round_clip) |owner| try writeRoundedSvgOwnerOpen(w, svg, event_id, owner);
     if (svg.graphic.cover) {
         try w.print("<clipPath id=\"object-cover-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"", .{event_id});
         try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
@@ -1646,7 +1668,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
         try w.writeAll("/>\n");
     }
     try w.writeAll("</svg>\n");
-    if (svg.graphic.cover or svg.graphic.rounded_clip_owner != null) try w.writeAll("</g>\n");
+    if (svg.graphic.cover or single_round_clip != null) try w.writeAll("</g>\n");
 }
 
 
@@ -2162,6 +2184,11 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                         try w.writeByte(' ');
                     }
                     try w.writeAll("\"/>\n");
+                },
+                .open_rounded_svg_group => |svg| {
+                    if (in_group) return error.UnsupportedRoundedSvgOwner;
+                    try writeRoundedSvgOwnerOpen(w, svg, p, svg.graphic.rounded_clip_owner orelse return error.UnsupportedRoundedSvgOwner);
+                    in_group = true;
                 },
                 .open_group => |opacity| {
                     if (in_group or !std.math.isFinite(opacity) or opacity < 0 or opacity >= 1)

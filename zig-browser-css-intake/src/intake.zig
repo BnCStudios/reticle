@@ -286,6 +286,7 @@ pub const NativeOrderedPlate = struct {
 };
 
 pub const StyledBox = struct {
+    rounded_svg_text_owner: ?u16 = null,
     native_plate: ?NativeOrderedPlate = null,
     /// Proved viewport containing block of the bounded linked host lane.
     /// This geometry paints but is excluded from its root scroll extent.
@@ -352,6 +353,7 @@ pub const ClippedSvgLabel = struct {
 };
 pub const SvgGraphic = struct {
     clipped_label_index: ?u8 = null,
+    rounded_followed_by_label: ?u16 = null,
     rounded_clip_owner: ?u16 = null,
     view_box: SvgViewport,
     blockified_flex: bool = false,
@@ -1797,6 +1799,7 @@ const Plan = struct {
     owned_grid_column_order: ?i32 = null,
     owned_column_heading: ?ColumnHeading = null,
     owned_column_picture: ?ColumnPicture = null,
+    owned_raster_figure: ?RasterFigure = null,
     owned_column_summary: bool = false,
     owned_summary_paragraph: bool = false,
     summary_label_source: ?u16 = null,
@@ -1818,6 +1821,8 @@ const Plan = struct {
     inline_svg_child: ?usize = null,
     rounded_svg_child: ?usize = null,
     rounded_label_source: ?usize = null,
+    rounded_label_in_flow: bool = false,
+    rounded_svg_text_owner: ?usize = null,
     rounded_label_confirmed: bool = false,
     rounded_svg_owner: ?usize = null,
     fixed_block_svg: bool = false,
@@ -5621,7 +5626,22 @@ fn soleInlineGraphicChild(doc: dom.Document, parent: usize, child_tag: []const u
     return child;
 }
 
-const RoundedSvgChildren = struct { svg: usize, label: ?usize = null };
+const RoundedSvgChildren = struct { svg: usize, label: ?usize = null, label_in_flow: bool = false };
+fn roundedSvgTextStyle(style: cascade.Style) bool {
+    return (style.display == null or style.display == .block or style.display == .inline_box) and
+        (style.position orelse .static) == .static and style.width == null and (style.height == null or style.height.? == .auto) and
+        style.min_width == null and style.max_width == null and style.min_height == null and style.max_height == null and
+        (style.clip orelse .auto) == .auto and (style.clip_path == null or style.clip_path.? == .none) and style.background_color == null and !hasBackgroundImage(style) and
+        !style.hasCornerPaint() and !hasPhysicalBorder(style) and zeroRowMargins(style) and zeroIntrinsicPadding(style) and
+        style.outline_style == null and style.box_shadow == null and style.z_index == null and !hasTranslation(style) and
+        style.filter == null and style.backdrop_filter == null and style.contain == null and !sizeContainer(style) and
+        (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible and
+        (style.opacity orelse 1) == 1 and !hiddenVisibility(style) and style.direction != .rtl and
+        ((style.white_space orelse .normal) == .normal or style.white_space == .nowrap) and
+        (style.text_decoration_line orelse .none) == .none and style.flex_basis == null and
+        (style.flex_grow orelse 0) == 0 and (style.order orelse 0) == 0;
+}
+
 fn roundedSvgChildren(doc: dom.Document, parent: usize) ?RoundedSvgChildren {
     var result: ?RoundedSvgChildren = null;
     var i = parent + 1;
@@ -5957,6 +5977,99 @@ const SummaryParagraphShape = struct {
         return .{ .source = source_text orelse return null, .label = label };
     }
 };
+
+const RasterFigure = struct {
+    source_img: u16,
+    fit: layout.OrdinaryRasterFigure,
+};
+
+noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, index: usize,
+    inherited: cascade.Computed, figure_style: *const cascade.Style, storage: std.mem.Allocator, scratch: std.mem.Allocator,
+    implied_shell: ImpliedShell, capture: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, allow_ahem: bool) !?RasterFigure
+{
+    const image_index = soleInlineGraphicChild(doc, index, "img") orelse return null;
+    const node = indexes[image_index];
+    var raw_src: ?[]const u8 = null;
+    for (node.element.?.attributes) |attr| {
+        if (!dom.eq(attr.name, "src")) continue;
+        if (raw_src != null) return error.UnsupportedRasterFigure;
+        raw_src = attr.value;
+    }
+    const src = raw_src orelse return null;
+    const route = if (std.mem.startsWith(u8, src, capture.origin)) src[capture.origin.len..] else src;
+    const geometry = capture.availableFigureGeometry(route) orelse return null;
+    if (node.attrs.hidden or node.attrs.style != null or
+        !columnHeadingNeutralBox(figure_style.*) or
+        (figure_style.display orelse .block) != .block or (figure_style.position orelse .static) != .static or
+        figure_style.margin_top == null or figure_style.margin_right == null or
+        figure_style.margin_bottom == null or figure_style.margin_left == null or
+        figure_style.text_align != .center or (figure_style.white_space orelse .normal) != .normal)
+        return error.UnsupportedRasterFigure;
+    for (indexes[index].element.?.attributes) |attr| {
+        if (!isAny(attr.name, &.{ "id", "class" })) return error.UnsupportedRasterFigure;
+    }
+    var w: ?u32 = null;
+    var h: ?u32 = null;
+    var sizes: ?u32 = null;
+    for (node.element.?.attributes) |attr| {
+        if (dom.eq(attr.name, "width") and w == null) {
+            w = try html_image.attrsDimension(attr.value);
+        } else if (dom.eq(attr.name, "height") and h == null) {
+            h = try html_image.attrsDimension(attr.value);
+        } else if (dom.eq(attr.name, "sizes") and sizes == null and std.mem.endsWith(u8, attr.value, "px")) {
+            sizes = try html_image.attrsDimension(attr.value[0 .. attr.value.len - 2]);
+        } else if (!isAny(attr.name, &.{ "src", "alt", "id", "class" })) return error.UnsupportedRasterFigure;
+    }
+    if (w == null or h == null or w.? != geometry.width or h.? != geometry.height or (sizes != null and sizes.? != w.?))
+        return error.UnsupportedRasterFigure;
+    var generated: GeneratedBoxes = .{};
+    const resolved = try compute(sheet, doc, indexes, image_index, inherited, storage, scratch, implied_shell, &generated, null);
+    var neutral = resolved.style;
+    if (generated.active() or generated.first_letter != null or
+        (neutral.display != null and neutral.display != .inline_box) or (neutral.position orelse .static) != .static or
+        (neutral.vertical_align orelse .baseline) != .baseline or
+        neutral.height == null or neutral.height.? != .auto or resolved.width_authored or neutral.width != null or
+        neutral.max_width == null or neutral.max_width.? != .percent or neutral.max_width.?.percent != 100)
+        return error.UnsupportedRasterFigure;
+    neutral.height = null;
+    neutral.max_width = null;
+    if (!columnHeadingNeutralBox(neutral)) return error.UnsupportedRasterFigure;
+    const metrics = try resolveTrustedMetrics(provider, inherited, "N", false, allow_ahem);
+    if (metrics.line_height_64 == null) return error.UnsupportedRasterFigure;
+    const unit = layout.subpixels_per_px;
+    const line = metrics.advanceY();
+    const asc = @as(i64, @intCast((metrics.face.ascent_64 + unit / 2) / unit * unit));
+    const desc = @as(i64, @intCast((metrics.face.descent_64 + unit / 2) / unit * unit));
+    const baseline = @divFloor(asc + @divFloor(@as(i64, line) - asc - desc, 2), unit) * unit;
+    if (baseline < 0 or baseline > line) return error.UnsupportedRasterFigure;
+    return .{ .source_img = @intCast(image_index), .fit = .{
+        .width = geometry.width, .height = geometry.height,
+        .strut_above_64 = @intCast(baseline), .strut_below_64 = line - @as(u32, @intCast(baseline)),
+    } };
+}
+
+noinline fn attachCheckedRasterFigure(plans: []Plan, count: *usize, doc: dom.Document,
+    indexes: []const NodeInfo, sheet: *const cascade.Program, i: usize, state: *State, style: *const cascade.Style,
+    storage: std.mem.Allocator, allocator: std.mem.Allocator, implied_shell: ImpliedShell,
+    images: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, loaded_ahem: bool) !bool
+{
+    const host = state.owner orelse return false;
+    const parent_id = doc.nodes[i].parent orelse return false;
+    const parent = &plans[host];
+    if (parent.id != parent_id + 1 or parent.block or parent.generated or parent.flex_item or
+        parent.flex_row != null or parent.grid_template != null or parent.columns != null or
+        !normalBlockTag(doc.nodes[parent_id].value) or (parent.style.display orelse .block) != .block or
+        !flatFlexStackPosition(parent.style) or !ordinaryGridHolderPaint(parent.style))
+        return false;
+    const figure = (try checkedRasterFigure(doc, indexes, sheet, i, state.computed, style, storage, allocator,
+        implied_shell, images, provider, loaded_ahem)) orelse return false;
+    const own = try addPlan(plans, count, i, state.*, false, style.*);
+    plans[own].flow_parent = host;
+    plans[own].owned_raster_figure = figure;
+    state.owner = own;
+    state.paint_clipped = true;
+    return true;
+}
 
 const ColumnPicture = struct {
     source_img: u16,
@@ -7341,7 +7454,10 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     var inline_atom_rows: [8]*AtomicInlineStage = undefined;
     var inline_atom_count: usize = 0;
     var fixed_row_count: usize = 0;
-    var generated_scopes: [cascade.max_ancestors]struct { index: usize, after: ?cascade.Style } = undefined;
+    // Each queued pseudo may hold a complete typed Style. Keep this
+    // fixed-capacity document scratch off the caller's small stack.
+    const GeneratedScope = struct { index: usize, after: ?cascade.Style };
+    const generated_scopes = try proof_storage.allocator().alloc(GeneratedScope, cascade.max_ancestors);
     var generated_scope_count: usize = 0;
     for (doc.nodes, 0..) |node, i| {
         while (generated_scope_count != 0) {
@@ -8445,14 +8561,24 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             break :clip null;
                         if (dom.eq(tag, "a") and (node_attrs.href == null or node_attrs.duplicate_href or
                             style.text_decoration_line != .none or style.color == null)) break :clip null;
-                        const roster = roundedSvgChildren(doc, i) orelse break :clip null;
+                        var roster = roundedSvgChildren(doc, i) orelse break :clip null;
                         if (roster.label) |label| {
                             var pseudos: GeneratedBoxes = .{};
                             const label_cs = try compute(sheet, doc, indexes, label, computed, variable_storage.allocator(), allocator, implied_shell, &pseudos, null);
                             const ls = label_cs.style;
-                            if (ls.display == .none or pseudos.active() or pseudos.first_letter != null or
-                                (ls.clip != .empty_rect and clipTag(ls.clip_path) != .empty_border_box) or
-                                !passiveEmptyClip(ls, "span", true, false, false)) break :clip null;
+                            if (ls.display == .none or pseudos.active() or pseudos.first_letter != null) break :clip null;
+                            if ((ls.clip == .empty_rect or clipTag(ls.clip_path) == .empty_border_box) and
+                                passiveEmptyClip(ls, "span", true, false, false)) {} else {
+                                if (!trusted or !roundedSvgTextStyle(ls)) break :clip null;
+                                // The responsive reset may restore normal
+                                // wrapping. This initial scope binds a single
+                                // ASCII word, not a fabricated nowrap style.
+                                if ((ls.white_space orelse .normal) == .normal) {
+                                    for (doc.nodes[label + 1].value) |byte|
+                                        if (!std.ascii.isAlphabetic(byte)) break :clip null;
+                                }
+                                roster.label_in_flow = true;
+                            }
                         }
                         break :clip roster;
                     };
@@ -10047,6 +10173,20 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                     }
                     if (standards_body and (body_flow == null or (body_index != null and !isDescendant(doc, i, body_index.?))))
                         return error.UnsupportedBodyGeometryDocument;
+                    if (dom.eq(tag, "figure") and trusted and fixed_stock_interaction and fixed_capture_attributes and
+                        !prefs.navigation_links and options.scroll_y == 0 and container_stage == null and
+                        !flex_item and !grid_item and !state.within_flex_item and !button and !generated.active() and
+                        generated.first_letter == null and generated_scope_count == 0 and !unproved_direction)
+                    {
+                        if (prefs.offline_images) |images| {
+                            if (try attachCheckedRasterFigure(plans, &count, doc, indexes, sheet, i, &state, &style,
+                                variable_storage.allocator(), allocator, implied_shell, images, prefs.text_metrics.?, loaded_ahem))
+                            {
+                                states[i] = state;
+                                continue;
+                            }
+                        }
+                    }
                     if (ordered_grid_column) {
                         const parent = grid_parent.?;
                         const owner = try addPlan(plans, &count, i, state, false, style);
@@ -10198,6 +10338,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                             plans[owner].rounded_svg_child = rounded_svg_child;
                             if (rounded_children) |roster| {
                                 plans[owner].rounded_label_source = roster.label;
+                                plans[owner].rounded_label_in_flow = roster.label_in_flow;
                                 state.positioned_parent = owner;
                             }
                             state.admitted_flex_parent = owner;
@@ -10522,6 +10663,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                         }
                         if (is_multicol) plans[state.owner.?].columns = try mapColumns(style, computed.font_px);
                         plans[state.owner.?].flex_item = flex_item;
+                        if (admitted_flex_owner) |owner| if (plans[owner].rounded_label_in_flow and plans[owner].rounded_label_source == i) {
+                            if (!flex_item or grid_item or state.positioned_parent != owner or node.parent == null or
+                                plans[owner].id != @as(u32, node.parent.?) + 1 or !roundedSvgTextStyle(style) or
+                                generated.active() or generated.first_letter != null or plans[owner].rounded_label_confirmed)
+                                return error.UnsupportedRoundedSvgOwner;
+                            plans[owner].rounded_label_confirmed = true;
+                            plans[state.owner.?].rounded_svg_text_owner = owner;
+                        };
                         plans[state.owner.?].admitted_flex_owner = admitted_flex_owner;
                         if (flex_item and !grid_item) {
                             const flow_direction = if (node.parent) |parent| states[parent].computed.style.flex_direction orelse .row else .row;
@@ -11446,6 +11595,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             .owned_grid_column_order = plan.owned_grid_column_order,
             .ordered_grid_picture = if (plan.owned_column_picture) |picture| picture.fit else null,
             .ordered_grid_summary = plan.owned_column_summary,
+            .ordinary_raster_figure = if (plan.owned_raster_figure) |figure| figure.fit else null,
             .ordered_grid_summary_paragraph = plan.owned_summary_paragraph and plan.summary_label_source == null,
             .owned_ordinary_inline_band = plan.owned_ordinary_inline_band,
             .owned_grid_margin_after_64 = plan.owned_grid_margin_after_64,
@@ -11456,7 +11606,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 metrics != null and (metrics.?.face.tight_cell_ink or metrics.?.face.ordinary_cell_ink) and
                 !plan.generated and plan.navigation_href == null and plan.admitted_flex_owner != null and
                 (plans[plan.admitted_flex_owner.?].primary_flex_row or plans[plan.admitted_flex_owner.?].max_content_toolbar or
-                    plans[plan.admitted_flex_owner.?].fixed_intrinsic_flex or plans[plan.admitted_flex_owner.?].owned_intrinsic_inner)) or (plan.flex_item and text.len > 0 and
+                    plans[plan.admitted_flex_owner.?].fixed_intrinsic_flex or plans[plan.admitted_flex_owner.?].owned_intrinsic_inner or
+                    plan.rounded_svg_text_owner != null)) or (plan.flex_item and text.len > 0 and
                 metrics != null and (metrics.?.face.tight_cell_ink or metrics.?.face.ordinary_cell_ink) and
                 !plan.generated and plan.navigation_href == null and plan.admitted_flex_owner != null and
                 plans[plan.admitted_flex_owner.?].flex_item and plans[plan.admitted_flex_owner.?].flex_row != null and
@@ -12155,6 +12306,17 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
     for (plans[0..count], geometry[0..count], blocks[0..count], 0..) |plan, box, block, i| {
+        if (plan.owned_raster_figure) |figure| {
+            const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const width = if (box.horizontal) |h| h.content_px64 else box.rect.width * layout.subpixels_per_px;
+            const used = try figure.fit.used(width);
+            if (!fixed_stock_interaction or prefs.navigation_links or options.scroll_y != 0 or box.actionable or
+                box.visible != null or box.line_count != 0 or box.continuations != null or used.line_64 != v.height_64 or
+                @as(u64, v.y_64) + used.y_64 < options.height * layout.subpixels_per_px or
+                figure.source_img >= doc.nodes.len or !dom.eq(doc.nodes[figure.source_img].value, "img") or
+                !isDescendant(doc, figure.source_img, plan.id - 1))
+                return error.UnprovedRasterFigurePaint;
+        }
         if (plan.owned_summary_paragraph) {
             const owner = plan.flow_parent orelse return error.UnsupportedOrderedGridSummary;
             const summary_box = geometry[owner];
@@ -12673,6 +12835,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         };
         const decoration = if (plan.summary_label_source) |label| states[label].computed.style else plan.style;
         next.boxes[i] = .{
+            .rounded_svg_text_owner = if (plan.rounded_svg_text_owner) |owner| @intCast(owner) else null,
             .programmatic_viewport_fixed = prefs.plain_root_programmatic and placements[i].position == .fixed,
             .inline_underline = inline_underline,
             .border_image = border_image,
@@ -12718,7 +12881,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             .cursor = plan.style.cursor,
             .paint_order = if (owned_static_stack[i]) |rank|
                 rank
-            else if (plan.rounded_svg_owner) |owner|
+            else if (plan.rounded_svg_owner orelse plan.rounded_svg_text_owner) |owner|
                 next.boxes[owner].paint_order
             else if (inFixedGroup(fixed_group, i))
                 placements[fixed_group.?.first].paintOrder()
@@ -12808,7 +12971,25 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                     picture.count == 0)
                     return error.UnsupportedRoundedSvgOwner;
                 next.svg_graphics[i].?.rounded_clip_owner = @intCast(owner);
-                if (plans[owner].rounded_label_source) |label| {
+                if (plans[owner].rounded_label_in_flow) {
+                    if (!plans[owner].rounded_label_confirmed or i + 1 >= count or
+                        plans[i + 1].rounded_svg_text_owner != owner or plans[i + 1].id - 1 != plans[owner].rounded_label_source.?)
+                        return error.UnsupportedRoundedSvgOwner;
+                    const label = geometry[i + 1];
+                    const host_rect = geometry[owner].rect;
+                    const row = plans[owner].flex_row.?;
+                    const lx = if (label.horizontal) |x| x.x_px64 else label.rect.x * 64;
+                    const lw = if (label.horizontal) |x| x.width_px64 else label.rect.width * 64;
+                    const sx = if (box.horizontal) |x| x.x_px64 else box.rect.x * 64;
+                    const sw = if (box.horizontal) |x| x.width_px64 else box.rect.width * 64;
+                    const vy = label.precise orelse layout.VerticalGeometry.fromRect(label.rect);
+                    if (label.actionable or label.line_count != 1 or label.visible_text_overflow or
+                        label.continuations != null or lx != sx + sw + row.column_gap * 64 or
+                        lx + lw > (host_rect.x + host_rect.width) * 64 or
+                        vy.y_64 < host_rect.y * 64 or vy.y_64 + vy.height_64 > (host_rect.y + host_rect.height) * 64)
+                        return error.UnsupportedRoundedSvgOwner;
+                    next.svg_graphics[i].?.rounded_followed_by_label = @intCast(i + 1);
+                } else if (plans[owner].rounded_label_source) |label| {
                     if (!plans[owner].rounded_label_confirmed or next.clipped_svg_label_count == next.clipped_svg_labels.len)
                         return error.UnsupportedRoundedSvgOwner;
                     const host = geometry[owner].rect;

@@ -155,7 +155,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             image_route_count += 1;
             i += 4;
         } else if ((std.mem.eql(u8, args[i], "--expect-picture-png-geometry") or
-            std.mem.eql(u8, args[i], "--expect-picture-jpeg-geometry")) and i + 5 < args.len)
+            std.mem.eql(u8, args[i], "--expect-picture-jpeg-geometry") or
+            std.mem.eql(u8, args[i], "--expect-figure-rgb-geometry")) and i + 5 < args.len)
         {
             const route = args[i + 1];
             if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
@@ -168,14 +169,17 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             const len = try number(u32, args[i + 3], error.UnprovedBackgroundImageOutcome);
             const width = try number(u16, args[i + 4], error.UnprovedBackgroundImageOutcome);
             const height = try number(u16, args[i + 5], error.UnprovedBackgroundImageOutcome);
-            const png = std.mem.eql(u8, args[i], "--expect-picture-png-geometry");
+            const figure = std.mem.eql(u8, args[i], "--expect-figure-rgb-geometry");
+            const png = figure or std.mem.eql(u8, args[i], "--expect-picture-png-geometry");
+            const max_axis: u16 = if (figure) 1536 else 1024;
             if (len == 0 or len > (if (png) @as(u32, 256 * 1024) else 65535) or
-                width == 0 or width > 1024 or height == 0 or height > 1024)
+                width == 0 or width > max_axis or height == 0 or height > max_axis)
                 return error.UnprovedBackgroundImageOutcome;
             image_routes[image_route_count] = .{ .path = route, .picture = .{
                 .pin = .{ .sha256 = digest, .size = len },
                 .mime = if (png) .png else .jpeg,
                 .upright = .{ .width = width, .height = height },
+                .figure_rgb = figure,
             } };
             image_route_count += 1;
             i += 6;

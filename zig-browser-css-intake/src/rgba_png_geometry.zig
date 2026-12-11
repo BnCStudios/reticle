@@ -4,8 +4,20 @@ const std = @import("std");
 pub const Error = error{UnprovedRgbaPngGeometry} || std.mem.Allocator.Error;
 pub const max_bytes = 256 * 1024;
 const max_axis = 1024;
+const figure_axis = 1536;
 pub const Dimensions = struct { width: u16, height: u16 };
 pub fn measure(allocator: std.mem.Allocator, source: []const u8) Error!Dimensions {
+    return measureGeometry(allocator, source, false);
+}
+
+pub fn measureNeutralFigureRgb(allocator: std.mem.Allocator, source: []const u8) Error!Dimensions {
+    return measureGeometry(allocator, source, true);
+}
+
+fn measureGeometry(allocator: std.mem.Allocator, source: []const u8, figure: bool) Error!Dimensions {
+    const axis: u32 = if (figure) figure_axis else max_axis;
+    const channels: usize = if (figure) 3 else 4;
+    const color_type: u8 = if (figure) 2 else 6;
     const signature = &[_]u8{ 137, 80, 78, 71, 13, 10, 26, 10 };
     if (source.len < 8 or source.len > max_bytes or !std.mem.eql(u8, signature, source[0..8]))
         return error.UnprovedRgbaPngGeometry;
@@ -29,8 +41,8 @@ pub fn measure(allocator: std.mem.Allocator, source: []const u8) Error!Dimension
             if (size != null or n != 13) return error.UnprovedRgbaPngGeometry;
             const w = std.mem.readInt(u32, data[0..4], .big);
             const h = std.mem.readInt(u32, data[4..8], .big);
-            if (w == 0 or h == 0 or w > max_axis or h > max_axis or
-                !std.mem.eql(u8, data[8..], &.{ 8, 6, 0, 0, 0 }))
+            if (w == 0 or h == 0 or w > axis or h > axis or
+                !std.mem.eql(u8, data[8..], &.{ 8, color_type, 0, 0, 0 }))
                 return error.UnprovedRgbaPngGeometry;
             size = .{ .width = @intCast(w), .height = @intCast(h) };
         } else if (size == null) {
@@ -51,8 +63,8 @@ pub fn measure(allocator: std.mem.Allocator, source: []const u8) Error!Dimension
     defer allocator.free(history);
     var raw: std.Io.Reader = .fixed(compressed[0..used]);
     var decoder: std.compress.flate.Decompress = .init(&raw, .zlib, history);
-    var row: [max_axis * 4 + 1]u8 = undefined;
-    const stride: usize = @as(usize, dims.width) * 4 + 1;
+    var row: [figure_axis * 4 + 1]u8 = undefined;
+    const stride: usize = @as(usize, dims.width) * channels + 1;
     for (0..dims.height) |_| {
         decoder.reader.readSliceAll(row[0..stride]) catch return error.UnprovedRgbaPngGeometry;
         if (row[0] > 4) return error.UnprovedRgbaPngGeometry;

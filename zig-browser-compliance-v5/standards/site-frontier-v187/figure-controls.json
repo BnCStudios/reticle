@@ -1,0 +1,730 @@
+{
+  "wide": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          30118
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          79616,
+          29798
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          36518,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 0,
+    "native_bytes": 1145,
+    "native_stderr": "",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ],
+    "actions": 0,
+    "no_image": true,
+    "frame_sha": "010fba92f90e11d4d3cd6079310c72e05a9d8df782f62c611f8955cf190e0f43"
+  },
+  "narrow": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          22720,
+          8823
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          22720,
+          8503
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          15223,
+          22720,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 0,
+    "native_bytes": 1138,
+    "native_stderr": "",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ],
+    "actions": 0,
+    "no_image": true,
+    "frame_sha": "8d7b9c2b3f02f4e21865d7f654891bc5214da63e9768921f07913458292f8d74"
+  },
+  "center": {
+    "chromium": [
+      [
+        "figure",
+        [
+          3072,
+          6400,
+          89856,
+          33280
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          3968,
+          6400,
+          88064,
+          32960
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          3072,
+          39680,
+          89856,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 0,
+    "native_bytes": 1145,
+    "native_stderr": "",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ],
+    "actions": 0,
+    "no_image": true,
+    "frame_sha": "7b9644aafd28442141c720ad6d8a0cc6c824f4f883b143d31c921cfee9b0dfd5"
+  },
+  "fractional-host-hold": {
+    "chromium": [
+      [
+        "figure",
+        [
+          3104,
+          6400,
+          89856,
+          33280
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          4000,
+          6400,
+          88064,
+          32960
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          3104,
+          39680,
+          89856,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 1,
+    "native_bytes": 0,
+    "native_stderr": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedFractionalMargin\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFractionalMargin\n",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ]
+  },
+  "touch": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          30118
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          79616,
+          29798
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          36518,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 1,
+    "native_bytes": 0,
+    "native_stderr": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedRasterFigurePaint\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedRasterFigurePaint\n",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ]
+  },
+  "caption-hold": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          31398
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          79616,
+          29798
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          37798,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 1,
+    "native_bytes": 0,
+    "native_stderr": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ]
+  },
+  "style-hold": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          30246
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          79744,
+          29926
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          36646,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 1,
+    "native_bytes": 0,
+    "native_stderr": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedRasterFigure\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedRasterFigure\n",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ]
+  },
+  "baseline-change": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          30246
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          79616,
+          29798
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          36646,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 0,
+    "native_bytes": 1145,
+    "native_stderr": "",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ],
+    "actions": 0,
+    "no_image": true,
+    "frame_sha": "010fba92f90e11d4d3cd6079310c72e05a9d8df782f62c611f8955cf190e0f43"
+  },
+  "no-pin": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          30118
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          79616,
+          29798
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          36518,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 1,
+    "native_bytes": 0,
+    "native_stderr": "CSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ]
+    ]
+  },
+  "wrong-mime": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          30118
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          79616,
+          29798
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          36518,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 1,
+    "native_bytes": 0,
+    "native_stderr": "CSS capture fonts enrolled: 0 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedBackgroundImageMediaType\nzig-styled-browser: UnprovedBackgroundImageMediaType\n",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ]
+  },
+  "bad-digest": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          30118
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          1152,
+          6400,
+          79616,
+          29798
+        ],
+        [
+          1376,
+          515
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          36518,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 1,
+    "native_bytes": 0,
+    "native_stderr": "CSS capture fonts enrolled: 0 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedBackgroundImageDigest\nzig-styled-browser: UnprovedBackgroundImageDigest\n",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        200
+      ]
+    ]
+  },
+  "missing": {
+    "chromium": [
+      [
+        "figure",
+        [
+          1152,
+          6400,
+          79616,
+          1280
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "img",
+        [
+          35520,
+          6400,
+          10880,
+          1280
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      [
+        "div",
+        [
+          1152,
+          7680,
+          79616,
+          768
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ],
+    "native_return": 1,
+    "native_bytes": 0,
+    "native_stderr": "CSS capture fonts enrolled: 0 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedBackgroundImageOutcome\nzig-styled-browser: UnprovedBackgroundImageOutcome\n",
+    "wire": [
+      [
+        "/figure",
+        200
+      ],
+      [
+        "/fixture.css",
+        200
+      ],
+      [
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        404
+      ]
+    ]
+  }
+}

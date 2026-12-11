@@ -448,6 +448,30 @@ pub const OrderedGridPicture = struct {
     }
 };
 
+/// Measured baseline strut + authenticated inline raster ratio. There
+/// are no paint semantics here; intake certifies viewport disjointness
+/// only after final placement of the real figure.
+pub const OrdinaryRasterFigure = struct {
+    width: u32,
+    height: u32,
+    strut_above_64: u32,
+    strut_below_64: u32,
+
+    pub const Used = struct { x_64: u32, y_64: u32, width_64: u32, height_64: u32, line_64: u32 };
+
+    pub fn used(self: OrdinaryRasterFigure, width_64: u32) LayoutError!Used {
+        if (self.width == 0 or self.height == 0 or self.width > 1536 or self.height > 1536 or
+            self.strut_above_64 > 128 * subpixels_per_px or self.strut_below_64 > 128 * subpixels_per_px or
+            width_64 == 0 or width_64 > max_viewport_axis * subpixels_per_px)
+            return error.InvalidMetrics;
+        const w = @min(width_64, self.width * subpixels_per_px);
+        const h: u32 = @intCast(@as(u64, w) * self.height / self.width);
+        if (h == 0) return error.InvalidMetrics;
+        const a = @max(h, self.strut_above_64);
+        return .{ .x_64 = (width_64 - w) / 2, .y_64 = a - h, .width_64 = w, .height_64 = h, .line_64 = a + self.strut_below_64 };
+    }
+};
+
 pub const Block = struct {
     id: u32,
     text: []const u8,
@@ -465,6 +489,7 @@ pub const Block = struct {
     content_height: ?u32 = null,
     /// CSS used content height of an independently proved replaced block.
     replaced_block_height_64: ?u32 = null,
+    ordinary_raster_figure: ?OrdinaryRasterFigure = null,
     /// Exact used block size of a separately proved terminal inert leaf.
     terminal_block_height_64: ?u32 = null,
     relative_height: ?u32 = null,
@@ -4011,7 +4036,17 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 return error.UnsupportedGridScope;
             break :picture try fit.heightFor(width);
         } else null;
-        var content_64: u32 = picture_height orelse block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse
+        const figure_line: ?u32 = if (block.ordinary_raster_figure) |figure| owned: {
+            if (block.kind != .text or block.text.len != 0 or block.flex_item or block.grid_item != null or
+                block.grid_template != null or block.flex_row != null or block.flow_root or block.floating != null or
+                block.clear_float != .none or block.columns != null or block.owned_grid_flow_leaf or block.flow_parent == null or
+                model.content_height != null or model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
+                block.replaced_block_height_64 != null or block.replaced_line != null or picture_height != null or
+                block.terminal_block_height_64 != null or !std.meta.eql(block.margin, Margins{}))
+                return error.InvalidMetrics;
+            break :owned (try figure.used(model.exactWidth())).line_64;
+        } else null;
+        var content_64: u32 = figure_line orelse picture_height orelse block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse
             (if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0);
         if (block.clipped_initial_indent) |indent| {
             const now = block.font orelse return error.UnsupportedTextIndent;
