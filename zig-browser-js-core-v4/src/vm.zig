@@ -4654,7 +4654,7 @@ const Parser = struct {
         done: bool = false,
     };
 
-    fn zipRequiredIterable(self: *Parser, value: Value) Error!IteratorRecord {
+    fn requiredSyncObjectIterator(self: *Parser, value: Value) Error!IteratorRecord {
         if (value == .callable) return error.UnsupportedSyntax;
         if (value != .object) return self.raiseNativeException(.TypeError);
         const method = try self.propertyGet(.{ .object = value.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } });
@@ -4692,7 +4692,7 @@ const Parser = struct {
     }
 
     noinline fn zipReadPadding(self: *Parser, cursor: *ZipCursor, setting: Value) Error!void {
-        const padding = self.zipRequiredIterable(setting) catch |err| {
+        const padding = self.requiredSyncObjectIterator(setting) catch |err| {
             try self.zipCloseAll(cursor, null, err);
             return err;
         };
@@ -4736,7 +4736,7 @@ const Parser = struct {
         if (padding == .callable) return error.UnsupportedSyntax;
         if (padding != .undefined and padding != .object) return self.raiseNative(.TypeError);
 
-        const input = try self.zipRequiredIterable(iterables);
+        const input = try self.requiredSyncObjectIterator(iterables);
         var cursor: ZipCursor = .{ .mode = mode };
         while (true) {
             const next = self.setKeysStep(input) catch |err| {
@@ -5636,6 +5636,7 @@ const Parser = struct {
     }
 
     fn makeError(self: *Parser, class: heap.ErrorClass, args: []const Value) Error!Value {
+        if (class == .AggregateError) return self.makeAggregateError(args);
         if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
         const msg: Value = if (args.len == 0) .undefined else args[0];
         const objects = &self.state.objects;
@@ -5651,6 +5652,58 @@ const Parser = struct {
             }
         }
         return .{ .object = ref };
+    }
+
+    fn defineAggregateField(self: *Parser, owner: heap.Ref, key: []const u8, value: Value) Error!void {
+        try self.applyOwnDescriptor(owner, try heap.Key.fromAscii(key), .{
+            .value = value,
+            .writable = true,
+            .enumerable = false,
+            .configurable = true,
+        });
+    }
+
+    noinline fn makeAggregateError(self: *Parser, args: []const Value) Error!Value {
+        if (self.parser_dom_syntax) return error.UnsupportedSyntax;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        const errors = if (args.len > 0) args[0] else .undefined;
+        const message = if (args.len > 1) args[1] else .undefined;
+        const options = if (args.len > 2) args[2] else .undefined;
+        const owner = try self.state.objects.createError(.AggregateError);
+        if (message != .undefined) {
+            if (message == .callable) return error.UnsupportedSyntax;
+            const primitive = if (message == .object) try self.hostedOrdinaryPrimitive(message, .string) else message;
+            try self.defineAggregateField(owner, "message", .{ .string = try self.jsString(primitive) });
+        }
+        if (options == .callable) return error.UnsupportedSyntax;
+        if (options == .object) {
+            const key = try heap.Key.fromAscii("cause");
+            const property: Property = .{ .object = options.object, .key = key };
+            // HasProperty comes before Get; distinguishing a missing
+            // property from an existing undefined value is observable.
+            if (try self.locateProperty(property, false)) |found|
+                try self.defineAggregateField(owner, "cause", try self.getLocated(found, options.object));
+        }
+
+        const iterator = switch (errors) {
+            .object => try self.requiredSyncObjectIterator(errors),
+            .string => try self.flattenableIterator(errors, true),
+            .undefined, .null => return self.raiseNative(.TypeError),
+            // Other primitive prototype lookup and callable iterator
+            // objects remain outside the current ordinary realm profile.
+            else => return error.UnsupportedSyntax,
+        };
+        // It is private while draining, so there is no observable
+        // property installation or array access until all steps complete.
+        const copy = try self.state.objects.create(.array);
+        var index: u32 = 0;
+        while (try self.setKeysStep(iterator)) |item| : (index += 1) {
+            if (index == std.math.maxInt(u32)) return error.InvalidArrayLength;
+            try self.state.objects.put(copy, .{ .index = index }, item);
+        }
+        try self.defineAggregateField(owner, "errors", .{ .object = copy });
+        return .{ .object = owner };
     }
 
     fn errorRealmObserved(self: *const Parser) bool {
@@ -7316,7 +7369,7 @@ const Parser = struct {
             if (class == .Test262Error) return null;
             const slot = &self.state.error_functions[@backingInt(class)];
             if (slot.*) |known| return known;
-            const owner = try self.nativeFunctionProperties(slot, @tagName(class), 1);
+            const owner = try self.nativeFunctionProperties(slot, @tagName(class), if (class == .AggregateError) 2 else 1);
             try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.errorPrototype(class) } });
             return owner;
         }
@@ -9581,7 +9634,7 @@ const Parser = struct {
                     }
                     if (receiver.callable.errorClass()) |class| {
                         if (key.isLength()) {
-                            receiver = .{ .number = 1 };
+                            receiver = .{ .number = if (class == .AggregateError) 2 else 1 };
                         } else if (std.mem.eql(u8, key.name.slice(), "name")) {
                             receiver = .{ .string = try String.init(@tagName(class)) };
                         } else return error.UnsupportedSyntax;
@@ -13910,6 +13963,28 @@ test "observable ordinary error roots respect live prototype members without cha
         "let e=new TypeError('x');let p=TypeError.prototype;p.constructor=17;p.name='Changed';" ++
             "e.constructor===17&&e.toString()==='Changed: x'&&e instanceof Error&&e instanceof TypeError&&" ++
             "Object.prototype.toString.call(p)==='[object Object]'",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "AggregateError initializes message then live inherited cause then iterator" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let log='',m={toString(){log+='m';return 'message'}},p={get cause(){log+='c';return undefined}};" ++
+            "let o={__proto__:p},i={get [Symbol.iterator](){log+='i';return function(){return [1,2].values()}}};" ++
+            "let e=new AggregateError(i,m,o);log+':'+Object.hasOwn(e,'cause')+':'+e.errors.join(',')",
+        null,
+    );
+    try std.testing.expectEqualStrings("mci:true:1,2", result.string.slice());
+}
+
+test "AggregateError snapshots a fresh errors array and leaves abrupt iterator return untouched" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let n=0,r={};r[Symbol.iterator]=function(){return {next(){throw 7},return(){n++;return {}}}};" ++
+            "try{AggregateError(r)}catch(e){if(e===7)n++};let a=[1],x=AggregateError(a);a[0]=2;" ++
+            "n===1&&x.errors!==a&&x.errors[0]===1&&x.constructor===AggregateError&&x instanceof Error",
         null,
     );
     try std.testing.expect(result.boolean);

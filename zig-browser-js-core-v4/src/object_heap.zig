@@ -18,7 +18,7 @@ pub const Ref = struct {
 };
 pub const Kind = enum { ordinary, array };
 pub const Prototype = union(enum) { standard, none, object: Ref };
-pub const ErrorClass = enum { Error, EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, Test262Error };
+pub const ErrorClass = enum { Error, EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, Test262Error, AggregateError };
 
 pub const Name = struct {
     bytes: [max_name_bytes]u8 = undefined,
