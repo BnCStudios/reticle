@@ -1,0 +1,23 @@
+dark DPR1: exact full 64x64 RGB; no actions
+dark DPR2: exact full 64x64 RGB; no actions
+dark DPR4: exact full 64x64 RGB; no actions
+dark DPR8: exact full 64x64 RGB; no actions
+focus-hold: refused, zero frame bytes
+group-border: refused, zero frame bytes
+group-color: refused, zero frame bytes
+group-fill: refused, zero frame bytes
+group-opacity: refused, zero frame bytes
+inherited-stroke: refused, zero frame bytes
+light DPR1: exact full 64x64 RGB; no actions
+light DPR2: exact full 64x64 RGB; no actions
+light DPR4: exact full 64x64 RGB; no actions
+light DPR8: exact full 64x64 RGB; no actions
+non-sole-group: refused, zero frame bytes
+non-sole-path: refused, zero frame bytes
+open: refused, zero frame bytes
+path-fill: refused, zero frame bytes
+path-opacity: refused, zero frame bytes
+path-stroke: refused, zero frame bytes
+path-transform: refused, zero frame bytes
+source-stroke: refused, zero frame bytes
+source-transform: refused, zero frame bytes

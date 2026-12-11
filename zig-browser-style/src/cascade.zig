@@ -1300,11 +1300,11 @@ pub const Program = struct {
         return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
     }
 
-    /// A checked sole direct path of an already owned SVG can retain
+    /// A checked sole path or its passive paint group can retain
     /// source presentation ink when CSS only supplies a proved zero reset.
     /// Unlike the CSS vector-fill scope, this never projects fill/stroke.
-    pub fn canKeepOwnedSvgPathZeroReset(self: *const Program, element: Element, ancestors: []const Element) bool {
-        if (!std.mem.eql(u8, element.tag, "path")) return false;
+    pub fn canKeepOwnedSvgPathOrGroupZeroReset(self: *const Program, element: Element, ancestors: []const Element) bool {
+        if (!std.mem.eql(u8, element.tag, "path") and !std.mem.eql(u8, element.tag, "g")) return false;
         return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
     }
 

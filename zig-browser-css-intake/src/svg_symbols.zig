@@ -7,11 +7,14 @@ const cascade = @import("cascade");
 pub const max_paths = 12;
 pub const max_path_bytes = 4096;
 pub const max_path_segments = 512;
+pub const OwnedColorPathGroup = struct { group: usize, path: usize };
+
 pub const AttributeReader = struct {
     ptr: *const anyopaque,
     get: *const fn (*const anyopaque, usize) []const cascade.Attribute,
     proof: ?*const fn (*const anyopaque, usize, ?usize) bool = null,
     direct_path_fill: ?*const fn (*const anyopaque, usize) anyerror!?Paint = null,
+    owned_color_path_group: ?OwnedColorPathGroup = null,
     fn paints(self: AttributeReader, i: usize, cloned_under_use: ?usize) bool {
         return if (self.proof) |proof| proof(self.ptr, i, cloned_under_use) else true;
     }
@@ -359,6 +362,10 @@ pub fn directOwnedCurrentColorFill(attributes: []const cascade.Attribute, scratc
     }
     const d = path orelse return error.UnsupportedSvgPath;
     if (!saw_fill) return error.UnsupportedSvgFill;
+    return closedOwnedPath(d, scratch);
+}
+
+fn closedOwnedPath(d: []const u8, scratch: []PathSegment) ![]const u8 {
     const segments = try decodePath(d, scratch);
     var contour: enum { closed, begun, drawn } = .closed;
     var found = false;
@@ -379,6 +386,15 @@ pub fn directOwnedCurrentColorFill(attributes: []const cascade.Attribute, scratc
     };
     if (!found or contour != .closed) return error.UnsupportedSvgPath;
     return d;
+}
+
+/// Exactly one presentation inheritance step; the shape supplies only d.
+pub noinline fn isOwnedColorPathGroup(group: []const cascade.Attribute, path: []const cascade.Attribute) bool {
+    if (group.len != 1 or !keyword(group[0].name, "fill") or !keyword(group[0].value, "currentColor") or
+        path.len != 1 or !keyword(path[0].name, "d")) return false;
+    var scratch: [max_path_segments]PathSegment = undefined;
+    _ = closedOwnedPath(path[0].value, &scratch) catch return false;
+    return true;
 }
 
 test "owned currentColor fill preserves the original translation closed contours" {
@@ -507,6 +523,17 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
             // these children stay ordered; only passive presentation inherits.
             for (reader.attrs(i)) |attr|
                 if (!(try attributeStyle(attr, &inherited))) return error.UnsupportedSvgAttribute;
+            if (reader.owned_color_path_group) |owned| {
+                if (owned.group == i) {
+                    // Sole grouping and bounded source syntax were bound
+                    // by the fixed viewport owner. Keep original CSS chain
+                    // and inherited presentation fill in the path painter.
+                    if (stroke != .none or doc.nodes[owned.path].parent != @as(u16, @intCast(i)))
+                        return error.UnsupportedSvgTopology;
+                    try picture.push(try pathPrimitive(doc, reader, owned.path, inherited, color, null));
+                    continue;
+                }
+            }
             const begin = picture.count;
             for (doc.nodes[i + 1 ..], i + 1..) |shape, j| {
                 if (shape.parent != @as(u16, @intCast(i))) continue;
@@ -704,3 +731,12 @@ test "typed path shares repeats, implicit line commands, exponent and arc flags 
     try std.testing.expectError(error.UnsupportedSvgNumber, decodePath("M0 0 L32769 1", &scratch));
 }
 
+
+test "owned currentColor group preserves the exact original GitHub path" {
+    const source = "M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z";
+    const group: []const cascade.Attribute = &.{.{ .name = "fill", .value = "currentColor" }};
+    try std.testing.expect(isOwnedColorPathGroup(group, &.{.{ .name = "d", .value = source }}));
+    try std.testing.expect(!isOwnedColorPathGroup(group, &.{.{ .name = "d", .value = source[0 .. source.len - 1] }}));
+    try std.testing.expect(!isOwnedColorPathGroup(group, &.{.{ .name = "d", .value = source }, .{ .name = "fill", .value = "currentColor" }}));
+    try std.testing.expect(!isOwnedColorPathGroup(&.{.{ .name = "fill", .value = "red" }}, &.{.{ .name = "d", .value = source }}));
+}

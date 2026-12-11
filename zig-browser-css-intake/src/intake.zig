@@ -5698,6 +5698,13 @@ noinline fn isClosedSourceColorPath(attrs: []const cascade.Attribute) bool {
     return true;
 }
 
+fn ownedClosedSvgPathGroup(doc: dom.Document, indexes: []const NodeInfo, host: usize) ?svg_shapes.OwnedColorPathGroup {
+    const group = soleInlineGraphicChild(doc, host, "g") orelse return null;
+    const path = soleInlineGraphicChild(doc, group, "path") orelse return null;
+    if (!svg_shapes.isOwnedColorPathGroup(indexes[group].element.?.attributes, indexes[path].element.?.attributes)) return null;
+    return .{ .group = group, .path = path };
+}
+
 const SvgPrimitiveReset = enum { none, inline_owned, block_closed_fill };
 
 const SvgAttributes = struct {
@@ -5708,6 +5715,7 @@ const SvgAttributes = struct {
     support_direct_fill: ?DirectSvgFill = null,
     owned_reset_host: ?u16 = null,
     owned_reset: SvgPrimitiveReset = .none,
+    owned_color_path_group: ?svg_shapes.OwnedColorPathGroup = null,
 
     fn read(ptr: *const anyopaque, i: usize) []const cascade.Attribute {
         const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
@@ -5729,14 +5737,18 @@ const SvgAttributes = struct {
                 return sheet.canKeepOwnedSvgOvalPaint(el, original);
             if (self.doc.nodes[i].parent == host and dom.eq(el.tag, "path") and
                 soleInlineGraphicChild(self.doc, host, "path") == @as(?usize, i) and directCurrentColorStroke(el.attributes))
-                return sheet.canKeepOwnedSvgPathZeroReset(el, original);
+                return sheet.canKeepOwnedSvgPathOrGroupZeroReset(el, original);
+        };
+        if (cloned_under_use == null) if (self.owned_color_path_group) |owned| {
+            if (i == owned.group or i == owned.path)
+                return sheet.canKeepOwnedSvgPathOrGroupZeroReset(el, original);
         };
         if (!sheet.canKeepSvgPrimitivePaint(el, original)) {
             if (cloned_under_use != null or self.owned_reset != .block_closed_fill or !dom.eq(el.tag, "path")) return false;
             const host = self.owned_reset_host orelse return false;
             if (self.doc.nodes[i].parent != host or soleInlineGraphicChild(self.doc, host, "path") != @as(?usize, i))
                 return false;
-            return sheet.canKeepOwnedSvgPathZeroReset(el, original) and isClosedSourceColorPath(el.attributes);
+            return sheet.canKeepOwnedSvgPathOrGroupZeroReset(el, original) and isClosedSourceColorPath(el.attributes);
         }
         if (cloned_under_use) |use_node| {
             // Cloned symbol is the sole child of use. Its path siblings
@@ -5970,13 +5982,18 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
         .rgb => |rgb| .{ .rgb = rgb },
     };
     const stroke_width = if (style.stroke_width) |value| value.scalar else 1;
-    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .owned_reset_host = if (owned_reset != .none) @intCast(i) else null, .owned_reset = owned_reset };
+    const owned_group = if (owned_reset == .block_closed_fill and stroke == .none)
+        ownedClosedSvgPathGroup(doc, indexes, i)
+    else
+        null;
+    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct, .owned_reset_host = if (owned_reset != .none) @intCast(i) else null, .owned_reset = owned_reset, .owned_color_path_group = owned_group };
     const result = try allocator.create(svg_shapes.Picture);
     result.* = try svg_shapes.extract(doc, .{
         .ptr = &reader_state,
         .get = SvgAttributes.read,
         .proof = SvgAttributes.known,
         .direct_path_fill = if (direct != null) SvgAttributes.directPathFill else null,
+        .owned_color_path_group = owned_group,
     }, i, inherited, stroke, stroke_width, style.color orelse initial_color orelse .{ .r = 0, .g = 0, .b = 0 }, viewport);
     return result;
 }
