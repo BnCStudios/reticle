@@ -1,0 +1,85 @@
+{
+  "cases": {
+    "base-wide": {
+      "anchor_px64": [
+        26432,
+        1920,
+        5120,
+        1856
+      ],
+      "baseline_px64": 3392,
+      "line_height_px64": 1689,
+      "next_marker_y_px64": 3737,
+      "black_band_rgb_exact_pixels": 160,
+      "full_rgb_delta_pixels": 1314
+    },
+    "base-grow": {
+      "anchor_px64": [
+        40512,
+        1920,
+        5120,
+        1856
+      ],
+      "baseline_px64": 3392,
+      "line_height_px64": 1689,
+      "next_marker_y_px64": 3737,
+      "black_band_rgb_exact_pixels": 160,
+      "full_rgb_delta_pixels": 1754
+    },
+    "base-parent-taller": {
+      "anchor_px64": [
+        40512,
+        2048,
+        5120,
+        1856
+      ],
+      "baseline_px64": 3520,
+      "line_height_px64": 2304,
+      "next_marker_y_px64": 4352,
+      "black_band_rgb_exact_pixels": 160,
+      "full_rgb_delta_pixels": 392
+    },
+    "base-padding0": {
+      "anchor_px64": [
+        26432,
+        -128,
+        5120,
+        1856
+      ],
+      "baseline_px64": 1344,
+      "line_height_px64": 1689,
+      "next_marker_y_px64": 1689,
+      "black_band_rgb_exact_pixels": 160,
+      "full_rgb_delta_pixels": 1314
+    },
+    "base-start": {
+      "held": "zig-styled-browser: UnsupportedFlexItem"
+    },
+    "base-inherit": {
+      "held": "zig-styled-browser: UnsupportedInlineBandScope"
+    },
+    "headline32": {
+      "anchor_px64": [
+        38784,
+        1920,
+        6848,
+        2432
+      ],
+      "baseline_px64": 3840,
+      "line_height_px64": 2252,
+      "next_marker_y_px64": 4300,
+      "black_band_rgb_exact_pixels": 214,
+      "full_rgb_delta_pixels": 2000
+    },
+    "base-wrap": {
+      "held": "zig-styled-browser: UnsupportedTextWrapping"
+    },
+    "base-wrapped-phrase": {
+      "held": "zig-styled-browser: UnsupportedGridScope"
+    },
+    "base-abs": {
+      "held": "zig-styled-browser: UnsupportedPositionScope"
+    }
+  },
+  "integrated_control_outputs_byte_identical_to_paired_reference_recheck": 15
+}

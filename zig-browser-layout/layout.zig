@@ -528,6 +528,7 @@ pub const Block = struct {
     owned_grid_card_role: OwnedGridCard.Role = .none,
     grid_card_text: ?CardTextAlignment = null,
     grid_direct_heading: bool = false,
+    grid_direct_inline_band: bool = false,
     grid_heading_margin_after_64: u32 = 0,
     grid_card_weighted_suffix: bool = false,
     grid_intrinsic_row_leaf: bool = false,
@@ -587,6 +588,8 @@ pub const Block = struct {
     /// Ordinary auto-width flex under a proved local flow ancestor chain.
     fixed_nested_row: bool = false,
     sticky_backdrop_nested_row: bool = false,
+    sticky_backdrop_row: bool = false,
+    sticky_fill_row: bool = false,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
     precise_inline_replaced: bool = false,
@@ -1234,7 +1237,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
         has_descendants = has_descendants or owners[i] != null;
     }
     const has_fixed_intrinsic_items = for (blocks) |block| {
-        if (block.fixed_intrinsic_flex and block.flex_item) break true;
+        if ((block.fixed_intrinsic_flex or block.sticky_fill_row) and block.flex_item) break true;
     } else false;
     if (has_fixed_intrinsic_items) {
         if (has_descendants or witnesses or opt.margin_collapse == null) return error.UnsupportedFlexDescendantFlow;
@@ -1711,15 +1714,30 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         if (!item.flex_item or item.flex_row == null) continue;
         const parent = item.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
         if (parent >= i or holders[parent] or
-            (if (item.nested_max_row) (if (item.fixed_intrinsic_flex) !blocks[parent].fixed_nested_row else !blocks[parent].precise_ordinary_row) else !blocks[parent].fit_auto_scroll))
+            (if (item.sticky_fill_row) !blocks[parent].sticky_backdrop_row else if (item.nested_max_row) (if (item.fixed_intrinsic_flex) !blocks[parent].fixed_nested_row else !blocks[parent].precise_ordinary_row) else !blocks[parent].fit_auto_scroll))
             return error.UnsupportedFlexDescendantFlow;
         const row = item.flex_row.?;
         const sizing = item.flex_sizing orelse FlexSizing{};
+        if (item.sticky_fill_row) {
+            if (item.relative_width != 100 or item.box_sizing != .border_box or item.content_height == null or
+                item.content_width != null or item.intrinsic_width != null or item.nested_max_row or
+                (item.padding orelse Insets.uniform(opt.padding)).horizontal() != 0 or
+                (item.padding orelse Insets.uniform(opt.padding)).vertical() != 0 or
+                (item.border_edges orelse Insets.uniform(item.border_width)).horizontal() != 0 or
+                (item.border_edges orelse Insets.uniform(item.border_width)).vertical() != 0 or
+                !std.meta.eql(item.margin, Margins{}) or !std.meta.eql(item.auto_margin, AutoMargins{}))
+                return error.UnsupportedFlexDescendantFlow;
+            var direct: usize = 0;
+            for (blocks[parent + 1 ..]) |candidate| {
+                if (candidate.admitted_flex_owner == parent) direct += 1;
+            }
+            if (direct != 1) return error.UnsupportedFlexDescendantFlow;
+        }
         if (host_count == 7 or (if (item.nested_max_row)
             row.direction != .row or row.justify != .start or (row.alignment != .stretch and row.alignment != .center) or
             item.content_width != null or item.relative_width != null or item.intrinsic_width != null
         else row.direction != .column and (row.direction != .row or row.wrap or row.justify != .space_between or row.alignment != .center)) or row.wrap_reverse or item.kind != .text or
-            item.text.len != 0 or item.fit_auto_scroll or item.content_height != null or item.relative_height != null or
+            item.text.len != 0 or item.fit_auto_scroll or (item.content_height != null and !item.sticky_fill_row) or item.relative_height != null or
             item.max_height != null or item.min_height != null or item.aspect_ratio != null or item.fractional_width != null or
             item.min_width != null or item.max_width != null or item.flow_parent != null or
             item.flex_overflow != .visible or item.auto_margin.left or item.auto_margin.right or item.stretch.any() or
@@ -1810,7 +1828,7 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
             n += 1;
         }
         if (host.flex_row.?.direction == .row) {
-            if ((!host.nested_max_row and n != 3) or n < 2) return error.UnsupportedFlexDescendantFlow;
+            if ((!host.nested_max_row and !host.sticky_fill_row and n != 3) or n < 2 or (host.sticky_fill_row and n > 5)) return error.UnsupportedFlexDescendantFlow;
             for (sub[1..n]) |item| if (item.admitted_flex_owner != 0 or item.flow_parent != null or
                 item.flex_row != null or item.relative_width != null or item.percent_padding.any() or item.stretch.any())
                 return error.UnsupportedFlexDescendantFlow;
@@ -2751,6 +2769,14 @@ fn fractionalGridPaintLeaf(child: Block) bool {
         child.border_width == 0 and child.border_edges == null and !child.auto_margin.left and !child.auto_margin.right;
 }
 
+fn completeDirectGridBand(block: Block) bool {
+    if (!block.grid_direct_inline_band or !block.flex_item or block.grid_item == null or block.flow_parent != null or
+        block.grid_card_text != .start or block.inline_metric_runs.len != 1 or block.white_space != .normal)
+        return false;
+    const run = block.inline_metric_runs[0];
+    return run.start == 0 and run.end == block.text.len and run.raise_64 == 0 and run.advances_64.len == block.text.len;
+}
+
 fn provedGridCardText(child: Block) bool {
     return child.grid_card_text != null and child.kind == .text and child.text.len != 0 and child.font != null and
         child.flex_item and child.grid_item != null and child.flex_row == null and child.grid_template == null and
@@ -2763,7 +2789,7 @@ fn provedGridCardText(child: Block) bool {
         !child.rtl_containing and !child.percent_padding.any() and !child.stretch.any() and
         child.border_width == 0 and child.border_edges == null and std.meta.eql(child.auto_margin, AutoMargins{}) and
         std.meta.eql(child.margin, Margins{}) and std.meta.eql(child.percent_margin, Margins{}) and
-        child.inline_metric_runs.len == 0 and !child.allow_visible_text_overflow;
+        (child.inline_metric_runs.len == 0 or completeDirectGridBand(child)) and !child.allow_visible_text_overflow;
 }
 
 fn gridNaturalBlockContribution(child: Block, width_64: u32, opt: Options) LayoutError!u32 {
@@ -3303,14 +3329,15 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 block.inline_metric_runs[0].start == 0 and block.inline_metric_runs[0].end == block.text.len and
                 block.inline_metric_runs[0].raise_64 == 0 and block.white_space == .normal and !block.forced_break and
                 plainOwnedFlowChild(block);
-            if (block.font == null or block.kind != .text or block.flex_item or (block.flow_parent != null and !owned_complete_run) or
+            const direct_grid_band = completeDirectGridBand(block);
+            if (block.font == null or block.kind != .text or (block.flex_item and !direct_grid_band) or (block.flow_parent != null and !owned_complete_run) or
                 block.flex_row != null or block.grid_template != null or block.columns != null or block.inline_advances_64.len != 0)
                 return error.InvalidMetrics;
             if (block.inline_metric_runs.len > max_inline_metric_runs) return error.InputLimit;
             var past: usize = 0;
             for (block.inline_metric_runs) |run| {
                 if (run.start < past or run.start >= run.end or run.end > block.text.len or !run.metrics.valid() or @abs(run.raise_64) > 1024 * subpixels_per_px or
-                    (run.advances_64.len != 0 and (!owned_complete_run or run.advances_64.len != run.end - run.start)) or
+                    (run.advances_64.len != 0 and ((!owned_complete_run and !direct_grid_band) or run.advances_64.len != run.end - run.start)) or
                     !std.unicode.utf8ValidateSlice(block.text[run.start..run.end]) or
                     std.mem.indexOfScalar(u8, block.text[run.start..run.end], '\n') != null)
                     return error.InvalidMetrics;
@@ -3415,8 +3442,10 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             const host = container orelse return error.UnsupportedOwnedGridCard;
             const heading_scope = block.grid_direct_heading and blocks[host].grid_template != null and
                 blocks[host].grid_template.?.pinned_equal_flex_rounding and block.grid_heading_margin_after_64 <= 128 * subpixels_per_px;
+            const band_scope = completeDirectGridBand(block) and !block.grid_direct_heading and blocks[host].grid_template != null and
+                blocks[host].grid_template.?.pinned_equal_flex_rounding;
             const card_scope = !block.grid_direct_heading and block.grid_heading_margin_after_64 == 0 and blocks[host].owned_grid_card_role == .card;
-            if (!provedGridCardText(block) or grid_area == null or (!heading_scope and !card_scope) or
+            if (!provedGridCardText(block) or grid_area == null or (!heading_scope and !card_scope and !band_scope) or
                 grid_inline != .stretch or grid_block != .stretch) return error.UnsupportedOwnedGridCard;
             break :owned align_mode;
         } else null;
@@ -3768,7 +3797,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 .end => free,
             };
         } else 0;
-        if (block.blockified_grid_text and (grid_area == null or count != 1))
+        if ((block.blockified_grid_text or block.grid_direct_inline_band) and (grid_area == null or count != 1))
             return error.UnsupportedGridScope;
         if (grid_item_at_start and block.text.len != 0 and count != 1)
             return error.UnsupportedGridScope;
