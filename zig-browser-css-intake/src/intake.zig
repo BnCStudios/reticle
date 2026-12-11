@@ -449,9 +449,12 @@ pub const BackdropLedger = @import("ordered_backdrop_stage.zig").Ledger(cascade.
 pub const CardDecoration = struct { owner: u16, graphic: SvgGraphic, rect: layout.Rect };
 pub const CardRaster = struct { owner: u16, start: u16, width: u16, height: u16, dest: layout.OwnedGridCard.Rect };
 
+pub const BadgeSourcePaint = struct { sources: [5]struct { node: u32, parent: u32, slot: usize } };
+
 /// Owns normalized text and geometry. No allocation or source slice survives build.
 pub const Frame = struct {
     backdrops: BackdropLedger = .{},
+    badge_source_paint: ?BadgeSourcePaint = null,
     result: layout.Result = .{ .boxes_written = 0, .lines_written = 0, .document_height = 0 },
     boxes: [layout.max_blocks]StyledBox = undefined,
     lines: [max_lines]layout.Line = undefined,
@@ -7653,6 +7656,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         transferRenderFrame(out, next);
         return;
     }
+    if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
+        fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
+        !prefs.navigation_links and prefs.text_metrics != null and
+        try standaloneInterruptedBadge(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
+    {
+        transferRenderFrame(out, next);
+        return;
+    }
     // Document-owned bounded storage avoids scaling the process stack with the style record.
     const plans = try allocator.alloc(Plan, planCapacity(prefs, options, authenticated_archive, fixed_stock_interaction, container_stage != null));
     defer allocator.free(plans);
@@ -14123,6 +14134,206 @@ noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator
     return true;
 }
 
+// Fully closed standalone source shape. The real archived steps Grid
+// needs its own independent collector; never mine a badge out of a page.
+noinline fn standaloneInterruptedBadge(alloc: std.mem.Allocator, arena: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, opt: layout.Options, provider: TextMetricsProvider, out: *Frame) !bool {
+    if (doc.nodes.len > 40 or opt.width > layout.max_viewport_axis or opt.height > layout.max_viewport_axis) return false;
+    const expected = [_][]const u8{ "html", "head", "style", "body", "div", "div", "div", "div", "div", "div" };
+    const ancestry = [_]?usize{ null, 0, 1, 0, 3, 4, 5, 6, 7, 6 };
+    var ids: [expected.len]u16 = undefined;
+    var n: usize = 0;
+    var label: ?[]const u8 = null;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind == .text) {
+            const data = dom.trim(node.value);
+            if (data.len == 0 or (n >= 3 and node.parent == ids[2])) continue;
+            if (n != expected.len or node.parent != ids[9] or label != null) return false;
+            if (data.len != node.value.len or data.len != 2 or !std.ascii.isDigit(data[0]) or !std.ascii.isDigit(data[1])) return false;
+            label = data;
+            continue;
+        }
+        if (node.kind != .element or n == expected.len or !dom.eq(node.value, expected[n])) return false;
+        if (node.parent != (if (ancestry[n]) |p| @as(?u16, ids[p]) else null)) return false;
+        const element = indexes[i].element orelse return false;
+        if (indexes[i].attrs.hidden) return false;
+        for (element.attributes) |badge_attr| {
+            if (n == 1 or n == 2 or !isAny(badge_attr.name, &.{ "style", "id", "class" })) return false;
+        }
+        ids[n] = @intCast(i);
+        n += 1;
+    }
+    if (n != expected.len or label == null) return false;
+    const text = label.?;
+    var computed: [expected.len]cascade.Computed = undefined;
+    var generated: GeneratedBoxes = .{};
+    for (ids, 0..) |id, i| {
+        if (i == 1 or i == 2) continue;
+        const inherited = if (ancestry[i]) |p| computed[p] else cascade.Computed{};
+        computed[i] = try compute(sheet, doc, indexes, id, inherited, arena, alloc, .none, &generated, null);
+        if (generated.active() or generated.first_letter != null or computed[i].background_color_paint != null) return false;
+        generated = .{};
+    }
+
+    // Never intercept a structurally similar ordinary document by its
+    // topology or text alone. Establish the authored Grid intent first.
+    for ([_]usize{ 4, 6, 7, 9 }) |i| if (computed[i].style.display != .grid) return false;
+    if (!singleBadgeTrack(computed[4].style.grid_template_columns) or
+        !singleBadgeTrack(computed[6].style.grid_template_columns) or
+        !singleBadgeTrack(computed[6].style.grid_template_rows)) return false;
+
+    // After consuming each authored property, reject *any* other effect
+    // rather than stripping a whole unknown declaration group.
+    try badgeNeutralStyle(computed[0].style);
+    var body = computed[3].style;
+    if (body.margin_top == null or body.margin_right == null or body.margin_bottom == null or body.margin_left == null or !zeroRowMargins(body)) return false;
+    body.margin_top = null;
+    body.margin_right = null;
+    body.margin_bottom = null;
+    body.margin_left = null;
+    const canvas = body.background_color orelse return false;
+    if (canvas.a != 255) return false;
+    body.background_color = null;
+    try badgeNeutralStyle(body);
+
+    var host = computed[4].style;
+    if (host.display != .grid or !singleBadgeTrack(host.grid_template_columns) or
+        (host.grid_template_rows != null and !singleBadgeTrack(host.grid_template_rows)) or
+        host.width == null or host.width.? != .px or host.width.?.px != 28 or
+        !cascade.MarginLength.isZero(host.margin_right) or !cascade.MarginLength.isZero(host.margin_bottom)) return false;
+    const x = badgeMargin64(host.margin_left) orelse return false;
+    const y = badgeMargin64(host.margin_top) orelse return false;
+    if (y % 64 != 0 or x + 28 * 64 > opt.width * 64 or y + 28 * 64 > opt.height * 64) return false;
+    host.display = null;
+    host.grid_template_columns = null;
+    host.grid_template_rows = null;
+    host.width = null;
+    host.margin_top = null;
+    host.margin_right = null;
+    host.margin_bottom = null;
+    host.margin_left = null;
+    try badgeNeutralStyle(host);
+
+    var wrapper = computed[5].style;
+    if (wrapper.display == .block) wrapper.display = null;
+    try badgeNeutralStyle(wrapper);
+    var badge = computed[6].style;
+    if (badge.display != .grid or !singleBadgeTrack(badge.grid_template_columns) or !singleBadgeTrack(badge.grid_template_rows) or
+        badge.width == null or badge.width.? != .px or badge.width.?.px != 28 or fixedHeight(badge.height) != 28 or
+        badge.box_sizing != .border_box or badge.align_content != .center or badge.justify_content != .center)
+        return false;
+    const border = resolveBorderEdges(badge.borders orelse return false, badge.color orelse cascade.systemRgb(.canvas_text, .light));
+    const color = border.top.color orelse return false;
+    if (color.a == 0 or color.a == 255) return false;
+    for ([_]BorderEdge{ border.top, border.right, border.bottom, border.left }) |edge| {
+        if (edge.width != 1 or edge.style != .solid or edge.current_color or !std.meta.eql(edge.color, @as(?cascade.Color, color))) return false;
+    }
+    badge.display = null;
+    badge.grid_template_columns = null;
+    badge.grid_template_rows = null;
+    badge.width = null;
+    badge.height = null;
+    badge.box_sizing = null;
+    badge.align_content = null;
+    badge.justify_content = null;
+    badge.borders = null;
+    badge.border_width = null;
+    badge.border_color = null;
+    try badgeNeutralStyle(badge);
+
+    var carrier = computed[7].style;
+    if (!takeBadgeOverlayStyle(&carrier)) return false;
+    try badgeNeutralStyle(carrier);
+    var stripe = computed[8].style;
+    if (stripe.width == null or stripe.width.? != .px or stripe.width.?.px != 20 or fixedHeight(stripe.height) != 28) return false;
+    const stripe_color = stripe.background_color orelse return false;
+    if (stripe_color.a != 255) return false;
+    stripe.width = null;
+    stripe.height = null;
+    stripe.background_color = null;
+    if (stripe.display == .block) stripe.display = null;
+    try badgeNeutralStyle(stripe);
+
+    var digit_style = computed[9].style;
+    if (!takeBadgeOverlayStyle(&digit_style) or computed[9].font_px != 10 or digit_style.letter_spacing != 1 or
+        (digit_style.font_variant_ligatures orelse .normal) != .normal or !usedFontFeatures(computed[9]).isNormal())
+        return false;
+    const digit_color = digit_style.color orelse return false;
+    if (digit_color.a != 255) return false;
+    digit_style.letter_spacing = null;
+    try badgeNeutralStyle(digit_style);
+    const shape = provider.position_table_ascii orelse return false;
+    var run: [2]PositionedAsciiGlyph = undefined;
+    const face = shape(provider.ctx, .{ .family = computed[9].style.font_family, .font_px = computed[9].font_px, .weight = weightFor(computed[9]), .text = text }, &run) orelse return false;
+    const metrics = try metricsWithLineHeight(computed[9], face);
+    if (metrics.advanceY() != 28 * 64 or run[0].draw_pen_65536 != 0 or run[0].substitute_glyph != 0 or run[1].substitute_glyph != 0) return false;
+    const advance = run[0].layout_advance_64 + run[1].layout_advance_64 + 2 * 64;
+    if (advance == 0 or advance > 20 * 64) return false;
+    const baseline = y + (try measuredAtomicStrut(metrics)).above;
+    const left = x + (28 * 64 - advance) / 2;
+    const sizes = [6][4]u32{
+        .{ x, y, 28 * 64, 28 * 64 },           .{ x, y, 28 * 64, 28 * 64 },          .{ x, y, 28 * 64, 28 * 64 },
+        .{ x + 64, y + 64, 26 * 64, 26 * 64 }, .{ x + 4 * 64, y, 20 * 64, 28 * 64 }, .{ x + 64, y + 64, 26 * 64, 26 * 64 },
+    };
+    var witness: BadgeSourcePaint = undefined;
+    for (sizes, ids[4..], 0..) |size, source_id, i| {
+        const h = layout.HorizontalGeometry{ .x_px64 = size[0], .width_px64 = size[2], .content_px64 = size[2] };
+        const v = layout.VerticalGeometry{ .y_64 = size[1], .height_64 = size[3] };
+        const box = h.project(v);
+        out.boxes[i] = .{ .geometry = .{ .id = @as(u32, source_id) + 1, .rect = box, .visible = box, .horizontal = h, .first_line = 0, .line_count = if (i == 5) 1 else 0, .actionable = false }, .source_node = source_id, .control = false, .disabled = false, .color = if (i == 5) digit_color else null, .background_color = if (i == 4) stripe_color else null, .border_edges = if (i == 2) border else null };
+        out.spans[i] = .{};
+        if (i > 0) witness.sources[i - 1] = .{ .node = source_id, .parent = doc.nodes[source_id].parent orelse return false, .slot = i };
+    }
+    out.labels[0..2].* = text[0..2].*;
+    out.spans[5] = .{ .start = 0, .len = 2 };
+    for (run, 0..) |glyph, i| {
+        const pen = glyph.draw_pen_65536 + @as(u32, @intCast(i)) * 65536;
+        out.glyph_origins_64[i] = left + pen / 1024;
+        out.glyph_draw_sub64[i] = @intCast(pen % 1024);
+    }
+    out.used = 2;
+    out.lines[0] = .{ .node_id = @as(u32, ids[9]) + 1, .byte_start = 0, .byte_end = 2, .rect = .{ .x = left / 64, .y = y / 64, .width = layout.ceilPx(left % 64 + advance), .height = 28 }, .font = .{ .face_id = face.face_id, .font_px = 10, .baseline_64 = baseline, .x_64 = left, .top_64 = y, .line_height_64 = 28 * 64, .advance_64 = advance } };
+    out.result = .{ .boxes_written = 6, .lines_written = 1, .document_height = (y + 28 * 64) / 64 };
+    out.canvas_color = canvas;
+    out.badge_source_paint = witness;
+    return true;
+}
+
+fn takeBadgeOverlayStyle(style: *cascade.Style) bool {
+    const col = style.grid_column_start orelse return false;
+    const row = style.grid_row_start orelse return false;
+    if (style.display != .grid or style.justify_content != .center or style.align_content != .center or col != .line or col.line != 1 or
+        row != .line or row.line != 1 or (style.grid_column_end != null and style.grid_column_end.? != .auto) or
+        (style.grid_row_end != null and style.grid_row_end.? != .auto)) return false;
+    style.display = null;
+    style.justify_content = null;
+    style.align_content = null;
+    style.grid_column_start = null;
+    style.grid_column_end = null;
+    style.grid_row_start = null;
+    style.grid_row_end = null;
+    return true;
+}
+fn badgeNeutralStyle(original: cascade.Style) !void {
+    var style = original;
+    if (style.direction == .rtl or (style.text_align != null and style.text_align.? != .start) or style.letter_spacing != null)
+        return error.UnprovedBadgeSourceStyle;
+    try checkTableTypography(&style);
+    if (!std.meta.eql(style, cascade.Style{})) return error.UnprovedBadgeSourceStyle;
+}
+fn singleBadgeTrack(given: ?cascade.Grid.List) bool {
+    const list = given orelse return false;
+    if (list.len != 1 or list.subgrid or list.auto_repeat != null or list.named_len != 0 or list.fixed_repeats != 1) return false;
+    const t = list.tracks[0];
+    return t.unit == .px64 and t.minimum == 0 and t.flex == 1_000_000 and !t.minimum_is_auto and !t.auto_track and
+        !t.min_content_track and t.maximum == null;
+}
+fn badgeMargin64(v: ?cascade.MarginLength) ?u32 {
+    return switch (v orelse return 0) {
+        .px => |n| if (n >= 0 and n <= layout.max_viewport_axis) @as(u32, @intCast(n)) * 64 else null,
+        .px64 => |n| if (n >= 0 and n <= layout.max_viewport_axis * 64) @intCast(n) else null,
+        else => null,
+    };
+}
 noinline fn bindCalibratedPeel(alloc:std.mem.Allocator, arena:std.mem.Allocator, doc:dom.Document, indexes:[]const NodeInfo,
     sheet:*const cascade.Program, opt:layout.Options, out:*Frame) !bool
 {

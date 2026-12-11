@@ -1,3 +1,4 @@
+const interrupted_badge = @import("interrupted_badge_paint.zig");
 const svg_viewport_geometry = @import("svg_viewport_geometry.zig");
 const backdrop_witness = @import("backdrop_witness.zig");
 const conic_png = @import("conic_png.zig");
@@ -94,6 +95,13 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
     if (prefs.body_geometry == .standards_block_fixture) {
         if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
         page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
+    }
+    if (page.badge_source_paint) |bound| {
+        const registered = fonts orelse return error.UnprovedBadgePaint;
+        var badge: InterruptedBadgeProof = .{ .generation = 1, .sources = undefined };
+        for (bound.sources, &badge.sources) |record, *dest|
+            dest.* = .{ .node = record.node, .parent = record.parent, .box_index = record.slot };
+        return paintOwnedInterruptedBadge(allocator, page, options, 1, registered, badge, output);
     }
     return paintPreparedFrame(allocator, page, options, if (prefs.navigation_links) null else prefs.authored_container_generation orelse prefs.linked_container_generation orelse 1, null, fonts, output);
 }
@@ -229,6 +237,151 @@ pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const 
 
 pub fn paintFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: u32, identities: ?ActionIdentity, output: *std.Io.Writer) !void {
     return paintPreparedFrame(allocator, page, options, generation, identities, null, output);
+}
+
+/// Source ownership is supplied by the independently authenticated local
+/// formatter. This narrow handoff only enables already measured paint; it
+/// cannot register another box, line, action, or forged DOM identity.
+pub const InterruptedBadgeProof = interrupted_badge.Proof;
+pub fn paintOwnedInterruptedBadge(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: u32, fonts: *const TrustedFonts, proof: InterruptedBadgeProof, output: *std.Io.Writer) !void {
+    try validateInterruptedBadge(page, options, generation, fonts, proof);
+    // The original ordered border, opaque background stripe and trusted
+    // label records still own their own ink in this ordinary paint path.
+    return paintPreparedFrame(allocator, page, options, generation, null, fonts, output);
+}
+
+fn badgeRect(g: layout.Box) interrupted_badge.Rect {
+    const v = g.precise orelse layout.VerticalGeometry.fromRect(g.rect);
+    return .{
+        .x = if (g.horizontal) |h| h.x_px64 else g.rect.x * 64,
+        .y = v.y_64,
+        .w = if (g.horizontal) |h| h.width_px64 else g.rect.width * 64,
+        .h = v.height_64,
+    };
+}
+fn badgeIntersects(a: interrupted_badge.Rect, b: interrupted_badge.Rect) bool {
+    return @as(u64, a.x) < @as(u64, b.x) + b.w and @as(u64, b.x) < @as(u64, a.x) + a.w and
+        @as(u64, a.y) < @as(u64, b.y) + b.h and @as(u64, b.y) < @as(u64, a.y) + a.h;
+}
+
+fn validateInterruptedBadge(page: *const intake.Frame, options: layout.Options, generation: u32, fonts: *const TrustedFonts, proof: InterruptedBadgeProof) !void {
+    const fail = error.UnprovedBadgePaint;
+    const input = try PaintInput.borrow(page);
+    if (options.scroll_y != 0 or page.backdrops.count != 0 or page.local_polygon != null or
+        page.calibrated_peel != null or page.calibrated_svg_rect != null or page.card_decoration_count != 0 or
+        page.card_raster_count != 0 or page.result.lines_written > page.lines.len) return fail;
+    var records: [5]interrupted_badge.Input = undefined;
+    var text: interrupted_badge.Text = undefined;
+    const first_index = proof.sources[0].box_index;
+    if (first_index >= input.boxes.len or input.boxes.len - first_index < records.len) return fail;
+    const paint_order = input.boxes[first_index].paint_order;
+    for (proof.sources, 0..) |decl, i| {
+        const index = first_index + i;
+        if (decl.box_index != index or decl.node == std.math.maxInt(u32)) return fail;
+        const item = input.boxes[index];
+        const g = item.geometry;
+        // This bounded lane requires one ordinary adjacent paint run. The
+        // stable order sort may preserve it but may not interleave any art.
+        if (item.paint_order != paint_order or item.source_node != decl.node or g.id != decl.node + 1 or
+            g.visible == null or g.actionable or item.control or item.disabled or item.hidden_box_paint or
+            g.continuations != null or g.visible_text_overflow or item.rounded_svg_text_owner != null or
+            item.programmatic_viewport_fixed or item.native_plate != null or item.outline != null or
+            item.exterior_shadow != null or item.inset_shadow != null or item.opacity != 1 or item.border_image != null or
+            item.inline_bands != null or item.orthogonal_overlay != null or item.inline_svg_line != null or
+            item.underline or item.inline_underline != null or item.column_rule != null or item.cursor != null or
+            item.intrinsic_overlay or item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or
+            item.background_clip != .border_box or !std.meta.eql(item.used_padding, layout.Insets{}) or
+            page.svg_graphics[index] != null or page.background_svgs[index] != null or page.navigationHref(index) != null)
+            return fail;
+        if (g.rect.x > layout.max_viewport_axis or g.rect.width > layout.max_viewport_axis or
+            g.rect.y > layout.max_document_height or g.rect.height > layout.max_document_height) return fail;
+        const rect = badgeRect(g);
+        const nearest = layout.HorizontalGeometry{ .x_px64 = rect.x, .width_px64 = rect.w, .content_px64 = rect.w };
+        const vert = layout.VerticalGeometry{ .y_64 = rect.y, .height_64 = rect.h };
+        if (@as(u64, rect.x) + rect.w > @as(u64, options.width) * 64 or
+            !std.meta.eql(nearest.project(vert), g.rect) or !std.meta.eql(g.visible.?, g.rect) or
+            (g.visible_precise != null and !std.meta.eql(g.visible_precise.?, vert))) return fail;
+
+        records[i] = .{ .role = @fromBackingInt(@intCast(i)), .source = item.source_node, .index = index, .rect = rect };
+        if (i != 4) {
+            if (g.line_count != 0) return fail;
+        } else {
+            if (g.line_count != 1 or g.first_line >= page.result.lines_written) return fail;
+            const line = page.lines[g.first_line];
+            const label = page.label(g.id) orelse return fail;
+            if (label.len != 2 or !std.ascii.isDigit(label[0]) or !std.ascii.isDigit(label[1]) or
+                line.node_id != g.id or line.byte_start != 0 or line.byte_end != label.len) return fail;
+            const m = line.font orelse return fail;
+            const color = item.color orelse return fail;
+            if (m.font_px != 10 or m.justification_slots != 0 or color.a != 255 or page.glyphX64(index, 0) != m.x_64)
+                return fail;
+            const face = fonts.faceAt(m.face_id) orelse return fail;
+            const band = records[3].rect;
+            var last_x: u32 = 0;
+            for (label, 0..) |digit, k| {
+                if (page.inlineGlyphFace(index, k, m.face_id) != m.face_id or page.inlineGlyphSize(index, k, m.font_px) != m.font_px or
+                    page.inlineGlyphRaise(index, k) != 0 or page.unicodeGlyphAt(index, k) != null or
+                    !std.meta.eql(page.textColorAt(index, k), @as(?cascade.Color, color))) return fail;
+                const xx = page.glyphX64(index, k);
+                if (xx < m.x_64 or (k != 0 and xx <= last_x) or xx - m.x_64 >= m.advance_64 or page.glyphDrawSub64(index, k) >= 1024) return fail;
+                last_x = xx;
+                const glyph = page.asciiGlyphSubstitute(index, k) orelse try face.glyph(digit);
+                const bound = (try face.outlines.designBounds(glyph)) orelse return fail;
+                // Native glyph extrema must land inside the opaque stripe;
+                // its exact shape/paint is still handled by the normal font path.
+                const sc = 10.0 * 64.0 / @as(f64, @floatFromInt(face.metrics.units_per_em));
+                const pen = @as(f64, @floatFromInt(xx)) + @as(f64, @floatFromInt(page.glyphDrawSub64(index, k))) / 1024;
+                const baseline = @as(f64, @floatFromInt(m.baseline_64));
+                if (pen + sc * @as(f64, @floatFromInt(bound.x_min)) < @as(f64, @floatFromInt(band.x)) or
+                    pen + sc * @as(f64, @floatFromInt(bound.x_max)) > @as(f64, @floatFromInt(band.x + band.w)) or
+                    baseline - sc * @as(f64, @floatFromInt(bound.y_max)) < @as(f64, @floatFromInt(band.y)) or
+                    baseline - sc * @as(f64, @floatFromInt(bound.y_min)) > @as(f64, @floatFromInt(band.y + band.h))) return fail;
+            }
+            text = .{ .x = m.x_64, .top = m.top_64, .baseline = m.baseline_64, .advance = m.advance_64, .height = m.line_height_64 };
+        }
+        if (item.border_width != 0) return fail;
+        if (i == 1) {
+            const edge = item.border_edges orelse return fail;
+            const ink_color = edge.top.color orelse return fail;
+            if (ink_color.a == 0 or ink_color.a == 255) return fail;
+            for ([_]intake.BorderEdge{ edge.top, edge.right, edge.bottom, edge.left }) |band| {
+                if (band.width != 1 or band.style != .solid or band.current_color or
+                    !std.meta.eql(band.color, @as(?cascade.Color, ink_color))) return fail;
+            }
+        } else if (item.border_edges != null) return fail;
+        if (i == 3) {
+            const bg = item.background_color orelse return fail;
+            if (bg.a != 255) return fail;
+        } else if (item.background_color != null) return fail;
+    }
+    const region = try interrupted_badge.geometry(proof, generation, records, text);
+    if (@as(u64, region.y) + region.h > @as(u64, options.height) * 64)
+        return fail;
+    var attached = false;
+    for (input.boxes, 0..) |item, i| {
+        if (i >= first_index and i < first_index + records.len) continue;
+        if (item.source_node == proof.sources[0].parent) {
+            const parent = badgeRect(item.geometry);
+            const wrapper = records[0].rect;
+            if (attached or i >= first_index or item.geometry.id != item.source_node + 1 or item.paint_order > paint_order or
+                wrapper.x < parent.x or wrapper.y < parent.y or @as(u64, wrapper.x) + wrapper.w > @as(u64, parent.x) + parent.w or
+                @as(u64, wrapper.y) + wrapper.h > @as(u64, parent.y) + parent.h) return fail;
+            attached = true;
+        }
+        for (proof.sources) |decl| {
+            if (item.source_node == decl.node or item.geometry.id == decl.node + 1) return fail;
+        }
+        if (item.outline != null or item.exterior_shadow != null or item.native_plate != null or item.orthogonal_overlay != null or
+            page.svg_graphics[i] != null or page.background_svgs[i] != null or item.geometry.visible_text_overflow or
+            item.geometry.continuations != null or item.inline_svg_line != null) return fail;
+        // Nonpainting ordinary ancestors may contain the scope; unrelated
+        // intersecting drawable content has no checked compositing relation.
+        if (item.geometry.visible != null and badgeIntersects(region, badgeRect(item.geometry)) and
+            (item.geometry.line_count != 0 or item.geometry.actionable or item.control or item.background_color != null or item.border_edges != null or
+                item.border_width != 0 or item.inset_shadow != null or item.inline_bands != null or item.border_image != null or item.opacity != 1))
+            return fail;
+    }
+    if (!attached) return fail;
 }
 
 // The caller owns the committed Frame for this entire synchronous paint.
