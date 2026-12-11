@@ -1,0 +1,1355 @@
+{
+  "360": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          23040,
+          16576
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          19968,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          19968,
+          11328
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          19968,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7360,
+          19968,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          12416,
+          19968,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          15488,
+          19968,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "e65c6825c7d02b1b5450420554c66998171a818bf6c1f2b26a3707d4d3ac8783",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1789,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"312.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"312.0\" height=\"177.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"115.0\" width=\"312.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"194.0\" width=\"312.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"242.0\" width=\"312.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "767": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          49088,
+          16576
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          46016,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          46016,
+          11328
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          46016,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7360,
+          46016,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          12416,
+          46016,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          15488,
+          46016,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "d0213e783309b30804b360164f6c1bbb27234bf8dc3feb7e9d151df8fee3bdca",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1789,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"719.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"719.0\" height=\"177.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"115.0\" width=\"719.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"194.0\" width=\"719.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"242.0\" width=\"719.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "768": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          49152,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          46080,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          46080,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          22656,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          24960,
+          2816,
+          22656,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          22656,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          46080,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "faf998c84a2170196a0359840c58b127978730eff303cbc8065e87cc2d30cada",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1789,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"720.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"720.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"390.0\" y=\"44.0\" width=\"354.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"123.0\" width=\"354.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"171.0\" width=\"720.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "769": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          49216,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          46144,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          46144,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          22688,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          24992,
+          2816,
+          22688,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          22688,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          46144,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "b29d6d5e29ceace6cc90062a1776ebcde6fc8c2030df487e5518ca5a0350f571",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1789,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"721.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"721.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"391.0\" y=\"44.0\" width=\"354.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"123.0\" width=\"355.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"171.0\" width=\"721.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "1024": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          65536,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          62464,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          62464,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          30848,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          33152,
+          2816,
+          30848,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          30848,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          62464,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "d76abaefa96dac46f97407a493f63d4dcbb3da93017e2353d3fc16b525acf6ae",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1794,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"976.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"976.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"518.0\" y=\"44.0\" width=\"482.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"123.0\" width=\"482.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"171.0\" width=\"976.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "1280": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          78848,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          78848,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          39040,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          41344,
+          2816,
+          39040,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          39040,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          78848,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "958a0bf7d6ab6b3f3b8ce864366f0ed59dfbb7b0f598f95e76592ba3ade66d50",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1797,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"1232.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"1232.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"646.0\" y=\"44.0\" width=\"610.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"123.0\" width=\"610.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"171.0\" width=\"1232.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "1311": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          83904,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          80832,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          80832,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          40032,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          42336,
+          2816,
+          40032,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          40032,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          80832,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "22bd6705fd5fd325a3cc7357351444d539dc93ccbc709314d3d2c2fe30440481",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1797,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"1263.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"1263.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"662.0\" y=\"44.0\" width=\"625.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"123.0\" width=\"626.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"171.0\" width=\"1263.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "1312": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          83968,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          80896,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          80896,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          39936,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          42496,
+          2816,
+          39936,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          39936,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          80896,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "356555a423cf3edcf0d48703eb3fb3118ce39051fcd047c2de0f44b395ec14f0",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1799,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"1264.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"1264.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"664.0\" y=\"44.0\" width=\"624.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"123.0\" width=\"624.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"171.0\" width=\"1264.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "1440": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          92160,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          89088,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          89088,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          44032,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          46592,
+          2816,
+          44032,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          44032,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          89088,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "5e1b8bc4ef8b410d4880732374d68b47e759bc1f7cfe059c6517efba453c0847",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1799,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"1392.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"1392.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"728.0\" y=\"44.0\" width=\"688.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"123.0\" width=\"688.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"171.0\" width=\"1392.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "1536": {
+    "chromium": [
+      [
+        "main",
+        [
+          3072,
+          0,
+          92160,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          4608,
+          0,
+          89088,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          4608,
+          2816,
+          89088,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          4608,
+          2816,
+          44032,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          49664,
+          2816,
+          44032,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          4608,
+          7872,
+          44032,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          4608,
+          10944,
+          89088,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "9122f36b586fcdec8229b82e5e8773b4848617d7913b38f11d30000afe90b2e8",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1799,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"72.0\" y=\"0.0\" width=\"1392.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"72.0\" y=\"44.0\" width=\"1392.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"776.0\" y=\"44.0\" width=\"688.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"72.0\" y=\"123.0\" width=\"688.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"72.0\" y=\"171.0\" width=\"1392.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "static": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          49152,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          46080,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          46080,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          22656,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          24960,
+          2816,
+          22656,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          22656,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          46080,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "faf998c84a2170196a0359840c58b127978730eff303cbc8065e87cc2d30cada",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1791,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"720.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"44.0\" width=\"720.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"390.0\" y=\"44.0\" width=\"354.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"123.0\" width=\"354.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"171.0\" width=\"720.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "sibling-collapse": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          13440
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          78848,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          3456,
+          78848,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          3456,
+          39040,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          41344,
+          3456,
+          39040,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          8512,
+          39040,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          12352,
+          78848,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "e3f2d8b9e1c80ebdfa302fe204182f71e6d59f9242f13e0e7a37160194bc33a1",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1799,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"24.0\" y=\"0.0\" width=\"1232.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"54.0\" width=\"1232.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"646.0\" y=\"54.0\" width=\"610.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"133.0\" width=\"610.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"24.0\" y=\"193.0\" width=\"1232.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "fit-width": {
+    "chromium": [
+      [
+        "main",
+        [
+          5376,
+          0,
+          71168,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          7744,
+          0,
+          66432,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          7744,
+          2816,
+          66432,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          7744,
+          2816,
+          32832,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          41344,
+          2816,
+          32832,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          7744,
+          7872,
+          32832,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          7744,
+          10944,
+          66432,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "94b3f4481822905affd005d3026f29831a4b8a2bd01dfa3f3a6c95d4aeebebdc",
+    "native_return": 0,
+    "native_err": [],
+    "native_stdout_bytes": 1804,
+    "actions": 0,
+    "rects": [
+      "<rect x=\"121.0\" y=\"0.0\" width=\"1038.0\" height=\"25.0\" rx=\"0.0\" fill=\"#aabbcc\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"121.0\" y=\"44.0\" width=\"1038.0\" height=\"106.0\" rx=\"0.0\" fill=\"#eeeeee\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"646.0\" y=\"44.0\" width=\"513.0\" height=\"47.0\" rx=\"0.0\" fill=\"#338844\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"121.0\" y=\"123.0\" width=\"513.0\" height=\"27.0\" rx=\"0.0\" fill=\"#994433\" fill-opacity=\"1.00\"/>",
+      "<rect x=\"121.0\" y=\"171.0\" width=\"1038.0\" height=\"17.0\" rx=\"0.0\" fill=\"#994422\" fill-opacity=\"1.00\"/>"
+    ],
+    "rgb_delta_bbox": null,
+    "rgb_delta_pixels": 0
+  },
+  "offset-hold": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          64,
+          81920,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          64,
+          78848,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2880,
+          78848,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2880,
+          39040,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          41344,
+          2880,
+          39040,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7936,
+          39040,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          11008,
+          78848,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "77957a5845027e5b51cad9f9ef5f905753624f70b96c408fde99cb94eb5605b5",
+    "native_return": 1,
+    "native_err": [
+      "CSS admission did not certify the frame: UnsupportedFlexContainer",
+      "CSS admission progress: 10 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+      "zig-styled-browser: UnsupportedFlexContainer"
+    ],
+    "native_stdout_bytes": 0
+  },
+  "negative-gap-hold": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          11392
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          78848,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2176,
+          78848,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2176,
+          39040,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          41344,
+          2176,
+          39040,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7232,
+          39040,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10304,
+          78848,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "fc85159b4eb349aaf70493336c2cfe20f7a350822a276b3e33f494c5c92cc6d6",
+    "native_return": 1,
+    "native_err": [
+      "CSS admission did not certify the frame: UnsupportedFlexContainer",
+      "CSS admission progress: 10 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+      "zig-styled-browser: UnsupportedFlexContainer"
+    ],
+    "native_stdout_bytes": 0
+  },
+  "transform-hold": {
+    "chromium": [
+      [
+        "main",
+        [
+          64,
+          0,
+          81920,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1600,
+          0,
+          78848,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1600,
+          2816,
+          78848,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1600,
+          2816,
+          39040,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          41408,
+          2816,
+          39040,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1600,
+          7872,
+          39040,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1600,
+          10944,
+          78848,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "6ea89ad3115d0a49651ba7cdda6c447f3c1ef2b344c03bb0f604fb839f1a22e3",
+    "native_return": 1,
+    "native_err": [
+      "CSS admission did not certify the frame: UnsupportedDimensionTarget",
+      "CSS admission progress: 10 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+      "zig-styled-browser: UnsupportedDimensionTarget"
+    ],
+    "native_stdout_bytes": 0
+  },
+  "contain-hold": {
+    "chromium": [
+      [
+        "main",
+        [
+          0,
+          0,
+          81920,
+          12032
+        ]
+      ],
+      [
+        "before",
+        [
+          1536,
+          0,
+          78848,
+          1600
+        ]
+      ],
+      [
+        "gallery",
+        [
+          1536,
+          2816,
+          78848,
+          6784
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          2816,
+          39040,
+          2496
+        ]
+      ],
+      [
+        "tile",
+        [
+          41344,
+          2816,
+          39040,
+          3008
+        ]
+      ],
+      [
+        "tile",
+        [
+          1536,
+          7872,
+          39040,
+          1728
+        ]
+      ],
+      [
+        "after",
+        [
+          1536,
+          10944,
+          78848,
+          1088
+        ]
+      ]
+    ],
+    "png_sha256": "958a0bf7d6ab6b3f3b8ce864366f0ed59dfbb7b0f598f95e76592ba3ade66d50",
+    "native_return": 1,
+    "native_err": [
+      "CSS admission did not certify the frame: UnsupportedContainmentScope",
+      "CSS admission progress: 10 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+      "zig-styled-browser: UnsupportedContainmentScope"
+    ],
+    "native_stdout_bytes": 0
+  }
+}

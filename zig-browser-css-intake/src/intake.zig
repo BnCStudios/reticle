@@ -1719,6 +1719,7 @@ const Plan = struct {
     /// Scoped in-flow grid container with no current relative displacement.
     /// Its author relative positioning remains intact.
     owned_zero_offset_grid: bool = false,
+    owned_static_normal_flow_grid: bool = false,
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
     measured_hidden_grid_control: ?struct { width: u32, height: u32 } = null,
@@ -5577,6 +5578,26 @@ fn inertLegacyFlexLeaf(doc: dom.Document, i: usize, attrs: []const cascade.Attri
     return true;
 }
 
+fn equalZeroMinimumColumns(style: cascade.Style) bool {
+    const columns = style.grid_template_columns orelse return false;
+    if (columns.subgrid or columns.auto_repeat != null or columns.expandedLen() == 0) return false;
+    const first = columns.trackAt(0);
+    if (first.flex == null or first.flex.? < 1_000_000 or first.minimum != 0 or
+        first.unit != .px64 or first.minimum_is_auto) return false;
+    for (1..columns.expandedLen()) |i| {
+        if (!std.meta.eql(columns.trackAt(i), first)) return false;
+    }
+    return true;
+}
+
+fn ordinaryGridHolderPaint(style: cascade.Style) bool {
+    const containment = style.contain orelse cascade.Containment{};
+    return staticFlexStackStyle(style) and stickyViewportVisible(style) and !hiddenVisibility(style) and
+        !containment.size and !containment.inline_size and !containment.style and
+        style.container_type == null and !style.hasColumns() and !style.hasCornerPaint() and
+        style.z_index == null and style.box_shadow == null;
+}
+
 fn staticFlexStackStyle(style: cascade.Style) bool {
     const caps = style.contain orelse cascade.Containment{};
     return (style.opacity orelse 1) == 1 and style.isolation != .isolate and
@@ -7996,8 +8017,45 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             return error.UnsupportedPositionStaticInset;
                         if (position.outOfFlow() and style.display == .inline_box) style.display = .block;
                     }
+                    // A static Grid receives its width and block position from
+                    // the real ordinary parent. This is not a positioned Grid:
+                    // leave the existing positioned-parent chain untouched.
+                    const owned_static_normal_flow_grid: ?usize = holder: {
+                        if (!fixed_stock_interaction or !standards_body or receipt == null or !is_grid or
+                            position != .static or flex_item or grid_item or state.within_flex_item or
+                            is_float or clear or is_flow_root or unproved_direction or prefs.navigation_links or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            style.display != .grid or !ordinaryGridHolderPaint(style) or
+                            style.width != null or style.min_width != null or style.max_width != null or
+                            style.height != null or style.min_height != null or style.max_height != null or
+                            style.aspect_ratio != null or complexMargin(style) or
+                            percentagePaddingFor(style).any() or !normalBlockTag(tag) or
+                            !equalZeroMinimumColumns(style) or (style.grid_auto_flow orelse .row) != .row)
+                            break :holder null;
+                        for ([_]?cascade.MarginLength{ style.margin_top, style.margin_right, style.margin_bottom, style.margin_left }) |edge| {
+                            if (marginIsNegative(edge)) break :holder null;
+                        }
+                        const owner = state.owner orelse break :holder null;
+                        const parent = node.parent orelse break :holder null;
+                        const host = plans[owner];
+                        const parent_style = host.style;
+                        if (host.id != parent + 1 or host.block or host.anonymous_body or host.flex_item or
+                            host.flex_row != null or host.grid_template != null or host.columns != null or
+                            host.generated or host.first_letter != null or host.navigation_href != null or
+                            !normalBlockTag(doc.nodes[parent].value) or !flatFlexStackPosition(parent_style) or
+                            (parent_style.display orelse .block) != .block or !ordinaryGridHolderPaint(parent_style) or
+                            (parent_style.clear orelse .none) != .none or parent_style.aspect_ratio != null or
+                            parent_style.height != null or parent_style.min_height != null or parent_style.max_height != null or
+                            !onlyFlexInlineAuto(parent_style))
+                            break :holder null;
+                        for ([_]?cascade.MarginLength{ parent_style.margin_top, parent_style.margin_right, parent_style.margin_bottom, parent_style.margin_left }) |edge| {
+                            if (marginIsNegative(edge)) break :holder null;
+                        }
+                        break :holder owner;
+                    };
                     const grid_holder: ?usize = holder: {
                         if (card_owner) |owner| break :holder owner;
+                        if (owned_static_normal_flow_grid) |owner| break :holder owner;
                         if (!is_grid or !standards_body or (position != .static and !zero_offset_relative_grid) or flex_item or state.within_flex_item or
                             grid_item or is_float or clear or generated.active()) break :holder null;
                         const owner = state.owner orelse break :holder null;
@@ -8953,10 +9011,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 plans[owner].card_pseudos = card_pseudos;
                             }
                             plans[owner].owned_zero_offset_grid = zero_offset_relative_grid;
-                            if (zero_offset_relative_grid) {
+                            plans[owner].owned_static_normal_flow_grid = owned_static_normal_flow_grid != null;
+                            if (zero_offset_relative_grid or owned_static_normal_flow_grid != null)
                                 plans[owner].grid_template.?.pinned_equal_flex_rounding = true;
-                                state.positioned_parent = owner;
-                            }
+                            if (zero_offset_relative_grid) state.positioned_parent = owner;
                             if (nested_column_subgrid) {
                                 const parent = grid_parent.?;
                                 if (node.parent == null or plans[parent].id != node.parent.? + 1 or plans[parent].grid_template == null)
@@ -11242,7 +11300,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         const relative_grid_parent = parent: {
             const owner = plan.grid_owner orelse break :parent null;
-            break :parent if (plans[owner].owned_zero_offset_grid) owner else null;
+            break :parent if (plans[owner].owned_zero_offset_grid or plans[owner].owned_static_normal_flow_grid) owner else null;
         };
         const capped_paint_parent = paint: {
             const owner = plan.admitted_flex_owner orelse break :paint null;
