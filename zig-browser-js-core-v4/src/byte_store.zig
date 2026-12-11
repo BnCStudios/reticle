@@ -6,7 +6,8 @@ const heap = @import("object_heap.zig");
 pub const capacity = 8192;
 pub const Error = error{ Capacity, Bounds, InvalidRef };
 pub const Buffer = struct { owner: heap.Ref, start: u16, len: u16 };
-pub const View = struct { owner: heap.Ref, buffer: heap.Ref, offset: u16, len: u16 };
+pub const ViewKind = enum { data_view, uint8 };
+pub const View = struct { owner: heap.Ref, buffer: heap.Ref, offset: u16, len: u16, kind: ViewKind };
 
 pub const Store = struct {
     bytes: [capacity]u8 = undefined,
@@ -41,11 +42,15 @@ pub const Store = struct {
     }
 
     pub fn createView(self: *Store, owner: heap.Ref, target_ref: heap.Ref, offset: u16, len: u16) Error!void {
+        return self.createKindView(owner, target_ref, offset, len, .data_view);
+    }
+
+    pub fn createKindView(self: *Store, owner: heap.Ref, target_ref: heap.Ref, offset: u16, len: u16, kind: ViewKind) Error!void {
         if (owner.slot >= heap.max_objects or self.buffers[owner.slot] != null or self.views[owner.slot] != null)
             return error.InvalidRef;
         const target = self.buffer(target_ref) orelse return error.InvalidRef;
         if (offset > target.len or len > target.len - offset) return error.Bounds;
-        self.views[owner.slot] = .{ .owner = owner, .buffer = target.owner, .offset = offset, .len = len };
+        self.views[owner.slot] = .{ .owner = owner, .buffer = target.owner, .offset = offset, .len = len, .kind = kind };
     }
 
     /// Copy into the beginning of a distinct buffer with a sufficiently large

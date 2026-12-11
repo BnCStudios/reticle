@@ -2770,7 +2770,8 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("\"/>\n");
                 },
                 .integral_svg_mask => |mask| {
-                    if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1) return error.UnprovedIntegralSvgMask;
+                    if (in_group or canvas[3] != 1 or rects.len != 0 or placed.len != 1 or !mask.ownsOrderedSources())
+                        return error.UnprovedIntegralSvgMask;
                     const backdrop: [3]u8 = .{
                         @intFromFloat(@round(canvas[0] * 255)), @intFromFloat(@round(canvas[1] * 255)), @intFromFloat(@round(canvas[2] * 255)),
                     };
@@ -3307,5 +3308,38 @@ test "actual ordinary SVG writer binds source clip and resolved ink before blend
         try std.testing.expect(replay.result == null);
         try std.testing.expectEqualSlices(u8,normal.written(),wrong.written());
         std.debug.print("OWNED-SVG-INK {s} {s}\n",.{sample.name,normal.written()});
+    }
+}
+
+test "actual integral SVG mask writer consumes owned partial gray alpha" {
+    const allocator = std.testing.allocator;
+    const opts: layout.Options = .{.width=96,.height=68,.outer=0,.padding=0,.gap=0};
+    const prefs: Preferences = .{
+        .scroll_behavior=.static_fixed_offset,.initial_pointer_outside=true,.initial_focus=.fresh_scripts_off,
+        .reference_runtime=.chromium_158_linux_headless_stock,.body_geometry=.standards_block_fixture,
+    };
+    const cases = [_]struct {name: []const u8, html: []const u8, allow: bool}{
+        .{.name="opaque",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(128 128 128)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=true},
+        .{.name="luminance",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=true},
+        .{.name="alpha",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:21px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:alpha\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=true},
+        .{.name="masked-consumer",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=\"rgb(255 255 255 / 0.5)\" mask=\"url(#m)\"/></svg></body></html>",.allow=false},
+        .{.name="colored-source",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(255 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=false},
+        .{.name="clip-held",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:visible;left:17px;top:13px}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=false},
+        .{.name="group-held",.html="<!doctype html><html><head><style>body{margin:0;background:rgb(19 113 236)}svg{width:24px;height:24px;position:absolute;overflow:hidden;left:17px;top:13px}svg{opacity:0.5}</style></head><body><svg viewBox=\"0 0 24 24\"><defs><mask id=m x=\"-1\" y=\"-1\" width=\"23\" height=\"24\" maskUnits=userSpaceOnUse maskContentUnits=userSpaceOnUse style=\"mask-type:luminance\"><rect x=\"0\" y=\"2\" width=\"21\" height=\"16\" fill=\"rgb(255 255 255)\"/><rect x=\"8\" y=\"6\" width=\"12\" height=\"14\" fill=\"rgb(0 0 0 / 0.5)\"/><rect x=\"10\" y=\"3\" width=\"8\" height=\"7\" fill=\"rgb(255 255 255 / 0.5)\"/></mask></defs><rect x=\"2\" y=\"0\" width=\"22\" height=\"24\" fill=white mask=\"url(#m)\"/></svg></body></html>",.allow=false},
+
+    };
+    for (cases) |fixture| {
+        var cert: Certification = .{};
+        var test_output: std.Io.Writer.Allocating = .init(allocator);
+        defer test_output.deinit();
+        const result = snapshotWithPreferences(allocator,fixture.html,opts,prefs,null,&cert,&test_output.writer);
+        if (!fixture.allow) {
+            if (result) |_| return error.UnexpectedMaskScope else |_| {}
+            try std.testing.expectEqual(@as(usize,0),test_output.written().len);
+            continue;
+        }
+        try result;
+        try std.testing.expect(std.mem.indexOf(u8,test_output.written(),"native-integral-svg-mask") != null);
+        std.debug.print("MASK-NATIVE {s} {s}\n",.{fixture.name,test_output.written()});
     }
 }

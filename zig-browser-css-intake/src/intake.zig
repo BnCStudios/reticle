@@ -16,12 +16,29 @@ const svg_shapes = @import("svg_symbols.zig");
 pub const SvgIntegralMask = @import("svg_integral_mask.zig");
 const svg_mask_inline = @import("svg_mask_inline.zig");
 pub const SvgIntegralMaskPaint = struct {
+    host_node: u16,
+    resource_node: u16,
+    consumer_node: u16,
+    source_nodes: [8]u16 = undefined,
+
+
     mode: SvgIntegralMask.Mode,
     host_origin: SvgIntegralMask.Origin,
     mask_region: SvgIntegralMask.Box,
     target: SvgIntegralMask.Box,
     shapes: [8]SvgIntegralMask.Shape = undefined,
     count: usize = 0,
+
+    pub fn ownsOrderedSources(p: *const SvgIntegralMaskPaint) bool {
+        if (p.host_node >= p.resource_node or p.resource_node >= p.consumer_node or p.count == 0 or p.count > p.source_nodes.len)
+            return false;
+        var last = p.resource_node;
+        for (p.source_nodes[0..p.count]) |node| {
+            if (node <= last or node >= p.consumer_node) return false;
+            last = node;
+        }
+        return true;
+    }
 };
 pub const SvgSymbols = svg_shapes;
 pub const SvgRectSource = @import("svg_rect_source.zig");
@@ -15832,7 +15849,8 @@ fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, o
             if (!dom.eq(attribute.value, "white") and !dom.eq(attribute.value, "black") and
                 !std.mem.startsWith(u8, attribute.value, "rgb(")) return error.UnprovedIntegralSvgMask;
             const rgb = cascade.ColorCSSOM.paintSolidBackground(attribute.value, .{}) orelse return error.UnprovedIntegralSvgMask;
-            if (rgb[0] != rgb[1] or rgb[1] != rgb[2] or rgb[3] != 255) return error.UnprovedIntegralSvgMask;
+            if (rgb[0] != rgb[1] or rgb[1] != rgb[2] or
+                (rgb[3] != 255 and (is_target or rgb[3] != 128 or (rgb[0] != 0 and rgb[0] != 255)))) return error.UnprovedIntegralSvgMask;
             out.ink = .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = rgb[3] };
         } else if (is_target and dom.eq(attribute.name, "mask") and out.link == null) {
             if (!std.mem.startsWith(u8, attribute.value, "url(#") or !std.mem.endsWith(u8, attribute.value, ")")) return error.UnprovedIntegralSvgMask;
@@ -15968,14 +15986,17 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
     const dst_node = topology.target;
     const dest = try rectMaskSubject(alloc, arena, sheet, indexes, dst_node, dst_parent, states[2], true);
     if (!std.mem.eql(u8, dest.link orelse return false, id) or (dest.ink orelse return false).r != 255) return false;
-    var paint: SvgIntegralMaskPaint = .{ .mode = if (owned_inline) |w| w.mode else resource.mode orelse return false,
+    var paint: SvgIntegralMaskPaint = .{ .host_node=tree[2],.resource_node=tree[4],.consumer_node=dst_node, .mode = if (owned_inline) |w| w.mode else resource.mode orelse return false,
         .host_origin = .{ .x = std.math.cast(u16,@divExact(host.x,64)) orelse return false, .y = std.math.cast(u16,@divExact(host.y,64)) orelse return false },
         .mask_region = try resource.boxValue(), .target = try dest.boxValue(), .count = count,
     };
     for (topology.shapes[0..count], 0..) |idx, i| {
         const p = try rectMaskSubject(alloc, arena, sheet, indexes, idx, src_parent, states[4], false);
-        paint.shapes[i] = .{ .box = try p.boxValue(), .gray = (p.ink orelse return false).r };
+        const ink = p.ink orelse return false;
+        paint.source_nodes[i] = idx;
+        paint.shapes[i] = .{ .box = try p.boxValue(), .gray = ink.r, .alpha = ink.a };
     }
+    if (!paint.ownsOrderedSources()) return false;
     out.canvas_color=canvas;
     out.body_geometry=.{.x=0,.y=0,.width=opt.width,.height=0};
     out.result.document_height=opt.height;

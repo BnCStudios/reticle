@@ -122,6 +122,7 @@ pub const Context = struct {
     /// A real direct HTML parent in the ordinary horizontal flow profile.
     /// No used dimensions are supplied; the parent CSS winner resolves below.
     logical_flow: ?LogicalFlowWitness = null,
+    border_target_class: ?[]const u8 = null,
     ordinary_flow_parent_tag: ?enum { div, section, article, main } = null,
     setup: []const Declaration = &.{},
     inline_history: []const Extra.Inline = &.{},
@@ -1323,11 +1324,19 @@ fn logicalSizeCore(name: []const u8, raw: []const u8, ctx: Context) Fault!S {
 fn declarationRank(d: Declaration) u16 {
     return @as(u16, matchRank(d.selector, d.@"inline")) + (if (d.important) @as(u16, 256) else 0);
 }
+fn borderSubject(ctx: Context, path: Path, selector: []const u8) ?usize {
+    if (path.nodeFor(selector)) |node| return node;
+    const name = ctx.border_target_class orelse return null;
+    if (selector.len < 2 or selector[0] != '.' or name.len > 48 or !std.mem.eql(u8, selector[1..], name)) return null;
+    for (name) |c| if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_') return null;
+    return path.count - 1;
+}
+
 fn borderContextWinner(ctx: Context, path: Path, node: usize, name: []const u8) ?[]const u8 {
     var result: ?[]const u8 = null;
     var rank: u16 = 0;
     for (ctx.setup) |d| {
-        if (!same(d.property, name) or path.nodeFor(d.selector) != node) continue;
+        if (!same(d.property, name) or borderSubject(ctx, path, d.selector) != node) continue;
         const next = declarationRank(d);
         if (next >= rank) {
             rank = next;
@@ -1345,9 +1354,11 @@ fn logicalBorderCore(name: []const u8, raw: ?[]const u8, ctx: Context) Fault!S {
     var axes = BorderEdges.Edges{};
     var font = try one("16px");
     var rem: f64 = 16;
+    var author_scheme = try one("normal");
+    var ink = try concreteColor("CanvasText", null, rem, .light);
     for (0..path.count) |node| {
         if (borderContextWinner(ctx, path, node, "writing-mode")) |mode| {
-            if (word(mode, "horizontal-tb initial") != null) axes.writing = .horizontal else if (same(mode, "vertical-lr")) axes.writing = .vertical_lr else if (same(mode, "vertical-rl")) axes.writing = .vertical_rl else if (word(mode, "inherit unset") == null) return error.Unsupported;
+            if (word(mode, "horizontal-tb initial") != null) axes.writing = .horizontal else if (same(mode, "vertical-lr")) axes.writing = .vertical_lr else if (word(mode, "vertical-rl sideways-rl") != null) axes.writing = .vertical_rl else if (same(mode, "sideways-lr")) axes.writing = .sideways_lr else if (word(mode, "inherit unset") == null) return error.Unsupported;
         }
         if (borderContextWinner(ctx, path, node, "direction")) |direction| {
             if (word(direction, "ltr initial") != null) axes.rtl = false else if (same(direction, "rtl")) axes.rtl = true else if (word(direction, "inherit unset") == null) return error.Unsupported;
@@ -1364,12 +1375,21 @@ fn logicalBorderCore(name: []const u8, raw: ?[]const u8, ctx: Context) Fault!S {
         lengths.em = number(nf[0 .. nf.len - 2]) orelse return error.Unsupported;
         if (node == 0) rem = lengths.em;
         lengths.rem = rem;
+        author_scheme = try cascadeValue(property("color-scheme").?, borderContextWinner(ctx, path, node, "color-scheme"), author_scheme, lengths);
+        const available = Scheme.parse(author_scheme.slice()) catch return error.Unsupported;
+        const selected_scheme = Scheme.choose(&available, .{ .preferred = ctx.preferred_color_scheme }).scheme;
+        if (node == 0) ink = try concreteColor("CanvasText", null, lengths.em, selected_scheme);
+        if (borderContextWinner(ctx, path, node, "color")) |rc| {
+            if (lookupWide(rc)) |keyword| {
+                if (same(keyword, "initial")) ink = try concreteColor("CanvasText", null, lengths.em, selected_scheme) else if (word(keyword, "inherit unset") == null) return error.Unsupported;
+            } else ink = try concreteColor(rc, ink.slice(), lengths.em, selected_scheme);
+        }
         var candidates = BorderEdges.Winners{};
         for (ctx.setup) |d| {
-            const subject = path.nodeFor(d.selector) orelse return error.Unsupported;
+            const subject = borderSubject(ctx, path, d.selector) orelse return error.Unsupported;
             if (subject != node) continue;
             if (d.value.len > values.max_input) return error.Unsupported;
-            if (word(d.property, "font-size direction writing-mode") != null) continue;
+            if (word(d.property, "font-size direction writing-mode color color-scheme") != null) continue;
             if (same(d.property, "zoom") and word(input(d.value), "1 normal") != null) continue;
             const field = BorderEdges.property(d.property) orelse return error.Unsupported;
             if (word(input(d.value), "revert revert-layer") != null) return error.Unsupported;
@@ -1378,16 +1398,21 @@ fn logicalBorderCore(name: []const u8, raw: ?[]const u8, ctx: Context) Fault!S {
         if (node + 1 == path.count) if (raw) |value| {
             try candidates.apply(axes, name, query, value, 3); // Inline CSS setter.
         };
-        try sizing.compute(candidates, lengths);
+        try sizing.compute(candidates, lengths, .{ .current = ink.slice(), .font_px = lengths.em, .scheme = selected_scheme });
     }
-    return sizing.serialize(query.scope, axes);
+    return sizing.serialize(query, axes);
+}
+
+pub fn computedBorder(name: []const u8, ctx: Context) Result {
+    _ = BorderEdges.property(name) orelse return .{ .status = .unsupported };
+    const actual = logicalBorderCore(name, null, ctx) catch return .{ .status = .unsupported, .computed_property_exposed = true };
+    return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = actual };
 }
 
 pub fn computedBorderWidth(name: []const u8, ctx: Context) Result {
     const field = BorderEdges.property(name) orelse return .{ .status = .unsupported };
     if (field.field != .width) return .{ .status = .unsupported };
-    const actual = logicalBorderCore(name, null, ctx) catch return .{ .status = .unsupported, .computed_property_exposed = true };
-    return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = actual };
+    return computedBorder(name, ctx);
 }
 
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
@@ -2040,4 +2065,23 @@ test "logical border readback maps winning physical edge and gates hidden style 
     try std.testing.expectEqualStrings("7px 0px", actual.computed.slice());
     try check("border-inline-width", "4px 5px", ctx, "7px 0px");
     try check("border-block-width", "thin thick", ctx, "1px 5px");
+}
+
+test "source border style and color share sideways map and exact selector priority" {
+    const ctx: Context = .{
+        .border_target_class = "fixture",
+        .setup = &.{
+            .{ .selector = "#target", .property = "border-bottom-style", .value = "double" },
+            .{ .selector = ".fixture", .property = "writing-mode", .value = "sideways-lr" },
+            .{ .selector = ".fixture", .property = "border-inline-style", .value = "dotted dashed" },
+            .{ .selector = ".fixture", .property = "color", .value = "red" },
+            .{ .selector = ".fixture", .property = "border-inline-color", .value = "currentcolor blue" },
+        },
+    };
+    const styles = computedBorder("border-inline-style", ctx);
+    const colors = computedBorder("border-inline-color", ctx);
+    try std.testing.expectEqual(Status.valid, styles.status);
+    try std.testing.expectEqualStrings("double dashed", styles.computed.slice());
+    try std.testing.expectEqual(Status.valid, colors.status);
+    try std.testing.expectEqualStrings("rgb(255, 0, 0) rgb(0, 0, 255)", colors.computed.slice());
 }

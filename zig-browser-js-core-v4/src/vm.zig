@@ -385,7 +385,7 @@ const SymbolOp = enum { Symbol, @"for", keyFor, valueOf, toString, toPrimitive, 
 
 pub const State = struct {
     byte_storage: byte_store.Store = .{},
-    byte_prototypes: [2]?heap.Ref = @splat(null),
+    byte_prototypes: [4]?heap.Ref = @splat(null),
     byte_functions: [@typeInfo(Parser.ByteOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     items: [max_bindings]Binding = undefined,
     len: usize = 0,
@@ -2724,6 +2724,8 @@ const Parser = struct {
     fn callableParent(self: *Parser, ref: CallableRef) Error!?CallableRef {
         if (ref.methodAs(FunctionOp, CallableRef.function_native_base) == .proto) return null;
         if (isBoundFunction(ref)) return (try self.boundFunction(ref)).parent;
+        if (ref.methodAs(ByteOp, CallableRef.byte_native_base) == .Uint8Array)
+            return ByteOp.typedArrayConstructor.callable().callable;
         if (isClassCallable(ref)) {
             if ((try self.classRecord(ref)).parent) |parent| return parent;
         } else if (classNativeErrorParent(ref)) |class| {
@@ -5261,7 +5263,7 @@ const Parser = struct {
         // length. Advancing before Get(index) preserves effects of a throwing
         // indexed getter, and exhaustion permanently releases the source.
         const index = cursor.index;
-        const length = try self.arrayLikeLength(owner);
+        const length: f64 = if (self.uint8View(owner)) |view| @floatFromInt(view.len) else try self.arrayLikeLength(owner);
         if (@as(f64, @floatFromInt(index)) >= length) {
             cursor.source = null;
             return null;
@@ -6992,7 +6994,8 @@ const Parser = struct {
                 return .{ .callable = base };
             }
             if (first == .callable and (self.state.function_owners[@backingInt(FunctionOp.proto)] != null or
-                isBoundFunction(first.callable) or first.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null))
+                isBoundFunction(first.callable) or isTypedArrayConstructor(first.callable) or
+                first.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null))
             {
                 if (try self.callableParent(first.callable)) |parent| return .{ .callable = parent };
                 return .{ .object = try self.prototypeRoot(.ordinary) };
@@ -7441,7 +7444,7 @@ const Parser = struct {
         var result = try String.init("[object ");
         const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol or self.state.iterator_prototype != null or
             self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null or self.errorRealmObserved() or
-            (receiver == .object and (self.state.byte_prototypes[0] != null or self.state.byte_prototypes[1] != null)))
+            (receiver == .object and (self.state.byte_prototypes[0] != null or self.state.byte_prototypes[1] != null or self.state.byte_prototypes[2] != null)))
         blk: {
             const owner = switch (receiver) {
                 .symbol => try self.symbolPrototype(),
@@ -7774,6 +7777,9 @@ const Parser = struct {
         var current = property.object;
         for (0..heap.max_objects + 1) |_| {
             const p: Property = .{ .object = current, .key = property.key };
+            if (self.uint8View(current)) |view| if (try typedIndex(view, p.key)) |index| {
+                return if (index == .element) .{ .owner = current, .value = try self.uint8Value(current, index.element) } else null;
+            };
             if (try self.boxedStringOwn(current, p.key)) {
                 const value = (try self.state.objects.boxedPrimitive(current)).?.string;
                 if (p.key.isLength()) return .{ .owner = current, .value = .{ .number = @floatFromInt(string_units.length(value.slice()) catch return error.InvalidString) } };
@@ -8448,7 +8454,11 @@ const Parser = struct {
             var storage: [max_args]Value = undefined;
             return self.callFunction(target.callable, try self.applyArguments(list, &storage), receiver);
         }
-        if (target == .callable) return error.UnsupportedSyntax;
+        if (target == .callable) {
+            if (operation == .getPrototypeOf and isTypedArrayConstructor(target.callable))
+                return .{ .callable = (try self.callableParent(target.callable)).? };
+            return error.UnsupportedSyntax;
+        }
         if (target != .object) return self.raiseNative(.TypeError);
         const second = if (args.len > 1) args[1] else .undefined;
         switch (operation) {
@@ -8494,6 +8504,13 @@ const Parser = struct {
     }
 
     fn reflectSet(self: *Parser, p: Property, value: Value, receiver: Value) Error!bool {
+        if (self.uint8View(p.object)) |view| if (try typedIndex(view, p.key)) |index| {
+            if (receiver == .object and receiver.object.identity(p.object)) {
+                try self.uint8Set(p.object, index, value);
+                return true;
+            }
+            if (index == .invalid) return true;
+        };
         if (try self.locateProperty(p, false)) |found| {
             if (found.accessor) {
                 if (found.setter == .undefined) return false;
@@ -8507,6 +8524,7 @@ const Parser = struct {
         } else if (p.key == .name and std.mem.eql(u8, p.key.name.slice(), "__proto__") and
             (try self.actualPrototypeRoots(p.object)).object) return error.UnsupportedSyntax;
 
+        if (try self.inheritedInvalidTypedIndex(p)) return true;
         if (receiver == .callable) return error.UnsupportedSyntax;
         if (receiver != .object) return false;
         if (try self.boxedStringOwn(receiver.object, p.key)) return false;
@@ -8557,6 +8575,10 @@ const Parser = struct {
             dom.set_attribute(dom.ctx, owner.element, "id", string.slice()) catch return error.HostRejected;
             return;
         }
+        if (self.uint8View(p.object)) |view| if (try typedIndex(view, p.key)) |index| {
+            try self.uint8Set(p.object, index, value);
+            return;
+        };
         if (p.primitive_receiver) |primitive| {
             if (try self.locateProperty(p, false)) |found| {
                 if (found.accessor and found.setter != .undefined) {
@@ -8605,6 +8627,7 @@ const Parser = struct {
             }
         } else if (p.key == .name and std.mem.eql(u8, p.key.name.slice(), "__proto__") and
             (try self.actualPrototypeRoots(p.object)).object) return error.UnsupportedSyntax;
+        if (existing == null and try self.inheritedInvalidTypedIndex(p)) return;
         self.putOwn(p.object, p.key, value) catch |err| switch (err) {
             error.PropertyNotWritable, error.ObjectNotExtensible => if (self.tokens.strict) return self.raiseNativeException(.TypeError),
             else => return err,
@@ -8618,6 +8641,12 @@ const Parser = struct {
     }
 
     fn ownDescriptor(self: *Parser, owner: heap.Ref, key: heap.Key) Error!?heap.Store(Value).Descriptor {
+        if (self.uint8View(owner)) |view| if (try typedIndex(view, key)) |index| {
+            return if (index == .element) .{
+                .value = try self.uint8Value(owner, index.element),
+                .attributes = .{ .writable = true, .enumerable = true, .configurable = true },
+            } else null;
+        };
         const objects = &self.state.objects;
         if (try objects.boxedPrimitive(owner)) |boxed| {
             if (boxed == .string) {
@@ -8755,6 +8784,12 @@ const Parser = struct {
     }
 
     fn tryOwnDescriptor(self: *Parser, owner: heap.Ref, key: heap.Key, incoming: PropertyPatch) Error!bool {
+        if (self.uint8View(owner)) |view| if (try typedIndex(view, key)) |index| {
+            if (index == .invalid or incoming.getter != null or incoming.setter != null or
+                incoming.writable == false or incoming.enumerable == false or incoming.configurable == false) return false;
+            if (incoming.value) |value| try self.uint8Set(owner, index, value);
+            return true;
+        };
         const objects = &self.state.objects;
         var patch = incoming;
         if (key.isLength() and (try objects.kind(owner)) == .array) {
@@ -8848,6 +8883,16 @@ const Parser = struct {
 
     fn exoticOwnKeys(self: *Parser, source: heap.Ref, enumerable: bool, keys: *[heap.max_own_keys]heap.Key) Error![]const heap.Key {
         const own = try self.state.objects.ownKeys(source, enumerable, keys);
+        if (self.uint8View(source)) |view| {
+            const count: usize = view.len;
+            if (own.len + count > keys.len) return error.PropertyLimit;
+            std.mem.copyBackwards(heap.Key, keys[count .. count + own.len], own);
+            for (0..count) |i| {
+                try self.charge(true);
+                keys[i] = .{ .index = @intCast(i) };
+            }
+            return keys[0 .. count + own.len];
+        }
         const boxed = try self.state.objects.boxedPrimitive(source) orelse return own;
         if (boxed != .string) return own;
         const unit_count = string_units.length(boxed.string.slice()) catch return error.InvalidString;
@@ -9125,6 +9170,7 @@ const Parser = struct {
         switch (operation) {
             .preventExtensions => try objects.preventExtensions(owner),
             .seal, .freeze => {
+                if (self.uint8View(owner)) |view| if (view.len != 0) return error.UnsupportedSyntax;
                 if (operation == .freeze) {
                     if (self.argument_maps[owner.slot]) |map| {
                         if (map.owner.identity(owner)) for (map.cells, 0..) |cell, index| {
@@ -9138,7 +9184,10 @@ const Parser = struct {
                 try objects.setIntegrity(owner, operation == .freeze);
             },
             .isExtensible => return .{ .boolean = try objects.extensible(owner) },
-            .isSealed, .isFrozen => return .{ .boolean = try objects.hasIntegrity(owner, operation == .isFrozen) },
+            .isSealed, .isFrozen => {
+                if (self.uint8View(owner)) |view| if (view.len != 0) return error.UnsupportedSyntax;
+                return .{ .boolean = try objects.hasIntegrity(owner, operation == .isFrozen) };
+            },
         }
         return value;
     }
@@ -9325,11 +9374,16 @@ const Parser = struct {
     }
 
     fn putOwn(self: *Parser, target: heap.Ref, key: heap.Key, value: Value) Error!void {
+        if (self.uint8View(target)) |view| if (try typedIndex(view, key)) |index| {
+            if (index == .invalid) return error.PropertyNotWritable;
+            return self.uint8Set(target, index, value);
+        };
         try self.state.objects.put(target, key, value);
         if (self.mappedArgumentCell(target, key)) |cell| self.cells[cell].value = value;
     }
 
     fn deleteOwn(self: *Parser, owner: heap.Ref, key: heap.Key) Error!bool {
+        if (self.uint8View(owner)) |view| if (try typedIndex(view, key)) |index| return index == .invalid;
         const removed = try self.state.objects.delete(owner, key);
         if (removed) self.unmapArgument(owner, key);
         return removed;
@@ -9682,10 +9736,20 @@ const Parser = struct {
         return .{ .ref = try self.state.objects.create(.array), .fresh = true };
     }
 
-    const ByteBrand = enum { buffer, view };
+    const ByteBrand = enum { buffer, view, uint8, typed };
     const ByteOp = enum {
         ArrayBuffer,
         DataView,
+        Uint8Array,
+        typedArrayConstructor,
+        typedBuffer,
+        typedByteOffset,
+        typedByteLength,
+        typedLength,
+        typedTag,
+        typedKeys,
+        typedValues,
+        typedEntries,
         isView,
         species,
         bufferByteLength,
@@ -9724,12 +9788,21 @@ const Parser = struct {
         }
 
         fn isConstructor(op: ByteOp) bool {
-            return op == .ArrayBuffer or op == .DataView;
+            return op == .ArrayBuffer or op == .DataView or op == .Uint8Array or op == .typedArrayConstructor;
         }
 
         fn functionName(op: ByteOp) []const u8 {
             return switch (op) {
                 .species => "get [Symbol.species]",
+                .typedArrayConstructor => "TypedArray",
+                .typedBuffer => "get buffer",
+                .typedByteOffset => "get byteOffset",
+                .typedByteLength => "get byteLength",
+                .typedLength => "get length",
+                .typedTag => "get [Symbol.toStringTag]",
+                .typedKeys => "keys",
+                .typedValues => "values",
+                .typedEntries => "entries",
                 .bufferByteLength, .viewByteLength => "get byteLength",
                 .bufferMaxByteLength => "get maxByteLength",
                 .bufferResizable => "get resizable",
@@ -9743,6 +9816,7 @@ const Parser = struct {
 
         fn arity(op: ByteOp) f64 {
             return switch (op) {
+                .Uint8Array => 3,
                 .ArrayBuffer, .DataView, .isView,
                 .getInt8, .getUint8, .getInt16, .getUint16, .getInt32, .getUint32, .getFloat32, .getFloat64,
                 .getFloat16, .getBigInt64, .getBigUint64 => 1,
@@ -9753,9 +9827,15 @@ const Parser = struct {
         }
     };
 
+    fn isTypedArrayConstructor(ref: CallableRef) bool {
+        const op = ref.methodAs(ByteOp, CallableRef.byte_native_base) orelse return false;
+        return op == .Uint8Array or op == .typedArrayConstructor;
+    }
+
     fn byteGlobal(name: []const u8) ?ByteOp {
         if (std.mem.eql(u8, name, "ArrayBuffer")) return .ArrayBuffer;
         if (std.mem.eql(u8, name, "DataView")) return .DataView;
+        if (std.mem.eql(u8, name, "Uint8Array")) return .Uint8Array;
         return null;
     }
 
@@ -9770,9 +9850,14 @@ const Parser = struct {
         const slot = &self.state.byte_prototypes[@backingInt(brand)];
         if (slot.*) |known| return known;
         const object = try self.state.objects.create(.ordinary);
-        const ctor: ByteOp = if (brand == .buffer) .ArrayBuffer else .DataView;
+        const ctor: ByteOp = switch (brand) {
+            .buffer => .ArrayBuffer,
+            .view => .DataView,
+            .typed => .typedArrayConstructor,
+            .uint8 => .Uint8Array,
+        };
         try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("constructor"), ctor.callable());
-        try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
+        if (brand == .buffer or brand == .view) try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
             .value = .{ .string = try String.init(ctor.functionName()) },
             .configurable = true,
         });
@@ -9782,6 +9867,26 @@ const Parser = struct {
             try self.byteGetter(object, "resizable", .bufferResizable);
             try self.byteGetter(object, "detached", .bufferDetached);
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("slice"), ByteOp.bufferSlice.callable());
+        } else if (brand == .uint8) {
+            try self.state.objects.setPrototype(object, .{ .object = try self.bytePrototype(.typed) });
+            try self.applyOwnDescriptor(object, try heap.Key.fromAscii("BYTES_PER_ELEMENT"), .{ .value = .{ .number = 1 } });
+        } else if (brand == .typed) {
+            try self.byteGetter(object, "buffer", .typedBuffer);
+            try self.byteGetter(object, "byteOffset", .typedByteOffset);
+            try self.byteGetter(object, "byteLength", .typedByteLength);
+            try self.byteGetter(object, "length", .typedLength);
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("keys"), ByteOp.typedKeys.callable());
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("values"), ByteOp.typedValues.callable());
+            try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("entries"), ByteOp.typedEntries.callable());
+            try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.iterator) }, .{
+                .value = ByteOp.typedValues.callable(),
+                .writable = true,
+                .configurable = true,
+            });
+            try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
+                .getter = ByteOp.typedTag.callable(),
+                .configurable = true,
+            });
         } else {
             try self.byteGetter(object, "buffer", .viewBuffer);
             try self.byteGetter(object, "byteOffset", .viewByteOffset);
@@ -9803,11 +9908,21 @@ const Parser = struct {
         if (slot.*) |known| return known;
         const object = try self.nativeFunctionProperties(slot, op.functionName(), op.arity());
         if (op.isConstructor()) {
-            const proto = try self.bytePrototype(if (op == .ArrayBuffer) .buffer else .view);
+            const proto = try self.bytePrototype(switch (op) {
+                .ArrayBuffer => .buffer,
+                .DataView => .view,
+                .Uint8Array => .uint8,
+                .typedArrayConstructor => .typed,
+                else => unreachable,
+            });
             try self.applyOwnDescriptor(object, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = proto } });
         }
-        if (op == .ArrayBuffer) {
+        if (op == .Uint8Array) {
+            try self.applyOwnDescriptor(object, try heap.Key.fromAscii("BYTES_PER_ELEMENT"), .{ .value = .{ .number = 1 } });
+        }
+        if (op == .ArrayBuffer)
             try self.state.objects.seedIntrinsic(object, try heap.Key.fromAscii("isView"), ByteOp.isView.callable());
+        if (op == .ArrayBuffer or op == .typedArrayConstructor) {
             try self.applyOwnDescriptor(object, .{ .symbol = @backingInt(SymbolName.species) }, .{
                 .getter = ByteOp.species.callable(),
                 .configurable = true,
@@ -9828,6 +9943,8 @@ const Parser = struct {
         if (self.parser_dom_syntax) return error.UnsupportedSyntax;
         const first: Value = if (args.len > 0) args[0] else .undefined;
         const second: Value = if (args.len > 1) args[1] else .undefined;
+        if (op == .typedArrayConstructor) return self.raiseNativeException(.TypeError);
+        if (op == .Uint8Array) return self.constructUint8(target, new_target, args);
         if (op == .ArrayBuffer) {
             const length = try self.byteToIndex(first);
             if (second == .object) {
@@ -9866,6 +9983,125 @@ const Parser = struct {
         self.state.byte_storage.createView(object, buffer.owner, @intCast(offset), @intCast(length)) catch
             return error.InvalidObjectRef;
         return .{ .object = object };
+    }
+
+    fn uint8View(self: *const Parser, owner: heap.Ref) ?byte_store.View {
+        const view = self.state.byte_storage.view(owner) orelse return null;
+        return if (view.kind == .uint8) view else null;
+    }
+
+    fn constructUint8(self: *Parser, target: CallableRef, new_target: CallableRef, args: []const Value) Error!Value {
+        const first: Value = if (args.len > 0) args[0] else .undefined;
+        const second: Value = if (args.len > 1) args[1] else .undefined;
+        const third: Value = if (args.len > 2) args[2] else .undefined;
+        var source: ?byte_store.View = null;
+        var buffer: ?byte_store.Buffer = null;
+        var offset: u64 = 0;
+        var length: u64 = 0;
+        var array_like: ?heap.Ref = null;
+        var items: [heap.max_own_keys]Value = undefined;
+        var count: usize = 0;
+
+        // GetPrototypeFromConstructor happens before ToIndex on the buffer
+        // (or allocation length) path.
+        const proto = (try self.explicitConstructionPrototype(target, new_target)) orelse try self.bytePrototype(.uint8);
+        switch (first) {
+            .object => |ref| {
+                buffer = self.state.byte_storage.buffer(ref);
+                if (buffer) |owner| {
+                    offset = try self.byteToIndex(second);
+                    const wanted: ?u64 = if (third == .undefined) null else try self.byteToIndex(third);
+                    if (offset > owner.len) return self.raiseNativeException(.RangeError);
+                    length = wanted orelse owner.len - offset;
+                    if (length > owner.len - offset) return self.raiseNativeException(.RangeError);
+                } else if (self.uint8View(ref)) |typed| {
+                    source = typed;
+                    length = typed.len;
+                } else {
+                    const method = try self.propertyGet(.{ .object = ref, .key = .{ .symbol = @backingInt(SymbolName.iterator) } });
+                    if (method == .undefined or method == .null) {
+                        array_like = ref;
+                        length = @intFromFloat(try self.arrayLikeLength(ref));
+                    } else {
+                        if (method != .callable) return self.raiseNativeException(.TypeError);
+                        const record = try self.iteratorFromCall(method.callable, first);
+                        // IterableToList finishes collection before numeric
+                        // conversion. This bounded VM holds oversized lists.
+                        while (try self.setKeysStep(record)) |item| {
+                            if (count == items.len) return error.WorkLimit;
+                            items[count] = item;
+                            count += 1;
+                        }
+                        length = count;
+                    }
+                }
+            },
+            .callable => return error.UnsupportedSyntax,
+            else => length = try self.byteToIndex(first),
+        }
+        if (buffer == null) {
+            if (length > byte_store.capacity or !self.state.byte_storage.canAllocate(@intCast(length))) return error.WorkLimit;
+            for (0..(@as(usize, @intCast(length)) + 63) / 64) |_| try self.charge(true);
+            const backing = try self.state.objects.create(.ordinary);
+            try self.state.objects.setPrototype(backing, .{ .object = try self.bytePrototype(.buffer) });
+            self.state.byte_storage.allocate(backing, @intCast(length)) catch return error.InvalidObjectRef;
+            if (source) |typed| self.state.byte_storage.copyRange(typed.buffer, typed.offset, backing, typed.len) catch
+                return error.InvalidObjectRef;
+            buffer = self.state.byte_storage.buffer(backing).?;
+        }
+        const owner = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(owner, .{ .object = proto });
+        self.state.byte_storage.createKindView(owner, buffer.?.owner, @intCast(offset), @intCast(length), .uint8) catch
+            return error.InvalidObjectRef;
+        if (array_like) |ref| for (0..@as(usize, @intCast(length))) |i| {
+            try self.charge(true);
+            const item = try self.propertyGet(.{ .object = ref, .key = .{ .index = @intCast(i) } });
+            try self.uint8Set(owner, .{ .element = i }, item);
+        };
+        for (items[0..count], 0..) |item, i| try self.uint8Set(owner, .{ .element = i }, item);
+        return .{ .object = owner };
+    }
+
+    const TypedIndex = union(enum) { invalid, element: usize };
+
+    fn typedIndex(view: byte_store.View, key: heap.Key) Error!?TypedIndex {
+        switch (key) {
+            .symbol => return null,
+            .index => |index| return if (index < view.len) .{ .element = index } else .invalid,
+            .name => |name| {
+                const text = name.slice();
+                if (text.len == 0) return null;
+                if (!(std.ascii.isDigit(text[0]) or text[0] == '-' or text[0] == 'N' or text[0] == 'I')) return null;
+                if (std.mem.eql(u8, text, "-0")) return .invalid;
+                const canonical = try formatDecimalNumber(numberFromString(text));
+                // Any canonical numeric name that is an in-bounds element is
+                // already represented by heap.Key.index, never by Key.name.
+                return if (std.mem.eql(u8, canonical.slice(), text)) .invalid else null;
+            },
+        }
+    }
+
+    fn inheritedInvalidTypedIndex(self: *Parser, p: Property) Error!bool {
+        if (self.state.byte_prototypes[@backingInt(ByteBrand.uint8)] == null) return false;
+        var current = p.object;
+        for (0..heap.max_objects + 1) |_| {
+            if (self.uint8View(current)) |view| if (try typedIndex(view, p.key)) |index| return index == .invalid;
+            if (try self.ownDescriptor(current, p.key) != null) return false;
+            current = (try self.nextPrototype(current)) orelse return false;
+            try self.charge(true);
+        }
+        return error.DepthLimit;
+    }
+
+    fn uint8Value(self: *const Parser, owner: heap.Ref, index: usize) Error!Value {
+        const raw = self.state.byte_storage.read(owner, index, 1, false) catch return error.InvalidObjectRef;
+        return .{ .number = @floatFromInt(raw) };
+    }
+
+    fn uint8Set(self: *Parser, owner: heap.Ref, index: TypedIndex, value: Value) Error!void {
+        const bits = try self.byteStoreValue(.setUint8, value);
+        if (index == .element) self.state.byte_storage.write(owner, index.element, 1, false, bits) catch
+            return error.InvalidObjectRef;
     }
 
     fn byteToBigIntResidue(self: *Parser, value: Value) Error!u64 {
@@ -9943,7 +10179,31 @@ const Parser = struct {
     fn byteCall(self: *Parser, op: ByteOp, receiver: Value, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         switch (op) {
-            .ArrayBuffer, .DataView => return self.raiseNativeException(.TypeError),
+            .ArrayBuffer, .DataView, .Uint8Array, .typedArrayConstructor => return self.raiseNativeException(.TypeError),
+            .typedTag => {
+                if (receiver != .object or self.uint8View(receiver.object) == null) return .undefined;
+                return .{ .string = try String.init("Uint8Array") };
+            },
+            .typedKeys, .typedValues, .typedEntries => {
+                if (receiver != .object or self.uint8View(receiver.object) == null)
+                    return self.raiseNativeException(.TypeError);
+                return self.makeArrayIterator(receiver.object, switch (op) {
+                    .typedKeys => .keys,
+                    .typedValues => .values,
+                    .typedEntries => .entries,
+                    else => unreachable,
+                });
+            },
+            .typedBuffer, .typedByteOffset, .typedByteLength, .typedLength => {
+                if (receiver != .object) return self.raiseNativeException(.TypeError);
+                const view = self.uint8View(receiver.object) orelse return self.raiseNativeException(.TypeError);
+                return switch (op) {
+                    .typedBuffer => .{ .object = view.buffer },
+                    .typedByteOffset => .{ .number = @floatFromInt(view.offset) },
+                    .typedByteLength, .typedLength => .{ .number = @floatFromInt(view.len) },
+                    else => unreachable,
+                };
+            },
             .species => return receiver,
             .bufferSlice => return self.fixedByteSlice(receiver, args),
             .isView => return .{ .boolean = first == .object and self.state.byte_storage.view(first.object) != null },
@@ -9960,6 +10220,7 @@ const Parser = struct {
         }
         if (receiver != .object) return self.raiseNativeException(.TypeError);
         const view = self.state.byte_storage.view(receiver.object) orelse return self.raiseNativeException(.TypeError);
+        if (view.kind != .data_view) return self.raiseNativeException(.TypeError);
         switch (op) {
             .viewBuffer => return .{ .object = view.buffer },
             .viewByteOffset => return .{ .number = @floatFromInt(view.offset) },

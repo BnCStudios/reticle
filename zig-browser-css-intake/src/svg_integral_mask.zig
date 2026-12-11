@@ -29,8 +29,9 @@ pub const Box = struct {
 };
 pub const Shape = struct {
     box: Box,
-    // An *opaque* sRGB gray draw (including black which is NOT transparent).
+    // A straight sRGB gray source. Only opaque channels or proven half-alpha black/white.
     gray: u8,
+    alpha: u8 = 255,
 };
 pub const OwnedScope = struct {
     matched_unique_local_resource: bool,
@@ -48,14 +49,17 @@ pub const Input = struct {
     canvas: Color,
     mask_region: Box,
     target: Box,
-    // DOM painter order: later opaque mask draws replace earlier draws
-    // before map-to-luminance, not max coverage, not a union of white.
+    // DOM painter order onto transparent resource surface, then mode conversion.
     shapes_in_paint_order: []const Shape,
 };
 pub const Tile = struct {
     origin: Origin,
     pixels: [side * side]Color,
 };
+
+fn scale(channel: u8, alpha: u8) u8 {
+    return @intCast((@as(u32, channel) * alpha + 127) / 255);
+}
 
 pub fn render(v: Input) Error!Tile {
     if (!v.scope.matched_unique_local_resource or !v.scope.integral_unit_host_identity or
@@ -66,7 +70,11 @@ pub fn render(v: Input) Error!Tile {
         !v.mask_region.supported() or !v.target.supported() or
         v.shapes_in_paint_order.len == 0 or v.shapes_in_paint_order.len > 8)
         return error.UnsupportedIntegralSvgMask;
-    for (v.shapes_in_paint_order) |q| if (!q.box.supported()) return error.UnsupportedIntegralSvgMask;
+    for (v.shapes_in_paint_order) |q| {
+        if (!q.box.supported() or
+            (q.alpha != 255 and (q.alpha != 128 or (q.gray != 0 and q.gray != 255))))
+            return error.UnsupportedIntegralSvgMask;
+    }
 
     var out: Tile = .{ .origin = v.host_origin, .pixels = undefined };
     // Source shape, explicit mask region, consumer coverage and the outer
@@ -77,15 +85,15 @@ pub fn render(v: Input) Error!Tile {
         const y: i32 = @intCast(j);
         var amount: u8 = 0;
         if (v.mask_region.contains(x, y) and v.target.contains(x, y)) {
-            var n = v.shapes_in_paint_order.len;
-            while (n > 0) {
-                n -= 1;
-                const q = v.shapes_in_paint_order[n];
-                if (q.box.contains(x, y)) {
-                    amount = if (v.mode == .alpha) 255 else q.gray;
-                    break;
-                }
+            var gray: u8 = 0;
+            var alpha: u8 = 0;
+            for (v.shapes_in_paint_order) |q| {
+                if (!q.box.contains(x, y)) continue;
+                const inv = 255 - q.alpha;
+                gray = scale(q.gray, q.alpha) + scale(gray, inv);
+                alpha = q.alpha + scale(alpha, inv);
             }
+            amount = if (v.mode == .alpha) alpha else gray;
         }
         var color: Color = undefined;
         for (v.canvas, 0..) |b, k| color[k] = amount + @as(u8, @intCast((@as(u32, b) * (256 - @as(u32, amount))) >> 8));

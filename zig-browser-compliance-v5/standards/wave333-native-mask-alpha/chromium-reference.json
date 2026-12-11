@@ -1,0 +1,17 @@
+[
+  {
+    "name": "opaque",
+    "exact_full_pixels": 6528,
+    "sha": "2fb2f270c1638222c217a64fef332f0508c7179b85b2969897415651912a1450"
+  },
+  {
+    "name": "luminance",
+    "exact_full_pixels": 6528,
+    "sha": "f98c49227c7b3e3ea86452db459513b011bd46075edfdc39269c1c32c2b9a4c4"
+  },
+  {
+    "name": "alpha",
+    "exact_full_pixels": 6528,
+    "sha": "416b5ef556919b84d2226fc1f5469372aba9b3c42dd1a8b19a637af74a756e31"
+  }
+]
