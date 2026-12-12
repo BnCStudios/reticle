@@ -9,6 +9,7 @@ pub const AutoTable = @import("auto_table.zig");
 pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
+pub const grouped_grid_flow = @import("grouped_grid_flow.zig");
 pub const OwnedGridCard = @import("owned_grid_card.zig");
 pub const GridReplacedFlex = @import("grid_replaced_flex.zig").Fit;
 const subgrid_scene = @import("grid_subgrid_scene.zig");

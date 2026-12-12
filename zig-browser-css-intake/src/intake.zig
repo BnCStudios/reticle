@@ -8,6 +8,9 @@ const cascade = @import("cascade");
 const layout = @import("layout");
 const viewport_media = @import("media.zig");
 const integrity = @import("integrity.zig");
+const fixed_style = @import("fixed_style_projection.zig");
+const declaration_support = @import("declaration_support.zig");
+const stylesheet_source = @import("stylesheet_source.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
 const pending_background = @import("pending_background_capture.zig");
@@ -266,7 +269,7 @@ pub const Preferences = struct {
     expanded_capture_css_budget: bool = false,
     // Only the bounded HTTP document-byte profile supplies this proof. A
     // legacy document can set a non-UTF-8 fallback for external stylesheets.
-    linked_css_byte_input: enum { legacy, utf8_document, other_document_encoding } = .legacy,
+    linked_css_byte_input: stylesheet_source.ByteInput = .legacy,
     /// In the strict HTTP document-byte profile, share the WHATWG character
     /// reference tokenizer with the full tree builder. Predecoded staging
     /// must leave this null: a second pass would change text meaning.
@@ -295,33 +298,14 @@ const max_navigation_href_bytes = 16 * 1024;
 const link_target = @import("link_target.zig");
 const owned_link = @import("owned_link_overlay.zig");
 pub const OwnedLinkRevision = owned_link.Revision;
-/// The non-certified path cannot reduce raw source through a certificate.
-pub const stylesheet_byte_limit = cascade.max_linked_source;
-/// Raw and normalization scratch for an opt-in linked-document certificate.
-/// This is per document, not per response. The projection's rule and compiled
-/// cascade budgets are independent and intentionally not raised.
-pub const certified_stylesheet_byte_limit = 1024 * 1024;
-// Explicit static replay only. Individual responses keep the existing cap.
-pub const expanded_capture_css_byte_limit = 1280 * 1024;
-pub const max_linked_stylesheets = 4;
-pub const max_captured_linked_stylesheets = 8;
-/// Explicit wider replay still counts every active authored occurrence.
-/// Keep this independent from the per-response and aggregate byte limits.
-pub const max_expanded_captured_linked_stylesheets = 32;
-
-/// An explicit host capability for linked CSS. The view is valid until the
-/// next callback, and is consumed before then. Pure callers need not supply it.
-pub const ImportSheet = struct { path: []const u8, body: []const u8 };
-pub const StylesheetLoader = struct {
-    ctx: *anyopaque,
-    load: *const fn (*anyopaque, []const u8, usize) anyerror![]const u8,
-    /// Optional exact-capture anonymous stylesheet authority. Must perform
-    /// public response policy, MIME and body identity checks before return.
-    load_anonymous_capture: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
-    /// Same-origin authored import graph. The path must be one of the host's
-    /// stable allowlist entries; response bytes may refer to reusable scratch.
-    load_recovered_import: ?*const fn (*anyopaque, ?[]const u8, []const u8, usize) anyerror!ImportSheet = null,
-};
+pub const stylesheet_byte_limit = stylesheet_source.stylesheet_byte_limit;
+pub const certified_stylesheet_byte_limit = stylesheet_source.certified_stylesheet_byte_limit;
+pub const expanded_capture_css_byte_limit = stylesheet_source.expanded_capture_css_byte_limit;
+pub const max_linked_stylesheets = stylesheet_source.max_linked_stylesheets;
+pub const max_captured_linked_stylesheets = stylesheet_source.max_captured_linked_stylesheets;
+pub const max_expanded_captured_linked_stylesheets = stylesheet_source.max_expanded_captured_linked_stylesheets;
+pub const ImportSheet = stylesheet_source.ImportSheet;
+pub const StylesheetLoader = stylesheet_source.StylesheetLoader;
 const max_attributes = 2048;
 const max_fixed_capture_attributes = 4096;
 
@@ -861,10 +845,7 @@ fn whitespace(c: u8) bool {
     };
 }
 
-fn isAny(name: []const u8, candidates: []const []const u8) bool {
-    for (candidates) |candidate| if (dom.eq(name, candidate)) return true;
-    return false;
-}
+const isAny = @import("intake_tokens.zig").isAny;
 
 const AttributeBuffer = struct {
     storage: []cascade.Attribute,
@@ -3251,526 +3232,6 @@ fn styleTag(source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, in
 }
 
 const author_layers = @import("layer_plan.zig");
-const css_spaces = " \t\r\n\x0c";
-
-fn scrollKeyword(raw: []const u8) bool {
-    return isAny(raw, &.{ "auto", "smooth", "initial", "inherit", "unset", "revert", "revert-layer" });
-}
-
-fn fixedScrollKeyPresent(source: []const u8) bool {
-    return std.ascii.findIgnoreCase(source, "scroll-behavior") != null;
-}
-
-fn fixedScrollDeclarationValue(key: []const u8, value: []const u8) bool {
-    if (std.ascii.eqlIgnoreCase(key, "scroll-behavior")) return scrollKeyword(value);
-    if (isAny(value, &.{ "initial", "inherit", "unset", "revert", "revert-layer" })) return true;
-    var items = std.mem.tokenizeAny(u8, value, css_spaces);
-    const first = items.next() orelse return false;
-    if (!isAny(first, &.{ "auto", "contain", "none" })) return false;
-    const second = items.next() orelse return true;
-    return std.ascii.eqlIgnoreCase(key, "overscroll-behavior") and
-        isAny(second, &.{ "auto", "contain", "none" }) and items.next() == null;
-}
-
-/// Scroll-boundary default actions and scroll animations cannot run
-/// in a certified, fixed-offset first snapshot. This is only a paint
-/// projection, not support for interactive chaining or scroll APIs.
-/// Preserve every non-target byte and all offsets. Only top-level literal
-/// declarations validated by the shared cascade scanner can be blanked.
-fn projectFixedScrollBody(body: []u8) !usize {
-    if (!fixedScrollKeyPresent(body)) return 0;
-    var rest = body;
-    var projected: usize = 0;
-    while (rest.len != 0) {
-        const end = try cascade.declarationEnd(rest);
-        const raw = rest[0..end];
-        rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
-        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
-        const key = std.mem.trim(u8, raw[0..colon], css_spaces);
-        if (!isAny(key, &.{ "scroll-behavior", "overscroll-behavior", "overscroll-behavior-x", "overscroll-behavior-y", "overscroll-behavior-inline", "overscroll-behavior-block" })) continue;
-        var value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
-        if (try cascade.declarationImportantAt(value)) |bang| {
-            if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, value[bang + 1 ..], css_spaces), "important"))
-                return error.UnsupportedScrollBehaviorValue;
-            value = std.mem.trim(u8, value[0..bang], css_spaces);
-        }
-        if (!fixedScrollDeclarationValue(key, value)) return error.UnsupportedScrollBehaviorValue;
-        @memset(raw, ' ');
-        projected += 1;
-    }
-    return projected;
-}
-
-fn projectFixedScrollSheet(sheet: []u8) !usize {
-    if (!fixedScrollKeyPresent(sheet)) return 0;
-    var rest = sheet;
-    var projected: usize = 0;
-    while (true) {
-        rest = rest[rest.len - std.mem.trimStart(u8, rest, css_spaces).len ..];
-        if (rest.len == 0) return projected;
-        if (std.mem.startsWith(u8, rest, "/*")) {
-            const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return error.InvalidSyntax;
-            rest = rest[end + 2 ..];
-            continue;
-        }
-        const rule = try cascade.findRule(rest);
-        projected += try projectFixedScrollBody(rest[rule.open + 1 .. rule.close]);
-        rest = rest[rule.close + 1 ..];
-    }
-}
-
-fn certifyStaticCursorBody(body: []const u8) !usize {
-    if (std.ascii.findIgnoreCase(body, "cursor") == null) return 0;
-    var rest = body;
-    var projected: usize = 0;
-    while (rest.len != 0) {
-        const end = try cascade.declarationEnd(rest);
-        const raw = rest[0..end];
-        rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
-        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
-        const key = std.mem.trim(u8, raw[0..colon], css_spaces);
-        if (!std.ascii.eqlIgnoreCase(key, "cursor")) continue;
-        var value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
-        if (try cascade.declarationImportantAt(value)) |bang| {
-            if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, value[bang + 1 ..], css_spaces), "important"))
-                return error.UnsupportedStaticCursorValue;
-            value = std.mem.trim(u8, value[0..bang], css_spaces);
-        }
-        // Keep the declarations for the actual cascade. The fixed host
-        // only certifies that a bounded keyword (or rejected CSS syntax)
-        // cannot require drawing the platform pointer into the page.
-        switch (cascade.CursorValue.parse(value) catch return error.UnsupportedStaticCursorValue) {
-            .invalid => continue,
-            else => {},
-        }
-        projected += 1;
-    }
-    return projected;
-}
-
-fn certifyStaticCursorSheet(sheet: []const u8) !usize {
-    if (std.ascii.findIgnoreCase(sheet, "cursor") == null) return 0;
-    var rest = sheet;
-    var count: usize = 0;
-    while (true) {
-        rest = rest[rest.len - std.mem.trimStart(u8, rest, css_spaces).len ..];
-        if (rest.len == 0) return count;
-        if (std.mem.startsWith(u8, rest, "/*")) {
-            const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return error.InvalidSyntax;
-            rest = rest[end + 2 ..];
-            continue;
-        }
-        const rule = try cascade.findRule(rest);
-        count += try certifyStaticCursorBody(rest[rule.open + 1 .. rule.close]);
-        rest = rest[rule.close + 1 ..];
-    }
-}
-
-const StockInitialProjection = struct {
-    touch_scroll: usize = 0,
-    gecko_appearance: usize = 0,
-    ms_interpolation: usize = 0,
-    osx_smoothing: usize = 0,
-    moz_box_sizing: usize = 0,
-    unregistered_tab_size: usize = 0,
-    linux_webkit_smoothing: usize = 0,
-    transitions: usize = 0,
-    user_selection: usize = 0,
-};
-
-fn initialTransitionSyntax(value: []const u8) bool {
-    if (std.ascii.eqlIgnoreCase(value, "none")) return true;
-    const seconds = cascade.transitionSeconds;
-    var entries = std.mem.splitScalar(u8, value, ',');
-    var count: usize = 0;
-    while (entries.next()) |entry| {
-        count += 1;
-        if (count > 8) return false;
-        var tokens = std.mem.tokenizeAny(u8, entry, css_spaces);
-        const property = tokens.next() orelse return false;
-        if (!isAny(property, &.{ "border-color", "box-shadow", "background-color", "color", "opacity", "transform", "visibility" })) return false;
-        if (!seconds(tokens.next() orelse return false)) return false;
-        const ease = tokens.next() orelse return false;
-        if (!isAny(ease, &.{ "linear", "ease", "ease-in", "ease-out", "ease-in-out" })) return false;
-        if (tokens.next() != null) return false;
-    }
-    return count != 0;
-}
-
-/// Only the declaration grammar is reused: a fresh, scripts-off frame has
-/// no previous author style or transition timeline. All eligible
-/// subproperties and the shorthand belong to that same metadata-only set.
-/// Starting-style rules must remain rejected or independently proven absent
-/// by media.flatten before any declaration reaches this projection.
-fn typedInitialTransition(key: []const u8, raw: []const u8) bool {
-    const webkit = std.ascii.startsWithIgnoreCase(key, "-webkit-");
-    const name = if (webkit) key["-webkit-".len..] else key;
-    const canonical = for ([_][]const u8{
-        "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay", "transition-behavior",
-    }) |known| {
-        if (std.ascii.eqlIgnoreCase(name, known)) break known;
-    } else return false;
-    if (webkit and std.mem.eql(u8, canonical, "transition-behavior")) return false;
-    if (std.ascii.findIgnoreCase(raw, "var(") != null or std.ascii.findIgnoreCase(raw, "env(") != null) return false;
-    const bang = cascade.declarationImportantAt(raw) catch return false;
-    const value = if (bang) |at| v: {
-        if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, raw[at + 1 ..], css_spaces), "important")) return false;
-        break :v std.mem.trim(u8, raw[0..at], css_spaces);
-    } else raw;
-    return cascade.specifiedValue(canonical, value) == .valid;
-}
-
-/// Project properties verified inert or unregistered on this fresh,
-/// scripts-off, fixed desktop profile. @starting-style and animations are
-/// not admitted by the upstream CSS scanner, so they never acquire an
-/// initial state or a timeline here. Other properties and bytes survive.
-fn ignoredStockPosition(value: []const u8) !bool {
-    if (std.ascii.findIgnoreCase(value, "-webkit-sticky") == null) return false;
-    const plain = if (try cascade.declarationImportantAt(value)) |bang| resolve: {
-        if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, value[bang + 1 ..], css_spaces), "important")) break :resolve value;
-        break :resolve std.mem.trim(u8, value[0..bang], css_spaces);
-    } else value;
-    return std.ascii.eqlIgnoreCase(plain, "-webkit-sticky");
-}
-
-// Chromium's verified stock Linux CSSOM has no property by this
-// spelling. Only the observed, known structured value at this fixed
-// layer may disappear; this does not affect the portable parser.
-fn projectStockTouchCalloutBody(body: []u8) !usize {
-    var removed: usize = 0;
-    if (std.ascii.findIgnoreCase(body, "-webkit-touch-callout") == null) return removed;
-    var rest = body;
-    while (rest.len != 0) {
-        const end = try cascade.declarationEnd(rest);
-        const raw = rest[0..end];
-        rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
-        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
-        const key = std.mem.trim(u8, raw[0..colon], css_spaces);
-        const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
-        if (!std.ascii.eqlIgnoreCase(key, "-webkit-touch-callout") or !std.ascii.eqlIgnoreCase(value, "none")) continue;
-        @memset(raw, ' ');
-        removed += 1;
-    }
-    return removed;
-}
-
-// A linked paired snapshot prepares each candidate from the immutable
-// source without before-change style or a clock. Author transitions can
-// therefore only be inert metadata here. Starting-style and animations
-// remain in the upstream flatten/compiler guards.
-const stock_css_compat = @import("stock_css_compat.zig");
-const QuietMetadata = struct {
-    transitions: usize = 0,
-    invalid_legacy_position: usize = 0,
-    unregistered_scroll_physics: usize = 0,
-    unregistered_gecko_appearance: usize = 0,
-    unregistered_gecko_selection: usize = 0,
-    known_selection_declarations: usize = 0,
-};
-
-fn projectQuietPaintMetadataBody(body: []u8, selection_paint_absent: bool) !QuietMetadata {
-    var removed: QuietMetadata = .{};
-    var rest = body;
-    while (rest.len != 0) {
-        const end = try cascade.declarationEnd(rest);
-        const raw = rest[0..end];
-        rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
-        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
-        const key = std.mem.trim(u8, raw[0..colon], css_spaces);
-        const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
-        if (typedInitialTransition(key, value)) {
-            @memset(raw, ' ');
-            removed.transitions += 1;
-        } else if (std.ascii.eqlIgnoreCase(key, "position") and try ignoredStockPosition(value)) {
-            // Pinned Chromium rejects this exact legacy token before
-            // cascade. Preserve every authored valid fallback/inset.
-            @memset(raw, ' ');
-            removed.invalid_legacy_position += 1;
-        } else if (stock_css_compat.classify(key, value)) |kind| {
-            // This is only the exact unregistered stock declaration. Real
-            // overflow and the Chromium appearance alias retain their cascade.
-            @memset(raw, ' ');
-            switch (kind) {
-                .legacy_scroll_physics => removed.unregistered_scroll_physics += 1,
-                .legacy_gecko_appearance => removed.unregistered_gecko_appearance += 1,
-                .legacy_gecko_selection => removed.unregistered_gecko_selection += 1,
-            }
-        } else if (selection_paint_absent and selectionNone(key, value)) {
-            // These are real Chromium properties. This projection grants
-            // no selection semantics to a resumed frame or a script.
-            @memset(raw, ' ');
-            removed.known_selection_declarations += 1;
-        }
-    }
-    return removed;
-}
-
-fn selectionNone(key: []const u8, value: []const u8) bool {
-    return (std.ascii.eqlIgnoreCase(key, "user-select") or
-        std.ascii.eqlIgnoreCase(key, "-webkit-user-select")) and std.ascii.eqlIgnoreCase(value, "none");
-}
-
-fn projectQuietPaintMetadataSheet(sheet: []u8) !QuietMetadata {
-    return projectQuietPaintMetadataSheetWithSelection(sheet, false);
-}
-
-fn projectQuietPaintMetadataSheetWithSelection(sheet: []u8, selection_paint_absent: bool) !QuietMetadata {
-    var skipped: QuietMetadata = .{};
-    var rest = sheet;
-    while (true) {
-        rest = rest[rest.len - std.mem.trimStart(u8, rest, css_spaces).len ..];
-        if (rest.len == 0) return skipped;
-        if (std.mem.startsWith(u8, rest, "/*")) {
-            const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return error.InvalidSyntax;
-            rest = rest[end + 2 ..];
-            continue;
-        }
-        const hit = try cascade.findRule(rest);
-        const got = try projectQuietPaintMetadataBody(rest[hit.open + 1 .. hit.close], selection_paint_absent);
-        skipped.transitions += got.transitions;
-        skipped.invalid_legacy_position += got.invalid_legacy_position;
-        skipped.unregistered_scroll_physics += got.unregistered_scroll_physics;
-        skipped.unregistered_gecko_appearance += got.unregistered_gecko_appearance;
-        skipped.unregistered_gecko_selection += got.unregistered_gecko_selection;
-        skipped.known_selection_declarations += got.known_selection_declarations;
-        rest = rest[hit.close + 1 ..];
-    }
-}
-
-fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProjection {
-    return projectStockInitialSheetFor(sheet, fixed_capture, false);
-}
-
-fn projectStockInitialSheetFor(sheet: []u8, fixed_capture: bool, retain_transitions: bool) !StockInitialProjection {
-    if (!stock_css_compat.mayContain(sheet, .legacy_scroll_physics) and
-        !stock_css_compat.mayContain(sheet, .legacy_gecko_appearance) and
-        std.ascii.findIgnoreCase(sheet, "transition") == null and std.ascii.findIgnoreCase(sheet, "user-select") == null and
-        std.ascii.findIgnoreCase(sheet, "-webkit-sticky") == null and
-        (!fixed_capture or (std.ascii.findIgnoreCase(sheet, "-ms-interpolation-mode") == null and
-            std.ascii.findIgnoreCase(sheet, "-moz-osx-font-smoothing") == null and
-            std.ascii.findIgnoreCase(sheet, "-moz-box-sizing") == null and
-            std.ascii.findIgnoreCase(sheet, "-moz-tab-size") == null and
-            std.ascii.findIgnoreCase(sheet, "-moz-column-gap") == null and
-            std.ascii.findIgnoreCase(sheet, "-moz-fit-content") == null and
-            std.ascii.findIgnoreCase(sheet, "-webkit-tap-highlight-color") == null and
-            std.ascii.findIgnoreCase(sheet, "-o-tab-size") == null and
-            std.ascii.findIgnoreCase(sheet, "-webkit-font-smoothing") == null))) return .{};
-    var rules = sheet;
-    var count: StockInitialProjection = .{};
-    while (true) {
-        rules = rules[rules.len - std.mem.trimStart(u8, rules, css_spaces).len ..];
-        if (rules.len == 0) return count;
-        if (std.mem.startsWith(u8, rules, "/*")) {
-            const end = std.mem.indexOfPos(u8, rules, 2, "*/") orelse return error.InvalidSyntax;
-            rules = rules[end + 2 ..];
-            continue;
-        }
-        const rule = try cascade.findRule(rules);
-        var declarations = rules[rule.open + 1 .. rule.close];
-        while (declarations.len != 0) {
-            const end = try cascade.declarationEnd(declarations);
-            const raw = declarations[0..end];
-            declarations = if (end < declarations.len) declarations[end + 1 ..] else declarations[declarations.len..];
-            const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
-            const key = std.mem.trim(u8, raw[0..colon], css_spaces);
-            const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
-            const legacy_position = if (std.ascii.eqlIgnoreCase(key, "position")) try ignoredStockPosition(value) else false;
-            if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-webkit-tap-highlight-color") and
-                std.ascii.eqlIgnoreCase(value, "rgba(0,0,0,0)"))
-            {
-                // Exact computed-color equivalent in this fixed stock
-                // capture. Preserve the declaration slot/source length and
-                // leave every nontransparent touch color fail-closed.
-                const at = @intFromPtr(value.ptr) - @intFromPtr(raw.ptr);
-                const token = raw[at .. at + value.len];
-                @memset(token, ' ');
-                @memcpy(token[0.."transparent".len], "transparent");
-                continue;
-            }
-            const unregistered = stock_css_compat.classify(key, value);
-            if (unregistered == .legacy_scroll_physics) {
-                count.touch_scroll += 1;
-            } else if (unregistered == .legacy_gecko_appearance) {
-                count.gecko_appearance += 1;
-            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-ms-interpolation-mode")) {
-                // No property registration or alias in the pinned stock
-                // Chromium comparison. Only this audited declaration at
-                // the fixed HTTP capture boundary; retain other spellings.
-                if (!std.ascii.eqlIgnoreCase(value, "bicubic")) continue;
-                count.ms_interpolation += 1;
-            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-moz-osx-font-smoothing")) {
-                if (!std.ascii.eqlIgnoreCase(value, "grayscale")) continue;
-                count.osx_smoothing += 1;
-            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-moz-box-sizing")) {
-                // Exact observed unregistered spelling in pinned Blink's
-                // fixed replay only. Do not project the real WebKit alias,
-                // the standard property, or any distinct declaration.
-                if (!std.ascii.eqlIgnoreCase(value, "border-box")) continue;
-                count.moz_box_sizing += 1;
-            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "width") and
-                std.ascii.eqlIgnoreCase(value, "-moz-fit-content"))
-            {
-                // Pinned Chromium rejects this value even for the real
-                // width property. Never translate it into fit-content: the
-                // next standard declaration still wins via the real cascade.
-            } else if (fixed_capture and isAny(key, &.{ "-moz-tab-size", "-o-tab-size" })) {
-                // Neither is a property or an alias in stock Linux Blink.
-                // Hold every shape except the captured exact legacy spelling
-                // and leave the actual tab-size cascade slot untouched.
-                if (!std.mem.eql(u8, value, "4")) continue;
-                count.unregistered_tab_size += 1;
-            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-webkit-font-smoothing")) {
-                // Pinned Linux Chromium registers these values separately
-                // but provides identical stock text raster for both. This
-                // is fixed-frame paint evidence, not CSSOM or macOS support;
-                // other values, custom tokens and priority stay untouched.
-                if (!std.ascii.eqlIgnoreCase(value, "antialiased") and !std.ascii.eqlIgnoreCase(value, "auto")) continue;
-                count.linux_webkit_smoothing += 1;
-            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-moz-column-gap")) {
-                // Unknown property, unlike the real grid-column-gap alias.
-                _ = cascade.Columns.length(value) catch continue;
-            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-ms-user-select")) {
-                // The pinned Chromium registry has no such property or alias.
-                if (!std.ascii.eqlIgnoreCase(value, "none")) continue;
-            } else if (isAny(key, &.{ "user-select", "-webkit-user-select", "-moz-user-select" })) {
-                // No restored selection or pointer/keyboard action exists
-                // in this fresh profile; do not claim mutable selection.
-                if (!std.ascii.eqlIgnoreCase(value, "none")) continue;
-                count.user_selection += 1;
-            } else if (legacy_position) {
-                // This exact legacy spelling is not recognized by the pinned Chromium.
-            } else if (!retain_transitions and ((fixed_capture and typedInitialTransition(key, value)) or
-                (std.ascii.eqlIgnoreCase(key, "transition") and initialTransitionSyntax(value))))
-            {
-                count.transitions += 1;
-            } else continue;
-            @memset(raw, ' ');
-        }
-        rules = rules[rule.close + 1 ..];
-    }
-}
-
-fn certifiedDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
-    // The certified comparison profile does not register these proprietary
-    // spellings. Both are absent from Blink's property/alias registry at
-    // 158.0.8127.107; unprefixed hyphens is a separate registered property.
-    // This is a property-name proof, not a value-grammar fallback. Do not
-    // extrapolate to unknown prefixes, experimental standards, or aliases.
-    if (std.mem.indexOfScalar(u8, raw, ':')) |colon| {
-        const property = std.mem.trim(u8, raw[0..colon], css_spaces);
-        if (isAny(property, &.{ "-webkit-hyphens", "-moz-orient" })) return .rejected;
-    }
-    return switch (cascade.declarationEvidence(raw)) {
-        .supported => .supported,
-        .rejected => .rejected,
-        .unproven => .unproven,
-    };
-}
-
-fn certifiedStockChromiumDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
-    if (std.mem.indexOfScalar(u8, raw, ':')) |colon| {
-        const property = std.mem.trim(u8, raw[0..colon], css_spaces);
-        if (isAny(property, &.{ "-moz-tab-size", "-o-tab-size", "-moz-column-gap", "-ms-user-select" })) return .rejected;
-        if (@import("stock_font_support.zig").rejects(property, raw[colon + 1 ..])) return .rejected;
-    }
-    if (cascade.deferredComparisonQuery(raw)) return .supported;
-    return certifiedDeclarationSupport(raw);
-}
-
-fn legacySupportsDeclaration(raw: []const u8) bool {
-    const colon = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
-    const key = std.mem.trim(u8, raw[0..colon], css_spaces);
-    const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
-    // This site-facing query uses the actual profile capability, not just
-    // accepting a value that the legacy renderer would have to refuse.
-    if (isAny(key, &.{ "flex-direction", "flex-wrap", "flex-flow", "row-gap", "column-gap", "gap", "justify-content", "align-items" }) or
-        (dom.eq(key, "display") and (std.ascii.findIgnoreCase(value, "flex") != null or std.ascii.findIgnoreCase(value, "grid") != null)) or
-        std.ascii.startsWithIgnoreCase(key, "grid-")) return false;
-    return cascade.supportsDeclaration(raw);
-}
-
-fn linkedCssPreamble(body: []const u8, profile: @FieldType(Preferences, "linked_css_byte_input")) !usize {
-    const legacy = "@charset \"UTF-8\";";
-    if (profile == .legacy) return if (std.mem.startsWith(u8, body, legacy)) legacy.len else 0;
-    const prefix = "@charset \"";
-    if (std.mem.startsWith(u8, body, prefix)) {
-        // Preserve the exact zero-offset CSS preamble grammar. Only the
-        // canonical UTF-8 label may differ in ASCII letter case.
-        if (body.len < legacy.len or
-            !std.ascii.eqlIgnoreCase(body[prefix.len..][0.."UTF-8".len], "UTF-8") or
-            !std.mem.eql(u8, body[prefix.len + "UTF-8".len ..][0..2], "\";"))
-            return error.UnsupportedStylesheetEncoding;
-        return legacy.len;
-    }
-    if (profile == .other_document_encoding) for (body) |byte| {
-        // Without a separate UTF-8 proof, a non-ASCII CSS byte can differ
-        // under the parent’s fallback code page. Refuse rather than guess.
-        if (byte >= 0x80) return error.UnsupportedStylesheetEncoding;
-    };
-    return 0;
-}
-
-test "only the exact linked UTF-8 preamble is admitted for encoded HTTP documents" {
-    try std.testing.expectEqual(@as(usize, "@charset \"UTF-8\";".len), try linkedCssPreamble("@charset \"utF-8\";div{}", .other_document_encoding));
-    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble("@charset \"utf-8\";div{}", .legacy));
-    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble(" @charset \"UTF-8\";div{}", .utf8_document));
-    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble("@charset \"utf8\";div{}", .utf8_document));
-    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble("@charset \"iso-8859-15\";div{}", .utf8_document));
-    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble(".café{}", .other_document_encoding));
-    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble(".café{}", .utf8_document));
-}
-
-const css_imports = @import("css_imports.zig");
-
-fn collectImportPrefix(
-    scratch: std.mem.Allocator,
-    body: []const u8,
-    options: layout.Options,
-    prefs: Preferences,
-    loader: StylesheetLoader,
-    stack: []const []const u8,
-    admitted: *std.ArrayList([]const u8),
-    byte_count: *usize,
-    byte_limit: usize,
-    occurrences: *usize,
-    occurrence_limit: usize,
-) !void {
-    var tail: usize = 0;
-    while (try css_imports.parsePrefix(body, &tail)) |rule| {
-        if (rule.supports) |expression| {
-            const evidence: viewport_media.CertifiedDeclarationSupport = if (prefs.reference_runtime == .chromium_158_linux_headless_stock)
-                certifiedStockChromiumDeclarationSupport
-            else
-                certifiedDeclarationSupport;
-            if (!try viewport_media.certifiedImportSupports(expression, evidence, prefs.reference_runtime))
-                continue;
-        }
-        if (rule.media.len != 0) {
-            var media_scratch: [1024]u8 = undefined;
-            const media = try css_imports.mediaWithoutTrivia(rule.media, &media_scratch);
-            if (!try viewport_media.matchesWithReference(media, options.width, options.height, prefs.motion, prefs.color, prefs.reference_runtime))
-                continue;
-        }
-        if (stack.len == 5 or occurrences.* >= occurrence_limit) return error.StylesheetLimit;
-        const remaining = byte_limit - byte_count.*;
-        if (remaining == 0) return error.SourceLimit;
-        const ceiling = @min(remaining, certified_stylesheet_byte_limit);
-        const remote = try loader.load_recovered_import.?(loader.ctx, if (stack.len != 0) stack[stack.len - 1] else null, rule.href, ceiling);
-        for (stack) |identity| if (std.mem.eql(u8, identity, remote.path)) return error.StylesheetImportCycle;
-        if (remote.body.len > ceiling) return error.StylesheetLimit;
-        if (!std.unicode.utf8ValidateSlice(remote.body) or std.mem.indexOfScalar(u8, remote.body, 0) != null)
-            return error.InvalidStylesheetEncoding;
-        const child = try scratch.dupe(u8, remote.body);
-        byte_count.* += child.len;
-        occurrences.* += 1;
-        const start = try linkedCssPreamble(child, prefs.linked_css_byte_input);
-        var next: [5][]const u8 = undefined;
-        @memcpy(next[0..stack.len], stack);
-        next[stack.len] = remote.path;
-        try collectImportPrefix(scratch, child[start..], options, prefs, loader, next[0 .. stack.len + 1], admitted, byte_count, byte_limit, occurrences, occurrence_limit);
-    }
-    if (tail != body.len) try admitted.append(scratch, body[tail..]);
-}
 
 const CaptureClassInventory = struct {
     names: std.StringHashMapUnmanaged(void) = .empty,
@@ -3913,9 +3374,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const LinkedScope = struct { path: []const u8, raw: []const u8, preamble: usize };
     var linked_scopes: std.ArrayList(LinkedScope) = .empty;
     // Proof mode allocated this buffer. Consume the raw aggregate in tree order.
-    const source_limit = css.len;
-    var raw_len: usize = 0;
-    var imported: usize = 0;
+    var budget: stylesheet_source.Budget = .{ .remaining = css.len, .occurrences_left = imported_limit };
     for (doc.nodes, 0..) |node, i| {
         if (ignored[i] or node.kind != .element or !isAny(node.value, &.{ "link", "style" })) continue;
         const tag = try styleTag(source, doc, parsed, i, decoded);
@@ -3952,7 +3411,6 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (dom.trim(kind).len != 0 and !dom.eq(dom.trim(kind), "text/css")) continue;
         }
         const matches = if (tag.attrs.media) |media| try viewport_media.matchesWithReference(media, options.width, options.height, prefs.motion, prefs.color, if (receipt != null) prefs.reference_runtime else .unspecified) else true;
-        const remaining = source_limit - raw_len;
         if (stock_ahem) {
             // This stylesheet has just one @font-face, bound by the host to
             // its original descriptor and font bytes. It updates the
@@ -3961,11 +3419,11 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (!matches) continue;
             if (receipt == null or prefs.text_metrics == null) return error.UncertifiedAhemResource;
             const bytes = try prefs.pinned_ahem.?.load(ahem_resource.stylesheet_route);
-            if (bytes.len > remaining) return error.SourceLimit;
+            if (bytes.len > budget.remaining) return error.SourceLimit;
             if (tag.attrs.integrity) |metadata| {
                 if (!(try integrity.Metadata.parse(metadata)).matches(bytes)) return error.StylesheetIntegrityMismatch;
             }
-            raw_len += bytes.len;
+            try budget.charge(bytes.len);
             source_hash.update(bytes);
             loaded_ahem.* = true;
             receipt.?.pinned_ahem_loaded = true;
@@ -3976,28 +3434,9 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (link) {
                 // This slice loads only active sheets. It is not a network preload mechanism.
                 if (!matches) continue;
-                const metadata = if (tag.attrs.integrity) |declared| try integrity.Metadata.parse(declared) else null;
-                const href = dom.trim(tag.attrs.href orelse return error.InvalidStylesheetReference);
-                if (href.len == 0) return error.InvalidStylesheetReference;
-                if (imported == imported_limit) return error.StylesheetLimit;
-                if (remaining == 0) return error.SourceLimit;
-                imported += 1;
-                const load = if (anonymous_capture) loader.?.load_anonymous_capture.? else loader.?.load;
-                const response_limit = @min(remaining, certified_stylesheet_byte_limit);
-                const remote = if (loader.?.load_recovered_import) |capture| remote: {
-                    const linked = try capture(loader.?.ctx, null, href, response_limit);
-                    loaded_identity = linked.path;
-                    break :remote linked.body;
-                } else try load(loader.?.ctx, href, response_limit);
-                if (remote.len > response_limit) return error.StylesheetLimit;
-                if (metadata) |expected| {
-                    if (!expected.matches(remote)) return error.StylesheetIntegrityMismatch;
-                }
-                if (!std.unicode.utf8ValidateSlice(remote) or std.mem.indexOfScalar(u8, remote, 0) != null)
-                    return error.InvalidStylesheetEncoding;
-                // CSS UTF-8 preamble is not a cascade statement. Integrity
-                // above always used the full delivered response, preamble too.
-                break :body try scratch.dupe(u8, remote);
+                const linked = try budget.loadLinked(scratch, loader.?, anonymous_capture, tag.attrs.href, tag.attrs.integrity);
+                loaded_identity = linked.identity;
+                break :body linked.body;
             }
             if (parsed == null) break :body try rawStyle(source, tag.after);
             if (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i))) break :body "";
@@ -4005,19 +3444,23 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (child.kind != .text or (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i)))) return error.InvalidStageTree;
             break :body child.value;
         };
-        if (body.len > remaining) return error.SourceLimit;
-        raw_len += body.len;
+        if (!link) try budget.charge(body.len);
         if (matches) {
             if (image_transcript) |*transcript| transcript.append(body);
             var start: usize = 0;
             if (link) {
-                start = try linkedCssPreamble(body, prefs.linked_css_byte_input);
+                start = try stylesheet_source.linkedCssPreamble(body, prefs.linked_css_byte_input);
             }
             if (loader != null and loader.?.load_recovered_import != null) {
                 if (has_base) return error.UnsupportedStylesheetPolicy;
-                var stack: [1][]const u8 = undefined;
-                if (loaded_identity) |path| stack[0] = path;
-                try collectImportPrefix(scratch, body[start..], options, prefs, loader.?, stack[0..@as(usize, if (loaded_identity == null) 0 else 1)], &admitted, &raw_len, source_limit, &imported, imported_limit);
+                try budget.collectImports(scratch, body[start..], .{
+                    .width = options.width,
+                    .height = options.height,
+                    .motion = prefs.motion,
+                    .color = prefs.color,
+                    .reference_runtime = prefs.reference_runtime,
+                    .linked_css_byte_input = prefs.linked_css_byte_input,
+                }, loader.?, loaded_identity, &admitted);
             } else {
                 try admitted.append(scratch, body[start..]);
                 if (linked_plan != null) {
@@ -4097,7 +3540,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             options.width,
             options.height,
             css[len..],
-            if (prefs.reference_runtime == .chromium_158_linux_headless_stock) certifiedStockChromiumDeclarationSupport else certifiedDeclarationSupport,
+            declaration_support.checker(prefs.reference_runtime),
             prefs.motion,
             prefs.color,
             projection,
@@ -4125,7 +3568,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             options.width,
             options.height,
             css[len..],
-            if (prefs.body_geometry == .standards_block_fixture) cascade.supportsDeclaration else legacySupportsDeclaration,
+            if (prefs.body_geometry == .standards_block_fixture) cascade.supportsDeclaration else declaration_support.legacySupportsDeclaration,
             prefs.motion,
             prefs.color,
             projection,
@@ -4136,20 +3579,14 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (linked_plan) |plan| try plan.end();
         if (prefs.scroll_behavior == .static_fixed_offset) {
             if (receipt != null) source_hash.update(part);
-            const projected = projectFixedScrollSheet(part) catch |err| {
+            const projected = fixed_style.projectFixedScrollSheet(part) catch |err| {
                 if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                 return err;
             };
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
             const selection_paint_absent = prefs.allowsProgrammaticCss(.selection_paint_absent);
-            if (prefs.allowsProgrammaticCss(.literal_inert_metadata) and (std.ascii.findIgnoreCase(part, "transition") != null or
-                std.ascii.findIgnoreCase(part, "-webkit-sticky") != null or
-                stock_css_compat.mayContain(part, .legacy_scroll_physics) or
-                stock_css_compat.mayContain(part, .legacy_gecko_appearance) or
-                stock_css_compat.mayContain(part, .legacy_gecko_selection) or
-                (selection_paint_absent and std.ascii.findIgnoreCase(part, "user-select") != null)))
-            {
-                const removed = projectQuietPaintMetadataSheetWithSelection(part, selection_paint_absent) catch |err| {
+            if (prefs.allowsProgrammaticCss(.literal_inert_metadata) and fixed_style.mayHaveQuietMetadata(part, selection_paint_absent)) {
+                const removed = fixed_style.projectQuietPaintMetadataSheetWithSelection(part, selection_paint_absent) catch |err| {
                     if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                     return err;
                 };
@@ -4162,7 +3599,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
             }
             if (prefs.noCursorPaint()) {
-                const cursor = certifyStaticCursorSheet(part) catch |err| {
+                const cursor = fixed_style.certifyStaticCursorSheet(part) catch |err| {
                     if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                     return err;
                 };
@@ -4178,7 +3615,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const retain_transitions = fixed_capture and options.scroll_y == 0 and
                             prefs.authored_container_generation == null and !prefs.recovered_static_xhtml and
                             if (prefs.capture_faces) |sink| sink.prepare != null and sink.complete != null else false;
-                        const projection_counts = projectStockInitialSheetFor(part, fixed_capture, retain_transitions) catch |err| {
+                        const projection_counts = fixed_style.projectStockInitialSheetFor(part, fixed_capture, retain_transitions) catch |err| {
                             trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                             return err;
                         };
@@ -7412,20 +6849,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         for (indexes) |*entry| if (entry.attrs.style) |style| {
             const project_cursor = prefs.noCursorPaint() and std.ascii.findIgnoreCase(style, "cursor") != null;
             const project_touch_callout = fixed_stock_interaction and std.ascii.findIgnoreCase(style, "-webkit-touch-callout") != null;
-            if (!fixedScrollKeyPresent(style) and !project_cursor and !project_touch_callout) continue;
+            if (!fixed_style.fixedScrollKeyPresent(style) and !project_cursor and !project_touch_callout) continue;
             if (style.len > max_inline) return error.InlineStyleLimit;
             if (std.mem.indexOfAny(u8, style, "{}&") != null) return error.UnsupportedInlineSyntax;
             const copy = try proof_storage.allocator().dupe(u8, style);
-            const projected = projectFixedScrollBody(copy) catch |err| {
+            const projected = fixed_style.projectFixedScrollBody(copy) catch |err| {
                 if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
                 return err;
             };
-            const cursor = if (project_cursor) certifyStaticCursorBody(copy) catch |err| {
+            const cursor = if (project_cursor) fixed_style.certifyStaticCursorBody(copy) catch |err| {
                 if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
                 return err;
             } else 0;
             if (receipt) |trace| trace.static_cursor_declarations += cursor;
-            const touch_callout = if (project_touch_callout) try projectStockTouchCalloutBody(copy) else 0;
+            const touch_callout = if (project_touch_callout) try fixed_style.projectStockTouchCalloutBody(copy) else 0;
             if (projected != 0 or cursor != 0 or touch_callout != 0) entry.attrs.style = copy;
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
         };
@@ -18537,14 +17974,6 @@ test "fixed-offset scroll behavior is opt-in and preserves actual styling and of
     try std.testing.expect(!std.mem.eql(u8, &trace.source_sha256, &other.source_sha256));
 }
 
-test "fixed-offset projection never touches nested tokens or other properties" {
-    var source = " p {--token:';scroll-behavior:bad;';scroll-BEHAVIOR:AuTo ! IMPORTANT;color:red}".*;
-    try std.testing.expectEqual(@as(usize, 1), try projectFixedScrollSheet(&source));
-    try std.testing.expect(std.mem.indexOf(u8, &source, "--token:';scroll-behavior:bad;'") != null);
-    try std.testing.expect(std.mem.indexOf(u8, &source, "color:red") != null);
-    try std.testing.expect(std.mem.indexOf(u8, &source, "scroll-BEHAVIOR") == null);
-}
-
 test "fixed-offset snapshot refuses unhandled scroll behavior and retains prior frame" {
     var frame: Frame = .{};
     try build(a, "<p>Prior</p>", test_options, &frame);
@@ -19664,16 +19093,6 @@ test "definite stretch margins fill ordinary and positioned used boxes" {
     try std.testing.expectEqual(@as(u32, 10), frame.boxes[1].geometry.rect.x);
 }
 
-test "fixed first paint projects literal overscroll boundaries but keeps other syntax" {
-    var literal = "overscroll-behavior:contain none !important;color:red;overscroll-behavior-y:auto".*;
-    try std.testing.expectEqual(@as(usize, 2), try projectFixedScrollBody(&literal));
-    try std.testing.expect(std.mem.indexOf(u8, &literal, "color:red") != null);
-    var bad = "overscroll-behavior-inline:contain auto".*;
-    try std.testing.expectError(error.UnsupportedScrollBehaviorValue, projectFixedScrollBody(&bad));
-    var unresolved = "overscroll-behavior:var(--os)".*;
-    try std.testing.expectError(error.UnsupportedScrollBehaviorValue, projectFixedScrollBody(&unresolved));
-}
-
 test "limited static document scopes retain the live hosts and isolate template fragment rows" {
     const source = "<!doctype html><html><head><noscript data-n-css=''></noscript>" ++
         "<style>template:empty + p{color:red} template .inside + p{color:blue}</style></head>" ++
@@ -19798,10 +19217,10 @@ test "certified linked byte budget is per document and retains late reachable wi
 
 test "cursor certification preserves declarations in a pointer-absent first frame" {
     const source = "cursor: pointer !important;background:green".*;
-    try std.testing.expectEqual(@as(usize, 1), try certifyStaticCursorBody(&source));
+    try std.testing.expectEqual(@as(usize, 1), try fixed_style.certifyStaticCursorBody(&source));
     try std.testing.expectEqualStrings("cursor: pointer !important;background:green", &source);
     const unsafe = "cursor:url(/cursor.cur), pointer".*;
-    try std.testing.expectError(error.UnsupportedStaticCursorValue, certifyStaticCursorBody(&unsafe));
+    try std.testing.expectError(error.UnsupportedStaticCursorValue, fixed_style.certifyStaticCursorBody(&unsafe));
     const html = "<!doctype html><style>main{display:block;width:40px;cursor:pointer;cursor:<value>}</style><main>Page</main>";
     var trace: Certification = .{};
     var frame: Frame = .{};
@@ -20019,37 +19438,6 @@ test "explicit expanded capture only extends the aggregate and publishes atomica
     try std.testing.expectError(error.OutOfMemory, buildWithPreferences(failing.allocator(), source, test_options, prefs, loader, &receipt, &frame));
     try std.testing.expectEqual(@as(usize, 0), fixture.calls);
     try std.testing.expectEqualDeep(committed, frame.result);
-}
-
-test "certified supports separates absent proprietary aliases from unknown grammar" {
-    const Feature = viewport_media.FeatureState;
-    for ([_][]const u8{
-        "-webkit-hyphens: none",
-        "-WEBKIT-HYPHENS: auto",
-        "-webkit-hyphens: inherit",
-        "-webkit-hyphens: var(--dynamic)",
-        "-moz-orient: horizontal",
-        "-MOZ-ORIENT: block",
-        "-moz-orient: inline !important",
-        "-moz-orient: var(--dynamic)",
-    }) |decl| try std.testing.expectEqual(Feature.rejected, certifiedDeclarationSupport(decl));
-    for ([_][]const u8{
-        "-webkit-text-size-adjust: 100%",
-        "-future-hyphens: auto",
-    }) |decl| try std.testing.expectEqual(Feature.unproven, certifiedDeclarationSupport(decl));
-    try std.testing.expectEqual(Feature.supported, certifiedDeclarationSupport("--moz-orient: horizontal"));
-
-    // Compound decisions use normal logic, not content matching or an
-    // assumption about the unknown declaration on the opposite side.
-    var out: [512]u8 = undefined;
-    const base = "p{color:green}";
-    const off = "@supports ((-webkit-hyphens: auto) and (-future-hyphens: auto)) or ((-MOZ-ORIENT: vertical) and (color: rgb(from blue b g r))){p{color:red}}";
-    const n = try viewport_media.flattenCertified(base ++ off, 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light);
-    try std.testing.expectEqualStrings(base, out[0..n]);
-    const on = "@supports not ((-moz-orient: inline) and (-future-hyphens: auto)){p{color:green}}";
-    const m = try viewport_media.flattenCertified(on, 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light);
-    try std.testing.expectEqualStrings(base, out[0..m]);
-    try std.testing.expectError(error.FeatureQueryUnproven, viewport_media.flattenCertified("@supports (-moz-orient: inline) or (-future-hyphens: auto){p{color:red}}", 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light));
 }
 
 test "packed layer marks do not expand proof or publish a partial frame" {
@@ -23006,19 +22394,19 @@ test "pinned stock query knows deferred backdrop grammar but still certifies rea
         "backdrop-filter:var(--tw) rubbish",
         "backdrop-filter:var(--tw,)",
     }) |decl| {
-        try std.testing.expectEqual(Feature.supported, certifiedStockChromiumDeclarationSupport(decl));
+        try std.testing.expectEqual(Feature.supported, declaration_support.certifiedStockChromiumDeclarationSupport(decl));
     }
     for ([_][]const u8{
         "-webkit-backdrop-filter:var(--tw)",
         "backdrop-filter:var(no-custom-property)",
         "backdrop-filter:var(--tw",
         "future-filter:var(--tw)",
-    }) |decl| try std.testing.expectEqual(Feature.unproven, certifiedStockChromiumDeclarationSupport(decl));
-    try std.testing.expectEqual(Feature.supported, certifiedStockChromiumDeclarationSupport("backdrop-filter:blur(0)"));
-    try std.testing.expectEqual(Feature.rejected, certifiedStockChromiumDeclarationSupport("backdrop-filter:blur(-5px)"));
+    }) |decl| try std.testing.expectEqual(Feature.unproven, declaration_support.certifiedStockChromiumDeclarationSupport(decl));
+    try std.testing.expectEqual(Feature.supported, declaration_support.certifiedStockChromiumDeclarationSupport("backdrop-filter:blur(0)"));
+    try std.testing.expectEqual(Feature.rejected, declaration_support.certifiedStockChromiumDeclarationSupport("backdrop-filter:blur(-5px)"));
 
     // Typed syntax can be admitted independently of the paint witness.
-    try std.testing.expectEqual(Feature.supported, certifiedDeclarationSupport("backdrop-filter:blur(8px) saturate(2)"));
+    try std.testing.expectEqual(Feature.supported, declaration_support.certifiedDeclarationSupport("backdrop-filter:blur(8px) saturate(2)"));
 
     const query = "@supports ((-webkit-backdrop-filter:var(--tw)) or (backdrop-filter:var(--tw)))";
     const html = "<!doctype html><style>p{color:red}" ++ query ++ "{p{color:green}}</style><p>Candidate</p>";
@@ -23043,14 +22431,14 @@ test "grid shorthand deferred query does not supply grid layout or unknown gramm
         "grid:var(--tw) unchecked-until-substitution",
         "grid:var(--tw,)",
     }) |decl| {
-        try std.testing.expectEqual(Feature.unproven, certifiedDeclarationSupport(decl));
-        try std.testing.expectEqual(Feature.supported, certifiedStockChromiumDeclarationSupport(decl));
+        try std.testing.expectEqual(Feature.unproven, declaration_support.certifiedDeclarationSupport(decl));
+        try std.testing.expectEqual(Feature.supported, declaration_support.certifiedStockChromiumDeclarationSupport(decl));
     }
     for ([_][]const u8{
         "grid:var(no-custom-property)",
         "grid:var(--tw",
         "grid-zig:var(--tw)",
-    }) |decl| try std.testing.expectEqual(Feature.unproven, certifiedStockChromiumDeclarationSupport(decl));
+    }) |decl| try std.testing.expectEqual(Feature.unproven, declaration_support.certifiedStockChromiumDeclarationSupport(decl));
 
     const query = "@supports (grid:var(--tw))";
     const html = "<!doctype html><style>p{color:red}" ++ query ++ "{p{color:green}}</style><p>Candidate</p>";
@@ -23484,65 +22872,6 @@ test "passive capture preserves the unquoted anchor query separator without broa
     try std.testing.expectError(error.UnsupportedAttributeSyntax, opening(other, other[1..5], &buffer));
 }
 
-test "fixed captured stock image interpolation projection retains real declarations" {
-    const raw = "embed,img,object,video{-ms-interpolation-mode:bicubic;height:auto;max-width:100%}";
-    var stock = raw.*;
-    const projection = try projectStockInitialSheet(&stock, true);
-    try std.testing.expectEqual(@as(usize, 1), projection.ms_interpolation);
-    const declaration = "-ms-interpolation-mode:bicubic";
-    const at = std.mem.indexOf(u8, raw, declaration).?;
-    try std.testing.expect(std.mem.allEqual(u8, stock[at..][0..declaration.len], ' '));
-    try std.testing.expectEqualStrings(raw[0..at], stock[0..at]);
-    try std.testing.expectEqualStrings(raw[at + declaration.len ..], stock[at + declaration.len ..]);
-    var legacy = raw.*;
-    try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&legacy, false)).ms_interpolation);
-    try std.testing.expectEqualStrings(raw, &legacy);
-    const unknown = "img{-ms-interpolation-mode:unknown;image-rendering:pixelated}";
-    var kept = unknown.*;
-    try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&kept, true)).ms_interpolation);
-    try std.testing.expectEqualStrings(unknown, &kept);
-}
-
-test "fixed capture stock Linux exact font smoothing declarations only" {
-    const authored = "body{font-weight:500;-moz-osx-font-smoothing:grayscale;-webkit-font-smoothing:antialiased;color:black}";
-    var stock = authored.*;
-    const counts = try projectStockInitialSheet(&stock, true);
-    try std.testing.expectEqual(@as(usize, 1), counts.osx_smoothing);
-    try std.testing.expectEqual(@as(usize, 1), counts.linux_webkit_smoothing);
-    try std.testing.expect(std.mem.startsWith(u8, &stock, "body{font-weight:500;"));
-    try std.testing.expect(std.mem.endsWith(u8, &stock, ";color:black}"));
-    var generic = authored.*;
-    try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&generic, false)).linux_webkit_smoothing);
-    try std.testing.expectEqualStrings(authored, &generic);
-    const alternate = "body{-webkit-font-smoothing:none;-moz-osx-font-smoothing:auto;color:black}";
-    var alternate_copy = alternate.*;
-    try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&alternate_copy, true)).linux_webkit_smoothing);
-    try std.testing.expectEqualStrings(alternate, &alternate_copy);
-    const inherited = "pre{-webkit-font-smoothing:AUTO;font-family:monospace}a{-webkit-font-smoothing:auto!important}b{-webkit-font-smoothing:var(--ink)}";
-    var inherited_copy = inherited.*;
-    try std.testing.expectEqual(@as(usize, 1), (try projectStockInitialSheet(&inherited_copy, true)).linux_webkit_smoothing);
-    try std.testing.expect(std.mem.indexOf(u8, &inherited_copy, "-webkit-font-smoothing:AUTO") == null);
-    for ([_][]const u8{ "font-family:monospace", "-webkit-font-smoothing:auto!important", "-webkit-font-smoothing:var(--ink)" }) |value|
-        try std.testing.expect(std.mem.indexOf(u8, &inherited_copy, value) != null);
-    var ordinary_auto = inherited.*;
-    try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&ordinary_auto, false)).linux_webkit_smoothing);
-    try std.testing.expectEqualStrings(inherited, &ordinary_auto);
-}
-
-test "fixed stock projects only the exact obsolete Mozilla box sizing declaration" {
-    const css = "p{box-sizing:content-box!important;-moz-box-sizing:border-box;-webkit-box-sizing:border-box}q{-moz-box-sizing:content-box}b{-moz-box-sizing:border-box!important}";
-    var ordinary = css.*;
-    try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&ordinary, false)).moz_box_sizing);
-    try std.testing.expectEqualStrings(css, &ordinary);
-    var pinned = css.*;
-    try std.testing.expectEqual(@as(usize, 1), (try projectStockInitialSheet(&pinned, true)).moz_box_sizing);
-    const old = "-moz-box-sizing:border-box";
-    const at = std.mem.indexOf(u8, css, old).?;
-    try std.testing.expectEqualStrings(css[0..at], pinned[0..at]);
-    try std.testing.expect(std.mem.allEqual(u8, pinned[at..][0..old.len], ' '));
-    try std.testing.expectEqualStrings(css[at + old.len ..], pinned[at + old.len ..]);
-}
-
 test "fixed author painted single select contributes one chosen label and one flow box" {
     const base = "<!doctype html><style>" ++
         "html,body{margin:0;padding:0}" ++
@@ -23608,20 +22937,6 @@ test "substituted ASCII outlines are byte keyed and cannot rewrite the label" {
     try std.testing.expectEqualStrings("a4 6 9", frame.labels[0..6]);
     try std.testing.expectError(error.UnsupportedFontFeatureScope, frame.appendAsciiSubstitution(5, 123));
     try std.testing.expectError(error.UnsupportedFontFeatureScope, frame.appendAsciiSubstitution(7, 123));
-}
-
-test "stock touch callout projection blanks only the exact audited inline spelling" {
-    var input = "width:48px;-webkit-touch-callout:none;height:48px;-webkit-touch-callout:var(--x);background:green".*;
-    try std.testing.expectEqual(@as(usize, 1), try projectStockTouchCalloutBody(&input));
-    try std.testing.expectEqualStrings("width:48px;                          ;height:48px;-webkit-touch-callout:var(--x);background:green", &input);
-    // Exactly the first two out-of-profile inline declarations in
-    // the archived React input, after known portable styles.
-    try std.testing.expectError(error.UnsupportedProperty, cascade.checkArchiveInline("-webkit-touch-callout:none"));
-    var archived_first = "-webkit-touch-callout:none".*;
-    try std.testing.expectEqual(@as(usize, 1), try projectStockTouchCalloutBody(&archived_first));
-    try cascade.checkArchiveInline(&archived_first);
-    // The containment property is now typed independently.
-    try cascade.checkArchiveInline("contain:content");
 }
 
 test "initial visibility selects real near layout and far intrinsic fallback without stale siblings" {
@@ -24360,16 +23675,6 @@ test "wrapped capture full percentage uses measured body width rather than viewp
     try std.testing.expectEqualDeep(before, frame.lines[1]);
 }
 
-test "quiet linked transition projection is length-preserving and does not hide live timeline metadata" {
-    const source = "div{transition:color .15s ease-in-out;transition-delay:1s;animation-timeline:scroll();transition-duration:var(--clock);color:red}";
-    var css = source[0..].*;
-    try std.testing.expectEqual(@as(usize, 2), (try projectQuietPaintMetadataSheet(&css)).transitions);
-    for ([_][]const u8{ "animation-timeline:scroll()", "transition-duration:var(--clock)", "color:red" }) |kept| {
-        const at = std.mem.indexOf(u8, source, kept).?;
-        try std.testing.expectEqualStrings(kept, css[at..][0..kept.len]);
-    }
-}
-
 test "positive definite float inline spans blockify into the native shared exclusions" {
     const start = "<!doctype html><html><head><style>html,body{margin:0}main{width:100px;height:60px;padding:2px;border:3px solid black}" ++
         "span{float:left;width:40px;height:10px;margin:3px;background:red}span:last-child{background:blue}";
@@ -24388,81 +23693,6 @@ test "positive definite float inline spans blockify into the native shared exclu
     trace = .{};
     try std.testing.expectError(error.UnsupportedFloatScope, buildWithPreferences(a, start ++ "span{width:auto}" ++ end, body_fixture_options, prefs, null, &trace, &frame));
     try std.testing.expectEqualDeep(prior, frame.result);
-}
-
-test "quiet pinned CSS drops only the invalid legacy sticky token" {
-    const source = "div{position:sticky;position:-webkit-sticky!important;top:0;position:var(--dynamic)}";
-    var css = source[0..].*;
-    const quiet = try projectQuietPaintMetadataSheet(&css);
-    try std.testing.expectEqual(@as(usize, 1), quiet.invalid_legacy_position);
-    try std.testing.expectEqual(@as(usize, 0), quiet.transitions);
-    for ([_][]const u8{ "position:sticky", "top:0", "position:var(--dynamic)" }) |kept| {
-        const i = std.mem.indexOf(u8, source, kept).?;
-        try std.testing.expectEqualStrings(kept, css[i..][0..kept.len]);
-    }
-}
-
-test "stock metadata projection retains real table-responsive overflow and unproved grammar" {
-    const original = ".responsive{overflow-x:auto;-webkit-overflow-scrolling:touch;-webkit-overflow-scrolling:var(--mode);scroll-behavior:auto}";
-    var candidate = original[0..].*;
-    const receipt = try projectQuietPaintMetadataSheet(&candidate);
-    try std.testing.expectEqual(@as(usize, 1), receipt.unregistered_scroll_physics);
-    for ([_][]const u8{ "overflow-x:auto", "-webkit-overflow-scrolling:var(--mode)", "scroll-behavior:auto" }) |kept| {
-        const at = std.mem.indexOf(u8, original, kept).?;
-        try std.testing.expectEqualStrings(kept, candidate[at..][0..kept.len]);
-    }
-}
-
-test "quiet form projection only ignores the audited Gecko literal" {
-    const source = "input{-webkit-appearance:none;-moz-appearance:none;appearance:none;background-clip:padding-box}" ++
-        "select{-moz-appearance:var(--a);-moz-appearance:none!important;-moz-appearance:auto}";
-    var candidate = source[0..].*;
-    const receipt = try projectQuietPaintMetadataSheet(&candidate);
-    try std.testing.expectEqual(@as(usize, 1), receipt.unregistered_gecko_appearance);
-    try std.testing.expectEqual(@as(usize, 0), receipt.unregistered_scroll_physics);
-    try std.testing.expectEqual(@as(usize, 0), receipt.invalid_legacy_position);
-    const dropped = "none;-moz-appearance:none;appearance:none";
-    const start = std.mem.indexOf(u8, source, dropped).? + "none;".len;
-    const end = start + "-moz-appearance:none".len;
-    try std.testing.expectEqualStrings(source[0..start], candidate[0..start]);
-    for (candidate[start..end]) |byte| try std.testing.expectEqual(@as(u8, ' '), byte);
-    try std.testing.expectEqualStrings(source[end..], candidate[end..]);
-}
-
-test "quiet projection keeps live selection and aliases without assuming absent selection" {
-    const source = "p{-webkit-user-select:none;-moz-user-select:none;user-select:none}" ++
-        "p{-moz-user-select:var(--mode);-moz-user-select:none!important;-moz-user-select:auto}";
-    var candidate = source[0..].*;
-    const receipt = try projectQuietPaintMetadataSheet(&candidate);
-    try std.testing.expectEqual(@as(usize, 1), receipt.unregistered_gecko_selection);
-    try std.testing.expectEqual(@as(usize, 0), receipt.unregistered_gecko_appearance);
-    const start = std.mem.indexOf(u8, source, "-moz-user-select:none").?;
-    const end = start + "-moz-user-select:none".len;
-    try std.testing.expectEqualStrings(source[0..start], candidate[0..start]);
-    for (candidate[start..end]) |byte| try std.testing.expectEqual(@as(u8, ' '), byte);
-    try std.testing.expectEqualStrings(source[end..], candidate[end..]);
-}
-
-test "actual selection declarations require explicit paint absence and known literal grammar" {
-    const source = "p{-webkit-user-select:none;user-select:none;user-select:text}" ++
-        "input{-webkit-user-select:none!important;user-select:var(--select)}";
-    var unknown = source[0..].*;
-    const unaudited = try projectQuietPaintMetadataSheetWithSelection(&unknown, false);
-    try std.testing.expectEqual(@as(usize, 0), unaudited.known_selection_declarations);
-    try std.testing.expectEqualStrings(source, &unknown);
-
-    var fresh = source[0..].*;
-    const receipt = try projectQuietPaintMetadataSheetWithSelection(&fresh, true);
-    try std.testing.expectEqual(@as(usize, 2), receipt.known_selection_declarations);
-    try std.testing.expectEqual(@as(usize, 0), receipt.unregistered_gecko_selection);
-    const actual = "-webkit-user-select:none;user-select:none;";
-    const start = std.mem.indexOf(u8, source, actual).?;
-    const end = start + actual.len;
-    try std.testing.expectEqualStrings(source[0..start], fresh[0..start]);
-    for (source[start..end], fresh[start..end]) |raw, byte| {
-        try std.testing.expectEqual(if (raw == ';') @as(u8, ';') else ' ', byte);
-    }
-    try std.testing.expectEqualStrings(source[end..], fresh[end..]);
 }
 
 test "quiet linked placeholder scope keeps its live generated paint refusal" {

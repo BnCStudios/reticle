@@ -1,0 +1,11 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "authored_viewports": [
+    768,
+    1024,
+    1280
+  ],
+  "exact_item_rectangles": 54,
+  "rectangles_sha256": "4195754493f347fc7c3581dcee09bbe8311f2cc908ed7245249fef46e6a7ca52",
+  "site_frames_or_standards_credit": 0
+}

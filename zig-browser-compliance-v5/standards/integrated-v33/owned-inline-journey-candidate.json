@@ -274,7 +274,7 @@
   },
   "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
   "font_sha256": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
-  "native_sha256": "7de0f6397b74d2ca23b590f27c22f9e5391e49e61b57f0ef5a7fbf8fc7f06410",
+  "native_sha256": "972f65091c59e19bcfe6ea728f74af7cdd67edb485f23d4529e11fc55b2c006a",
   "reference_revision": "@03768130ff041b65ae5b9ec12e4f1902756ffb44",
   "scope": "exact authored trusted loopback fixture only"
 }

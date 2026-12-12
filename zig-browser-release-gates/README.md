@@ -22,6 +22,29 @@ tests. They test the checker, not the browser.
 | G13 | Pinned compatibility corpus and explicit gaps |
 | G14 | Apples-to-apples Chromium correctness and performance |
 
+## Independent package checks
+
+From the repository root, `zig build audit-map` maps each package audit to
+a runnable root target. `zig build audit-map-files` shows the current Zig
+source-file inventory and the owning package's test target. Line counts
+are informational: total physical lines, lines covered by top-level test
+declarations, and other lines. The map does not claim per-file coverage or
+set size caps. `zig build test-audit-map` checks the source accounting.
+
+For work that changes independent packages, request only the needed
+audits. For example, this runs the actual layout and loopback package
+audits with independent format checks and one compiler job per package:
+
+```sh
+zig build test-layout test-loopback -j2 -Dpackage-jobs=1 -Dvendor-dir="$VENDOR"
+```
+
+The original all-package `audit` stays ordered so small build hosts do not
+compile every package together. Running isolated checks does not replace
+the integrated reference-browser and retention checks in the release gate.
+Treat the inventories as a way to find and verify owner boundaries, not a
+reason to split a cohesive algorithm or weaken its tests.
+
 ## Record evidence
 
 1. Freeze a source revision in status and match it in each receipt.

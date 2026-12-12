@@ -2,6 +2,7 @@ const std = @import("std");
 const owned_dom = @import("owned_dom.zig");
 pub const OwnedDomRealm = owned_dom.Realm(OwnedEngine);
 pub const OwnedDomProperties = owned_dom.Properties;
+pub const OwnedClickRoute = owned_dom.Route;
 const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
 const byte_store = @import("byte_store.zig");
@@ -587,8 +588,11 @@ const OwnedEngine = struct {
         _ = try State.executeScript(&self.state, &self.declarations, &self.parser, source, .{ .ctx = dom.ctx, .parser_dom = dom }, default_steps, &phase, .{ .properties = properties, .listeners = listeners });
     }
 
-    pub fn invoke(self: *OwnedEngine, ref: CallableRef, target: u16) Error!void {
-        const receiver = try self.parser.domObject(.{ .element = target });
+    pub fn invoke(self: *OwnedEngine, ref: CallableRef, target: owned_dom.Target) Error!void {
+        const receiver = try self.parser.domObject(switch (target) {
+            .element => |id| .{ .element = id },
+            .document => .document,
+        });
         _ = try self.parser.callFunction(ref, &.{}, receiver);
     }
 };
@@ -3239,7 +3243,7 @@ const Parser = struct {
         const allowed = switch (method) {
             .getElementById, .getElementsByTagName, .querySelector, .appendChild => owner == .document,
             .getAttribute, .setAttribute, .remove => owner == .element,
-            .addEventListener => owner == .element and self.owned_dom_bindings != null,
+            .addEventListener => (owner == .element or owner == .document) and self.owned_dom_bindings != null,
             .item => owner == .named_collection,
         };
         if (!allowed) return error.HostRejected;
@@ -3295,14 +3299,22 @@ const Parser = struct {
             },
             .addEventListener => {
                 const bindings = self.owned_dom_bindings orelse return error.HostRejected;
-                if (owner != .element or args.len != 2 or args[0] != .string or
+                if (owner == .named_collection or args.len > 3 or args[0] != .string or
                     !std.mem.eql(u8, args[0].string.slice(), "click") or args[1] != .callable) return error.HostRejected;
                 const ref = args[1].callable;
                 if (ref.epoch == 0 or ref.index >= self.callable_count) return error.HostRejected;
                 const func = (try self.getClosure(ref)).function;
                 // Only arrows that cannot observe the omitted Event argument.
                 if (!func.arrow or func.param_count != 0 or func.references_arguments) return error.HostRejected;
-                try bindings.listeners.add(owner.element, ref);
+                const capture = if (args.len == 2) false else switch (args[2]) {
+                    .boolean => |value| value,
+                    else => return error.HostRejected,
+                };
+                try bindings.listeners.add(switch (owner) {
+                    .element => |id| .{ .element = id },
+                    .document => .document,
+                    .named_collection => unreachable,
+                }, ref, capture);
                 return .undefined;
             },
             .getAttribute, .setAttribute, .remove => {

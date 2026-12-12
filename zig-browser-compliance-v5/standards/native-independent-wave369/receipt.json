@@ -1,0 +1,52 @@
+{
+  "evidence_sha256": {
+    "audit-map-final.log": "14ed22be3eac9087ac3c3d4ad474d39e1cf8c0399cf120d5a462707f1ef9a4a5",
+    "css-extraction-differential.txt": "429a8f54a9d88fe7557b0b1cf97062b5be03af02232c3a464bbd0ef9db6abe16",
+    "font-site.json": "e1a1ac8e04749d5d516479833489c26564bbb98271bdcc547027775bc6edb1e3",
+    "owned-click-phases.json": "3926cec09a8f86a69b61356a264e8c64066e2458ac64d0231dc7240144bae3d9",
+    "parser-write-origin.json": "b05770d896b69276f6529576e006ee9337398ab0e83ed21e06439fd872e20e03",
+    "retention.json": "e686e3bef7df0a7ff61e6ae43c6827c4b74795b63b643f3a324b8e2a79347e1a",
+    "stock-archived.log": "8b31c4f355903ff2d29f8ac587c8cd718f897d2d843aacdd3e17dc6d023debe2",
+    "ten.json": "d080894fc76a920f012650f40e5e171275e1f156f6f3aa2b411a7e96d7e0d99b",
+    "visual.json": "91f11a158c8e0169310747a0b4a3d5e8c909c449ad94e50bc2413a2bc316bcf8"
+  },
+  "isolated_work": {
+    "authored_grid_rectangles_matched": 54,
+    "intake_assembly_lines_after": 24607,
+    "intake_assembly_lines_before": 25377,
+    "ordinary_template_chromium_cases_matched": 24,
+    "owned_click_frames_per_story": 6,
+    "owned_click_requests_per_story": 12,
+    "owned_click_stories": 3,
+    "parser_write_cases_matched": 73,
+    "pinned_vercel_selected_font_widths_matched": 68,
+    "root_package_targets": 19,
+    "stylesheet_differential_rows": 976,
+    "stylesheet_differential_rows_with_refusal": 457,
+    "stylesheet_leaf_checks": 3
+  },
+  "parent_revision": "2754006338b2ff5d0e13a4e8d1728b5291261ebf",
+  "pinned_suite_counts": {
+    "css": [
+      3018,
+      40514
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js_language": [
+      10373,
+      53832
+    ]
+  },
+  "product": {
+    "bootstrap_native_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+    "changed_retained_results": 0,
+    "original_first_frames": 1,
+    "original_total": 10,
+    "renderer_sha256": "972f65091c59e19bcfe6ea728f74af7cdd67edb485f23d4529e11fc55b2c006a",
+    "retained_results": 2067
+  },
+  "verified_build_projection_tree": "c9f43268acac31913f37f8b7912853b22faa3bf4"
+}

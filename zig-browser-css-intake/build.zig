@@ -40,6 +40,22 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Test real HTML to computed style to layout and JSON");
     test_step.dependOn(&native.step);
     test_step.dependOn(&cli_tests.step);
+    // These owners are also exercised by the intake root. Run them alone
+    // without compiling page layout, building the CLI or loading a document.
+    inline for (.{
+        .{ "test-style-projection", "src/fixed_style_projection.zig", "Check fixed-frame CSS byte projections" },
+        .{ "test-declaration-support", "src/declaration_support.zig", "Check declaration evidence and feature queries" },
+        .{ "test-stylesheet-source", "src/stylesheet_source.zig", "Check stylesheet response and import admission" },
+    }) |owner| {
+        const leaf = b.createModule(.{
+            .root_source_file = b.path(owner[1]),
+            .target = target,
+            .optimize = optimize,
+        });
+        leaf.addImport("cascade", module.import_table.get("cascade").?);
+        const suite = b.addTest(.{ .root_module = leaf, .use_llvm = backend, .use_lld = backend });
+        b.step(owner[0], owner[2]).dependOn(&b.addRunArtifact(suite).step);
+    }
     const picture_attributes = b.createModule(.{
         .root_source_file = b.path("src/picture_source_attributes.zig"),
         .target = target,

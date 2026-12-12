@@ -15,6 +15,7 @@ pub const Token = struct {
     kind: Kind,
     value: []const u8,
     mode: Mode = .data,
+    closes_text_state: bool = false,
     self_closing: bool = false,
     // An ignored missing-name end tag is a marker, not a comment node.
     creates_node: bool = true,
@@ -273,7 +274,9 @@ pub const Tokenizer = struct {
             if (at != self.pos) return self.emitText(at, mode);
             self.mode = .data;
             self.text_tag = "";
-            return self.tagToken(cursor + 1, true);
+            var close = self.tagToken(cursor + 1, true) orelse return null;
+            close.closes_text_state = true;
+            return close;
         }
         return self.emitText(source.len, mode);
     }

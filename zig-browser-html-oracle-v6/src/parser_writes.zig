@@ -13,6 +13,13 @@ pub fn observe(allocator: std.mem.Allocator, source: []const u8, limits: browser
     return browser.observeDocumentWithParserWrites(allocator, source, limits, .{ .ctx = writer, .run = Writer.run });
 }
 
+pub fn locate(allocator: std.mem.Allocator, source: []const u8, limits: browser.Limits) ![]browser.LocatedRow {
+    const writer = try allocator.create(Writer);
+    defer allocator.destroy(writer);
+    writer.* = .{};
+    return browser.locateDocumentWithParserWrites(allocator, source, limits, .{ .ctx = writer, .run = Writer.run });
+}
+
 const Writer = struct {
     state: vm.State = .{},
     staged: [16 * 1024]u8 = undefined,

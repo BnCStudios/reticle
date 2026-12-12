@@ -208,8 +208,16 @@ pub const Document = struct {
         if (expected != self.generation) return error.StaleGeneration;
         if (!std.meta.eql(anchor_tag, self.rows[self.leaf.anchor].start_tag.?)) return error.UnknownElement;
         const next = try std.math.add(u32, self.generation, 1);
+        var route: vm.OwnedClickRoute = .{};
+        var current: ?u16 = self.leaf.anchor;
+        while (current) |node| {
+            if (node >= self.rows.len or self.rows[node].kind != .element) return error.InvalidEventRoute;
+            try route.add(.{ .element = node });
+            current = self.rows[node].parent;
+        }
+        try route.add(.document);
         self.ready = false;
-        _ = try self.realm.dispatchClick(self.leaf.anchor);
+        _ = try self.realm.dispatchClickRoute(&route);
         self.generation = next;
         self.ready = true;
         return self.revision();

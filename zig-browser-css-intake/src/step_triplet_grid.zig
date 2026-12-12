@@ -3,7 +3,9 @@
 //! repeating three-role source sequence. All numbers are 1/64 CSS px.
 //! Contributions come from caller-owned formatting at the exact span width.
 const std = @import("std");
-const grid_tracks = @import("layout").grid;
+const layout = @import("layout");
+const grid_tracks = layout.grid;
+const grouped = layout.grouped_grid_flow;
 
 pub const Mode = enum { adjacent, full_tail };
 pub const Role = enum { badge, description, code };
@@ -45,14 +47,15 @@ fn box(source: Source, area: Rect) Error!Item {
     };
 }
 
-fn outerBlock(source: Source, area_width: u32, measure: Measure) Error!u32 {
-    const m = source.margins;
-    const inline_edges = try plus(m.start, m.end);
-    if (inline_edges >= area_width) return error.UnprovedTrack;
-    const h = measure.at(measure.ctx, source, area_width - inline_edges) orelse return error.MissingMeasurement;
-    if (h == 0) return error.MissingMeasurement;
-    return plus(h, try plus(m.before, m.after));
-}
+const Callback = struct {
+    source: []const Source,
+    inner: Measure,
+
+    fn at(ctx: *const anyopaque, i: usize, inline_offer: u32) ?u32 {
+        const self: *const Callback = @ptrCast(@alignCast(ctx));
+        return self.inner.at(self.inner.ctx, self.source[i], inline_offer);
+    }
+};
 
 pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item) Error!Result {
     if (members.len == 0 or members.len > max_items or output.len < members.len) return error.Capacity;
@@ -85,41 +88,39 @@ pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item
             else => unreachable,
         }
     }
-    // The checked source roster observes either the two and three-track
-    // spans, or one complete five-track span. No item can observe an
-    // internal flex-track edge within these groups.
     const sets: []const u8 = if (g.mode == .adjacent) &.{ 2, 3 } else &.{5};
-    var columns: [3]grid_tracks.Slice = undefined;
-    _ = grid_tracks.sizeMeasuredLeadingAutoEqualFlex(
-        g.inline_size,
-        g.column_gap,
-        intrinsic,
-        sets,
-        &columns,
-    ) catch return error.UnprovedTrack;
-    const auto = columns[0].size;
-    const start_description = columns[1].offset;
-    const desc = columns[1].size;
-    const start_code = if (g.mode == .adjacent) columns[2].offset else 0;
-    const code = if (g.mode == .adjacent) columns[2].size else g.inline_size;
-    if (try plus(start_code, code) != g.inline_size or try plus(start_description, desc) > g.inline_size)
-        return error.UnprovedTrack;
-
-    var y: u32 = 0;
-    var staged: [max_items]Item = undefined;
-    var i: usize = 0;
-    while (i < members.len) : (i += 3) {
-        const badge_height = try outerBlock(members[i], auto, measure);
-        const desc_height = try outerBlock(members[i + 1], desc, measure);
-        const code_height = try outerBlock(members[i + 2], code, measure);
-        const row = @max(badge_height, desc_height, if (g.mode == .adjacent) code_height else 0);
-        staged[i] = try box(members[i], .{ .x = 0, .y = y, .width = auto, .height = row });
-        staged[i + 1] = try box(members[i + 1], .{ .x = start_description, .y = y, .width = desc, .height = row });
-        staged[i + 2] = try box(members[i + 2], .{ .x = start_code, .y = if (g.mode == .adjacent) y else try plus(y, row), .width = code, .height = if (g.mode == .adjacent) row else code_height });
-        y = try plus(y, row);
-        if (g.mode == .full_tail) y = try plus(y, code_height);
-        if (i + 3 < members.len) y = try plus(y, g.row_gap);
+    var authored: [max_items]grouped.Item = undefined;
+    for (members, authored[0..members.len]) |source, *out| {
+        const lines: grid_tracks.AuthoredLines = switch (source.authored) {
+            .auto => .{},
+            .span => |n| .{ .column_start = .{ .span = n }, .column_end = .{ .span = n } },
+            .full => .{ .column_start = .{ .positive = 1 }, .column_end = .{ .from_end = 1 } },
+        };
+        out.* = .{
+            .lines = lines,
+            .margin_inline = try plus(source.margins.start, source.margins.end),
+            .margin_block = try plus(source.margins.before, source.margins.after),
+        };
     }
+    const cb: Callback = .{ .source = members, .inner = measure };
+    var areas: [max_items]grid_tracks.Rect = undefined;
+    const result = grouped.format(g.inline_size, g.column_gap, g.row_gap, intrinsic, sets, authored[0..members.len], .{
+        .ctx = &cb,
+        .at = Callback.at,
+    }, &areas) catch |err| return switch (err) {
+        error.MissingMeasurement => error.MissingMeasurement,
+        error.ExtentLimit => error.GeometryOverflow,
+        error.Capacity => error.Capacity,
+        else => error.UnprovedTrack,
+    };
+    if (result.height > max) return error.GeometryOverflow;
+    var staged: [max_items]Item = undefined;
+    for (members, areas[0..members.len], staged[0..members.len]) |source, area, *out| out.* = try box(source, .{
+        .x = area.x,
+        .y = area.y,
+        .width = area.width,
+        .height = area.height,
+    });
     @memcpy(output[0..members.len], staged[0..members.len]);
-    return .{ .auto_track = auto, .block_size = y };
+    return .{ .auto_track = result.first_track_width, .block_size = result.height };
 }

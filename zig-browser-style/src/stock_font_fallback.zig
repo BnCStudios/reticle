@@ -156,6 +156,16 @@ pub const StockFaces = struct {
         return .inter_regular;
     }
 
+    /// Explicit positive and negative feature requests may use the existing
+    /// default shaper only if none of those tags occurs in the selected face.
+    /// The actual request, archive binding and regular face are coupled here.
+    pub fn positionVercelProvedAbsent(self: *const StockFaces, stack: anytype, weight: u16, archive: *const ArchiveFaces, px: u16, text: []const u8, tags: []const [4]u8, output: []Slot) !u32 {
+        if (self.profile != .vercel or !archive.finished()) return error.UnsupportedStockFontStyle;
+        const id = selectVercel(stack, weight, archive.binding) orelse return error.UnsupportedStockFontStyle;
+        try identity.verifyFeaturesAbsent(self.face(id).sfnt, tags);
+        return self.position(id, px, text, output);
+    }
+
     /// Default-feature English, no tracking or font synthesis, one run.
     /// This is data for layout and outline paint, not inferred browser CSS
     /// effects. Candidate glyph runs are held if any substitution is needed.

@@ -468,3 +468,22 @@ fn defaultLatin(layout_table: []const u8) Error![]const u8 {
     }
     return error.UnsupportedIdentityTable;
 }
+
+/// Proof on an already digest-pinned static face. Reject a matching record
+/// even in an inactive language system; no inference from glyph examples.
+pub fn verifyFeaturesAbsent(font: []const u8, tags: []const [4]u8) Error!void {
+    if (tags.len == 0 or tags.len > 8) return error.UnsupportedIdentityTable;
+    for ([_][]const u8{ "GSUB", "GPOS" }) |key| {
+        const data = try table(font, key);
+        switch (try big(data, 0)) {
+            0x00010000 => {},
+            0x00010001 => if (try big(data, 10) != 0) return error.UnsupportedIdentityTable,
+            else => return error.UnsupportedIdentityTable,
+        }
+        const features = try off(data, 6);
+        for (0..try len(features, 0, 6)) |i| {
+            const active = try tag(features, 2 + 6 * i);
+            for (tags) |request| if (eq(active, &request)) return error.SubstitutionNeeded;
+        }
+    }
+}

@@ -368,6 +368,7 @@ pub const FontSet = struct {
     /// Text is validated before touching caller output; no shaping, kerning,
     /// font substitution, synthesis, normalization, or fallback to .notdef.
     pub fn resolveLatinRun(self: *const FontSet, req: intake.FontRequest, out: []LatinPlacement) LatinResolution {
+        if (req.features.hasReference()) return .unsupported_face;
         if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96)
             return .unsupported_face;
         if (self.captured != null) return .unsupported_face;
@@ -885,6 +886,7 @@ pub const FontSet = struct {
     }
 
     fn positionStockNbsp(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        if (req.features.hasReference()) return null;
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         const id = self.selectStock(req) orelse return null;
         if (output.len > stock_fallback.limit or req.ligatures != .normal) return null;
@@ -957,7 +959,13 @@ pub const FontSet = struct {
         var ids: [stock_fallback.limit]u16 = undefined;
         var tags: [7][4]u8 = undefined;
         const enabled = req.features.write(&tags);
-        switch (req.ligatures) {
+        if (req.features.hasReference()) {
+            if (req.features.mask != 0 or req.features.tabular_explicitly_disabled or req.features.reference.reserved != 0 or
+                req.ligatures != .normal or req.letter_spacing_px != 0) return null;
+            var mentioned: [3][4]u8 = undefined;
+            _ = self.stock.?.host.positionVercelProvedAbsent(&(req.family orelse return null), @intFromFloat(req.weight), &self.stock.?.source, @intFromFloat(req.font_px), req.text, req.features.reference.writeMentioned(&mentioned), slots[0..output.len]) catch return null;
+            @memset(ids[0..output.len], 0);
+        } else switch (req.ligatures) {
             .normal => _ = self.stock.?.host.positionWithTracking(id, @intFromFloat(req.font_px), req.text, enabled, req.letter_spacing_px, slots[0..output.len], ids[0..output.len]) catch return null,
             .none => {
                 if (req.letter_spacing_px != 0 or req.features.tabular_explicitly_disabled) return null;

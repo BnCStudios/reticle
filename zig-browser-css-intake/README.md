@@ -14,6 +14,21 @@ zig build
 printf '%s\n' '<style>@media screen and (min-width:640px){.panel > button{color:#102030!important;padding:3px 8px}}</style><section class=panel><button style="color:#405060">Keep</button></section>' | ./zig-out/bin/zig-css-intake snapshot
 ```
 
+For stylesheet changes, the following checks run without DOM, layout or CLI
+builds. Their tests also run through the normal intake audit.
+
+- `zig build test-stylesheet-source`: `src/stylesheet_source.zig` owns linked
+  byte limits, response checking, and ordered conditional imports. Its ledger
+  is per document, not per callback.
+- `zig build test-declaration-support`: `src/declaration_support.zig` owns
+  the runtime-specific declaration evidence used for both feature queries
+  and conditional imports. It does not grant rendering support.
+- `zig build test-style-projection`: `src/fixed_style_projection.zig` owns
+  fixed-frame declaration scanning and offset-preserving projection on scratch.
+
+`src/intake.zig` still authorizes resources and frame-specific projections,
+walks the document, records the receipt and publishes the completed frame.
+
 Use `build(allocator, source, options: layout.Options, out: *Frame) !void`
 in `src/intake.zig`. Import with module names `dom`, `cascade`, and
 `layout`. Current errors leave the previous frame untouched. The frame owns

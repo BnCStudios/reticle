@@ -40,9 +40,10 @@ fn run(init: std.process.Init) !void {
     const detailed = chrome_document or fragment or std.mem.eql(u8, args[1], "snapshot-dom");
     const scripting_enabled = std.mem.eql(u8, args[1], "snapshot-parse-scripting-enabled");
     const execute_writes = std.mem.eql(u8, args[1], "snapshot-parser-writes");
+    const locate_writes = std.mem.eql(u8, args[1], "snapshot-parser-write-origins");
     const execute_dom = std.mem.eql(u8, args[1], "snapshot-parser-dom");
     const observe_document = execute_dom or execute_writes or scripting_enabled or std.mem.eql(u8, args[1], "snapshot-parse-inert");
-    if (!strict and !detailed and !observe_document and !std.mem.eql(u8, args[1], "snapshot")) return error.ExpectedSnapshot;
+    if (!strict and !detailed and !observe_document and !locate_writes and !std.mem.eql(u8, args[1], "snapshot")) return error.ExpectedSnapshot;
     const allocator = init.arena.allocator();
     var in_buffer: [4096]u8 = undefined;
     var in = std.Io.File.stdin().reader(init.io, &in_buffer);
@@ -54,6 +55,15 @@ fn run(init: std.process.Init) !void {
     var out_buffer: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(init.io, &out_buffer);
     const out = &stdout.interface;
+    if (locate_writes) {
+        const rows = parser_writes.locate(allocator, bytes, limits) catch |err| {
+            if (err == error.OutOfMemory) return err;
+            return writeParseError(init.io, false, err);
+        };
+        try std.json.Stringify.value(.{ .schema = 1, .located = rows }, .{}, out);
+        try out.writeByte('\n');
+        return out.flush();
+    }
     if (observe_document) {
         const scripting: browser.ParserScripting = if (scripting_enabled) .enabled else .disabled;
         const observed = (if (execute_writes)

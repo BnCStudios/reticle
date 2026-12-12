@@ -455,6 +455,19 @@ pub fn build(b: *std.Build) void {
     parent_trace.has_side_effects = true;
     b.step("trace-owned-parent-journey", "Compare one explicit same-roster relative link against Chromium").dependOn(&b.addInstallFileWithDir(parent_report, .prefix, "upstream/owned-parent-journey.json").step);
 
+    const click_trace = b.addSystemCommand(&.{ python, "-B" });
+    click_trace.addFileArg(b.path(integrated_dir ++ "owned_click_phases.py"));
+    click_trace.addArg("--native");
+    click_trace.addFileArg(.{ .cwd_relative = styled_candidate });
+    click_trace.addArg("--chromium");
+    click_trace.addFileArg(.{ .cwd_relative = browser });
+    click_trace.addArg("--font-regular");
+    click_trace.addFileArg(.{ .cwd_relative = regular_face });
+    click_trace.addArg("--output");
+    const click_report = click_trace.addOutputFileArg("owned-click-phases.json");
+    click_trace.has_side_effects = true;
+    b.step("trace-owned-click-phases", "Compare trusted link capture, target and bubble phases against Chromium").dependOn(&b.addInstallFileWithDir(click_report, .prefix, "upstream/owned-click-phases.json").step);
+
     const trusted_font_gate = b.addSystemCommand(&.{ python, "-B" });
     trusted_font_gate.addFileArg(b.path("../zig-browser-compliance-v5/standards/upstream-v40/font_binding_checks.py"));
     trusted_font_gate.addArg("--native");

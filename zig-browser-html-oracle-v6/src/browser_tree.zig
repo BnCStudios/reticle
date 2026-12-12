@@ -17,6 +17,7 @@ fn inhibitsFrameset(bytes: []const u8, policy: TextPolicy) bool {
 }
 
 const token = @import("tokenizer.zig");
+const parser_input = @import("parser_input.zig");
 pub const character_refs = @import("text_refs.zig");
 const refs = character_refs;
 pub const byte_input = @import("html_bytes.zig");
@@ -277,6 +278,46 @@ pub fn observeDocumentWithParserWrites(allocator: Allocator, source: []const u8,
     var b = try buildDocumentWithScripts(allocator, source, limits, true, true, true, .enabled, .{ .writes = writer });
     defer b.deinit();
     return observeBuiltDocument(allocator, &b);
+}
+
+pub const ParserWriteSpan = parser_input.Source;
+pub const LocatedAttribute = struct {
+    name: ?ParserWriteSpan,
+    value: ?ParserWriteSpan,
+};
+pub const LocatedRow = struct {
+    row: DomRow,
+    start_tag: ?ParserWriteSpan,
+    attributes: []const LocatedAttribute,
+};
+
+/// Project the existing executing parser with token ownership. The original
+/// document bytes and parser-written chunks have disjoint coordinate spaces.
+/// Ownership identifies raw source, not navigation authority or live values.
+pub fn locateDocumentWithParserWrites(allocator: Allocator, source: []const u8, limits: Limits, writer: ParserScriptWriter) ![]LocatedRow {
+    var b = try buildDocumentWithScripts(allocator, source, limits, true, false, false, .enabled, .{ .writes = writer });
+    defer b.deinit();
+    var rows: std.ArrayList(DomRow) = .empty;
+    defer rows.deinit(allocator);
+    try b.flattenDom(b.html, null, &rows, 0, true);
+    const located = try allocator.alloc(LocatedRow, rows.items.len);
+    errdefer allocator.free(located);
+    var built: usize = 0;
+    errdefer for (located[0..built]) |row| allocator.free(row.attributes);
+    for (rows.items, located) |row, *out| {
+        const attrs = try allocator.alloc(LocatedAttribute, row.attributes.len);
+        for (attrs, row.attributes) |*attr, raw| attr.* = .{
+            .name = b.parser_input.locate(raw.name_span),
+            .value = if (raw.value_span) |span| b.parser_input.locate(span) else null,
+        };
+        out.* = .{
+            .row = row,
+            .start_tag = if (row.start_tag) |span| b.parser_input.locate(span) else null,
+            .attributes = attrs,
+        };
+        built += 1;
+    }
+    return located;
 }
 
 /// Trusted native adapter seam for an offline JS host. The scoped view
@@ -574,7 +615,7 @@ fn buildDocumentWithScripts(allocator: Allocator, source: []const u8, limits: Li
 fn buildDocumentWithPolicy(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting, writer: ?ScriptMode, policy: TextPolicy) !Builder {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
-    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting, .has_script_writer = writer != null, .text_policy = policy };
+    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting, .has_script_writer = writer != null, .parser_input = .{ .current_len = source.len }, .text_policy = policy };
     errdefer b.deinit();
     b.html = try b.insert(null, null, .element, "html", .html);
     b.document_root = b.html;
@@ -631,7 +672,7 @@ const Builder = struct {
     attribute_tokens: usize = 0,
     has_script_writer: bool = false,
     parser_scripts_run: usize = 0,
-    parser_inserted_bytes: usize = 0,
+    parser_input: parser_input.Input = .{ .current_len = 0 },
     parser_mutations: u8 = 0,
     parser_mutation_bytes: usize = 0,
 
@@ -660,27 +701,17 @@ const Builder = struct {
             .inert_data => return,
             .classic_inline => {},
         }
-        if (self.parser_scripts_run == 8) return error.ParserScriptLimit;
+        if (self.parser_scripts_run == parser_input.max_scripts) return error.ParserScriptLimit;
         self.parser_scripts_run += 1;
         const inserted = switch (execution) {
             .tree => |executor| return executor.run(executor.ctx, source, .{ .builder = self }),
             .writes => |writer| try writer.run(writer.ctx, source),
         };
-        if (inserted.len == 0) return;
-        if (inserted.len > @as(usize, 16 * 1024) - self.parser_inserted_bytes or
-            inserted.len > self.limits.bytes - self.scanner.source.len) return error.InputTooLarge;
-        if (!std.unicode.utf8ValidateSlice(inserted)) return error.InvalidUtf8;
-        self.parser_inserted_bytes += inserted.len;
-        const pos = self.scanner.pos;
-        const old_source = self.scanner.source;
-        const expanded = try self.a.alloc(u8, old_source.len + inserted.len);
-        @memcpy(expanded[0..pos], old_source[0..pos]);
-        @memcpy(expanded[pos..][0..inserted.len], inserted);
-        @memcpy(expanded[pos + inserted.len ..], old_source[pos..]);
-        self.scanner.source = expanded;
+        self.scanner.source = try self.parser_input.splice(self.a, self.scanner.source, self.scanner.pos, inserted, self.limits.bytes);
     }
 
     fn deinit(self: *Builder) void {
+        self.parser_input.deinit(self.a);
         self.nodes.deinit(self.a);
         self.open.deinit(self.a);
         self.active.deinit(self.a);
@@ -1049,6 +1080,11 @@ const Builder = struct {
         }
         if (self.currentNs() == .html) {
             if (self.virtualTemplate()) |at| {
+                // A template mode is suspended while consuming the actual
+                // text element. Do not apply its initial end-tag rejection
+                // to the tokenizer-confirmed close of an inert script/title.
+                if (t.closes_text_state and at + 1 < self.open.items.len and eq(t.value, self.kind(self.current())))
+                    return self.end(t.value);
                 const mode = self.nodes.items[self.open.items[at]].template_mode;
                 if (mode == .initial and t.kind == .end_tag and !eq(t.value, "template")) return;
                 if (mode == .column) {

@@ -3,6 +3,9 @@
 //! document and effects; this module only retains same-realm listeners.
 const std = @import("std");
 const vm = @import("vm.zig");
+const event = @import("owned_event_route.zig");
+pub const Route = event.Route;
+pub const Target = event.Target;
 
 pub const Properties = struct {
     // The ParserDom context owns node identities and staged writes.
@@ -14,16 +17,16 @@ pub const Properties = struct {
 };
 
 pub const Listeners = struct {
-    const Entry = struct { target: u16, callback: vm.CallableRef };
+    const Entry = struct { target: Target, callback: vm.CallableRef, capture: bool };
     entries: [16]Entry = undefined,
     count: usize = 0,
 
-    pub fn add(self: *Listeners, target: u16, callback: vm.CallableRef) vm.Error!void {
+    pub fn add(self: *Listeners, target: Target, callback: vm.CallableRef, capture: bool) vm.Error!void {
         for (self.entries[0..self.count]) |entry| {
-            if (entry.target == target and std.meta.eql(entry.callback, callback)) return;
+            if (std.meta.eql(entry.target, target) and std.meta.eql(entry.callback, callback) and entry.capture == capture) return;
         }
         if (self.count == self.entries.len) return error.CallableLimit;
-        self.entries[self.count] = .{ .target = target, .callback = callback };
+        self.entries[self.count] = .{ .target = target, .callback = callback, .capture = capture };
         self.count += 1;
     }
 };
@@ -63,22 +66,43 @@ pub fn Realm(comptime Engine: type) type {
         }
 
         /// Only the owner of a validated activation may call this.
-        /// The event argument, cancellation and propagation are not modeled.
+        /// Event objects, cancellation and explicit propagation controls are
+        /// not modeled; only phase ordering for admitted zero-arg callbacks.
         /// A failed turn invalidates the realm. Effects are staged by the host;
         /// it must discard failed writes, never publish a partial document.
         pub fn dispatchClick(self: *Self, target: u16) vm.Error!usize {
-            if (self.status != .ready) return error.HostRejected;
+            var route: Route = .{};
+            route.add(.{ .element = target }) catch unreachable;
+            return self.dispatchClickRoute(&route);
+        }
+
+        pub fn dispatchClickRoute(self: *Self, route: *const Route) vm.Error!usize {
+            if (self.status != .ready or !route.valid()) return error.HostRejected;
             self.status = .busy;
             errdefer self.status = .failed;
             var invoked: usize = 0;
-            // DOM dispatch clones the listener list, so new registrations
-            // cannot participate in this at-target invocation.
-            for (self.listeners.entries[0..self.listeners.count]) |entry| {
-                if (entry.target != target) continue;
+            // Clone each invocation's list length separately, as DOM dispatch
+            // does before each target/phase. A newly added listener cannot
+            // join this invocation but may run in a later phase or target.
+            var i = route.count;
+            while (i > 0) {
+                i -= 1;
+                invoked += try self.invokePhase(route.slice()[i], true);
+            }
+            for (route.slice()) |target| invoked += try self.invokePhase(target, false);
+            self.status = .ready;
+            return invoked;
+        }
+
+        fn invokePhase(self: *Self, target: Target, capture: bool) vm.Error!usize {
+            const limit = self.listeners.count;
+            var invoked: usize = 0;
+            for (0..limit) |i| {
+                const entry = self.listeners.entries[i];
+                if (entry.capture != capture or !std.meta.eql(entry.target, target)) continue;
                 try self.engine.invoke(entry.callback, target);
                 invoked += 1;
             }
-            self.status = .ready;
             return invoked;
         }
     };
@@ -203,7 +227,7 @@ test "owned DOM rejects unmodeled events and poisons a failed listener turn" {
     for ([_][]const u8{
         prefix ++ "e.addEventListener('click', event=>event.preventDefault());",
         prefix ++ "e.addEventListener('focus', ()=>{});",
-        prefix ++ "e.addEventListener('click', ()=>{}, true);",
+        prefix ++ "e.addEventListener('click', ()=>{}, {capture:true});",
         prefix ++ "e.addEventListener('click', e.getAttribute);",
         prefix ++ "e.href;",
     }) |source| try std.testing.expectError(error.HostRejected, owner.start(source));
