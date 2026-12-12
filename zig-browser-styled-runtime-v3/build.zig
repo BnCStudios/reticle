@@ -243,6 +243,28 @@ pub fn build(b: *std.Build) void {
         const item = b.addTest(.{ .root_module = scope[0], .filters = scope[1], .use_llvm = test_backend, .use_lld = test_backend });
         temporal_reset.dependOn(&b.addRunArtifact(item).step);
     }
+    const button_css_certifier = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/certified.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "dom", "layout" }) |dep|
+        button_css_certifier.addImport(dep, intake.import_table.get(dep).?);
+    const author_button_surface = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/author_button_surface.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    author_button_surface.addImport("cascade", intake.import_table.get("cascade").?);
+    const button_ownership = b.step("test-button-where-author-surface", "Check specific ordinary type matching and separate actual author surface");
+    inline for (.{
+        .{ intake.import_table.get("cascade").?, "ordinary button type where retains both arms" },
+        .{ button_css_certifier, "ordinary button type where retains the mixed authored selector" },
+        .{ author_button_surface, "explicit author transparent button keeps computed appearance" },
+    }) |scope| {
+        const item = b.addTest(.{ .root_module = scope[0], .filters = &.{scope[1]}, .use_llvm = test_backend, .use_lld = test_backend });
+        button_ownership.dependOn(&b.addRunArtifact(item).step);
+    }
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,

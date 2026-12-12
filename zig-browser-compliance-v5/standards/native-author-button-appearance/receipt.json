@@ -1,0 +1,32 @@
+{
+  "parent": "a99f2fbf18c2b28d33ec2ee06e723f47a632340b",
+  "parent_tree": "4ad36fe78b9e0bd88982381e1074645cab6819e7",
+  "renderer_sha256": "a4361aa68d59c175cee89ef227c9cb46d2037b450970714bba2ff0abbef54028",
+  "source_manifest_sha256": "9945fe34479c8fd1d2e02a3377703f94869c481da0e1f6ca8d05b3251a29752a",
+  "compiler_receipt_sha256": "4c0283ba8f25a01f68e08437ea982c536076b3bfb2bd339a2e49a448d9fa01fe",
+  "scope": "Preserve both selector branches, zero :where specificity, and authored appearance without native paint on unsupported roles. Only proven ordinary fresh, empty enabled nonform author surface grants its existing action/paint.",
+  "authored_native_controls": 3,
+  "authored_loopback_cases": 25,
+  "retained_original_temporal_declarations": 13,
+  "standards_new_credit": 0,
+  "hard_and_soft_stack_bytes": [
+    8388608,
+    8388608
+  ],
+  "strict_runtime": 17,
+  "default_css_retained": 2067,
+  "ordinary_math_wpt_retained": 5,
+  "true_originals_with_frames": [
+    2,
+    10
+  ],
+  "unchanged_vercel": {
+    "normalized_rule": 53,
+    "normalized_byte": 10814,
+    "first_unsupported": "::-webkit-inner-spin-button { height: auto }",
+    "reason": "UnsupportedSelector",
+    "native_bytes": 0,
+    "known_requests": 4,
+    "negative_controls": 5
+  }
+}

@@ -1,0 +1,464 @@
+{
+  "scope": "Actual loopback installed authored files only; never activate a file picker or upload. Actual rule 51 CSS type selector and independent authored surface vs unproved native controls.",
+  "elf": "a4361aa68d59c175cee89ef227c9cb46d2037b450970714bba2ff0abbef54028",
+  "mode": "candidate",
+  "cases": {
+    "normal-reference": {
+      "name": "normal-reference",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "45389669c312f7da178e3665befdff772bd5147f2ae1f1d4139907815ea75219",
+      "css_sha256": "f4dddb9c0f2e6de96d4ca62013b98d64d444510ac5ed079e7a171853eee9073d",
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1599,
+      "stdout_sha256": "cb565be1d1d2436c287563649058bbcbd6875751302c3a4a9e422784338b7b46",
+      "drawables": {
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 100\" width=\"140\" height=\"100\">\n<defs>\n  <filter id=\"b-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n  <filter id=\"b-glow\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\"><feGaussianBlur stdDeviation=\"18\"/></filter>\n</defs>\n<rect width=\"140\" height=\"100\" fill=\"#ffffff\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"140.0\" height=\"30.0\" rx=\"0.0\" fill=\"#ffffff\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"25.0\" height=\"20.0\" rx=\"0.0\" fill=\"#008000\" fill-opacity=\"1.00\"/>\n</svg>\n",
+        "actions": [],
+        "viewport": {
+          "width": 140,
+          "height": 100
+        }
+      },
+      "green_ink": true
+    },
+    "ordinary-only": {
+      "name": "ordinary-only",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "45389669c312f7da178e3665befdff772bd5147f2ae1f1d4139907815ea75219",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1636,
+      "stdout_sha256": "2420cd80776f1cc8d3e1def30e0f07a7c8de105e9b32bd3636133c930b6b2140",
+      "drawables": {
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 100\" width=\"140\" height=\"100\">\n<defs>\n  <filter id=\"b-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n  <filter id=\"b-glow\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\"><feGaussianBlur stdDeviation=\"18\"/></filter>\n</defs>\n<rect width=\"140\" height=\"100\" fill=\"#ffffff\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"140.0\" height=\"30.0\" rx=\"0.0\" fill=\"#ffffff\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"25.0\" height=\"20.0\" rx=\"0.0\" fill=\"#008000\" fill-opacity=\"1.00\"/>\n</svg>\n",
+        "actions": [],
+        "viewport": {
+          "width": 140,
+          "height": 100
+        }
+      },
+      "green_ink": true
+    },
+    "existing-authored-reference": {
+      "name": "existing-authored-reference",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "41e8b9a373a0554e39a244c2b062343ad1d25641c5b8a3087cf4f623b3b2b30e",
+      "css_sha256": "f35f2907111654c618a0729d82d7d52b6728b06783a0e508a989490559e6e67b",
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1637,
+      "stdout_sha256": "e7bf1c70fc16125f658820fcf20eb9b20f55b58af80999ba4634bda3c91e72d8",
+      "drawables": {
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 100\" width=\"140\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"140\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"140\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<rect x=\"0.000\" y=\"0.000\" width=\"140.000\" height=\"54.000\" fill=\"#ffffff\"/>\n<rect x=\"0.000\" y=\"0.000\" width=\"25.000\" height=\"20.000\" fill=\"#008000\"/>\n<rect x=\"0.000\" y=\"30.000\" width=\"32.000\" height=\"24.000\" fill=\"#000000\" fill-opacity=\"0.00000000\"/>\n</g></svg>\n",
+        "actions": [
+          {
+            "id": 7,
+            "name": "",
+            "rect": {
+              "x": 0,
+              "y": 30,
+              "width": 32,
+              "height": 24
+            }
+          }
+        ],
+        "viewport": {
+          "width": 140,
+          "height": 100
+        }
+      },
+      "green_ink": true
+    },
+    "button-authored-explicit": {
+      "name": "button-authored-explicit",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "41e8b9a373a0554e39a244c2b062343ad1d25641c5b8a3087cf4f623b3b2b30e",
+      "css_sha256": "cf697e32982754b20e432873c1824d245b76a2bbcedecb983a99c5b9def8449d",
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1637,
+      "stdout_sha256": "c01116d365e885424b564156c0acf6be57a33240478a9088b7c4fbec39d3faa6",
+      "drawables": {
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 100\" width=\"140\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"140\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"140\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<rect x=\"0.000\" y=\"0.000\" width=\"140.000\" height=\"54.000\" fill=\"#ffffff\"/>\n<rect x=\"0.000\" y=\"0.000\" width=\"25.000\" height=\"20.000\" fill=\"#008000\"/>\n<rect x=\"0.000\" y=\"30.000\" width=\"32.000\" height=\"24.000\" fill=\"#000000\" fill-opacity=\"0.00000000\"/>\n</g></svg>\n",
+        "actions": [
+          {
+            "id": 7,
+            "name": "",
+            "rect": {
+              "x": 0,
+              "y": 30,
+              "width": 32,
+              "height": 24
+            }
+          }
+        ],
+        "viewport": {
+          "width": 140,
+          "height": 100
+        }
+      },
+      "green_ink": true
+    },
+    "radio-before-existing": {
+      "name": "radio-before-existing",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "321c22ff4c4a4ecf89399d1276504715c1fffcadc6dfbd59bfb67950d8b725eb",
+      "css_sha256": "da1c18c35aafe9fdee7762604c2dd5629aa8d87560ebf718e4eab204f9767de9",
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1637,
+      "stdout_sha256": "c5f1fb11bf306acf5568360f36ed3b9575babeb6dad9318ecef6d7a5215e7695",
+      "drawables": {
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 100\" width=\"140\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"140\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"140\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<rect x=\"0.000\" y=\"0.000\" width=\"140.000\" height=\"54.000\" fill=\"#ffffff\"/>\n<rect x=\"0.000\" y=\"0.000\" width=\"25.000\" height=\"20.000\" fill=\"#008000\"/>\n<rect x=\"0.000\" y=\"30.000\" width=\"32.000\" height=\"24.000\" fill=\"#000000\" fill-opacity=\"0.00000000\"/>\n</g></svg>\n",
+        "actions": [
+          {
+            "id": 8,
+            "name": "",
+            "rect": {
+              "x": 0,
+              "y": 30,
+              "width": 32,
+              "height": 24
+            }
+          }
+        ],
+        "viewport": {
+          "width": 140,
+          "height": 100
+        }
+      },
+      "green_ink": true
+    },
+    "radio-before-button": {
+      "name": "radio-before-button",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "321c22ff4c4a4ecf89399d1276504715c1fffcadc6dfbd59bfb67950d8b725eb",
+      "css_sha256": "6f81b375c38e6d532bbdbae7efc2d86d9b617621907429e481e58aa907a9a47b",
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1637,
+      "stdout_sha256": "c5ff715f58b40a776e1600c71e3cd7085b487e1a03aad7d55d79bf3361b63af7",
+      "drawables": {
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 100\" width=\"140\" height=\"100\">\n<defs><clipPath id=\"viewport\"><rect width=\"140\" height=\"100\"/></clipPath>\n</defs>\n<rect width=\"140\" height=\"100\" fill=\"#ffffff\"/>\n<g clip-path=\"url(#viewport)\">\n<rect x=\"0.000\" y=\"0.000\" width=\"140.000\" height=\"54.000\" fill=\"#ffffff\"/>\n<rect x=\"0.000\" y=\"0.000\" width=\"25.000\" height=\"20.000\" fill=\"#008000\"/>\n<rect x=\"0.000\" y=\"30.000\" width=\"32.000\" height=\"24.000\" fill=\"#000000\" fill-opacity=\"0.00000000\"/>\n</g></svg>\n",
+        "actions": [
+          {
+            "id": 8,
+            "name": "",
+            "rect": {
+              "x": 0,
+              "y": 30,
+              "width": 32,
+              "height": 24
+            }
+          }
+        ],
+        "viewport": {
+          "width": 140,
+          "height": 100
+        }
+      },
+      "green_ink": true
+    },
+    "no-box-proof": {
+      "name": "no-box-proof",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "1d0c91a9b92c80d50fd71cccef0518c017d2579317fea9eaf5819381f7aee4ea",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "no-border-proof": {
+      "name": "no-border-proof",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "1d0c91a9b92c80d50fd71cccef0518c017d2579317fea9eaf5819381f7aee4ea",
+      "css_sha256": "5c6b096206291cfa5e6afb17e151e6008afb89f014159db3c7310d2cee755314",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "button-autofocus": {
+      "name": "button-autofocus",
+      "requests": [
+        "/"
+      ],
+      "source_sha256": "957262d192df042068365ff73b07af5d3bf23a532af170c51143ed5465757d24",
+      "css_sha256": "8d6f17ed29e61b14479024a2699cd75c3e0d73bc06e813d6a04a125dee5b5364",
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovedLinkedContainer\nzig-styled-browser: UnprovedLinkedContainer\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "disabled-active-text": {
+      "name": "disabled-active-text",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "acda8c50da07ff7293742c9eaaf8de0f1080afc38648720a8ae73069d605e399",
+      "css_sha256": "8d6f17ed29e61b14479024a2699cd75c3e0d73bc06e813d6a04a125dee5b5364",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "submit-active-text": {
+      "name": "submit-active-text",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "20e164344dd450305b0375f843b245c70d1adb930462a4897e589a3e4c656ae1",
+      "css_sha256": "8d6f17ed29e61b14479024a2699cd75c3e0d73bc06e813d6a04a125dee5b5364",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "reset-active-text": {
+      "name": "reset-active-text",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "b5ad1db0a31e654c18fb8dc264bb3959b6c4bb98a0593b3896570ae6ca33edff",
+      "css_sha256": "8d6f17ed29e61b14479024a2699cd75c3e0d73bc06e813d6a04a125dee5b5364",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "input-submit-live": {
+      "name": "input-submit-live",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "595c2c77f666c3cdeeb79835222b8da4865964b91ebf97a09745b680278fb112",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "input-reset-live": {
+      "name": "input-reset-live",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "02286bd6fcdb0023773aa65eae7e4e49613534024ea33fa4eb3671ccf68f9e6b",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "input-button-live": {
+      "name": "input-button-live",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "a5165005210a2e248fa459f0fa79fe45e84583436e0e712a2c9a97062f367333",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "input-encoded-live": {
+      "name": "input-encoded-live",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "d673370704db16f29ef2b37be4f3bde7b98bcf3d381530717fe9e18026e7ce06",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedSelector\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSelector\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "foreign-html-integration": {
+      "name": "foreign-html-integration",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "97e5a46e9387bd347d4b0650116f1b1905451f76b1299c68486a292748d22d43",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedInlineSvg\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedInlineSvg\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "foreign-name-not-html-control": {
+      "name": "foreign-name-not-html-control",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "51ef2231a75af55a4fb1591dabeb3bd205e31bb39b5278b12be9183c1246ad38",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission did not certify the frame: UnsupportedInlineSvg\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedInlineSvg\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "declared-submit-overrides": {
+      "name": "declared-submit-overrides",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "215b1dc57522dc98816781423571b834014a8675c9e38bbecf18282fec25d971",
+      "css_sha256": "15f78bfde4545a141d67e372c10863cc53224b821bd8bf3848549c668d989891",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission refused: normalized rule 7, byte 280: UnsupportedSelector\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "roman-precedes-native-inner": {
+      "name": "roman-precedes-native-inner",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "5663b19424cdce20dbfdf3570f212b50d5a482193148f5b77ff1b2db00724cba",
+      "css_sha256": "c4944b69ddcc73506dc09c369ae6369108322d42e91c1fa9bda659a996dd20e7",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission refused: normalized rule 6, byte 245: UnsupportedSelector\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "unrelated-radio": {
+      "name": "unrelated-radio",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "c6f605cdb76b23e8caf049685309cd4ee299e62ff125ff37e8e855e0fa59ccf0",
+      "css_sha256": "c4944b69ddcc73506dc09c369ae6369108322d42e91c1fa9bda659a996dd20e7",
+      "exit": 1,
+      "stderr": "CSS retained ordinary input type :where(): normalized rule 5, byte 166, sha256 4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc; native button surface is separate\nCSS admission refused: normalized rule 6, byte 245: UnsupportedSelector\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "css-mixed-unsupported": {
+      "name": "css-mixed-unsupported",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "c6f605cdb76b23e8caf049685309cd4ee299e62ff125ff37e8e855e0fa59ccf0",
+      "css_sha256": "6bc74301a2acffa58195e508623222a1a7230cb48869f8b48de299a2ae454475",
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 5, byte 166: UnsupportedSelector\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "css-generic-vendor-held": {
+      "name": "css-generic-vendor-held",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "45389669c312f7da178e3665befdff772bd5147f2ae1f1d4139907815ea75219",
+      "css_sha256": "727ebb6a69018e1d637ccc3ae7f3c4ba73adc385b68c264d6f38a81608b4a9e5",
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 5, byte 166: UnsupportedSelector\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "scripted-mutable": {
+      "name": "scripted-mutable",
+      "requests": [],
+      "source_sha256": "d31d97cd72e5bbdb62c91f67c514e2235180df6ee94a461048a17b18adb041cd",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 2,
+      "stderr": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD [--capture-tailwind-stock-italic INTER_ITALIC]] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local | --http-html-bytes] --font-regular FILE [--font-bold FILE] [--owned-passive-default-serif DIGEST_PINNED_FONT_FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    },
+    "refresh-lifetime": {
+      "name": "refresh-lifetime",
+      "requests": [
+        "/",
+        "/a.css"
+      ],
+      "source_sha256": "5a0da96dcbd1a4eccbe78a41dfc041ccac5484c2bf2d3e458c3061313429e1b0",
+      "css_sha256": "69be3d329cce7aec400d8d1aa9fd0bcb9dd4c96c6f2078483d3b84838c96ea29",
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 5, byte 166: UnsupportedSelector\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "drawables": {},
+      "green_ink": false
+    }
+  }
+}

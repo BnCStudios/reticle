@@ -1,0 +1,126 @@
+{
+  "cases": {
+    "appearance-none-control": {
+      "controls": [
+        [
+          "input",
+          "radio",
+          false,
+          "auto",
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          false
+        ],
+        [
+          "button",
+          "button",
+          true,
+          "none",
+          [
+            0,
+            30,
+            32,
+            24
+          ],
+          true
+        ]
+      ],
+      "css_sha": "da829dda3011449aa9f3992d77bdd706a8099400aea308c5064228bcd4531e6d",
+      "rgb_sha": "187a9ff1f7a5f51ac1b0adb4cd1f434876a7603545b7dc70e0e2ee05fe40c1f0",
+      "source_sha": "6638d755fdabf3b8eeaaf34c4937d8938704679bf765d70d6fdcbc2cdb6b00ae"
+    },
+    "existing": {
+      "controls": [
+        [
+          "input",
+          "radio",
+          false,
+          "auto",
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          false
+        ],
+        [
+          "button",
+          "button",
+          true,
+          "button",
+          [
+            0,
+            30,
+            32,
+            24
+          ],
+          true
+        ]
+      ],
+      "css_sha": "da1c18c35aafe9fdee7762604c2dd5629aa8d87560ebf718e4eab204f9767de9",
+      "rgb_sha": "187a9ff1f7a5f51ac1b0adb4cd1f434876a7603545b7dc70e0e2ee05fe40c1f0",
+      "source_sha": "e64a76550042f6168f1a6f490d02d163e650e11e985bba0b6bf8d9b0cf037217"
+    },
+    "whole-exact-rule": {
+      "controls": [
+        [
+          "input",
+          "radio",
+          false,
+          "auto",
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          false
+        ],
+        [
+          "button",
+          "button",
+          true,
+          "button",
+          [
+            0,
+            30,
+            32,
+            24
+          ],
+          true
+        ]
+      ],
+      "css_sha": "6f81b375c38e6d532bbdbae7efc2d86d9b617621907429e481e58aa907a9a47b",
+      "rgb_sha": "187a9ff1f7a5f51ac1b0adb4cd1f434876a7603545b7dc70e0e2ee05fe40c1f0",
+      "source_sha": "a7dd788bab17cdcef36ee5adee44e394b06f64ac7abb12994d9aae1bf615094f"
+    }
+  },
+  "earlier_class_and_unmatched_text": [
+    [
+      "t",
+      false,
+      "auto"
+    ],
+    [
+      "s",
+      true,
+      "none"
+    ],
+    [
+      "b",
+      true,
+      "none"
+    ],
+    [
+      "p",
+      true,
+      "button"
+    ]
+  ],
+  "scope": "Independent pinned Chromium same author control with actual nonmatching connected radio, physical bounds and hit target; no native parity claim."
+}

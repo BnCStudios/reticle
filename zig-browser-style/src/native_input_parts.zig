@@ -89,15 +89,16 @@ pub const TemporalReset = enum(u4) {
     }
 };
 
-pub const ResetAuthority = struct {
+pub const LinkedSelectorAuthority = struct {
     search_decoration: bool = false,
     temporal_reset: bool = false,
+    ordinary_button_type_where: bool = false,
 
-    pub fn any(self: ResetAuthority) bool {
-        return self.search_decoration or self.temporal_reset;
+    pub fn any(self: LinkedSelectorAuthority) bool {
+        return self.search_decoration or self.temporal_reset or self.ordinary_button_type_where;
     }
 
-    pub fn target(self: ResetAuthority, comptime T: type, selector: []const u8) ?T {
+    pub fn target(self: LinkedSelectorAuthority, comptime T: type, selector: []const u8) ?T {
         if (!std.mem.startsWith(u8, selector, "::")) return null;
         const found = parseTarget(T, selector[2..]) orelse return null;
         if (found == @field(T, "ua_search_decoration") and self.search_decoration) return found;

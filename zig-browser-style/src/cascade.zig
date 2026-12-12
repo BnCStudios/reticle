@@ -918,13 +918,15 @@ const AttrTest = struct {
 };
 const LogicalKind = enum { any, where, not, has };
 const class_escape = @import("css_name_escape.zig");
+const InputTypeCondition = enum { none, ordinary_button, legacy_native };
 const ParsedScope = struct {
     escaped_classes: bool = false,
     allow_selection: bool = false,
     allow_file_selector_button: bool = false,
     allow_native_input_parts: bool = false,
     standalone_dormant_control: ?GeneratedTarget = null,
-    input_type_where: bool = false,
+    allow_ordinary_button_type_where: bool = false,
+    input_type_where: InputTypeCondition = .none,
     proof_allow_hover: bool = false,
     proof_extra_input: ?ArchivedInputState = null,
     depth: u8 = 0,
@@ -943,6 +945,7 @@ const FunctionalArgs = struct {
     relative: bool,
     scope: ParsedScope,
     forgiving: bool = false,
+    authored_button_type_arm: bool = false,
 };
 const Logical = struct { kind: LogicalKind, args: FunctionalArgs };
 const Language = @import("language_range.zig");
@@ -1733,6 +1736,21 @@ pub const Program = struct {
             }
         }
         return if (saw_fill) .owned else .unchanged;
+    }
+
+    pub fn ruleRetainsOrdinaryButtonTypeWhere(self: *const Program, ordinal: usize) bool {
+        if (ordinal >= self.count) return false;
+        const selector_range = self.ruleView()[ordinal].selectors;
+        for (self.selectorView()[selector_range.start..selector_range.end]) |candidate| {
+            if (candidate.generated != null) continue;
+            for (self.partView()[candidate.parts.start..candidate.parts.end]) |part| {
+                for (part.tests[0..part.tests_count]) |term| {
+                    if (term == .logical and term.logical.args.authored_button_type_arm)
+                        return true;
+                }
+            }
+        }
+        return false;
     }
 
     pub fn dormantTemporalResetTarget(self: *const Program, ordinal: usize) ?NativeInputParts.TemporalReset {
@@ -3183,12 +3201,13 @@ fn readFunctionalBranch(s: []const u8, i: *usize, relative: bool, scope: ParsedS
         if (generated != null) return error.UnsupportedSelector;
         skipSpace(s, i);
         const ends = i.* == s.len or s[i.*] == ')' or s[i.*] == ',';
-        if (scope.input_type_where and ends and index == 0 and out.tag == null and out.id == null and
+        if (scope.input_type_where != .none and ends and index == 0 and out.tag == null and out.id == null and
             out.class_count == 0 and out.tests_count == 1 and out.tests[0] == .attr)
         {
             const attr = &out.tests[0].attr;
             attr.native_input_type = attr.operator == .exact and !attr.case_explicit and
-                std.ascii.eqlIgnoreCase(attr.name, "type");
+                std.ascii.eqlIgnoreCase(attr.name, "type") and
+                (scope.input_type_where == .legacy_native or isOrdinaryButtonType(attr.value));
         }
         if (!logicalArgumentSafe(out.*)) return error.UnsupportedSelector;
         if (ends) return storage[0 .. index + 1];
@@ -3308,6 +3327,7 @@ fn provablyInvalidForgivingBranch(raw: []const u8) bool {
 fn parseForgivingBody(s: []const u8, i: *usize, scope: ParsedScope) ParseError!FunctionalArgs {
     const begin = i.*;
     var rank: u32 = 0;
+    var authored_button_type_arm = false;
     for (0..max_logical_args) |_| {
         const branch = try forgivingBranch(s, i.*, scope.escaped_classes);
         if (branch.end == s.len) return error.UnsupportedSelector;
@@ -3318,7 +3338,12 @@ fn parseForgivingBody(s: []const u8, i: *usize, scope: ParsedScope) ParseError!F
             const parts = try readFunctionalBranch(raw, &off, false, scope, &storage);
             if (off != raw.len) return error.UnsupportedSelector;
             var branch_rank: u32 = 0;
-            for (parts) |part| branch_rank += part.rank();
+            for (parts) |part| {
+                branch_rank += part.rank();
+                if (scope.input_type_where == .ordinary_button and part.tests_count == 1 and
+                    part.tests[0] == .attr and part.tests[0].attr.native_input_type)
+                    authored_button_type_arm = true;
+            }
             rank = @max(rank, branch_rank);
         }
         i.* = branch.end + 1;
@@ -3328,12 +3353,19 @@ fn parseForgivingBody(s: []const u8, i: *usize, scope: ParsedScope) ParseError!F
             .relative = false,
             .scope = scope,
             .forgiving = true,
+            .authored_button_type_arm = authored_button_type_arm,
         };
     }
     return error.SelectorLimit;
 }
 
-fn parseLogical(s: []const u8, i: *usize, kind: LogicalKind, scope: ParsedScope, input_type_where: bool) ParseError!Logical {
+fn isOrdinaryButtonType(raw: []const u8) bool {
+    for ([_][]const u8{ "button", "reset", "submit" }) |value|
+        if (std.ascii.eqlIgnoreCase(raw, value)) return true;
+    return false;
+}
+
+fn parseLogical(s: []const u8, i: *usize, kind: LogicalKind, scope: ParsedScope, input_type_where: InputTypeCondition) ParseError!Logical {
     if (i.* >= s.len or s[i.*] != '(') return error.UnsupportedSelector;
     i.* += 1;
     var nested = try scope.enter(kind == .has);
@@ -3414,8 +3446,15 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                 if (out.tests_count == max_tests) return error.SelectorLimit;
                 const logical_kind = keyword(name, LogicalKind, &.{ .{ "is", .any }, .{ "where", .where }, .{ "not", .not }, .{ "has", .has } }) catch null;
                 if (logical_kind) |kind| {
-                    const input_type_where = scope.allow_native_input_parts and kind == .where and
+                    const matching_input_where = kind == .where and
                         (if (out.tag) |tag| std.ascii.eqlIgnoreCase(tag, "input") else false);
+                    const input_type_where: InputTypeCondition = if (matching_input_where and scope.allow_native_input_parts)
+                        .legacy_native
+                    else if (matching_input_where and scope.allow_ordinary_button_type_where and scope.depth == 0 and
+                        out.class_count == 0 and out.id == null and out.tests_count == 0)
+                        .ordinary_button
+                    else
+                        .none;
                     const logic = try parseLogical(s, i, kind, scope, input_type_where);
                     // Preserve the historical single-attribute :not witness for
                     // the separately audited static positive-hover projection.
@@ -3733,7 +3772,7 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
         while (true) {
             if (program.parts_count == program.partView().len or program.parts_count - parts_start == max_selector_parts)
                 return error.SelectorLimit;
-            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.admitsFileButton(), .allow_native_input_parts = profile.nativeInputParts(), .standalone_dormant_control = standalone_control });
+            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.admitsFileButton(), .allow_native_input_parts = profile.nativeInputParts(), .standalone_dormant_control = standalone_control, .allow_ordinary_button_type_where = authority.ordinary_button_type_where });
             if (i - selector_start > max_selector_bytes) return error.SelectorLimit;
             if (program.captured) |store| store.parts[program.parts_count] = part else program.parts[program.parts_count] = part;
             program.parts_count += 1;
@@ -8312,7 +8351,7 @@ fn independentDeclarationPolicy(profile: SourceProfile) DeclarationPolicy {
 
 /// Passed separately so one new widget proof cannot broaden or multiply
 /// unrelated declaration, mask, history, or selector-family profiles.
-pub const CaptureSelectorAuthority = NativeInputParts.ResetAuthority;
+pub const CaptureSelectorAuthority = NativeInputParts.LinkedSelectorAuthority;
 
 /// Build into caller-owned scratch. On failure this scratch must be discarded.
 /// Linked input must have been admitted by the caller under a separate
@@ -12408,4 +12447,68 @@ test "typed dormant temporal reset keeps every concrete rule and its duplicate w
     try parseInto("div{color:#008000}", profile, p);
     try std.testing.expectEqual(@as(?NativeInputParts.TemporalReset, null), p.dormantTemporalResetTarget(0));
     try std.testing.expect(!p.has_independent_dormant_temporal_reset);
+}
+
+test "ordinary button type where retains both arms and zero specificity with exact decoded provenance" {
+    const a = std.testing.allocator;
+    const sheet = try a.create(Program);
+    defer a.destroy(sheet);
+    const profile = SourceProfile.container_certified_linked_shape_file_list_display;
+    const raw = "button,input:where([type=button],[type=reset],[type=submit]){appearance:button}";
+    const authority: CaptureSelectorAuthority = .{ .ordinary_button_type_where = true };
+    try std.testing.expectError(error.UnsupportedSelector, parseInto(raw, profile, sheet));
+    try parseIntoWithSelectorAuthority(raw, profile, sheet, authority);
+    try std.testing.expect(sheet.ruleRetainsOrdinaryButtonTypeWhere(0));
+    try std.testing.expect(!sheet.has_independent_dormant_search_decoration and !sheet.has_independent_dormant_temporal_reset);
+    try std.testing.expect(!sheet.has_generated and sheet.native_input_required == 0);
+    const span = sheet.ruleView()[0].selectors;
+    try std.testing.expectEqual(@as(usize, 2), span.end - span.start);
+    for (sheet.selectorView()[span.start..span.end]) |selector| try std.testing.expectEqual(@as(u32, 1), selector.rank);
+
+    const bare_button: Element = .{ .tag = "button", .html_type_values = .folded };
+    var input: Element = .{ .tag = "input", .attributes = &.{.{ .name = "type", .value = "RESET" }}, .html_type_values = .folded };
+    try std.testing.expectEqual(@as(?Appearance, .button), (try sheet.compute(bare_button)).appearance);
+    try std.testing.expectEqual(@as(?Appearance, .button), (try sheet.compute(input)).appearance);
+    input.html_type_values = .exact;
+    try std.testing.expectEqual(@as(?Appearance, null), (try sheet.compute(input)).appearance);
+    input.html_type_values = .unknown;
+    try std.testing.expectError(error.UnsupportedSelector, sheet.compute(input));
+    input.html_type_values = .folded;
+    input.attributes = &.{.{ .name = "type", .value = "submit" }};
+    try parseIntoWithSelectorAuthority("input[type=submit]{appearance:none}" ++ raw, profile, sheet, authority);
+    try std.testing.expectEqual(@as(?Appearance, .none), (try sheet.compute(input)).appearance);
+    try parseIntoWithSelectorAuthority(raw ++ "button,input{appearance:none}", profile, sheet, authority);
+    try std.testing.expectEqual(@as(?Appearance, .none), (try sheet.compute(input)).appearance);
+    try std.testing.expectEqual(@as(?Appearance, .none), (try sheet.compute(bare_button)).appearance);
+
+    // The author class is earlier but stronger than either provenance-
+    // aware type arm. This is ordinary computed cascade, not CSSOM.
+    try parseIntoWithSelectorAuthority(".author-control{appearance:none}" ++ raw, profile, sheet, authority);
+    var classed_button = bare_button;
+    classed_button.classes = &.{"author-control"};
+    try std.testing.expectEqual(@as(?Appearance, .none), (try sheet.compute(classed_button)).appearance);
+    input.classes = &.{"author-control"};
+    try std.testing.expectEqual(@as(?Appearance, .none), (try sheet.compute(input)).appearance);
+    input.classes = &.{};
+    input.attributes = &.{.{ .name = "type", .value = "text" }};
+    try std.testing.expectEqual(@as(?Appearance, null), (try sheet.compute(input)).appearance);
+    try std.testing.expectEqual(@as(?Appearance, .button), (try sheet.compute(bare_button)).appearance);
+
+    try parseIntoWithSelectorAuthority(raw, profile, sheet, authority);
+    input.attributes = &.{.{ .name = "type", .value = " submit " }};
+    try std.testing.expectEqual(@as(?Appearance, null), (try sheet.compute(input)).appearance);
+    input.attributes = &.{};
+    try std.testing.expectEqual(@as(?Appearance, null), (try sheet.compute(input)).appearance);
+    for ([_][]const u8{
+        "button:where([type=submit]){appearance:button}",
+        "input:where([type=radio]){appearance:button}",
+        "input:where([type=button],[type=radio]){appearance:button}",
+        "input.special:where([type=submit]){appearance:button}",
+        "::-webkit-search-cancel-button{appearance:none}",
+        "::file-selector-button{appearance:button}",
+    }) |css| {
+        // Last rule's old independent file permission is not part of
+        // ordinary matching: evaluate the base linked profile for it.
+        try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(css, .container_certified_linked, sheet, authority));
+    }
 }

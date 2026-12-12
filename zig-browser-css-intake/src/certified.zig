@@ -60,6 +60,7 @@ pub const Receipt = struct {
     first_independent_inactive_file_selector: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_dormant_search_decoration: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_list_display: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
+    first_ordinary_button_type_where: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     dormant_temporal_reset_count: usize = 0,
     /// Preserve distinct identities and repeats in normalized source order.
     /// The trace prefix is bounded; no grant or rule limit uses this array.
@@ -105,6 +106,11 @@ pub const Receipt = struct {
                 self.dormant_temporal_resets[self.dormant_temporal_reset_count] = .{ .rule = source_trace, .target = target, .source_sha256 = digest };
             }
             self.dormant_temporal_reset_count += 1;
+        }
+        if (parsed.ruleRetainsOrdinaryButtonTypeWhere(0) and self.first_ordinary_button_type_where == null) {
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
+            self.first_ordinary_button_type_where = .{ .rule = source_trace, .source_sha256 = digest };
         }
         if (scope.independentListDisplay() and parsed.ruleDeclaresOrdinaryListDisplay(0) and self.first_independent_list_display == null) {
             var digest: [32]u8 = undefined;
@@ -1799,4 +1805,30 @@ test "temporal reset projection retains exact duplicate and winning ordinary rul
         try std.testing.expectEqual(cascade.NativeInputParts.TemporalReset.ua_datetime_edit, trace.target);
         try std.testing.expectEqual(@as(?usize, ordinal - 1), offsets[ordinal - 1].compiled_ordinal);
     }
+}
+
+test "ordinary button type where retains the mixed authored selector and declaration bytes" {
+    const a = std.testing.allocator;
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const ctx: u8 = 0;
+    const index: Index = .{ .ctx = &ctx, .contains = Oracle.present };
+    const css = "button,input:where([type=button],[type=reset],[type=submit]){appearance:button}";
+    var offsets = [_]RetainedOffset{.{ .flat_offset = 0 }};
+    var receipt: Receipt = .{};
+    const profile = cascade.SourceProfile.container_certified_linked_shape_file_list_display;
+    const kept = try projectLayeredWithSelectorAuthority(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{ .ordinary_button_type_where = true });
+    defer a.free(kept);
+    try std.testing.expectEqualStrings(css, kept);
+    try std.testing.expectEqual(@as(usize, 2), receipt.retained_selectors);
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    var h: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(css, &h, .{});
+    const proof = receipt.first_ordinary_button_type_where.?;
+    try std.testing.expectEqual(h, proof.source_sha256);
+    try std.testing.expectEqual(@as(usize, 1), proof.rule.index);
+    try std.testing.expectEqual(@as(?usize, 0), offsets[0].compiled_ordinal);
 }

@@ -5486,16 +5486,21 @@ fn ordinaryExplicitButton(attrs: []const cascade.Attribute) bool {
 /// native drawing for this independently styled, enabled button. This
 /// receipt is paint-only: placement, label clipping, resources and input
 /// behavior must still pass their own validation.
+const author_button_surface = @import("author_button_surface.zig");
+
+fn fixedAuthorButtonGeometry(style: cascade.Style) bool {
+    return (style.display == null or style.display == .block or style.display == .inline_block) and
+        (style.box_sizing orelse .border_box) == .border_box and style.width != null and style.width.? == .px and style.width.?.px != 0 and
+        fixedHeight(style.height) != null and fixedHeight(style.height).? != 0 and !hasTranslation(style) and
+        paddingPixels(style.padding_top) != null and paddingPixels(style.padding_right) != null and
+        paddingPixels(style.padding_bottom) != null and paddingPixels(style.padding_left) != null;
+}
+
 fn stockAuthorButtonSurface(style: cascade.Style, attrs: []const cascade.Attribute) bool {
-    if (style.appearance != .auto or !ordinaryExplicitButton(attrs) or
-        (style.display != null and style.display != .block and style.display != .inline_block) or
-        (style.box_sizing orelse .border_box) != .border_box or style.width == null or style.width.? != .px or style.width.?.px == 0 or
-        fixedHeight(style.height) == null or fixedHeight(style.height).? == 0 or
+    if (style.appearance != .auto or !ordinaryExplicitButton(attrs) or !fixedAuthorButtonGeometry(style) or
         style.background_color == null or style.background_color.?.a != 0 or
-        style.hasCornerPaint() or style.box_shadow != null or hasTranslation(style) or
-        (style.opacity orelse 1) != 1 or style.outline_style != null or
-        paddingPixels(style.padding_top) == null or paddingPixels(style.padding_right) == null or
-        paddingPixels(style.padding_bottom) == null or paddingPixels(style.padding_left) == null)
+        style.hasCornerPaint() or style.box_shadow != null or
+        (style.opacity orelse 1) != 1 or style.outline_style != null)
         return false;
     const borders = style.borders orelse return false;
     if (borders.style_explicit_mask != 0b1111) return false;
@@ -7621,11 +7626,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (!supports_owned_principal_list or !wide_capture_lists or !certified_capture_profile.linkedContainers() or
             certified_capture_profile.nativeInputParts() or prefs.recovered_parser_live_dom or
             prefs.owned_link_revision != null or prefs.plain_root_programmatic) break :census .{};
-        const observed = prefs.native_reset_census orelse break :census .{};
+        const observed = prefs.native_reset_census;
         const generation = prefs.linked_container_generation.?;
         break :census .{
-            .search_decoration = observed.permits(source, generation),
-            .temporal_reset = observed.permitsAbsentCohort(source, generation, NativeInputParts.temporal, NativeInputParts.all_bits, NativeInputParts.Owner.search.bit()),
+            .search_decoration = if (observed) |owner| owner.permits(source, generation) else false,
+            .temporal_reset = if (observed) |owner| owner.permitsAbsentCohort(source, generation, NativeInputParts.temporal, NativeInputParts.all_bits, NativeInputParts.Owner.search.bit()) else false,
+            // Selector syntax is separate from role absence/paint. Unknown
+            // namespace or decoded type provenance stays guarded at match
+            // time by the actual Element attribute projection.
+            .ordinary_button_type_where = true,
         };
     };
     const linked_offsets = if (linked_plan) |*plan| try plan.offsets() else null;
@@ -11885,13 +11894,36 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         continue;
                     }
                 }
-                const author_custom_button = button and !state.hidden and !element.disabled and
-                    fixed_stock_interaction and fixed_author_control_scope and !prefs.navigation_links and !flex_item and !grid_item and
-                    !generated.active() and generated.first_letter == null and
-                    stockAuthorButtonSurface(style, indexes[i].element.?.attributes) and
-                    (style.position == .absolute or ((style.position orelse .static) == .static and style.display == .block and
+                const fixed_author_button_flow = style.position == .absolute or
+                    ((style.position orelse .static) == .static and style.display == .block and
                         isDirectBodyChild(doc, i, frontier.body_index) and
-                        (style.text_indent orelse 0) < 0 and style.overflow_x == .hidden and style.overflow_y == .hidden));
+                        (style.text_indent orelse 0) < 0 and style.overflow_x == .hidden and style.overflow_y == .hidden);
+                const author_button_stock_scope = fixed_stock_interaction and fixed_author_control_scope and !prefs.navigation_links;
+                const no_generated_control = !generated.active() and generated.first_letter == null;
+                const standalone_control_flow = !flex_item and !grid_item and !state.within_flex_item;
+                const empty_authored_plate = empty_element and (style.position orelse .static) == .static and
+                    style.display == .block and isDirectBodyChild(doc, i, frontier.body_index) and
+                    !node_attrs.hidden and (style.visibility orelse .visible) == .visible and
+                    (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible;
+                const author_custom_button = button and !state.hidden and !element.disabled and
+                    author_button_stock_scope and !flex_item and !grid_item and no_generated_control and
+                    ((fixed_author_button_flow and stockAuthorButtonSurface(style, indexes[i].element.?.attributes)) or
+                        author_button_surface.provesTransparent(style, .{
+                            .element = indexes[i].element.?,
+                            .static_stock_frame = author_button_stock_scope and options.scroll_y == 0 and
+                                !prefs.recovered_static_html and !prefs.recovered_static_xhtml,
+                            .fresh_focus_and_pointer = prefs.initial_pointer_outside and
+                                prefs.initial_focus == .fresh_scripts_off and prefs.owned_keyboard_focus == null,
+                            // Direct body parent excludes implicit form ownership. The
+                            // existing absolute/wider legacy geometry is not a grant.
+                            .standalone_supported_flow = standalone_control_flow and empty_authored_plate,
+                            .no_generated_content = no_generated_control,
+                            .fixed_paint_geometry = fixedAuthorButtonGeometry(style),
+                            .explicit_selector_authority = if (receipt) |trace|
+                                trace.first_ordinary_button_type_where != null and prefs.linked_container_generation != null
+                            else
+                                false,
+                        }) != null);
                 if (author_custom_button) {
                     // Both stock automatic appearance and the unthemed
                     // author-painted HTML button use the UA border-box default.

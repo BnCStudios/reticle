@@ -1,0 +1,50 @@
+{
+  "actual_raw_native_sha": "ed15bafecd846604e1d9ea13389d58d3172f1b2e94c5b9b9f4da0806cd5d2437",
+  "base_css_sha": "b5f8065aeaa78b4f891e51fbe07335f41ba4eb43cc4948568bc677965ce4f8a3",
+  "next": [
+    {
+      "native_observed": true,
+      "normal": 10773,
+      "physical": [
+        14166,
+        14207
+      ],
+      "raw": "::file-selector-button{appearance:button}",
+      "rule": 52,
+      "sha": "2e8792531e42787673ea37018791a966e890f8479720eac24519d2c967ef1d66"
+    },
+    {
+      "native_observed": true,
+      "normal": 10814,
+      "physical": [
+        14207,
+        14247
+      ],
+      "raw": "::-webkit-inner-spin-button{height:auto}",
+      "rule": 53,
+      "sha": "696dda4b51d759e741b798cf96864075eac3319f85e074a68180fbe610989f42"
+    },
+    {
+      "native_observed": false,
+      "normal": 10854,
+      "physical": [
+        14247,
+        14287
+      ],
+      "raw": "::-webkit-outer-spin-button{height:auto}",
+      "rule": 54,
+      "sha": "e159afa354abb2719ee56b95309f7f1c2f05b4c264469905958ba2daf8e01f44"
+    }
+  ],
+  "previous_exact": {
+    "normal": 10694,
+    "physical": [
+      14087,
+      14166
+    ],
+    "raw": "button,input:where([type=button],[type=reset],[type=submit]){appearance:button}",
+    "rule": 51,
+    "sha": "4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc"
+  },
+  "scope": "Unchanged original actual native rule53 refusal. Adjacent raw 54 is potential, not installed. Original does not paint."
+}
