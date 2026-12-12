@@ -27,7 +27,7 @@ pub fn fromEffectiveType(raw: []const u8) Mask {
     }
     return 0;
 }
-const temporal = Owner.date.bit() | Owner.time.bit() | Owner.month.bit() | Owner.week.bit() | Owner.datetime_local.bit();
+pub const temporal = Owner.date.bit() | Owner.time.bit() | Owner.month.bit() | Owner.week.bit() | Owner.datetime_local.bit();
 const date_like = Owner.date.bit() | Owner.datetime_local.bit();
 const clock_like = Owner.time.bit() | Owner.datetime_local.bit();
 const descriptor = struct { []const u8, []const u8, Mask };
@@ -61,11 +61,50 @@ pub const table = [_]descriptor{
     .{ "ua_color_swatch_wrapper", "-webkit-color-swatch-wrapper", Owner.color.bit() },
     .{ "ua_file_upload_button", "-webkit-file-upload-button", Owner.file.bit() },
 };
-/// The unrelated vendor roles and qualified/logical grammar remain on
-/// their own existing paths. This feature grants only a bare terminal.
-pub fn standaloneSearchDecoration(selector: []const u8) bool {
-    return std.ascii.eqlIgnoreCase(selector, "::-webkit-search-decoration");
-}
+/// Closed stock reset cohort; no spin/week/day-time-text shortcuts, search
+/// cancel, or other vendor part borrows this independently observed absence.
+pub const TemporalReset = enum(u4) {
+    ua_date_time_value,
+    ua_datetime_edit,
+    ua_datetime_fields,
+    ua_datetime_year,
+    ua_datetime_month,
+    ua_datetime_day,
+    ua_datetime_hour,
+    ua_datetime_minute,
+    ua_datetime_second,
+    ua_datetime_millisecond,
+    ua_datetime_meridiem,
+    ua_calendar_picker,
+
+    pub fn fromTarget(target: anytype) ?TemporalReset {
+        return std.meta.stringToEnum(TemporalReset, @tagName(target));
+    }
+
+    pub fn selector(self: TemporalReset) []const u8 {
+        inline for (table) |entry| {
+            if (std.mem.eql(u8, @tagName(self), entry[0])) return "::" ++ entry[1];
+        }
+        unreachable; // Every enum member is paired with a native terminal below.
+    }
+};
+
+pub const ResetAuthority = struct {
+    search_decoration: bool = false,
+    temporal_reset: bool = false,
+
+    pub fn any(self: ResetAuthority) bool {
+        return self.search_decoration or self.temporal_reset;
+    }
+
+    pub fn target(self: ResetAuthority, comptime T: type, selector: []const u8) ?T {
+        if (!std.mem.startsWith(u8, selector, "::")) return null;
+        const found = parseTarget(T, selector[2..]) orelse return null;
+        if (found == @field(T, "ua_search_decoration") and self.search_decoration) return found;
+        if (self.temporal_reset and TemporalReset.fromTarget(found) != null) return found;
+        return null;
+    }
+};
 
 pub fn parseTarget(comptime T: type, token: []const u8) ?T {
     inline for (table) |entry| {

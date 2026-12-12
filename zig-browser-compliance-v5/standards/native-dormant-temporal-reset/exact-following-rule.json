@@ -1,0 +1,39 @@
+{
+  "actual_raw_native_sha": "2a47810a3edb7414bb5f16ff72b26372c7097692730d4577af17afca05bdb20d",
+  "base_css_sha": "b5f8065aeaa78b4f891e51fbe07335f41ba4eb43cc4948568bc677965ce4f8a3",
+  "next": [
+    {
+      "normal": 10661,
+      "physical": [
+        14054,
+        14087
+      ],
+      "raw": ":-moz-ui-invalid{box-shadow:none}",
+      "rule": 50,
+      "sha": "3878a4e66e99839e6db953e67aeb25aaac855ec6ce5dc9f588a6a53255781a04"
+    },
+    {
+      "normal": 10694,
+      "physical": [
+        14087,
+        14166
+      ],
+      "raw": "button,input:where([type=button],[type=reset],[type=submit]){appearance:button}",
+      "rule": 51,
+      "sha": "4c45acf439aff0a69a3feb8c2b4c916f5d1af8064dc578ff7955ab3038e1efcc"
+    }
+  ],
+  "previous_contiguous_temporal": {
+    "native_normalized_offset": 10611,
+    "native_normalized_rule": 49,
+    "physical": [
+      14004,
+      14054
+    ],
+    "raw": "::-webkit-calendar-picker-indicator{line-height:1}",
+    "rulespec": "line-height:1",
+    "selector": "::-webkit-calendar-picker-indicator",
+    "sha": "aad85e34839078ce0be734f7e75ec61922670cb2bd406e7dd417b1a583213978"
+  },
+  "scope": "Native unchanged Vercel rule51 refusal pinned to exact original; rule50 verified in contiguous raw source but is not new CSS support; active ordinary button semantics not proved."
+}

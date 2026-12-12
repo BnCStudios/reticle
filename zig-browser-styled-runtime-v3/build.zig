@@ -226,6 +226,23 @@ pub fn build(b: *std.Build) void {
         const item = b.addTest(.{ .root_module = scope[0], .filters = &.{scope[1]}, .use_llvm = test_backend, .use_lld = test_backend });
         independent_search.dependOn(&b.addRunArtifact(item).step);
     }
+    const reset_certifier = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/certified.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "dom", "layout" }) |dep|
+        reset_certifier.addImport(dep, intake.import_table.get(dep).?);
+    const temporal_reset = b.step("test-dormant-temporal-reset", "Check actual typed reset rules, independent scope, duplicate source order and previous search/file behavior");
+    inline for (.{
+        .{ file_probe, &.{ "connected stock search census is independent", "no-file owner uses connected native type semantics" } },
+        .{ source_epoch, &.{ "separate temporal attached owner cohort", "independent search decoration census only grants", "independent no-file ownership never follows an epoch" } },
+        .{ intake.import_table.get("cascade").?, &.{ "typed dormant temporal reset keeps every concrete rule", "one dormant search terminal retains identity", "no-file linked profile retains dormant pseudo" } },
+        .{ reset_certifier, &.{ "temporal reset projection retains exact duplicate", "search-decoration authority keeps precise authored selector" } },
+    }) |scope| {
+        const item = b.addTest(.{ .root_module = scope[0], .filters = scope[1], .use_llvm = test_backend, .use_lld = test_backend });
+        temporal_reset.dependOn(&b.addRunArtifact(item).step);
+    }
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,

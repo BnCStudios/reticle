@@ -145,18 +145,33 @@ test "independent no-file ownership never follows an epoch or changes to source 
 /// Independent stock search-decoration membership, not generic native
 /// input rights. A real search owner keeps its paint gate closed even when
 /// display:none, hidden, or outside the viewport. Unproved lifetime is no proof.
-pub const SearchDecorationCensus = struct {
+pub const NativeResetCensus = struct {
     source_sha256: [32]u8,
     generation: u32,
     connected_html_input_count: u16,
     connected_search_input_count: u16,
+    /// Optional because no partially observed or unknown roster is equivalent
+    /// to an observed zero. Roles come from one actual complete HTML census.
+    connected_native_owner_mask: ?u16 = null,
     lifetime: enum { unknown, immutable_one_shot, mutable },
 
-    pub fn permits(self: SearchDecorationCensus, source: []const u8, generation: u32) bool {
-        if (self.connected_search_input_count != 0 or self.lifetime != .immutable_one_shot or
-            generation == 0 or self.generation != generation) return false;
+    fn binds(self: NativeResetCensus, source: []const u8, generation: u32) bool {
+        if (self.lifetime != .immutable_one_shot or generation == 0 or self.generation != generation or
+            self.connected_search_input_count > self.connected_html_input_count) return false;
         const origin: Proof = .{ .source_sha256 = self.source_sha256 };
         return origin.matchesSource(source);
+    }
+
+    pub fn permits(self: NativeResetCensus, source: []const u8, generation: u32) bool {
+        return self.connected_search_input_count == 0 and self.binds(source, generation);
+    }
+
+    pub fn permitsAbsentCohort(self: NativeResetCensus, source: []const u8, generation: u32, cohort: u16, known: u16, search: u16) bool {
+        const actual = self.connected_native_owner_mask orelse return false;
+        if (cohort == 0 or cohort & ~known != 0 or actual & ~known != 0 or
+            actual & cohort != 0 or (actual != 0 and self.connected_html_input_count == 0) or
+            ((actual & search != 0) != (self.connected_search_input_count != 0))) return false;
+        return self.binds(source, generation);
     }
 };
 
@@ -237,7 +252,7 @@ test "independent search decoration census only grants the unchanged zero-search
     const doc = "<!doctype html><input type=file><input type=radio><input>";
     var h: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(doc, &h, .{});
-    var effect: SearchDecorationCensus = .{
+    var effect: NativeResetCensus = .{
         .source_sha256 = h,
         .generation = 11,
         .connected_html_input_count = 3,
@@ -255,4 +270,43 @@ test "independent search decoration census only grants the unchanged zero-search
     try std.testing.expect(!effect.permits(doc, 11));
     effect.lifetime = .unknown;
     try std.testing.expect(!effect.permits(doc, 11));
+}
+
+test "separate temporal attached owner cohort requires a complete same-generation role roster" {
+    // Numeric bits are only opaque fixture roles in this standalone leaf;
+    // the actual exact census passes the shared style registry bits.
+    const search: u16 = 1;
+    const temporal: u16 = 0b00111110;
+    const unrelated: u16 = 0b01000000;
+    const known = search | temporal | unrelated;
+    const doc = "<!doctype html><input type=number><input type=search>";
+    var h: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(doc, &h, .{});
+    var proven: NativeResetCensus = .{
+        .source_sha256 = h,
+        .generation = 31,
+        .connected_html_input_count = 2,
+        .connected_search_input_count = 1,
+        .connected_native_owner_mask = unrelated | search,
+        .lifetime = .immutable_one_shot,
+    };
+    try std.testing.expect(!proven.permits(doc, 31));
+    try std.testing.expect(proven.permitsAbsentCohort(doc, 31, temporal, known, search));
+    try std.testing.expect(!proven.permitsAbsentCohort(doc, 30, temporal, known, search));
+    try std.testing.expect(!proven.permitsAbsentCohort(doc ++ "<input type=time>", 31, temporal, known, search));
+    for (1..6) |shift| {
+        proven.connected_native_owner_mask = unrelated | search | (@as(u16, 1) << @as(u4, @intCast(shift)));
+        try std.testing.expect(!proven.permitsAbsentCohort(doc, 31, temporal, known, search));
+    }
+    proven.connected_native_owner_mask = null;
+    try std.testing.expect(!proven.permitsAbsentCohort(doc, 31, temporal, known, search));
+    proven.connected_native_owner_mask = 0x80 | search;
+    try std.testing.expect(!proven.permitsAbsentCohort(doc, 31, temporal, known, search));
+    proven.connected_native_owner_mask = unrelated;
+    try std.testing.expect(!proven.permitsAbsentCohort(doc, 31, temporal, known, search));
+    proven.connected_native_owner_mask = search;
+    proven.lifetime = .mutable;
+    try std.testing.expect(!proven.permitsAbsentCohort(doc, 31, temporal, known, search));
+    proven.lifetime = .unknown;
+    try std.testing.expect(!proven.permitsAbsentCohort(doc, 31, temporal, known, search));
 }

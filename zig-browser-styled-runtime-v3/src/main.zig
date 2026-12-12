@@ -789,7 +789,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 .dispatched_user_input = false,
                 .live_or_resumable_session = false,
             }, html) catch break :census null;
-            break :census file_control_origin.observe(init.gpa, html, 1, .none_for_this_frame) catch null;
+            break :census file_control_origin.observeKinds(paint.NativeInputParts, init.gpa, html, 1, .none_for_this_frame) catch null;
         };
         const independent_no_file_owner: ?paint.IndependentNoFileOwner = if (initial_connected_inputs) |measured|
             if (measured.file_inputs == 0) .{
@@ -800,17 +800,18 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             } else null
         else
             null;
-        const search_decoration_census: ?paint.SearchDecorationCensus = if (initial_connected_inputs) |measured| .{
+        const native_reset_census: ?paint.NativeResetCensus = if (initial_connected_inputs) |measured| .{
             .source_sha256 = measured.bytes_sha256,
             .generation = measured.generation,
             .connected_html_input_count = measured.html_inputs,
             .connected_search_input_count = measured.search_inputs,
+            .connected_native_owner_mask = measured.observed_native_input_owners,
             .lifetime = .immutable_one_shot,
         } else null;
         const prefs: paint.Preferences = .{
             .react_archive_desktop_1024 = react_archive_desktop_1024,
             .independent_no_file_owner = independent_no_file_owner,
-            .search_decoration_census = search_decoration_census,
+            .native_reset_census = native_reset_census,
             .initial_selection = initial_selection,
             .initial_file_controls = initial_file_controls,
             .motion = motion orelse .no_preference,
@@ -905,9 +906,21 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                     }) catch {};
                 }
                 if (receipt.first_independent_dormant_search_decoration) |search_rule| {
-                    if (search_decoration_census) |owner| diagnostics.print("CSS source-bound dormant ::-webkit-search-decoration: normalized rule {d}, byte {d}, sha256 {s}; no connected search among {d} HTML inputs\n", .{
+                    if (native_reset_census) |owner| diagnostics.print("CSS source-bound dormant ::-webkit-search-decoration: normalized rule {d}, byte {d}, sha256 {s}; no connected search among {d} HTML inputs\n", .{
                         search_rule.rule.index, search_rule.rule.offset, std.fmt.bytesToHex(search_rule.source_sha256, .lower), owner.connected_html_input_count,
                     }) catch {};
+                }
+                if (native_reset_census) |owner| {
+                    for (receipt.dormantTemporalResetTrace()) |reset| {
+                        diagnostics.print("CSS source-bound dormant {s}: normalized rule {d}, byte {d}, sha256 {s}; no connected temporal control among {d} HTML inputs\n", .{
+                            reset.target.selector(), reset.rule.index, reset.rule.offset, std.fmt.bytesToHex(reset.source_sha256, .lower), owner.connected_html_input_count,
+                        }) catch {};
+                    }
+                    if (receipt.dormant_temporal_reset_count > receipt.dormantTemporalResetTrace().len) {
+                        diagnostics.print("CSS source-bound dormant temporal reset trace prefix: {d} of {d} retained\n", .{
+                            receipt.dormantTemporalResetTrace().len, receipt.dormant_temporal_reset_count,
+                        }) catch {};
+                    }
                 }
                 if (receipt.first_independent_list_display) |list_decl| {
                     diagnostics.print("CSS retained independent display:list-item: normalized rule {d}, byte {d}, sha256 {s}; used marker is separate\n", .{

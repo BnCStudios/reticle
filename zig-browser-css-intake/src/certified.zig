@@ -60,6 +60,20 @@ pub const Receipt = struct {
     first_independent_inactive_file_selector: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_dormant_search_decoration: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_list_display: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
+    dormant_temporal_reset_count: usize = 0,
+    /// Preserve distinct identities and repeats in normalized source order.
+    /// The trace prefix is bounded; no grant or rule limit uses this array.
+    dormant_temporal_resets: [32]TemporalResetTrace = undefined,
+
+    pub const TemporalResetTrace = struct {
+        rule: Trace,
+        target: cascade.NativeInputParts.TemporalReset,
+        source_sha256: [32]u8,
+    };
+
+    pub fn dormantTemporalResetTrace(self: *const Receipt) []const TemporalResetTrace {
+        return self.dormant_temporal_resets[0..@min(self.dormant_temporal_reset_count, self.dormant_temporal_resets.len)];
+    }
 
     fn recordRetained(self: *Receipt, parsed: *const cascade.Program, scope: cascade.SourceProfile, raw_rule: []const u8, source_trace: Trace) void {
         std.debug.assert(parsed.count == 1);
@@ -83,6 +97,14 @@ pub const Receipt = struct {
             var digest: [32]u8 = undefined;
             std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
             self.first_independent_dormant_search_decoration = .{ .rule = source_trace, .source_sha256 = digest };
+        }
+        if (parsed.dormantTemporalResetTarget(0)) |target| {
+            if (self.dormant_temporal_reset_count < self.dormant_temporal_resets.len) {
+                var digest: [32]u8 = undefined;
+                std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
+                self.dormant_temporal_resets[self.dormant_temporal_reset_count] = .{ .rule = source_trace, .target = target, .source_sha256 = digest };
+            }
+            self.dormant_temporal_reset_count += 1;
         }
         if (scope.independentListDisplay() and parsed.ruleDeclaresOrdinaryListDisplay(0) and self.first_independent_list_display == null) {
             var digest: [32]u8 = undefined;
@@ -224,13 +246,13 @@ pub const MaskOwner = union(enum) {
 };
 
 pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner) ![]const u8 {
-    return projectLayeredWithSelectorAuthority(allocator, scratch_backing, source, style_attributes, proof_index, receipt, layers, selector_profile, offsets, css_profile, binding, .none);
+    return projectLayeredWithSelectorAuthority(allocator, scratch_backing, source, style_attributes, proof_index, receipt, layers, selector_profile, offsets, css_profile, binding, .{});
 }
 
 /// The entry point passes this authority only after verifying the linked
 /// document's real parsed input census and immutable generation.
 pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner, selector_authority: cascade.CaptureSelectorAuthority) ![]const u8 {
-    if (selector_authority != .none and (selector_profile != .chromium_158_linux_headless_stock or offsets == null or
+    if (selector_authority.any() and (selector_profile != .chromium_158_linux_headless_stock or offsets == null or
         !css_profile.linkedContainers() or css_profile.nativeInputParts())) return error.UnprovedNativeControlParts;
     const owned_mask: ?svg_mask_inline.Witness = if (binding) |w| switch (w) {
         .standalone => |owner| owner,
@@ -539,9 +561,8 @@ pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch
         // Keep the source rule itself, not a raw-type/pruned branch proof.
         // This exception applies only to the same bare selector grammar
         // the destination parser accepts; every other rule keeps old admission.
-        const retained_dormant_search = selector_authority == .dormant_search_decoration and
-            cascade.NativeInputParts.standaloneSearchDecoration(selector);
-        if (!escaped and !retained_dormant_search and reach.definitelyAbsent(selector, index)) {
+        const retained_dormant_reset = selector_authority.target(cascade.GeneratedTarget, selector) != null;
+        if (!escaped and !retained_dormant_reset and reach.definitelyAbsent(selector, index)) {
             recordAbsent(receipt, trace, selector, index, false, false);
             continue;
         }
@@ -1732,10 +1753,10 @@ test "search-decoration authority keeps precise authored selector through normal
     try std.testing.expect(receipt.first_independent_dormant_search_decoration == null);
     receipt = .{};
     offsets = .{.{ .flat_offset = 0 }};
-    try std.testing.expectError(error.UnprovedNativeControlParts, projectLayeredWithSelectorAuthority(a, a, css, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .dormant_search_decoration));
+    try std.testing.expectError(error.UnprovedNativeControlParts, projectLayeredWithSelectorAuthority(a, a, css, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{ .search_decoration = true }));
     var pruning_index = index;
     pruning_index.stock_html_type_search_absent = true;
-    const retained = try projectLayeredWithSelectorAuthority(a, a, css, &.{}, pruning_index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .dormant_search_decoration);
+    const retained = try projectLayeredWithSelectorAuthority(a, a, css, &.{}, pruning_index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{ .search_decoration = true });
     defer a.free(retained);
     const proof = receipt.first_independent_dormant_search_decoration.?;
     var digest: [32]u8 = undefined;
@@ -1746,4 +1767,36 @@ test "search-decoration authority keeps precise authored selector through normal
     try std.testing.expectEqual(@as(usize, 0), proof.rule.offset);
     try std.testing.expectEqual(@as(?usize, 0), offsets[0].compiled_ordinal);
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "temporal reset projection retains exact duplicate and winning ordinary rule order" {
+    const a = std.testing.allocator;
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const ctx: u8 = 0;
+    const index: Index = .{ .ctx = &ctx, .contains = Oracle.present, .stock_chromium_datetime_hosts_absent = true };
+    const one = "::-webkit-datetime-edit{display:inline-flex}";
+    const normal = "div{color:#008000}";
+    const two = "::-webkit-datetime-edit{padding-block:0}";
+    const src = one ++ normal ++ two;
+    var offsets = [_]RetainedOffset{ .{ .flat_offset = 0 }, .{ .flat_offset = one.len }, .{ .flat_offset = one.len + normal.len } };
+    var receipt: Receipt = .{};
+    const profile = cascade.SourceProfile.container_certified_linked_shape_file_list_display;
+    const retained = try projectLayeredWithSelectorAuthority(a, a, src, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{ .temporal_reset = true });
+    defer a.free(retained);
+    try std.testing.expectEqualStrings(src, retained);
+    try std.testing.expectEqual(@as(usize, 2), receipt.dormant_temporal_reset_count);
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    try std.testing.expect(receipt.first_independent_dormant_search_decoration == null);
+    for (receipt.dormantTemporalResetTrace(), [_][]const u8{ one, two }, [_]usize{ 1, 3 }) |trace, raw, ordinal| {
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
+        try std.testing.expectEqual(digest, trace.source_sha256);
+        try std.testing.expectEqual(ordinal, trace.rule.index);
+        try std.testing.expectEqual(cascade.NativeInputParts.TemporalReset.ua_datetime_edit, trace.target);
+        try std.testing.expectEqual(@as(?usize, ordinal - 1), offsets[ordinal - 1].compiled_ordinal);
+    }
 }
