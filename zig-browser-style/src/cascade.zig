@@ -1458,6 +1458,7 @@ pub const Program = struct {
     has_independent_dormant_spin_reset: bool = false,
     native_input_required: NativeInputParts.Mask = 0,
     has_passive_intrinsic_height: bool = false,
+    has_independent_fit_height: bool = false,
     has_touch_action: bool = false,
     has_author_scale: bool = false,
     has_scrollbar_appearance: bool = false,
@@ -1586,6 +1587,23 @@ pub const Program = struct {
         return self.declaration_policy == .capture_list_display or self.declaration_policy == .capture_shape_list_display;
     }
 
+    pub fn ruleDeclaresIndependentFitHeight(self: *const Program, ordinal: usize) bool {
+        return self.declaration_policy.independentFitHeight() and ordinal < self.count and
+            isFitHeight(self.ruleView()[ordinal].declarations.style.height);
+    }
+
+    /// Non-mutating actual compiled selector match for the stock no-box
+    /// preflight, not proof of the declaration winner or box existence.
+    pub fn ruleMatchesPrincipal(self: *const Program, ordinal: usize, element: Element, ancestors: []const Element) ParseError!bool {
+        if (ordinal >= self.count) return error.InvalidSyntax;
+        const range = self.ruleView()[ordinal].selectors;
+        for (self.selectorView()[range.start..range.end]) |selector| {
+            if (selector.generated != null) continue;
+            if (try matchesChain(self.partView()[selector.parts.start..selector.parts.end], element, ancestors)) return true;
+        }
+        return false;
+    }
+
     pub fn ruleDeclaresOrdinaryListDisplay(self: *const Program, ordinal: usize) bool {
         return ordinal < self.count and self.ruleView()[ordinal].declarations.style.display == .list_item;
     }
@@ -1595,6 +1613,8 @@ pub const Program = struct {
     /// author display, ordinary hidden state, and known HTML semantics.
     /// Feature guards cannot rely on the old raw [hidden] skip.
     pub fn proveIntrinsicHeightUse(self: *const Program, element: Element, result: Computed) ParseError!void {
+        if (self.declaration_policy.independentFitHeight() and isFitHeight(result.style.height) and result.style.display != .none)
+            return error.UnsupportedUsedIntrinsicBlockSize;
         if (result.style.display == .none or (!self.has_passive_intrinsic_height and !self.has_scrollbar_appearance and !isFitHeight(result.style.height))) return;
         if (element.attr("hidden")) |hidden| {
             if (!result.display_authored and result.style.display == null and !element.xml_names and
@@ -1937,7 +1957,7 @@ pub const Program = struct {
             const work = try scratch_allocator.create(InlineDeclarationScratch);
             defer scratch_allocator.destroy(work);
             const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
-            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy, false);
+            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy.forInline(), false);
             // Inline values need the same generation-scoped frame consumer;
             // they cannot individually introduce a feature outside that scope.
             if (work.declarations.has_scrollbar_appearance and !self.has_scrollbar_appearance)
@@ -1960,7 +1980,7 @@ pub const Program = struct {
             const work = try scratch_allocator.create(InlineDeclarationScratch);
             defer scratch_allocator.destroy(work);
             const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
-            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy, scope == .explicit_wide_foreground);
+            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy.forInline(), scope == .explicit_wide_foreground);
             // Inline values need the same generation-scoped frame consumer;
             // they cannot individually introduce a feature outside that scope.
             if (work.declarations.has_scrollbar_appearance and !self.has_scrollbar_appearance)
@@ -1984,8 +2004,8 @@ pub const Program = struct {
             for (ancestors) |ancestor| try ancestor.validate();
             if (raw.len > max_source) return error.SourceLimit;
             var fixed_custom: [max_declarations]vars.Input = undefined;
-            const declarations = if (self.declaration_policy != .legacy)
-                try parseDeclarationsWithStorageFor(raw, if (element.archive_attribute_budget) &fixed_custom else null, false, max_compact_ordinary_declarations, false, false, self.declaration_policy)
+            const declarations = if (self.declaration_policy.forInline() != .legacy)
+                try parseDeclarationsWithStorageFor(raw, if (element.archive_attribute_budget) &fixed_custom else null, false, max_compact_ordinary_declarations, false, false, self.declaration_policy.forInline())
             else if (element.archive_attribute_budget)
                 try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false, false)
             else
@@ -7188,23 +7208,37 @@ const DeclarationPolicy = enum {
     capture_shape_modes,
     capture_list_display,
     capture_shape_list_display,
+    capture_fit_list_display,
+    capture_fit_shape_list_display,
     capture_vectors,
     capture_passive_block_fit,
     integral_svg_mask,
     neutral_grayscale_probe,
     fn checkedCapture(self: DeclarationPolicy) bool {
-        return self == .capture or self == .capture_list_display or self.acceptsSynthesis();
+        return self == .capture or self.hasOrdinaryListDisplay() or self.acceptsSynthesis();
     }
     fn acceptsSynthesis(self: DeclarationPolicy) bool {
         return self == .capture_synthesis or self.hasShapeRendering();
     }
 
     fn hasShapeRendering(self: DeclarationPolicy) bool {
-        return self == .capture_shape_modes or self == .capture_shape_list_display or self.hasVectorHints();
+        return self == .capture_shape_modes or self == .capture_shape_list_display or self == .capture_fit_shape_list_display or self.hasVectorHints();
     }
 
     fn hasOrdinaryListDisplay(self: DeclarationPolicy) bool {
-        return self == .capture_list_display or self == .capture_shape_list_display or self.hasVectorHints();
+        return self == .capture_list_display or self == .capture_shape_list_display or self.independentFitHeight() or self.hasVectorHints();
+    }
+
+    fn independentFitHeight(self: DeclarationPolicy) bool {
+        return self == .capture_fit_list_display or self == .capture_fit_shape_list_display;
+    }
+
+    fn forInline(self: DeclarationPolicy) DeclarationPolicy {
+        return switch (self) {
+            .capture_fit_list_display => .capture_list_display,
+            .capture_fit_shape_list_display => .capture_shape_list_display,
+            else => self,
+        };
     }
 
     fn hasVectorHints(self: DeclarationPolicy) bool {
@@ -8029,7 +8063,7 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         if (scrollbar) declarations.has_scrollbar_appearance = true;
         if (std.ascii.eqlIgnoreCase(name, "touch-action")) declarations.has_touch_action = true;
         if (std.ascii.eqlIgnoreCase(name, "scale")) declarations.has_author_scale = true;
-        if (policy == .capture_passive_block_fit and !contains_var and std.ascii.eqlIgnoreCase(name, "height") and
+        if ((policy == .capture_passive_block_fit or policy.independentFitHeight()) and !contains_var and std.ascii.eqlIgnoreCase(name, "height") and
             std.ascii.eqlIgnoreCase(value, "fit-content"))
         {
             declarations.put("height", comptime fieldIndex("height"), @as(Height, .fit_content), important);
@@ -8260,6 +8294,10 @@ pub const SourceProfile = enum {
     container_certified_linked_file_list_display,
     container_certified_linked_shape_list_display,
     container_certified_linked_shape_file_list_display,
+    container_certified_linked_list_display_fit,
+    container_certified_linked_file_list_display_fit,
+    container_certified_linked_shape_list_display_fit,
+    container_certified_linked_shape_file_list_display_fit,
     container_certified_linked_vectors,
     container_certified_linked_file_pseudo,
     container_certified_linked_input_parts,
@@ -8279,8 +8317,7 @@ pub const SourceProfile = enum {
     }
     pub fn linkedContainers(profile: SourceProfile) bool {
         return profile == .container_certified_linked or profile == .container_certified_linked_no_file_owner or
-            profile == .container_certified_linked_list_display or profile == .container_certified_linked_file_list_display or
-            profile.linkedFontSynthesis();
+            profile.independentListDisplay() or profile.linkedFontSynthesis();
     }
 
     pub fn linkedFontSynthesis(profile: SourceProfile) bool {
@@ -8296,7 +8333,8 @@ pub const SourceProfile = enum {
 
     pub fn independentShapeRendering(profile: SourceProfile) bool {
         return profile == .container_certified_linked_shape_modes or profile == .container_certified_linked_shape_modes_no_file_owner or
-            profile == .container_certified_linked_shape_list_display or profile == .container_certified_linked_shape_file_list_display;
+            profile == .container_certified_linked_shape_list_display or profile == .container_certified_linked_shape_file_list_display or
+            profile == .container_certified_linked_shape_list_display_fit or profile == .container_certified_linked_shape_file_list_display_fit;
     }
 
     pub fn independentNoFileOwner(profile: SourceProfile) bool {
@@ -8306,6 +8344,8 @@ pub const SourceProfile = enum {
             .container_certified_linked_shape_modes_no_file_owner,
             .container_certified_linked_file_list_display,
             .container_certified_linked_shape_file_list_display,
+            .container_certified_linked_file_list_display_fit,
+            .container_certified_linked_shape_file_list_display_fit,
             => true,
             else => false,
         };
@@ -8329,6 +8369,33 @@ pub const SourceProfile = enum {
             .container_certified_linked_file_list_display,
             .container_certified_linked_shape_list_display,
             .container_certified_linked_shape_file_list_display,
+            .container_certified_linked_file_list_display_fit,
+            .container_certified_linked_shape_file_list_display_fit,
+            .container_certified_linked_list_display_fit,
+            .container_certified_linked_shape_list_display_fit,
+            => true,
+            else => false,
+        };
+    }
+
+    /// Independent value scope; all underlying selector and generated
+    /// target authority remains exactly that of the original profile.
+    pub fn withIndependentFitHeight(profile: SourceProfile) SourceProfile {
+        return switch (profile) {
+            .container_certified_linked_list_display => .container_certified_linked_list_display_fit,
+            .container_certified_linked_file_list_display => .container_certified_linked_file_list_display_fit,
+            .container_certified_linked_shape_list_display => .container_certified_linked_shape_list_display_fit,
+            .container_certified_linked_shape_file_list_display => .container_certified_linked_shape_file_list_display_fit,
+            else => profile,
+        };
+    }
+
+    fn independentFitHeight(profile: SourceProfile) bool {
+        return switch (profile) {
+            .container_certified_linked_list_display_fit,
+            .container_certified_linked_file_list_display_fit,
+            .container_certified_linked_shape_list_display_fit,
+            .container_certified_linked_shape_file_list_display_fit,
             => true,
             else => false,
         };
@@ -8355,6 +8422,7 @@ pub const SourceProfile = enum {
 };
 
 fn independentDeclarationPolicy(profile: SourceProfile) DeclarationPolicy {
+    if (profile.independentFitHeight()) return if (profile.independentShapeRendering()) .capture_fit_shape_list_display else .capture_fit_list_display;
     return if (profile.independentListDisplay())
         (if (profile.independentShapeRendering()) .capture_shape_list_display else .capture_list_display)
     else
@@ -8499,6 +8567,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_independent_dormant_spin_reset = false;
     program.native_input_required = 0;
     program.has_passive_intrinsic_height = false;
+    program.has_independent_fit_height = false;
     program.has_touch_action = false;
     program.has_author_scale = false;
     program.has_scrollbar_appearance = false;
@@ -8546,7 +8615,14 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
             error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) else return err,
             else => return err,
         };
-        if (isFitHeight(declarations.style.height)) program.has_passive_intrinsic_height = true;
+        if (isFitHeight(declarations.style.height)) {
+            if (program.declaration_policy.independentFitHeight()) {
+                program.has_independent_fit_height = true;
+                // Only a principal formatting box has this no-box proof.
+                for (program.selectorView()[selectors.start..selectors.end]) |selector|
+                    if (selector.generated != null) return error.UnsupportedUsedIntrinsicBlockSize;
+            } else program.has_passive_intrinsic_height = true;
+        }
         program.has_touch_action = program.has_touch_action or declarations.has_touch_action;
         program.has_author_scale = program.has_author_scale or declarations.has_author_scale;
         program.has_scrollbar_appearance = program.has_scrollbar_appearance or declarations.has_scrollbar_appearance;

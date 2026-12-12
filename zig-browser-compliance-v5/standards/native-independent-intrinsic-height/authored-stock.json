@@ -1,0 +1,2252 @@
+{
+  "scope": "21 independent authored inputs, pinned Chromium geometry only. No product credit.",
+  "cases": {
+    "live-auto": {
+      "source_sha": "99d029733c47c7244eeea7a4501c16c0accb9172a141bc6437a75de08bd0b668",
+      "css_sha": "ee0eb7893fb970b6268dfaec641f5d682baac736100c1f190cbf22b36d7247ad",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "live-fit-proof": {
+      "source_sha": "baa44fd5a716ea2d4b78ef15377ba82e8d2928c09a89fbc3be0b48b40cc5d50f",
+      "css_sha": "c73dcbe7abf5b2644a723d3ec88b20451ff9663cda011585e1fde42fbfb12b2c",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "fixed-winner": {
+      "source_sha": "9e48dcc995219db1bff7f31c3fd8d560c1499ff2532de7f49d7ac4af55259354",
+      "css_sha": "a65749b9f65fb8a52bf6720e77e3e1abb77978a5ffebbebf07c575faed4f1453",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            22
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "22px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "important-fit": {
+      "source_sha": "d71b3264f43bbe376fb8c2c9454896023784d776cfbb257d1ef5a3078471658a",
+      "css_sha": "825b39244f0fc45369c27b5c059d46cb97280590a5b52a4711abe48e20edd9d7",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "third-ancestor-none": {
+      "source_sha": "da0984d439fd1533ffa16637b65313e8a556795f5c8668da6072d4c5452403fa",
+      "css_sha": "896bdcc033e643f1c25455cc8190a1f04b92f62f1c1ba5462f568aab48aef490",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "none",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "grid",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "fit-content",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "sibling": {
+          "box": [
+            0,
+            0,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "initial-real-cascade-none": {
+      "source_sha": "a6c3afa8f40884978faa7ffc6899a0700f4c58a0208f6c089c068d5b69503741",
+      "css_sha": "bb96b06a4b5f7c93e33024d0e4759298cd949bff181823e2a6986430a2b43cce",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "none",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "grid",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "fit-content",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "sibling": {
+          "box": [
+            0,
+            0,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "late-restore-real-cascade": {
+      "source_sha": "876b115f0ab31f3211d8f52912f88924fc87a0f11fe3f444ec25f566fe8abd04",
+      "css_sha": "b64f7632c1b5d2f7f367d3be7fdb889f7dcda65f39717e0dfdde5b8abb755d9a",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "inline-restores-ancestor": {
+      "source_sha": "b275c4eabf5ca06781276d340d956f55a92dcfe9bfbe885b4222484d3e4ce3fe",
+      "css_sha": "ead00c77734797642bdf73d25d9d1f07ea5554bf592479a8b4729058b6361f55",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "own-none": {
+      "source_sha": "f9fabb005a836e35c250d1dbdb4d8a81a5d62a0cb1f8bc47fa71aabad9ff3cd5",
+      "css_sha": "7a20be5060c85c488e5e2d290c96614d186fb42a89174d77f4930bf70baa876b",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "none",
+          "height": "fit-content",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "only-hidden-sibling": {
+      "source_sha": "26b9748ab708caeab7b51fd62479c0137967e3e1d5e935d76994b55f5702c76c",
+      "css_sha": "98be0a588cb53976e2f8afbff278d105602c7dddd4ac66064dabb027a60a6cdc",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "none",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "visibility-hidden": {
+      "source_sha": "45224188078680bbdd6d414ec84a6f14f2ddd98fe9d376321b0fd3084f652132",
+      "css_sha": "e52bada898af7f11fd828a5cb353b07733536857ceab446b8a825e1c9abc58ea",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "hidden",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "hidden",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "hidden",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "hidden",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "hidden",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "content-visibility-hidden": {
+      "source_sha": "7d477b799ea5e731ca1a88eaeb02891191a9a6414e13e91671e1569dd2c65190",
+      "css_sha": "5ede99a2df29f7d4af899758ed1b88adcef4e0b7dfc70ac56711976306755d40",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            0
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "0px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "hidden",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "sibling": {
+          "box": [
+            0,
+            0,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "paint-opacity-zero": {
+      "source_sha": "fdf83c6f32a8e7198c270df2188a2957e6e704577af730a79f172862643ced8e",
+      "css_sha": "4831b7e331227b026911b9ff6e350576160af6d72b7bc0eefd82a9f779917b98",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "0",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "overflow-clip-empty": {
+      "source_sha": "af62cff19ea4455d7a123be24baccf095e06e35cc9797646c77559313337e03e",
+      "css_sha": "939f2b50456abb295ca40c6dc1d526defc0ea96af0aa604e963f97526a338cb8",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "ancestor-layout-contents": {
+      "source_sha": "888ce198a59440794eef1934345d281ef2c94bcd990315302e83d1f1a3ba912e",
+      "css_sha": "524d19a1134c9c6b8b2f97aac9041554130b7c607f72b7793b0170a5fa8e55d2",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "contents",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "own-layout-contents": {
+      "source_sha": "14b4a36b9e7d4fce31ae47828feebc3df92951e28cd371f7458d2a8e978e5a10",
+      "css_sha": "843af3fc1c757a46ea275da66b3a5e40f93c9a274f9f5860d694e7863ee11875",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "contents",
+          "height": "fit-content",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "block",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "ordinary-hidden-with-author-revert": {
+      "source_sha": "86944ebb0deef7cca2dd04ec9d8fa6162f51736cc77a5875a80bf1b9acece0ec",
+      "css_sha": "b7403e71131b003e540eb21e8eee0276e77cda90dc94b3ac24ac2fd2a900764b",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": "",
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "ordinary-hidden-ua-only": {
+      "source_sha": "fb3d0ff503e20a58a37cf7319a0dd9a4e3233cca5df90c5caaa004b348c9b8d1",
+      "css_sha": "eeff56e9e9b6b67ffe35ad3cd694318d3a9d86d4d8f4b327b32967feb99b2bd5",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "none",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": "",
+          "canSee": false
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "grid",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "auto",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "rects": 0,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "sibling": {
+          "box": [
+            0,
+            0,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "hidden-until-found": {
+      "source_sha": "6b1b540c826237cf191d8a57aa631799ac1476f03627c673d8b9f1bb822c532b",
+      "css_sha": "b7403e71131b003e540eb21e8eee0276e77cda90dc94b3ac24ac2fd2a900764b",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            0
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "0px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "hidden",
+          "usedHidden": "until-found",
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": false
+        },
+        "sibling": {
+          "box": [
+            0,
+            0,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "padded-hidden-author-restore": {
+      "source_sha": "929d95c75d841e57057c7fae49709b223c5169ade5ff3a6968cf86c85fc0d6ed",
+      "css_sha": "ead00c77734797642bdf73d25d9d1f07ea5554bf592479a8b4729058b6361f55",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": " until-found ",
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            0,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "inline",
+        "content": "none",
+        "height": "auto"
+      }
+    },
+    "pseudo-active-real": {
+      "source_sha": "a667c526dedc648178720e8a8a12383f09766c791e9b0c65566b218bbd7bd714",
+      "css_sha": "faf9a0fc9c8717f9d7ac762632bc8008ddb3e7fd9f8cb42af1051e00dd688fec",
+      "rows": {
+        "outer": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "middle": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "inner": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "f": {
+          "box": [
+            0,
+            0,
+            90,
+            60
+          ],
+          "rects": 1,
+          "display": "grid",
+          "height": "60px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "child": {
+          "box": [
+            0,
+            32,
+            90,
+            17
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "17px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        },
+        "sibling": {
+          "box": [
+            0,
+            60,
+            90,
+            5
+          ],
+          "rects": 1,
+          "display": "block",
+          "height": "5px",
+          "visibility": "visible",
+          "opacity": "1",
+          "contentVisibility": "visible",
+          "usedHidden": null,
+          "canSee": true
+        }
+      },
+      "pseudo": {
+        "display": "block",
+        "content": "\"\"",
+        "height": "0px"
+      }
+    }
+  }
+}

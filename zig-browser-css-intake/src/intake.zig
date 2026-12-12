@@ -7621,7 +7621,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const supports_owned_principal_list = linked_plan != null and candidate == null and fixed_stock_interaction and
         attrs == null and implied_shell == .none and prefs.fragmentless_initial_snapshot and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.navigation_links and options.scroll_y == 0;
-    const certified_capture_profile = if (supports_owned_principal_list) unaided_capture_profile.withIndependentListDisplay() else unaided_capture_profile;
+    const ordinary_capture_profile = if (supports_owned_principal_list) unaided_capture_profile.withIndependentListDisplay() else unaided_capture_profile;
+    const supports_independent_fit_height = supports_owned_principal_list and wide_capture_lists and
+        !prefs.recovered_parser_live_dom and prefs.owned_link_revision == null and !prefs.plain_root_programmatic and
+        !prefs.plain_root_wheel and !prefs.owned_root_scroll and prefs.owned_keyboard_focus == null;
+    const certified_capture_profile = if (supports_independent_fit_height) ordinary_capture_profile.withIndependentFitHeight() else ordinary_capture_profile;
     const selector_authority: cascade.CaptureSelectorAuthority = census: {
         if (!supports_owned_principal_list or !wide_capture_lists or !certified_capture_profile.linkedContainers() or
             certified_capture_profile.nativeInputParts() or prefs.recovered_parser_live_dom or
@@ -8012,6 +8016,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .light => .light,
         .dark => .dark,
     };
+    if (sheet.has_independent_fit_height) {
+        if (!supports_independent_fit_height) return error.UnprovedFitHeightOwner;
+        try @import("independent_fit_height.zig").verify(allocator, doc, indexes, sheet, linked_offsets orelse return error.UnprovedFitHeightOwner);
+    }
     const trusted = prefs.text_metrics != null;
     const rtl_profile = trusted and receipt != null and prefs.body_geometry == .standards_block_fixture and
         prefs.authored_container_generation == null and !prefs.navigation_links and

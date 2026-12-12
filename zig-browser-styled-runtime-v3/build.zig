@@ -281,6 +281,21 @@ pub fn build(b: *std.Build) void {
         const item = b.addTest(.{ .root_module = scope[0], .filters = scope[1], .use_llvm = test_backend, .use_lld = test_backend });
         dormant_spin.dependOn(&b.addRunArtifact(item).step);
     }
+    const independent_fit_gate = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/independent_fit_height_test.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "dom", "layout" }) |dep|
+        independent_fit_gate.addImport(dep, intake.import_table.get(dep).?);
+    const independent_fit = b.step("test-independent-block-fit", "Check author height retention and genuine computed no-box ownership");
+    const fit_test = b.addTest(.{
+        .root_module = independent_fit_gate,
+        .filters = &.{"independent block fit"},
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    independent_fit.dependOn(&b.addRunArtifact(fit_test).step);
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,
