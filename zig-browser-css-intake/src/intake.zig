@@ -22,6 +22,7 @@ const declaration_support = @import("declaration_support.zig");
 const stylesheet_source = @import("stylesheet_source.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
+const relative_auto_flex = @import("relative_auto_flex.zig");
 const normal_position_projection = @import("normal_position_projection.zig");
 pub const SourceAttachment = @import("source_attachment.zig");
 const used_transform = @import("used_transform.zig");
@@ -2210,6 +2211,7 @@ const Plan = struct {
     /// Scoped in-flow grid container with no current relative displacement.
     /// Its author relative positioning remains intact.
     owned_zero_offset_grid: bool = false,
+    owned_relative_auto_flex: bool = false,
     owned_relative_subgrid: bool = false,
     subgrid_relative_panel: bool = false,
     capped_paragraph_panel: bool = false,
@@ -6674,6 +6676,117 @@ fn staticFlexStackStyle(style: cascade.Style) bool {
         (style.float orelse .none) == .none;
 }
 
+// The new scope borrows styles and plans on its cold path. It must not
+// grow the common cascade working set by copying Computed/GeneratedBoxes.
+noinline fn bindRelativeAutoFlexFlow(doc: dom.Document, plans: []const Plan, i: usize, parent: ?usize, s: *const cascade.Style, generated: *const GeneratedBoxes, enabled: bool) ?usize {
+    if (!enabled or s.display != .flex or s.position != .relative)
+        return null;
+    if (!relative_auto_flex.relativeAuto(s) or !normalBlockTag(doc.nodes[i].value) or
+        !relativeAutoFlexPassivePaint(s) or generated.active() or generated.first_letter != null or
+        s.width != null or s.min_width != null or s.max_width != null or
+        s.height != null or s.min_height != null or s.max_height != null or s.aspect_ratio != null or
+        complexMargin(s.*) or percentagePaddingFor(s.*).any() or
+        marginIsNegative(s.margin_top) or marginIsNegative(s.margin_bottom) or
+        (s.flex_direction != null and s.flex_direction != .row and s.flex_direction != .column) or
+        (s.flex_wrap orelse .nowrap) != .nowrap)
+        return null;
+    const owner = parent orelse return null;
+    const dom_parent = doc.nodes[i].parent orelse return null;
+    if (owner >= plans.len or plans[owner].id != @as(u32, dom_parent) + 1 or !normalBlockTag(doc.nodes[dom_parent].value))
+        return null;
+    const host = &plans[owner];
+    const host_style = &host.style;
+    if (host.block or host.generated or host.anonymous_body or host.flex_item or host.flow_root or
+        host.flex_row != null or host.grid_template != null or host.columns != null or
+        host.navigation_href != null or (host_style.display orelse .block) != .block or
+        !relativeAutoFlexPassivePaint(host_style))
+        return null;
+    if ((host_style.position orelse .static) != .static) {
+        // A relative parent paints its normal contents as a local group.
+        // With another content sibling, this simple new leaf would need to
+        // integrate a second positioned phase, not flatten the sibling.
+        if (!relative_auto_flex.relativeAuto(host_style)) return null;
+        for (doc.nodes[@as(usize, dom_parent) + 1 ..], @as(usize, dom_parent) + 1..) |sibling, j| {
+            if (!isDescendant(doc, j, dom_parent)) break;
+            if (j == i or sibling.parent != dom_parent) continue;
+            if (sibling.kind != .text or dom.trim(sibling.value).len != 0) return null;
+        }
+    } else if (host_style.z_index != null and host_style.z_index.? != .auto) return null;
+    return owner;
+}
+
+noinline fn relativeAutoFlexPassivePaint(s: *const cascade.Style) bool {
+    const caps = s.contain orelse cascade.Containment{};
+    return staticFlexStackStyle(s.*) and stickyViewportVisible(s.*) and !hiddenVisibility(s.*) and
+        !caps.size and !caps.inline_size and !caps.style and !caps.layout and !caps.paint and
+        !s.hasColumns() and !s.hasCornerPaint() and s.scale == null and s.box_shadow == null and
+        s.outline_style == null and s.border_image_source == null and !hasBackgroundImage(s.*) and
+        (s.mix_blend_mode orelse .normal) == .normal and (s.clear orelse .none) == .none and
+        s.animation_effect != .possible and s.direction != .rtl;
+}
+
+/// This binding affects only the explicit new native flex owners. It
+/// borrows the existing counted layer-rank scratch, never a per-document
+/// new allocation. Its structural checks do not claim a used padding box.
+noinline fn bindRelativeAutoFlexPaint(doc: dom.Document, plans: []const Plan, places: []const positioned.Placement, ranks: []?i64) !void {
+    const refusal = error.UnsupportedRelativeAutoFlex;
+    var scopes: usize = 0;
+    for (plans, places, 0..) |*host, *loc, slot| {
+        if (!host.owned_relative_auto_flex) continue;
+        if (scopes == 8 or host.id == 0 or host.id > doc.nodes.len or ranks[slot] != null or host.flex_row == null)
+            return refusal;
+        scopes += 1;
+        var tape = try relative_auto_flex.Sequence.init(slot, loc);
+        // Candidate sources are native plans already collected in preorder;
+        // map exact DOM ancestry, and refuse a copied/foreign plan instead
+        // of inferring a group from adjacency.
+        for (plans[slot + 1 ..], places[slot + 1 ..], slot + 1..) |*m, *pos, i| {
+            if (m.id == 0 or m.id > doc.nodes.len) {
+                // Unmapped ink attached by any retained positional or flow
+                // edge cannot escape this group's source/paint contract.
+                for ([_]?usize{ m.flow_parent, m.admitted_flex_owner, m.grid_owner, pos.parent }) |edge| if (edge) |parent| {
+                    if (parent == slot or (parent > slot and parent < i and ranks[parent] == tape.rank))
+                        return refusal;
+                };
+                continue;
+            }
+            if (!isDescendant(doc, m.id - 1, host.id - 1)) continue;
+            if (m.generated or m.first_letter != null or m.owned_relative_auto_flex or
+                m.block or m.navigation_href != null or ranks[i] != null or !relativeAutoFlexPassivePaint(&m.style))
+                return refusal;
+            if (pos.position == .static) {
+                // A native source-preorder tape is only exact while
+                // authored flex order has not reordered local paint.
+                if ((m.style.order orelse 0) != 0) return refusal;
+                if (m.flow_parent != null and m.admitted_flex_owner != null and m.flow_parent != m.admitted_flex_owner)
+                    return refusal;
+                const parent = m.flow_parent orelse m.admitted_flex_owner orelse m.grid_owner orelse return refusal;
+                if (parent != slot and (parent <= slot or parent >= i or ranks[parent] != tape.rank)) return refusal;
+                ranks[i] = try tape.normal(i, pos, parent);
+            } else {
+                if (m.flex_item or m.flex_row != null or m.grid_owner != null or m.flow_parent != null or
+                    doc.nodes[m.id - 1].parent == null or @as(u32, doc.nodes[m.id - 1].parent.?) + 1 != host.id or
+                    (m.id < doc.nodes.len and doc.nodes[m.id].parent == @as(?u16, @intCast(m.id - 1))))
+                    return refusal;
+                try tape.detached(i, pos);
+            }
+        }
+        ranks[slot] = tape.rank;
+    }
+}
+
+noinline fn verifyRelativeAutoFlexPaddingOrigins(plans: []const Plan, places: []const positioned.Placement, blocks: []const layout.Block, used: []const layout.Box) !void {
+    for (places) |*loc| {
+        if (loc.position != .absolute) continue;
+        const slot = loc.parent orelse continue;
+        if (!plans[slot].owned_relative_auto_flex) continue;
+        const block = &blocks[slot];
+        const border = block.border_edges orelse positioned.uniformInsets(block.border_width);
+        if (!relative_auto_flex.admitsDetachedPaddingBox(&used[slot], plans[slot].id, border))
+            return error.UnsupportedRelativeAutoFlex;
+    }
+}
+
 /// Temporary flat order represents this real context only while its own
 /// positive level has no competing scoped-effect hierarchy. Its source-owned
 /// children inherit one rank, with stable preorder among those primitives.
@@ -11024,10 +11137,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
             states[i] = state;
             continue;
         }
-        const flex_item = state.flex_parent; // Immediate item in a prepared layout group.
+        var flex_item = state.flex_parent; // Immediate item until the scoped flex absolute handoff.
         const grid_parent = state.grid_parent;
         const grid_item = grid_parent != null;
-        const admitted_flex_owner = state.admitted_flex_parent;
+        var admitted_flex_owner = state.admitted_flex_parent;
         state.flex_parent = false;
         state.admitted_flex_parent = null;
         state.grid_parent = null;
@@ -11088,6 +11201,24 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 const math_store = if (!unproved_direction and !state.within_flex_item and !flex_item and !grid_item and
                     (normalBlockTag(tag) or dom.eq(tag, "p"))) ctx.ordinary_inline_math_store else null;
                 var computed = try computeScopedSubjectAffine(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, container_stage, .ordinary, null, false, .{ .inspect_ordinary_inline_math = math_store != null });
+                if (flex_item and !grid_item and computed.style.position == .absolute and computed.style.display != .none and !node_attrs.hidden) if (admitted_flex_owner) |owner| {
+                    if (plans[owner].owned_relative_auto_flex) {
+                        // An out-of-flow direct child is never a flex item.
+                        // Detach membership only after real source/anchor
+                        // consent; leave all authored insets and style intact.
+                        const child_style = &computed.style;
+                        if (node.parent == null or plans[owner].id != @as(u32, node.parent.?) + 1 or
+                            state.positioned_parent != owner or !normalBlockTag(tag) or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            !relativeAutoFlexPassivePaint(child_style) or
+                            (child_style.z_index != null and child_style.z_index.? != .auto) or
+                            (isAutoPositionInset(child_style.left) and isAutoPositionInset(child_style.right)) or
+                            (isAutoPositionInset(child_style.top) and isAutoPositionInset(child_style.bottom)))
+                            return error.UnsupportedRelativeAutoFlex;
+                        flex_item = false;
+                        admitted_flex_owner = null;
+                    }
+                };
                 if (ctx.ordinary_inline_math_store) |known| {
                     if (known.entries.items.len != 0 and computed.style.display != .none and !node_attrs.hidden and
                         ordinary_inline_math.present(&computed.style))
@@ -13077,6 +13208,20 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             continue;
                         }
                     }
+                    // Separate ordinary in-flow ownership from the positioned
+                    // paint/containing-block proof; retain authored relative.
+                    const relative_auto_flex_parent: ?usize = bindRelativeAutoFlexFlow(
+                        doc,
+                        plans[0..frontier.count],
+                        i,
+                        state.owner,
+                        &style,
+                        &generated,
+                        standards_body and receipt != null and fixed_stock_interaction and container_stage == null and
+                            !prefs.navigation_links and options.scroll_y == 0 and !flex_item and !grid_item and
+                            !state.within_flex_item and !is_flow_root and !is_float and !clear and !unproved_direction and
+                            !button and cursor.generated_scope_count == 0,
+                    );
                     if (position != .static) {
                         const absolute_clipped_control = clipped_control_label and position == .absolute and
                             !isDirectBodyChild(doc, i, frontier.body_index) and state.positioned_parent != null and
@@ -13089,7 +13234,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style.z_index == null and options.scroll_y == 0;
                         if (absolute_clipped_control) style.display = .block;
                         if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or (flex_item and !sticky_svg_anchor and !ordered_grid_column and !relative_grid_cell and !relative_subgrid) or
-                            (is_flex and rounded_svg_child == null and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column and !relative_subgrid) or
+                            (is_flex and relative_auto_flex_parent == null and rounded_svg_child == null and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column and !relative_subgrid) or
                             generated.active() or cursor.generated_scope_count != 0 or opacity != 1 or
                             (!absolute_clipped_control and !absolute_svg_leaf and rounded_svg_child == null and card_owner == null and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
                             return error.UnsupportedPositionScope;
@@ -13301,7 +13446,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const contract = plans[parent].owned_contained_column orelse break :owner null;
                         break :owner if (contract.source_child == i and node.parent == @as(u16, @intCast(plans[parent].id - 1))) parent else null;
                     };
-                    const nested_flex_holder: ?usize = contained_column_parent orelse holder: {
+                    const nested_flex_holder: ?usize = contained_column_parent orelse relative_auto_flex_parent orelse holder: {
                         if (!is_flex or is_grid or style.display != .flex or !standards_body or receipt == null or
                             position != .static or flex_item or state.within_flex_item or generated.active() or
                             style.width != null or style.min_width != null or style.max_width != null or complexMargin(style) or
@@ -14863,6 +15008,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             state.grid_parent = owner;
                         } else {
                             plans[owner].flex_row = try mapFlexRow(style);
+                            if (relative_auto_flex_parent != null) {
+                                plans[owner].owned_relative_auto_flex = true;
+                                // Add no second containing or flow node. The
+                                // very same positioned principal owns both.
+                                state.positioned_parent = owner;
+                            }
                             plans[owner].rounded_svg_child = rounded_svg_child;
                             if (rounded_children) |roster| {
                                 plans[owner].rounded_label_source = roster.label;
@@ -17025,6 +17176,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     }
     const owned_static_stack = material.stack;
     try buildOwnedFlexStack(plans[0..frontier.count], placements[0..frontier.count], doc, owned_static_stack);
+    try bindRelativeAutoFlexPaint(doc, plans[0..frontier.count], placements[0..frontier.count], owned_static_stack);
     try validateZeroOffsetGridPaint(plans[0..frontier.count], placements[0..frontier.count], doc);
     try validateRelativeSubgridPaint(plans[0..frontier.count], placements[0..frontier.count], blocks[0..frontier.count], doc);
     const owned_auto_ports = try ownedAutoPortMembership(blocks[0..frontier.count], placements[0..frontier.count]);
@@ -17928,6 +18080,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         .source_count = doc.nodes.len,
     }, PlanGeometryOrigins.classify);
     const settled_geometry = final_geometry.legacy();
+    try verifyRelativeAutoFlexPaddingOrigins(plans[0..frontier.count], placements[0..frontier.count], blocks[0..frontier.count], settled_geometry);
     const has_measured_nested_row = for (blocks[0..frontier.count]) |block| {
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
@@ -28633,4 +28786,50 @@ test "paired native paint cannot reuse a different viewport witness" {
     try std.testing.expect(!narrow.matches(1023, 800));
     try std.testing.expect(!narrow.matches(1280, 800));
     try std.testing.expect(!narrow.matches(1024, 799));
+}
+
+test {
+    _ = relative_auto_flex;
+}
+
+test "relative flex with auto stacking keeps its flow and padding-box positioned tail" {
+    const allocator = std.testing.allocator;
+    const template =
+        "<!doctype html><html><head><style>html,body{margin:0;padding:0}" ++
+        "#parent{position:relative;width:250px;padding:9px;border:2px solid #000;margin:12px}" ++
+        "#owner{position:relative;display:flex;gap:7px;justify-content:space-between;align-items:flex-start;padding:5px;border:3px solid #111;margin-bottom:10px}" ++
+        "#one{width:21px;height:26px;background:#359}#two{width:31px;height:18px;background:#053}" ++
+        "#badge{position:absolute;right:6px;top:8px;width:20px;height:12px;background:#c51}" ++
+        "#after{width:30px;height:14px;background:#8b5}</style></head><body>" ++
+        "<div id=parent><div id=owner><div id=one></div><div id=two></div><div id=badge></div></div></div><div id=after></div></body></html>";
+    const opts: layout.Options = .{ .width = 380, .height = 240, .outer = 0, .padding = 0, .gap = 0 };
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .fragmentless_initial_snapshot = true,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    };
+    var receipt: Certification = .{};
+    const frame = try allocator.create(Frame);
+    defer allocator.destroy(frame);
+    initRenderFrame(frame);
+    try buildWithPreferences(allocator, template, opts, prefs, null, &receipt, frame);
+    var owner: ?*const StyledBox = null;
+    var badge: ?*const StyledBox = null;
+    var items: usize = 0;
+    for (frame.boxes[0..frame.result.boxes_written]) |*item| {
+        const rect = item.geometry.rect;
+        if (std.meta.eql(rect, layout.Rect{ .x = 23, .y = 23, .width = 250, .height = 42 })) owner = item;
+        if (std.meta.eql(rect, layout.Rect{ .x = 244, .y = 34, .width = 20, .height = 12 })) badge = item;
+        if ((rect.width == 21 and rect.height == 26) or (rect.width == 31 and rect.height == 18)) {
+            try std.testing.expectEqual(@as(i64, 1), item.paint_order);
+            items += 1;
+        }
+    }
+    try std.testing.expectEqual(@as(usize, 2), items);
+    try std.testing.expect(owner != null and badge != null);
+    try std.testing.expectEqual(owner.?.paint_order, badge.?.paint_order);
+    try std.testing.expect(owner.?.source_node < badge.?.source_node);
 }
