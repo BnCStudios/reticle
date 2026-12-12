@@ -14,8 +14,25 @@ pub const AttributeReader = struct {
     get: *const fn (*const anyopaque, usize) []const cascade.Attribute,
     proof: ?*const fn (*const anyopaque, usize, ?usize) bool = null,
     direct_path_fill: ?*const fn (*const anyopaque, usize) anyerror!?Paint = null,
+    hint: ?*const fn (*const anyopaque, usize, ?usize, cascade.SvgShapeRendering, ?cascade.SvgShapeRendering) anyerror!cascade.SvgShapeRendering = null,
+    host_parent_hint: cascade.SvgShapeRendering = .auto,
     owned_color_path_group: ?OwnedColorPathGroup = null,
     owned_translated_group: ?usize = null,
+    fn stageHint(self: AttributeReader, i: usize, clone: ?usize, state: *ShapeStyle) !void {
+        if (self.hint) |choose| {
+            state.shape_hint = try choose(self.ptr, i, clone, state.shape_hint, state.presentation_hint);
+            state.presentation_hint = null;
+        }
+    }
+    fn acceptsStyle(self: AttributeReader, attr: cascade.Attribute, state: *ShapeStyle) !bool {
+        if (self.hint != null and keyword(attr.name, "shape-rendering")) {
+            if (state.presentation_hint != null) return error.UnsupportedSvgAttribute;
+            const value = dom.trim(attr.value);
+            state.presentation_hint = if (std.ascii.eqlIgnoreCase(value, "initial")) .auto else if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset")) state.shape_hint else cascade.SvgShapeRendering.parse(value) catch return error.UnsupportedSvgAttribute;
+            return true;
+        }
+        return attributeStyle(attr, state);
+    }
     fn paints(self: AttributeReader, i: usize, cloned_under_use: ?usize) bool {
         return if (self.proof) |proof| proof(self.ptr, i, cloned_under_use) else true;
     }
@@ -66,6 +83,7 @@ pub const Oval = struct {
     origin_rotation: ?f64 = null,
 };
 pub const Path = struct {
+    shape_hint: cascade.SvgShapeRendering = .auto,
     oval: ?Oval = null,
     translation: Translation = .{},
     /// Numeric, grammar-checked path data only. XML markup is never carried.
@@ -442,6 +460,8 @@ fn unlinkOtherIds(doc: dom.Document, reader: AttributeReader, id: []const u8) !?
 }
 
 const ShapeStyle = struct {
+    shape_hint: cascade.SvgShapeRendering = .auto,
+    presentation_hint: ?cascade.SvgShapeRendering = null,
     inherited_fill: Paint,
     inherited_rule: Rule,
     inherited_stroke: Paint = .none,
@@ -615,7 +635,7 @@ test "owned translated path coordinates retain half units and reject non-transla
 /// local symbol use. No external references, filters, paint servers, style
 /// attributes on the shape nodes, scripts, strings, raw markup, or actions.
 pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Paint, stroke: Paint, stroke_width: f64, color: cascade.Color, implicit: Band) !Picture {
-    var paint: ShapeStyle = .{ .inherited_fill = fill, .inherited_rule = .nonzero };
+    var paint: ShapeStyle = .{ .inherited_fill = fill, .inherited_rule = .nonzero, .shape_hint = reader.host_parent_hint };
     var bounds = implicit;
     for (reader.attrs(host)) |attr| {
         if (keyword(attr.name, "viewBox")) bounds = try viewBox(attr.value) else if (keyword(attr.name, "xmlns")) {
@@ -626,7 +646,7 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
             if (!keyword(attr.value, "false")) return error.UnsupportedSvgAttribute;
         } else if (keyword(attr.name, "role")) {
             if (!keyword(attr.value, "img")) return error.UnsupportedSvgAttribute;
-        } else if (!(try attributeStyle(attr, &paint)) and
+        } else if (!(try reader.acceptsStyle(attr, &paint)) and
             !keyword(attr.name, "id") and !keyword(attr.name, "width") and !keyword(attr.name, "height") and
             !keyword(attr.name, "class") and !keyword(attr.name, "aria-hidden") and
             !(reader.direct_path_fill != null and keyword(attr.name, "data-slot")) and
@@ -634,11 +654,13 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
     }
     // Author/computed host CSS already won over presentation attributes.
     // Use and path presentation inheritance can now override the host.
+    try reader.stageHint(host, null, &paint);
     paint.inherited_fill = fill;
     paint.inherited_stroke = stroke;
     paint.inherited_width = stroke_width;
     var picture: Picture = .{ .view_box = bounds };
     if (reader.owned_translated_group) |group| {
+        if (reader.hint != null) return error.UnprovenSvgPrimitiveStyle;
         if (stroke != .none or !hasSourceTranslate(reader.attrs(group))) return error.UnsupportedSvgTopology;
         try translatedSourceRole(doc, reader, group, paint, .{}, color, 0, &picture);
         if (picture.count == 0) return error.UnsupportedSvgTopology;
@@ -676,7 +698,8 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
             // No transforms, opacity, clip, IDs/classes, or other group effects:
             // these children stay ordered; only passive presentation inherits.
             for (reader.attrs(i)) |attr|
-                if (!(try attributeStyle(attr, &inherited))) return error.UnsupportedSvgAttribute;
+                if (!(try reader.acceptsStyle(attr, &inherited))) return error.UnsupportedSvgAttribute;
+            try reader.stageHint(i, null, &inherited);
             if (reader.owned_color_path_group) |owned| {
                 if (owned.group == i) {
                     // Sole grouping and bounded source syntax were bound
@@ -701,6 +724,7 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
         }
         if (!keyword(node.value, "use") or saw_use or picture.count != 0) return error.UnsupportedSvgTopology;
         saw_use = true;
+        if (reader.hint != null) return error.UnprovenSvgPrimitiveStyle;
         if (!reader.paints(i, null)) return error.UnprovenSvgPrimitiveStyle;
         var use_style = paint;
         var href: ?[]const u8 = null;
@@ -771,8 +795,9 @@ fn ovalPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
                 return error.UnsupportedSvgAttribute;
             rotation = try ovalNumber(raw[7 .. raw.len - 1]);
             if (@abs(rotation.?) > 360) return error.UnsupportedSvgAttribute;
-        } else if (!(try attributeStyle(attr, &style))) return error.UnsupportedSvgAttribute;
+        } else if (!(try reader.acceptsStyle(attr, &style))) return error.UnsupportedSvgAttribute;
     }
+    try reader.stageHint(index, null, &style);
     const x_radius = rx orelse return error.UnsupportedSvgAttribute;
     const y_radius = if (circle) x_radius else ry orelse return error.UnsupportedSvgAttribute;
     if (x_radius <= 0 or y_radius <= 0 or style.inherited_fill == .vector_lab or style.inherited_stroke == .vector_lab)
@@ -780,6 +805,7 @@ fn ovalPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
     const stroke_ink = style.inherited_stroke.resolve(color);
     return .{
         .data = "",
+        .shape_hint = style.shape_hint,
         .oval = .{
             .kind = if (circle) .circle else .ellipse,
             .cx = cx orelse 0,
@@ -817,16 +843,18 @@ fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
             // This caller still proves the complete selector set; a class
             // may select a real fill instead of being ignored as metadata.
             continue;
-        } else if (!(try attributeStyle(attr, &style))) return error.UnsupportedSvgAttribute;
+        } else if (!(try reader.acceptsStyle(attr, &style))) return error.UnsupportedSvgAttribute;
     }
     if (live_fill) |resolve| {
         if (try resolve(reader.ptr, index)) |ink| style.inherited_fill = ink;
     }
+    try reader.stageHint(index, cloned_under_use, &style);
     const d = geometry orelse return error.UnsupportedSvgPath;
     try validatePath(d);
     const stroke_ink = style.inherited_stroke.resolve(color);
     return .{
         .data = d,
+        .shape_hint = style.shape_hint,
         .rule = style.inherited_rule,
         .paint = style.inherited_fill.resolve(color),
         .vector_lab = if (style.inherited_fill == .vector_lab) style.inherited_fill.vector_lab else null,

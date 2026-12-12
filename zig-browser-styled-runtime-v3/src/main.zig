@@ -1,6 +1,8 @@
 const std = @import("std");
 const paint = @import("painter");
 const transport = @import("transport");
+const initial_origin = @import("programmatic_origin.zig");
+const file_control_origin = @import("file_control_origin.zig");
 const oracle = @import("browser_tree");
 const html_bytes = oracle.byte_input;
 
@@ -557,7 +559,53 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         try paint.paintFrame(init.gpa, page.frame, scripted.view, page.generation, .{ .state = &page, .lookup = lookupHandler }, &snapshot.writer);
     } else {
         var receipt: paint.Certification = .{};
+        const initial_selection: ?paint.InitialSelectionProof = initial: {
+            if (!linked_container_first_frame or image_capture == null or !certify_static or !fixed_first_frame or !fragmentless_snapshot or
+                !standards_body_flow or recover_static_html or use_static_xhtml or options.scroll_y != 0)
+                break :initial null;
+            // This one-shot branch has no page/session object or retained
+            // selection state. No typed range is initialized from script,
+            // history/UI, or text controls. Both initial ranges are empty.
+            const observed = initial_origin.proveQuietDocument(.{
+                .cause = .host_instant_root_probe,
+                .scripts_disabled = true,
+                .fragment_present = false,
+                .refresh_header_present = false,
+                .fresh_no_focused_target = true,
+                .host_pointer_outside = true,
+                .dispatched_user_input = false,
+                .live_or_resumable_session = false,
+                .document_selection = .fresh_collapsed,
+                .control_selection = .fresh_collapsed,
+            }, html) catch break :initial null;
+            break :initial paint.InitialSelectionProof{
+                .source_sha256 = observed.source_sha256,
+                .generation = 1,
+                .document_ranges = switch (observed.document_selection) {
+                    .unknown => .unknown,
+                    .fresh_collapsed => .absent_or_collapsed,
+                    .populated => .noncollapsed,
+                },
+                .control_ranges = switch (observed.control_selection) {
+                    .unknown => .unknown,
+                    .fresh_collapsed => .absent_or_collapsed,
+                    .populated => .noncollapsed,
+                },
+            };
+        };
+        const initial_file_controls: ?paint.InitialFileControlProof = if (initial_selection) |state| controls: {
+            const measured = file_control_origin.observe(init.gpa, html, state.generation, .none_for_this_frame) catch break :controls null;
+            break :controls .{
+                .source_sha256 = measured.bytes_sha256,
+                .generation = measured.generation,
+                .html_input_count = measured.html_inputs,
+                .file_input_count = measured.file_inputs,
+                .lifetime = .one_shot_no_mutation,
+            };
+        } else null;
         const prefs: paint.Preferences = .{
+            .initial_selection = initial_selection,
+            .initial_file_controls = initial_file_controls,
             .motion = motion orelse .no_preference,
             .color = color orelse .light,
             .scroll_behavior = if (fixed_first_frame or sticky_scroll_snapshot) .static_fixed_offset else .reject,

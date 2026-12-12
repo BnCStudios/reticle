@@ -260,7 +260,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
         (if (css_profile == .integral_svg_mask)
             cascade.checkIntegralSvgMaskInline(raw)
         else if (css_profile.certifiedLinked())
-            cascade.checkLinkedCaptureInline(raw, css_profile.archiveEscapes(), css_profile == .container_certified_linked_synthesis)
+            cascade.checkLinkedCaptureInlineWithVector(raw, css_profile.archiveEscapes(), css_profile.linkedFontSynthesis(), css_profile.vectorHints())
         else
             cascade.checkInline(raw)) catch |err| {
             receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };

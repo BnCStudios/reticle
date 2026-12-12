@@ -175,6 +175,7 @@ const AnimationDelay = struct {
 };
 pub const FontLigatures = enum { normal, none };
 pub const FontSynthesis = @import("font_synthesis.zig");
+pub const SvgShapeRendering = @import("svg_shape_rendering.zig").Mode;
 pub const FontFeatures = @import("font_feature_settings.zig").Settings;
 pub const FontNumeric = enum { normal, tabular };
 pub const FontVariations = enum { normal };
@@ -245,7 +246,7 @@ pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, cont
 
 pub const TabSize = struct { space_multiple: f64 };
 
-pub const GeneratedTarget = enum { before, after, first_letter, placeholder, archive_inactive_backdrop };
+pub const GeneratedTarget = enum { before, after, first_letter, placeholder, archive_inactive_backdrop, selection, file_selector_button };
 pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
 pub const GeneratedContent = @import("generated_content.zig").Value;
 
@@ -453,6 +454,7 @@ pub const Style = struct {
     z_index: ?Stack = null,
     isolation: ?Isolation = null,
     mix_blend_mode: ?MixBlendMode = null,
+    svg_shape_hint: ?SvgShapeRendering = null,
     svg_mask_type: ?SvgMaskType = null,
     svg_mask_mode: ?SvgMaskMode = null,
     content: ?GeneratedContent = null,
@@ -795,6 +797,8 @@ const LogicalKind = enum { any, where, not, has };
 const class_escape = @import("css_name_escape.zig");
 const ParsedScope = struct {
     escaped_classes: bool = false,
+    allow_selection: bool = false,
+    allow_file_selector_button: bool = false,
     proof_allow_hover: bool = false,
     proof_extra_input: ?ArchivedInputState = null,
     depth: u8 = 0,
@@ -1210,8 +1214,11 @@ pub fn checkCertifiedCaptureInline(raw: []const u8, archive: bool) ParseError!vo
 }
 
 pub fn checkLinkedCaptureInline(raw: []const u8, archive: bool, synth: bool) ParseError!void {
+    return checkLinkedCaptureInlineWithVector(raw, archive, synth, false);
+}
+pub fn checkLinkedCaptureInlineWithVector(raw: []const u8, archive: bool, synth: bool, vector: bool) ParseError!void {
     var custom: [max_declarations]vars.Input = undefined;
-    _ = try parseDeclarationsWithStorageFor(raw, if (archive) &custom else null, false, max_compact_ordinary_declarations, false, false, if (synth) .capture_synthesis else .capture);
+    _ = try parseDeclarationsWithStorageFor(raw, if (archive) &custom else null, false, max_compact_ordinary_declarations, false, false, if (vector) .capture_vectors else if (synth) .capture_synthesis else .capture);
 }
 
 pub fn checkIntegralSvgMaskInline(raw: []const u8) ParseError!void {
@@ -1300,6 +1307,8 @@ pub const Program = struct {
     has_generated: bool = false,
     has_first_letter: bool = false,
     has_placeholder: bool = false,
+    has_selection: bool = false,
+    has_file_selector_button: bool = false,
     font_viewport: ?FontViewport = null,
     font_zero: ?FontZeroMeasure = null,
     ahem_x_height: ?AhemXHeight = null,
@@ -1406,6 +1415,59 @@ pub const Program = struct {
         return self.computeWithInlinePreparedForRender(element, ancestors, inline_style, parent, allocator, scratch_allocator, frontier, false);
     }
 
+    pub fn vectorHintsEnabled(self: *const Program) bool {
+        return self.declaration_policy == .capture_vectors;
+    }
+
+    pub fn ruleOwnsVectorHint(self: *const Program, ordinal: usize) bool {
+        if (ordinal >= self.count) return false;
+        const declarations = &self.ruleView()[ordinal].declarations;
+        return declarations.style.svg_shape_hint != null or declarations.inherit[comptime fieldIndex("svg_shape_hint")];
+    }
+
+    /// A scoped SVG source consumer may resolve this one literal property
+    /// without guessing an effect from an unrelated box style. Presentation
+    /// hints are lower than all ordinary author declarations. The caller
+    /// must settle every live container guard and provide the real parent
+    /// hint (never substitute a selector's matched ancestor as the parent).
+    pub fn vectorHintFor(self: *const Program, element: Element, ancestors: []const Element, inline_source: ?[]const u8, inherited: SvgShapeRendering, presentation: ?SvgShapeRendering) (ParseError || error{ElementLimit})!SvgShapeRendering {
+        if (!self.vectorHintsEnabled() or ancestors.len > max_ancestors) return error.UnsupportedValue;
+        try element.validate();
+        for (ancestors) |ancestor| try ancestor.validate();
+        const field = comptime fieldIndex("svg_shape_hint");
+        var chosen = presentation orelse inherited;
+        var rank_seen: u32 = 0;
+        for (self.ruleView()[0..self.count], 0..) |*rule, ordinal| {
+            if (!self.ruleOwnsVectorHint(ordinal)) continue;
+            var best: ?u32 = null;
+            for (self.selectorView()[rule.selectors.start..rule.selectors.end]) |sel| {
+                if (sel.generated != null or (best != null and best.? >= sel.rank)) continue;
+                if (try matchesChain(self.partView()[sel.parts.start..sel.parts.end], element, ancestors)) best = sel.rank;
+            }
+            if (best) |rank| {
+                const priority = declarationOrder(rank, rule.layer, self.layer_aware, rule.declarations.important[field]);
+                if (priority >= rank_seen) {
+                    chosen = rule.declarations.style.svg_shape_hint orelse inherited;
+                    rank_seen = priority;
+                }
+            }
+        }
+        if (inline_source) |raw| {
+            var scratch: [max_declarations]vars.Input = undefined;
+            const decl = try parseDeclarationsWithStorageFor(raw, &scratch, false, max_compact_ordinary_declarations, false, false, .capture_vectors);
+            if ((decl.style.svg_shape_hint != null or decl.inherit[field]) and declarationOrder(inline_bit, null, self.layer_aware, decl.important[field]) >= rank_seen)
+                chosen = decl.style.svg_shape_hint orelse inherited;
+        }
+        return chosen;
+    }
+
+    /// Only the SVG style-owned consumer below is allowed to route this
+    /// additional property separately. Existing unrelated raster/shape
+    /// shortcuts retain the stricter prior proof.
+    pub fn svgPrimitiveFillAndHintProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool, allow_zero_border: bool) PrimitiveFillProof {
+        return self.svgPrimitiveScopedProof(element, ancestors, allow_fill, allow_zero_border, self.vectorHintsEnabled());
+    }
+
     /// Prove that matching author rules cannot change SVG primitive ink.
     /// The caller checks both the source and the known cloned ancestry.
     pub fn canKeepSvgPrimitivePaint(self: *const Program, element: Element, ancestors: []const Element) bool {
@@ -1418,7 +1480,7 @@ pub const Program = struct {
     /// source-backed static path client. Still run ordinary cascade to
     /// resolve the current winner, layer/inheritance and custom tokens.
     pub fn svgPrimitiveFillProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool) PrimitiveFillProof {
-        return self.svgPrimitiveScopedProof(element, ancestors, allow_fill, allow_fill);
+        return self.svgPrimitiveScopedProof(element, ancestors, allow_fill, allow_fill, false);
     }
 
     /// A CSS reset with explicitly zero literal border widths cannot draw a
@@ -1426,7 +1488,7 @@ pub const Program = struct {
     /// selector matching and refuse every unproved ink declaration.
     pub fn canKeepOwnedSvgOvalPaint(self: *const Program, element: Element, ancestors: []const Element) bool {
         if (!std.mem.eql(u8, element.tag, "circle") and !std.mem.eql(u8, element.tag, "ellipse") and !std.mem.eql(u8, element.tag, "g")) return false;
-        return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
+        return self.svgPrimitiveScopedProof(element, ancestors, false, true, false) == .unchanged;
     }
 
     /// A checked sole path or its passive paint group can retain
@@ -1434,17 +1496,17 @@ pub const Program = struct {
     /// Unlike the CSS vector-fill scope, this never projects fill/stroke.
     pub fn canKeepOwnedSvgPathOrGroupZeroReset(self: *const Program, element: Element, ancestors: []const Element) bool {
         if (!std.mem.eql(u8, element.tag, "path") and !std.mem.eql(u8, element.tag, "g")) return false;
-        return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
+        return self.svgPrimitiveScopedProof(element, ancestors, false, true, false) == .unchanged;
     }
 
     /// All source roles must retain their paint and placement; notably an
     /// unpainted source polygon is not dropped before matching selectors.
     pub fn canKeepOwnedTranslatedSvgPrimitive(self: *const Program, element: Element, ancestors: []const Element) bool {
         if (!std.mem.eql(u8, element.tag, "g") and !std.mem.eql(u8, element.tag, "path") and !std.mem.eql(u8, element.tag, "polygon")) return false;
-        return self.svgPrimitiveScopedProof(element, ancestors, false, true) == .unchanged;
+        return self.svgPrimitiveScopedProof(element, ancestors, false, true, false) == .unchanged;
     }
 
-    fn svgPrimitiveScopedProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool, allow_zero_border: bool) PrimitiveFillProof {
+    fn svgPrimitiveScopedProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool, allow_zero_border: bool, owns_hint: bool) PrimitiveFillProof {
         var saw_fill = false;
         for (self.ruleView()[0..self.count]) |rule| {
             var could_match = false;
@@ -1458,6 +1520,7 @@ pub const Program = struct {
             if (could_match) {
                 var style = rule.declarations.style;
                 style.box_sizing = null;
+                if (owns_hint) style.svg_shape_hint = null;
                 // In the separately proved direct block-SVG path scope, an
                 // absolute zero physical box reset doesn't alter SVG ink.
                 // Keep every real declaration in the cascade itself.
@@ -1480,6 +1543,7 @@ pub const Program = struct {
                         saw_fill = true;
                         continue;
                     }
+                    if (owns_hint and index == (comptime fieldIndex("svg_shape_hint")) and deferred == null) continue;
                     if (zero_border and !inherit and deferred != null and deferred.? == .border_image_reset) continue;
                     if (deferred != null or inherit) return .unproven;
                 }
@@ -1519,7 +1583,9 @@ pub const Program = struct {
     /// The owner supplies the origin's computed style as its pseudo parent;
     /// selector ancestors are the actual origin's ancestors.
     pub fn computeGeneratedWithScratch(self: *const Program, target: GeneratedTarget, element: Element, ancestors: []const Element, origin: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
-        if (target == .archive_inactive_backdrop) return error.UnsupportedSelector;
+        // Highlight painting needs both the ordinary and highlight-inheritance
+        // lineages, not the originating element's single generated parent.
+        if (target == .archive_inactive_backdrop or target == .selection or target == .file_selector_button) return error.UnsupportedSelector;
         return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false, .ordinary, null);
     }
 
@@ -1935,6 +2001,8 @@ pub const Program = struct {
             if (!priorities[comptime fieldIndex(field)].present)
                 @field(out, field) = @field(parent.style, field);
         }
+        if (!priorities[comptime fieldIndex("svg_shape_hint")].present)
+            out.svg_shape_hint = parent.style.svg_shape_hint;
         if (!priorities[comptime fieldIndex("font_feature_settings")].present)
             out.font_feature_settings = parent.style.font_feature_settings;
         if (!priorities[comptime fieldIndex("font_variation_settings")].present)
@@ -3026,6 +3094,10 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                 // and distinct from unrelated selector-list entries.
                 const pseudo_target = if (scope.escaped_classes and double and std.ascii.eqlIgnoreCase(name, "backdrop"))
                     GeneratedTarget.archive_inactive_backdrop
+                else if (scope.allow_selection and double and std.ascii.eqlIgnoreCase(name, "selection"))
+                    GeneratedTarget.selection
+                else if (scope.allow_file_selector_button and double and std.ascii.eqlIgnoreCase(name, "file-selector-button"))
+                    GeneratedTarget.file_selector_button
                 else
                     keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after }, .{ "first-letter", .first_letter }, .{ "placeholder", .placeholder } }) catch null;
                 if (pseudo_target) |target| {
@@ -3355,7 +3427,7 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
         while (true) {
             if (program.parts_count == program.partView().len or program.parts_count - parts_start == max_selector_parts)
                 return error.SelectorLimit;
-            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes() });
+            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.retainsFileButton() });
             if (i - selector_start > max_selector_bytes) return error.SelectorLimit;
             if (program.captured) |store| store.parts[program.parts_count] = part else program.parts[program.parts_count] = part;
             program.parts_count += 1;
@@ -3377,7 +3449,9 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
         const selector: Selector = .{ .parts = .{ .start = parts_start, .end = program.parts_count }, .rank = rank + @as(u32, @intFromBool(generated != null)), .generated = generated };
         if (program.captured) |store| store.selectors[program.selectors_count] = selector else program.selectors[program.selectors_count] = selector;
         program.selectors_count += 1;
-        program.has_generated = program.has_generated or generated != null;
+        program.has_generated = program.has_generated or (generated != null and generated != .selection and generated != .file_selector_button);
+        program.has_selection = program.has_selection or generated == .selection;
+        program.has_file_selector_button = program.has_file_selector_button or generated == .file_selector_button;
         program.has_first_letter = program.has_first_letter or generated == .first_letter;
         program.has_placeholder = program.has_placeholder or generated == .placeholder;
         if (i == s.len) break;
@@ -6604,16 +6678,20 @@ const DeclarationPolicy = enum {
     legacy,
     capture,
     capture_synthesis,
+    capture_vectors,
     integral_svg_mask,
     neutral_grayscale_probe,
     fn checkedCapture(self: DeclarationPolicy) bool {
-        return self == .capture or self == .capture_synthesis;
+        return self == .capture or self.acceptsSynthesis();
+    }
+    fn acceptsSynthesis(self: DeclarationPolicy) bool {
+        return self == .capture_synthesis or self == .capture_vectors;
     }
 };
 
 fn parseScopedSynthesis(declarations: *Declarations, name: []const u8, value: []const u8, important: bool, contains_var: bool, policy: DeclarationPolicy) ParseError!bool {
     if (std.ascii.eqlIgnoreCase(name, "font-synthesis")) {
-        if (policy != .capture_synthesis or contains_var) return error.UnsupportedProperty;
+        if (!policy.acceptsSynthesis() or contains_var) return error.UnsupportedProperty;
         const parsed = FontSynthesis.parseShorthand(value) catch return error.UnsupportedValue;
         inline for (synthesis_axes) |axis| {
             const field = axis[1];
@@ -6628,7 +6706,7 @@ fn parseScopedSynthesis(declarations: *Declarations, name: []const u8, value: []
     }
     inline for (synthesis_axes) |axis| {
         if (std.ascii.eqlIgnoreCase(name, axis[2])) {
-            if (policy != .capture_synthesis or contains_var) return error.UnsupportedProperty;
+            if (!policy.acceptsSynthesis() or contains_var) return error.UnsupportedProperty;
             const field = axis[1];
             const slot = comptime fieldIndex(field);
             const parsed = FontSynthesis.parseLonghand(value) catch return error.UnsupportedValue;
@@ -7250,7 +7328,7 @@ noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8,
     var matched = false;
     inline for (style_fields, 0..) |field, index| {
         const css_name = comptime cssName(field);
-        if (comptime std.mem.eql(u8, field, "svg_mask_type") or std.mem.eql(u8, field, "svg_mask_mode") or std.mem.eql(u8, field, "neutral_filter") or std.mem.startsWith(u8, field, "font_synthesis_")) continue;
+        if (comptime std.mem.eql(u8, field, "svg_shape_hint") or std.mem.eql(u8, field, "svg_mask_type") or std.mem.eql(u8, field, "svg_mask_mode") or std.mem.eql(u8, field, "neutral_filter") or std.mem.startsWith(u8, field, "font_synthesis_")) continue;
         if (std.ascii.eqlIgnoreCase(name, css_name)) {
             try putLonghand(declarations, field, index, value, deferred, important);
             matched = true;
@@ -7347,6 +7425,18 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
             continue;
         }
         if (policy == .neutral_grayscale_probe and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
+        if (std.ascii.eqlIgnoreCase(name, "shape-rendering")) {
+            if (policy != .capture_vectors or contains_var) return error.UnsupportedProperty;
+            const hint = "svg_shape_hint";
+            const slot = comptime fieldIndex(hint);
+            if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+                declarations.putInherit(hint, slot, important)
+            else if (std.ascii.eqlIgnoreCase(value, "initial"))
+                declarations.put(hint, slot, SvgShapeRendering.auto, important)
+            else
+                declarations.put(hint, slot, SvgShapeRendering.parse(value) catch return error.UnsupportedValue, important);
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "mask-type")) {
             if (policy != .integral_svg_mask) return error.UnsupportedProperty;
             if (contains_var or std.ascii.eqlIgnoreCase(value, "revert") or std.ascii.eqlIgnoreCase(value, "revert-layer")) return error.UnsupportedValue;
@@ -7592,6 +7682,9 @@ pub const SourceProfile = enum {
     container_inline,
     container_certified_linked,
     container_certified_linked_synthesis,
+    container_certified_linked_highlights,
+    container_certified_linked_vectors,
+    container_certified_linked_file_pseudo,
     certified_linked,
     history_free_certified_linked,
     archive_certified_linked,
@@ -7606,7 +7699,21 @@ pub const SourceProfile = enum {
         return profile == .history_free_certified_linked or profile == .archive_history_free_certified_linked or profile == .archive_initial_history_free_certified_linked;
     }
     pub fn linkedContainers(profile: SourceProfile) bool {
-        return profile == .container_certified_linked or profile == .container_certified_linked_synthesis;
+        return profile == .container_certified_linked or profile.linkedFontSynthesis();
+    }
+
+    pub fn linkedFontSynthesis(profile: SourceProfile) bool {
+        return profile == .container_certified_linked_synthesis or profile.retainsSelection();
+    }
+
+    fn retainsSelection(profile: SourceProfile) bool {
+        return profile == .container_certified_linked_highlights or profile.vectorHints();
+    }
+    pub fn vectorHints(profile: SourceProfile) bool {
+        return profile == .container_certified_linked_vectors or profile.retainsFileButton();
+    }
+    fn retainsFileButton(profile: SourceProfile) bool {
+        return profile == .container_certified_linked_file_pseudo;
     }
     pub fn archiveEscapes(profile: SourceProfile) bool {
         return profile.linkedContainers() or profile == .archive_certified_linked or profile == .archive_history_free_certified_linked or profile.isTimelineFreeArchive();
@@ -7722,7 +7829,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_synthesis) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile.vectorHints()) .capture_vectors else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -7732,6 +7839,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_generated = false;
     program.has_first_letter = false;
     program.has_placeholder = false;
+    program.has_selection = false;
+    program.has_file_selector_button = false;
     program.font_viewport = null;
     program.font_zero = null;
     program.ahem_x_height = null;
@@ -7756,6 +7865,19 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const close = boundary.close;
         const selectors = try parseSelectors(program, trim(rest[0..open]), if (profile.certifiedLinked()) max_certified_capture_selector_list else max_selector_list, profile);
         const body = rest[open + 1 .. close];
+        if (profile.retainsSelection()) for (program.selectorView()[selectors.start..selectors.end]) |sel| {
+            if (sel.generated != .selection) continue;
+            // Preserve the actual selectors and declarations in Program;
+            // only this two-color highlight subset has ordinary typed
+            // parsing. No declaration is lowered to ordinary box paint.
+            var entries: DeclarationEntries = .{ .rest = body };
+            while (try entries.next()) |decl| {
+                const entry = try DeclarationEntry.split(decl);
+                if (!std.ascii.eqlIgnoreCase(entry.name, "color") and !std.ascii.eqlIgnoreCase(entry.name, "background-color"))
+                    return error.UnsupportedProperty;
+            }
+            break;
+        };
         const containers = profile == .container_inline or profile.linkedContainers();
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
         const declarations = parseDeclarationsWithStorageFor(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) catch |err| switch (err) {
@@ -11251,4 +11373,50 @@ test "resolved exterior pair preserves signed geometry and independent winner" {
     try std.testing.expectEqual(@as(u32, 32), pair[0].blur);
     try std.testing.expectEqual(@as(i32, 1), pair[1].spread);
     try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(.{ .tag = "span" }));
+}
+
+test "linked passive selection retains typed rule identity and never cascades into normal element paint" {
+    const a = std.testing.allocator;
+    const program = try a.create(Program);
+    defer a.destroy(program);
+    var scratch: std.heap.ArenaAllocator = .init(a);
+    defer scratch.deinit();
+    const source =
+        "p{color:#010203}p::selection{color:red!important;background-color:var(--selection)}" ++
+        "p,p::selection{color:blue}";
+    try std.testing.expectError(error.UnsupportedSelector, parseInto(source, .container_certified_linked_synthesis, program));
+    try parseCertifiedCaptureFor(source, program, scratch.allocator(), null, .container_certified_linked_highlights);
+    try std.testing.expect(program.has_selection and !program.has_generated);
+    try std.testing.expectEqual(@as(usize, 3), program.count);
+    const selection_rule = program.ruleView()[1];
+    try std.testing.expectEqual(GeneratedTarget.selection, program.selectorView()[selection_rule.selectors.start].generated.?);
+    try std.testing.expectEqualStrings("p::selection", source[selection_rule.source_offset .. selection_rule.source_offset + 12]);
+    const mixed_rule = program.ruleView()[2];
+    try std.testing.expect(program.selectorView()[mixed_rule.selectors.start].generated == null);
+    try std.testing.expectEqual(GeneratedTarget.selection, program.selectorView()[mixed_rule.selectors.start + 1].generated.?);
+    const paragraph: Element = .{ .tag = "p" };
+    try std.testing.expectEqual(Color{ .r = 0, .g = 0, .b = 255 }, (try program.computeResolved(paragraph, &.{}, null, .{}, scratch.allocator())).style.color.?);
+    try std.testing.expectError(error.UnsupportedSelector, program.computeGeneratedWithScratch(.selection, paragraph, &.{}, .{}, scratch.allocator(), scratch.allocator()));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("p:selection{color:red}", .container_certified_linked_highlights, program));
+    try std.testing.expectError(error.UnsupportedProperty, parseInto("p::selection{width:45px}", .container_certified_linked_highlights, program));
+}
+
+test "file selector is retained as native type-owned pseudo and cannot enter normal element paint or generated DOM" {
+    const a = std.testing.allocator;
+    var mem: std.heap.ArenaAllocator = .init(a);
+    defer mem.deinit();
+    const sheet = try a.create(Program);
+    defer a.destroy(sheet);
+    const css = "input{color:blue}::file-selector-button{color:red;box-sizing:border-box}p,p::file-selector-button{color:green}";
+    try std.testing.expectError(error.UnsupportedSelector, parseInto(css, .container_certified_linked_vectors, sheet));
+    try parseCertifiedCaptureFor(css, sheet, mem.allocator(), null, .container_certified_linked_file_pseudo);
+    try std.testing.expect(sheet.has_file_selector_button and !sheet.has_generated);
+    try std.testing.expectEqual(@as(usize, 3), sheet.count);
+    const rule = sheet.ruleView()[1];
+    try std.testing.expectEqual(GeneratedTarget.file_selector_button, sheet.selectorView()[rule.selectors.start].generated.?);
+    try std.testing.expectEqualStrings("::file-selector-button", css[rule.source_offset..][0..22]);
+    const element: Element = .{ .tag = "input" };
+    const normal = try sheet.computeResolved(element, &.{}, null, .{}, mem.allocator());
+    try std.testing.expectEqual(Color{ .r = 0, .g = 0, .b = 255 }, normal.style.color.?);
+    try std.testing.expectError(error.UnsupportedSelector, sheet.computeGeneratedWithScratch(.file_selector_button, element, &.{}, normal, mem.allocator(), mem.allocator()));
 }

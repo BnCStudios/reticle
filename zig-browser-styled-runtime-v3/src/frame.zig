@@ -31,6 +31,8 @@ pub const Certification = intake.Certification;
 pub const MotionPreference = intake.MotionPreference;
 pub const ColorPreference = intake.ColorPreference;
 pub const Preferences = intake.Preferences;
+pub const InitialSelectionProof = intake.InitialSelectionProof;
+pub const InitialFileControlProof = intake.InitialFileControlProof;
 pub const OfflineImageCapture = intake.OfflineImageCapture;
 pub const CharacterReference = intake.CharacterReference;
 pub const StylesheetLoader = intake.StylesheetLoader;
@@ -2245,6 +2247,38 @@ const SvgInkLayers = struct {
     }
 };
 
+const crisp_svg_rect = @import("owned_crisp_rect.zig");
+fn writeNativeCrispSvgRect(w: *std.Io.Writer, svg: SvgPaint, path: intake.SvgPath, x64: i64, y64: i64, width64: i64, height64: i64) !bool {
+    if (path.shape_hint.antialiased() or path.oval_index != null or path.stroke != null or path.vector_lab != null or path.translation.active() or
+        svg.graphic.rounded_clip_owner != null or svg.graphic.cover or @mod(x64, 64) != 0 or @mod(y64, 64) != 0 or width64 <= 0 or height64 <= 0 or
+        @mod(width64, 64) != 0 or @mod(height64, 64) != 0) return false;
+    const v = svg.graphic.view_box;
+    if (v.width != @as(f64, @floatFromInt(@divExact(width64, 64))) or
+        v.height != @as(f64, @floatFromInt(@divExact(height64, 64))) or
+        v.x != @floor(v.x) or v.y != @floor(v.y)) return false;
+    const left: i32 = @intFromFloat(v.x);
+    const top: i32 = @intFromFloat(v.y);
+    const region: crisp_svg_rect.Box = .{
+        .left = left,
+        .top = top,
+        .right = left + @as(i32, @intFromFloat(v.width)),
+        .bottom = top + @as(i32, @intFromFloat(v.height)),
+    };
+    var decoded: [5]intake.SvgSymbols.PathSegment = undefined;
+    const path_data = intake.SvgSymbols.decodePath(svg.page.svgPathData(path), &decoded) catch return false;
+    const edges = crisp_svg_rect.closedRectangle(path_data) orelse return false;
+    const bounds = crisp_svg_rect.snapped(edges, region) orelse return false;
+    // The shape can be empty only from proved logical/device intersection.
+    if (bounds.left == bounds.right or bounds.top == bounds.bottom) return true;
+    const color = colorOf(path.fill);
+    try w.print("<rect data-kind=\"native-crisp-svg-rect\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\"", .{
+        bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, colorHex(color),
+    });
+    try writeFillAlpha(w, color[3]);
+    try w.writeAll("/>\n");
+    return true;
+}
+
 fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wide_gamut_first: bool, ink_layers: ?*SvgInkLayers) !void {
     const v = svg.graphic.view_box;
     const exact_viewport = if (svg.graphic.exact_block_viewport or svg.graphic.owned_inline_root_clip)
@@ -2317,6 +2351,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
             continue;
         }
         if (path.fill.a == 0 and path.stroke == null) continue;
+        if (ink_layers == null and try writeNativeCrispSvgRect(w, svg, path, px, @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px, pw, ph)) continue;
         if (path.oval_index) |slot| {
             const oval = svg.page.svg_ovals[slot];
             switch (oval.kind) {
@@ -2331,6 +2366,7 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
                 @as(f64, @floatFromInt(path.translation.y_half)) / 2,
             });
         }
+        if (path.shape_hint != .auto) try w.print(" shape-rendering=\"{s}\"", .{path.shape_hint.svgValue()});
         if (path.fill.a == 0) {
             try w.writeAll(" fill=\"none\"");
         } else {
@@ -2409,7 +2445,7 @@ fn writeIntegralGamutSvg(w: *std.Io.Writer, svg: SvgPaint, in_group: bool) !bool
     const h = svg.horizontal orelse return false;
     const path = svg.page.svg_paths[svg.graphic.start];
     const lab = path.vector_lab orelse return false;
-    if (path.oval_index != null or path.stroke != null or path.translation.active() or h.x_px64 % 64 != 0 or svg.vertical.y_64 % 64 != 0 or
+    if (path.shape_hint != .auto or path.oval_index != null or path.stroke != null or path.translation.active() or h.x_px64 % 64 != 0 or svg.vertical.y_64 % 64 != 0 or
         h.width_px64 % 64 != 0 or svg.vertical.height_64 % 64 != 0)
         return false;
     const width = h.width_px64 / 64;
@@ -2624,7 +2660,7 @@ fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, optio
         if (path.vector_lab != null) has_lab = true;
     }
     if (!has_lab) return false;
-    for (paths) |path| if (path.translation.active()) return error.UnsupportedSvgFill;
+    for (paths) |path| if (path.translation.active() or path.shape_hint != .auto) return error.UnsupportedSvgFill;
     if (isolated or !svg.graphic.exact_block_viewport or svg.graphic.rounded_clip_owner != null or svg.graphic.cover or svg.inline_strut or svg.scroll_y != 0)
         return error.UnsupportedSvgFill;
     const x = svg.horizontal orelse return error.UnsupportedSvgViewport;

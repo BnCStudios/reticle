@@ -69,3 +69,86 @@ test "outside pointer does not prove focus, press or inert timing" {
     proof.document_ranges = .noncollapsed;
     try std.testing.expect(!proof.permits(.selection_paint_absent));
 }
+
+/// Standalone passive highlight witness. Deliberately does not grant the
+/// other quiet CSS capabilities on the programmatic root observer.
+pub const InitialSelection = struct {
+    source_sha256: [32]u8,
+    generation: u32,
+    document_ranges: enum { unknown, absent_or_collapsed, noncollapsed },
+    control_ranges: enum { unknown, absent_or_collapsed, noncollapsed },
+
+    pub fn permits(self: InitialSelection, source: []const u8, generation: u32) bool {
+        if (generation == 0 or generation != self.generation or self.document_ranges != .absent_or_collapsed or
+            self.control_ranges != .absent_or_collapsed) return false;
+        const observer: Proof = .{ .source_sha256 = self.source_sha256 };
+        return observer.matchesSource(source);
+    }
+};
+
+test "initial selection authorization binds source and generation and both independent native ranges" {
+    const source = "<!doctype html><p>first";
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    var observed: InitialSelection = .{
+        .source_sha256 = digest,
+        .generation = 9,
+        .document_ranges = .absent_or_collapsed,
+        .control_ranges = .absent_or_collapsed,
+    };
+    try std.testing.expect(observed.permits(source, 9));
+    try std.testing.expect(!observed.permits(source ++ " ", 9));
+    try std.testing.expect(!observed.permits(source, 8));
+    try std.testing.expect(!observed.permits(source, 0));
+    observed.control_ranges = .noncollapsed;
+    try std.testing.expect(!observed.permits(source, 9));
+    observed.control_ranges = .unknown;
+    try std.testing.expect(!observed.permits(source, 9));
+    observed.control_ranges = .absent_or_collapsed;
+    observed.document_ranges = .noncollapsed;
+    try std.testing.expect(!observed.permits(source, 9));
+    observed.document_ranges = .unknown;
+    try std.testing.expect(!observed.permits(source, 9));
+}
+
+/// Complete native parsed connected HTML input census for this immutable
+/// document/revision. A true zero file count does not remove selectors
+/// and does not grant inactive controls in any mutable/resumed session.
+pub const InitialFileControls = struct {
+    source_sha256: [32]u8,
+    generation: u32,
+    html_input_count: u16,
+    file_input_count: u16,
+    lifetime: enum { unknown, one_shot_no_mutation, mutable },
+
+    pub fn noFileOwner(self: InitialFileControls, source: []const u8, generation: u32) bool {
+        if (self.lifetime != .one_shot_no_mutation or self.file_input_count != 0 or
+            generation == 0 or generation != self.generation)
+            return false;
+        const origin: Proof = .{ .source_sha256 = self.source_sha256 };
+        return origin.matchesSource(source);
+    }
+};
+
+test "file-pseudo paint needs complete fresh owner authority, not input resemblance or stale counts" {
+    const source = "<!doctype html><input type=radio>";
+    var origin: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &origin, .{});
+    var snapshot: InitialFileControls = .{
+        .source_sha256 = origin,
+        .generation = 7,
+        .html_input_count = 1,
+        .file_input_count = 0,
+        .lifetime = .one_shot_no_mutation,
+    };
+    try std.testing.expect(snapshot.noFileOwner(source, 7));
+    try std.testing.expect(!snapshot.noFileOwner(source, 6));
+    try std.testing.expect(!snapshot.noFileOwner(source ++ "<input type=file>", 7));
+    snapshot.file_input_count = 1;
+    try std.testing.expect(!snapshot.noFileOwner(source, 7));
+    snapshot.file_input_count = 0;
+    snapshot.lifetime = .mutable;
+    try std.testing.expect(!snapshot.noFileOwner(source, 7));
+    snapshot.lifetime = .unknown;
+    try std.testing.expect(!snapshot.noFileOwner(source, 7));
+}

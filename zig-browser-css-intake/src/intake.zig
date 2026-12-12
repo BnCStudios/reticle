@@ -197,6 +197,8 @@ pub const CharacterReferenceResolver = source_attributes.CharacterReferenceResol
 pub const OfflineImageCapture = @import("offline_image_capture.zig");
 const programmatic_document = @import("programmatic_document_proof.zig");
 pub const ProgrammaticDocumentProof = programmatic_document.Proof;
+pub const InitialSelectionProof = programmatic_document.InitialSelection;
+pub const InitialFileControlProof = programmatic_document.InitialFileControls;
 pub const Preferences = struct {
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
@@ -208,6 +210,8 @@ pub const Preferences = struct {
     plain_root_programmatic: bool = false,
     /// Typed one-shot state from an immutable source that is rechecked at intake.
     programmatic_document: ?ProgrammaticDocumentProof = null,
+    initial_selection: ?InitialSelectionProof = null,
+    initial_file_controls: ?InitialFileControlProof = null,
 
     /// One stateless certified initial frame only. The host guarantees no
     /// initial pointer target and never reuses this for pointer updates.
@@ -439,6 +443,7 @@ const Span = struct {
 
 pub const SvgViewport = svg_shapes.Band;
 pub const SvgPath = struct {
+    shape_hint: cascade.SvgShapeRendering = .auto,
     translation: svg_shapes.Translation = .{},
     oval_index: ?u8 = null,
     slice: HrefSpan,
@@ -773,6 +778,7 @@ pub const Frame = struct {
             self.svg_paths[self.svg_path_count] = .{
                 .oval_index = oval_index,
                 .translation = primitive.translation,
+                .shape_hint = primitive.shape_hint,
                 .slice = .{ .start = @intCast(self.svg_bytes_used), .len = @intCast(primitive.data.len) },
                 .fill = primitive.paint,
                 .vector_lab = primitive.vector_lab,
@@ -4706,6 +4712,25 @@ const SvgAttributes = struct {
         const el = self.indexes[i].element.?;
         var ancestors: [cascade.max_ancestors]cascade.Element = undefined;
         const original = self.parents(self.doc.nodes[i].parent, &ancestors) orelse return false;
+        if (sheet.vectorHintsEnabled()) {
+            if (cloned_under_use != null or self.owned_translated_group != null) return false;
+            const direct = if (self.support_direct_fill) |f|
+                self.doc.nodes[i].parent == f.host and dom.eq(el.tag, "path")
+            else
+                false;
+            // Same old zero-reset proof promises, except the independently
+            // consumed hint. No other declarations are dropped.
+            const zero = direct or (self.owned_reset == .inline_owned and isAny(el.tag, &.{ "ellipse", "circle", "g" })) or
+                (self.owned_reset == .inline_owned and self.owned_reset_host != null and
+                    self.doc.nodes[i].parent == self.owned_reset_host and dom.eq(el.tag, "path") and
+                    soleInlineGraphicChild(self.doc, self.owned_reset_host.?, "path") == @as(?usize, i) and
+                    svg_source_admission.directCurrentColorStroke(el.attributes)) or
+                (if (self.owned_color_path_group) |owner| i == owner.group or i == owner.path else false) or
+                (self.owned_reset == .block_closed_fill and self.owned_reset_host != null and
+                    dom.eq(el.tag, "path") and soleInlineGraphicChild(self.doc, self.owned_reset_host.?, "path") == @as(?usize, i) and
+                    svg_source_admission.isClosedSourceColorPath(el.attributes));
+            return sheet.svgPrimitiveFillAndHintProof(el, original, direct, zero) != .unproven;
+        }
         if (self.support_direct_fill) |direct| {
             if (cloned_under_use == null and self.doc.nodes[i].parent == direct.host and dom.eq(el.tag, "path"))
                 return sheet.svgPrimitiveFillProof(el, original, true) != .unproven;
@@ -4754,6 +4779,38 @@ const SvgAttributes = struct {
         return true;
     }
 
+    fn shapeHint(ptr: *const anyopaque, i: usize, clone: ?usize, inherited: cascade.SvgShapeRendering, presentation: ?cascade.SvgShapeRendering) anyerror!cascade.SvgShapeRendering {
+        if (clone != null) return error.UnprovenSvgPrimitiveStyle;
+        const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
+        const sheet = self.sheet orelse return error.UnprovenSvgPrimitiveStyle;
+        const element = self.indexes[i].element orelse return error.UnprovenSvgPrimitiveStyle;
+        var chain: [cascade.max_ancestors]cascade.Element = undefined;
+        const ancestors = self.parents(self.doc.nodes[i].parent, &chain) orelse return error.UnprovenSvgPrimitiveStyle;
+        return sheet.vectorHintFor(element, ancestors, self.indexes[i].attrs.style, inherited, presentation);
+    }
+
+    fn hostParentHint(self: *const SvgAttributes, host: usize) !cascade.SvgShapeRendering {
+        var chain: [cascade.max_ancestors]cascade.Element = undefined;
+        const ancestors = self.parents(self.doc.nodes[host].parent, &chain) orelse return error.UnprovenSvgPrimitiveStyle;
+        var parent = self.doc.nodes[host].parent;
+        var ids: [cascade.max_ancestors]u16 = undefined;
+        for (ids[0..ancestors.len]) |*slot| {
+            slot.* = parent orelse return error.UnprovenSvgPrimitiveStyle;
+            parent = self.doc.nodes[slot.*].parent;
+        }
+        var hint: cascade.SvgShapeRendering = .auto;
+        var n = ancestors.len;
+        while (n > 0) {
+            n -= 1;
+            // Nested authored viewports/foreign namespaces are a separate
+            // geometry contract. These ancestors are all HTML origins.
+            if (isAny(ancestors[n].tag, &.{ "svg", "math", "foreignObject", "template" }))
+                return error.UnprovenSvgPrimitiveStyle;
+            hint = try self.sheet.?.vectorHintFor(ancestors[n], ancestors[n + 1 ..], self.indexes[ids[n]].attrs.style, hint, null);
+        }
+        return hint;
+    }
+
     fn directPathFill(ptr: *const anyopaque, i: usize) anyerror!?svg_shapes.Paint {
         const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
         const direct = self.support_direct_fill orelse return error.UnprovenSvgPrimitiveStyle;
@@ -4763,7 +4820,7 @@ const SvgAttributes = struct {
             return error.UnprovenSvgPrimitiveStyle;
         var chain: [cascade.max_ancestors]cascade.Element = undefined;
         const ancestors = self.parents(self.doc.nodes[i].parent, &chain) orelse return error.UnprovenSvgPrimitiveStyle;
-        switch (sheet.svgPrimitiveFillProof(element, ancestors, true)) {
+        switch (if (sheet.vectorHintsEnabled()) sheet.svgPrimitiveFillAndHintProof(element, ancestors, true, true) else sheet.svgPrimitiveFillProof(element, ancestors, true)) {
             .unproven => return error.UnprovenSvgPrimitiveStyle,
             .unchanged => return null,
             .owned => {},
@@ -4984,6 +5041,8 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
         .get = SvgAttributes.read,
         .proof = SvgAttributes.known,
         .direct_path_fill = if (direct != null) SvgAttributes.directPathFill else null,
+        .hint = if (sheet != null and sheet.?.vectorHintsEnabled()) SvgAttributes.shapeHint else null,
+        .host_parent_hint = if (sheet != null and sheet.?.vectorHintsEnabled()) try reader_state.hostParentHint(i) else .auto,
         .owned_color_path_group = owned_group,
         .owned_translated_group = owned_translated,
     }, i, inherited, stroke, stroke_width, style.color orelse initial_color orelse .{ .r = 0, .g = 0, .b = 0 }, viewport);
@@ -6308,7 +6367,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         joint_linked_images.definition(group, doc, indexes[group.group.mask].attrs.style)
     else
         null;
-    const certified_capture_profile: cascade.SourceProfile = if (joint_definition != null)
+    const passive_highlights = joint_definition != null and fixed_stock_interaction and attrs == null and
+        options.scroll_y == 0 and !prefs.navigation_links and
+        if (prefs.initial_selection) |observed| observed.permits(source, prefs.linked_container_generation.?) else false;
+    const passive_file_pseudo = passive_highlights and
+        if (prefs.initial_file_controls) |observed| observed.noFileOwner(source, prefs.linked_container_generation.?) else false;
+    const certified_capture_profile: cascade.SourceProfile = if (passive_file_pseudo)
+        .container_certified_linked_file_pseudo
+    else if (passive_highlights)
+        .container_certified_linked_vectors
+    else if (joint_definition != null)
         .container_certified_linked_synthesis
     else if (linked_plan != null)
         .container_certified_linked
@@ -6595,6 +6663,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock or
         prefs.body_geometry != .standards_block_fixture or attrs != null))
         return error.UnsupportedPlaceholderScope;
+    // This consumer implements ordinary CSS author order. Retained container
+    // conditions require a separate transaction-local SVG selector frontier.
+    if (sheet.vectorHintsEnabled()) for (linked_offsets orelse return error.UnprovedSvgShapeRenderingConditional) |entry| {
+        if (entry.compiled_ordinal) |ordinal| {
+            const offset = entry.compiled_offset orelse return error.UnprovedSvgShapeRenderingConditional;
+            const actual = sheet.ruleIdentityAt(offset) orelse return error.UnprovedSvgShapeRenderingConditional;
+            if (actual.ordinal != ordinal or sheet.ruleOwnsVectorHint(ordinal))
+                return error.UnprovedSvgShapeRenderingConditional;
+        } else if (entry.compiled_offset != null) return error.UnprovedSvgShapeRenderingConditional;
+    };
+    if (sheet.has_file_selector_button and !passive_file_pseudo)
+        return error.UnprovedInitialFileButton;
+    if (sheet.has_selection and !passive_highlights)
+        return error.UnprovedInitialSelection;
     sheet.certify_values = receipt != null;
     // Opt the certified XHTML standards route in without changing old
     // fixture, archive/recovery HTML, or generated border paint paths.
