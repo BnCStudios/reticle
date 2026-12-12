@@ -6403,7 +6403,7 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     const chosen = try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
     const decoded = images.availablePictureGeometry(chosen.candidate.route);
     const hint = chosen.hint;
-    if (images.stage == null) {
+    if (images.stage == null and images.batch == null) {
         const terminal = decoded orelse return error.UnprovedOrderedGridPictureAsset;
         if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, terminal.size, terminal.mime))
             return error.UnprovedOrderedGridPictureAsset;
@@ -6448,11 +6448,10 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     // Only an exact explicitly enrolled owner route can use the source
     // attribute ratio as a transient layout reserve. Its unknown late
     // response cannot be promoted via the JPEG-header-only wire policy.
-    if (!images.reservesSelected(chosen.candidate.route))
+    const selected_index = images.reservationIndex(chosen.candidate.route) orelse
         return error.UnprovedOrderedGridPictureAsset;
-    const stage = images.stage.?;
     const fallback = img.dimensions.?;
-    if (images.routes[stage.index].jpeg_header != null or hint.width != fallback.width)
+    if (images.routes[selected_index].jpeg_header != null or hint.width != fallback.width)
         return error.UnprovedOrderedGridPictureAsset;
     return .{ .source_img = img_id, .selected_source = selected_source, .in_flight = chosen.candidate, .fit = .{ .width = hint.width, .height = hint.height, .max_inline = fallback.width, .basis = .author_fallback } };
 }
@@ -14169,7 +14168,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 !columnHeadingNeutralBox(plans[parent].style))
                                 break :picture null;
                             const images = prefs.offline_images orelse break :picture null;
-                            if (!images.pictureGeometryEnabled() and images.stage == null) break :picture null;
+                            if (!images.pictureGeometryEnabled() and images.stage == null and images.batch == null) break :picture null;
                             for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                                 if (!isDescendant(doc, j, i)) break;
                                 if (child.kind == .element and child.parent == @as(u16, @intCast(i)) and dom.eq(child.value, "picture"))
@@ -18047,11 +18046,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         if (plan.pending_replacement) |owner| {
             const captured = prefs.offline_images orelse return error.UnprovedPendingResponsiveRequest;
-            const stage = captured.stage orelse return error.UnprovedPendingResponsiveRequest;
-            if (stage.proof != null or !captured.reservesSelected(owner.selection.route) or
-                receipt == null or !prefs.fragmentless_initial_snapshot)
+            if (!captured.reservesSelected(owner.selection.route) or receipt == null or !prefs.fragmentless_initial_snapshot)
                 return error.UnprovedPendingResponsiveRequest;
-            stage.proof = try provePendingReplacement(
+            const proved = try provePendingReplacement(
                 captured,
                 owner.source,
                 owner.selection,
@@ -18064,6 +18061,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 options,
                 receipt.?.document_sha256,
             );
+            try captured.bindReserveOwner(proved);
             next.pending_responsive_aperture = true;
         }
         if (plan.grid_responsive_block) |fit| {

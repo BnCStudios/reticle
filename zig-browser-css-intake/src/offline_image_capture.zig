@@ -36,6 +36,42 @@ pub const Stage = struct {
         owner: Responsive.ReserveOwner,
     };
 };
+/// Group membership is stricter than the ordinary replay route budget.
+pub const Batch = struct {
+    pub const max_owners = 12;
+    indexes: [max_owners]usize,
+    proofs: [max_owners]?Stage.Proof,
+    count: usize,
+    replaying: bool,
+
+    /// Large grouped proof storage is opt-in. Do not reserve its twelve
+    /// slots on the stack of the ordinary CLI or a single active request.
+    pub noinline fn acquire(allocator: std.mem.Allocator, indexes: []const usize) !?*Batch {
+        if (indexes.len < 2) return null;
+        if (indexes.len > max_owners) return error.UnprovedPendingResponsiveRequest;
+        for (indexes, 0..) |index, i| {
+            if (index >= max_routes or std.mem.indexOfScalar(usize, indexes[0..i], index) != null)
+                return error.UnprovedPendingResponsiveRequest;
+        }
+
+        const self = try allocator.create(Batch);
+        // In-place initialization, never a by-value aggregate in the parent
+        // frame. Only the registered prefix is ever read by batch consumers.
+        self.count = indexes.len;
+        self.replaying = false;
+        @memcpy(self.indexes[0..indexes.len], indexes);
+        for (self.proofs[0..indexes.len]) |*entry| entry.* = null;
+        return self;
+    }
+
+    pub fn slot(self: *const Batch, index: usize) ?usize {
+        for (self.indexes[0..self.count], 0..) |registered, at| {
+            if (registered == index) return at;
+        }
+        return null;
+    }
+};
+
 pub const Route = struct {
     path: []const u8,
     svg: ?SvgPin = null,
@@ -111,6 +147,7 @@ pub const Capture = struct {
     envelope: Envelope = .ordinary,
     verified: bool = false,
     stage: ?*Stage = null,
+    batch: ?*Batch = null,
 
     pub fn prepare(self: *Capture, actual: [32]u8, allocator: std.mem.Allocator) !void {
         if (self.stage) |stage| {
@@ -127,6 +164,28 @@ pub const Capture = struct {
                 return;
             }
             if (self.verified or stage.proof != null) return error.UnprovedBackgroundCaptureScope;
+        }
+        if (self.batch) |batch| {
+            if (self.stage != null or self.envelope != .ordinary or batch.count < 2 or
+                batch.count > Batch.max_owners or !std.mem.eql(u8, &self.expected, &actual))
+                return error.UnprovedBackgroundCaptureScope;
+            var total_bytes: usize = 0;
+            for (batch.indexes[0..batch.count], 0..) |idx, at| {
+                if (idx >= self.routes.len or batch.slot(idx).? != at)
+                    return error.UnprovedBackgroundCaptureScope;
+                const row = self.routes[idx];
+                if (row.svg != null or row.png != null or row.picture != null or row.png_rgb8)
+                    return error.UnprovedBackgroundCaptureScope;
+                if (row.jpeg_header) |pin| {
+                    total_bytes = std.math.add(usize, total_bytes, pin.size) catch return error.UnprovedBackgroundCaptureScope;
+                    if (total_bytes > 512 * 1024) return error.UnprovedBackgroundCaptureScope;
+                }
+                if (batch.replaying) {
+                    if (!self.verified or row.jpeg_header == null or row.bytes == null or batch.proofs[at] == null)
+                        return error.UnprovedBackgroundCaptureScope;
+                } else if (self.verified or batch.proofs[at] != null) return error.UnprovedBackgroundCaptureScope;
+            }
+            if (batch.replaying) return;
         }
         self.verified = false;
         for (self.routes) |*row| {
@@ -184,7 +243,7 @@ pub const Capture = struct {
                 return error.UnprovedBackgroundImageRoute;
         }
         for (self.routes, 0..) |row, i| {
-            outcomes[i] = if (self.stage != null and i == self.stage.?.index) .reserved else if (row.picture) |entry| measured: {
+            outcomes[i] = if (self.reservesIndex(i)) .reserved else if (row.picture) |entry| measured: {
                 const observe = if (entry.mime == .png) self.witness.observe_picture_png.? else self.witness.observe_jpeg.?;
                 const bytes = try observe(self.witness.ctx, row.path, entry.pin.size);
                 if (bytes.len != entry.pin.size) return error.UnprovedBackgroundImageOutcome;
@@ -281,9 +340,68 @@ pub const Capture = struct {
         return null;
     }
 
+    fn reservesIndex(self: *const Capture, index: usize) bool {
+        if (self.stage) |stage| return stage.phase == .reserve and stage.index == index;
+        if (self.batch) |group| return !group.replaying and group.slot(index) != null;
+        return false;
+    }
+
+    pub fn reservationIndex(self: *const Capture, path: []const u8) ?usize {
+        if (!self.verified) return null;
+        for (self.routes, 0..) |row, index| {
+            if (self.reservesIndex(index) and std.mem.eql(u8, path, row.path)) return index;
+        }
+        return null;
+    }
+
     pub fn reservesSelected(self: *const Capture, path: []const u8) bool {
-        const stage = self.stage orelse return false;
-        return self.verified and stage.phase == .reserve and std.mem.eql(u8, path, self.routes[stage.index].path);
+        return self.reservationIndex(path) != null;
+    }
+
+    pub fn bindReserveOwner(self: *Capture, proof: Stage.Proof) !void {
+        const index = self.reservationIndex(proof.request.path()) orelse return error.UnprovedPendingResponsiveRequest;
+        if (self.stage) |stage| {
+            if (stage.proof != null) return error.UnprovedPendingResponsiveRequest;
+            stage.proof = proof;
+            return;
+        }
+        const group = self.batch orelse return error.UnprovedPendingResponsiveRequest;
+        const at = group.slot(index) orelse return error.UnprovedPendingResponsiveRequest;
+        if (group.proofs[at] != null) return error.UnprovedPendingResponsiveRequest;
+        for (group.proofs[0..group.count]) |maybe| if (maybe) |known| {
+            if (known.request.source_id == proof.request.source_id)
+                return error.UnprovedPendingResponsiveRequest;
+        };
+        group.proofs[at] = proof;
+    }
+
+    fn checkedBatchJpeg(self: *const Capture, group: *const Batch, slot_index: usize, bytes: []const u8) !jpeg_header.Dimensions {
+        if (slot_index >= group.count) return error.UnprovedPendingResponsiveRequest;
+        const proof = group.proofs[slot_index] orelse return error.UnprovedPendingResponsiveRequest;
+        const index = self.reservationIndex(proof.request.path()) orelse return error.UnprovedPendingResponsiveRequest;
+        if (group.indexes[slot_index] != index) return error.UnprovedPendingResponsiveRequest;
+        const pin = self.routes[index].jpeg_header orelse return error.UnprovedResponsiveImageResource;
+        if (bytes.len != pin.size) return error.UnprovedBackgroundImageOutcome;
+        var sha: [32]u8 = undefined;
+        Sha.hash(bytes, &sha, .{});
+        if (!std.mem.eql(u8, &sha, &pin.sha256)) return error.UnprovedBackgroundImageDigest;
+        const dims = try jpeg_header.read(bytes);
+        if (dims.width != proof.request.selected_width or dims.height == 0) return error.UnprovedResponsiveReflow;
+        return dims;
+    }
+
+    pub fn inspectBatchResponse(self: *const Capture, slot_index: usize, bytes: []const u8) !jpeg_header.Dimensions {
+        return self.checkedBatchJpeg(self.batch orelse return error.UnprovedPendingResponsiveRequest, slot_index, bytes);
+    }
+
+    pub fn adoptBatchResponses(self: *Capture, all: []const []const u8) !void {
+        const group = self.batch orelse return error.UnprovedPendingResponsiveRequest;
+        if (group.replaying or all.len != group.count) return error.UnprovedPendingResponsiveRequest;
+        // Immutable complete digest verification happens before writing
+        // any replayable body, so a failed owner leaves the whole capture unchanged.
+        for (all, 0..) |bytes, j| _ = try self.checkedBatchJpeg(group, j, bytes);
+        for (all, group.indexes[0..group.count]) |bytes, idx| self.routes[idx].bytes = bytes;
+        group.replaying = true;
     }
 
     pub fn adoptStagedResponse(self: *Capture, request: Responsive.Request, body: []const u8) !jpeg_header.Dimensions {
@@ -330,12 +448,14 @@ pub const Capture = struct {
     pub fn receiptDigest(self: *const Capture) [32]u8 {
         std.debug.assert(self.verified);
         var digest: Transcript = .{ .digest = Sha.init(.{}) };
-        const reserved: ?usize = if (self.stage) |stage| (if (stage.phase == .reserve) stage.index else null) else null;
-        digest.append(if (reserved != null) "offline-css-image-reserve/v1" else "offline-css-image-outcome/v1");
+        const has_reserve = for (0..self.routes.len) |index| {
+            if (self.reservesIndex(index)) break true;
+        } else false;
+        digest.append(if (has_reserve) "offline-css-image-reserve/v1" else "offline-css-image-outcome/v1");
         digest.append(&self.expected);
         for (self.routes, 0..) |row, index| {
             digest.append(row.path);
-            if (reserved != null and index == reserved.?) {
+            if (self.reservesIndex(index)) {
                 digest.append("no-observed-response");
                 continue;
             }
@@ -403,4 +523,28 @@ test "exact React terminal envelope authorizes no reordered, altered or wrong-or
     try capture.prepare(digest, std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 39), count);
     try std.testing.expect(capture.verified);
+}
+
+test "pending responsive group allocation happens only after bounded distinct admission" {
+    var guarded = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
+    const allocator = guarded.allocator();
+    try std.testing.expectEqual(@as(?*Batch, null), try Batch.acquire(allocator, &.{}));
+    try std.testing.expectEqual(@as(?*Batch, null), try Batch.acquire(allocator, &.{7}));
+    try std.testing.expectError(error.UnprovedPendingResponsiveRequest, Batch.acquire(allocator, &.{ 7, 7 }));
+    try std.testing.expectError(error.UnprovedPendingResponsiveRequest, Batch.acquire(allocator, &.{ 7, max_routes }));
+    var too_many: [Batch.max_owners + 1]usize = undefined;
+    for (&too_many, 0..) |*index, at| index.* = at;
+    try std.testing.expectError(error.UnprovedPendingResponsiveRequest, Batch.acquire(allocator, &too_many));
+    try std.testing.expect(!guarded.has_induced_failure);
+
+    try std.testing.expectError(error.OutOfMemory, Batch.acquire(allocator, &.{ 7, 1 }));
+    try std.testing.expect(guarded.has_induced_failure);
+    const group = (try Batch.acquire(std.testing.allocator, &.{ 7, 1 })).?;
+    defer std.testing.allocator.destroy(group);
+    try std.testing.expectEqual(@as(usize, 2), group.count);
+    try std.testing.expectEqualSlices(usize, &.{ 7, 1 }, group.indexes[0..group.count]);
+    try std.testing.expect(!group.replaying);
+    try std.testing.expect(group.proofs[0] == null and group.proofs[1] == null);
+    try std.testing.expectEqual(@as(?usize, 1), group.slot(1));
+    try std.testing.expectEqual(@as(?usize, null), group.slot(2));
 }

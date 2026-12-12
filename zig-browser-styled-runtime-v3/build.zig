@@ -105,6 +105,29 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(cli);
 
+    const set_wire = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-runtime-v3/src/pending_jpeg_wire.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    set_wire.addImport("core_io", sluice.module("core_io"));
+    set_wire.addImport("client", sluice.module("client"));
+    set_wire.addImport("http_wire", sluice.module("http_wire"));
+    const set_test = b.addRunArtifact(b.addTest(.{ .root_module = set_wire }));
+    const grouped_responsive = b.step("test-responsive-set", "Verify grouped responsive ownership and one bounded readiness set");
+    grouped_responsive.dependOn(&set_test.step);
+    const batch_owner = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/offline_image_capture.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "layout" }) |name| batch_owner.addImport(name, intake.import_table.get(name).?);
+    const owner_test = b.addRunArtifact(b.addTest(.{
+        .root_module = batch_owner,
+        .filters = &.{"pending responsive group allocation happens only after bounded distinct admission"},
+    }));
+    grouped_responsive.dependOn(&owner_test.step);
+
     const integration = b.addSystemCommand(&.{ "python3", "-B", "tests/loopback.py" });
     integration.addArtifactArg(cli);
     integration.addArg("--confirm-fixture");

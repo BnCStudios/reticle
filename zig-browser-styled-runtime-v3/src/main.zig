@@ -63,7 +63,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var capture_routes: [paint.max_expanded_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
     var image_digest: ?[32]u8 = null;
-    var pending_responsive_route: ?[]const u8 = null;
+    var pending_responsive_routes: [paint.OfflineImageCapture.Batch.max_owners][]const u8 = undefined;
+    var pending_responsive_count: usize = 0;
     var image_routes: [paint.OfflineImageCapture.exact_react_terminal_route_count]paint.OfflineImageCapture.Route = undefined;
     var image_envelope: paint.OfflineImageCapture.Envelope = .ordinary;
     var react_archive_desktop_1024 = false;
@@ -152,9 +153,15 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--capture-react-terminal-image-envelope") and image_envelope == .ordinary and image_route_count == 0) {
             image_envelope = .react_terminal_v1;
             i += 1;
-        } else if (std.mem.eql(u8, args[i], "--trace-responsive-lease") and pending_responsive_route == null and i + 1 < args.len) {
-            if (!paint.OfflineImageCapture.rootResourcePath(args[i + 1])) return error.UnprovedBackgroundImageRoute;
-            pending_responsive_route = args[i + 1];
+        } else if (std.mem.eql(u8, args[i], "--trace-responsive-lease") and i + 1 < args.len) {
+            if (!paint.OfflineImageCapture.rootResourcePath(args[i + 1]) or
+                pending_responsive_count >= pending_responsive_routes.len)
+                return error.UnprovedBackgroundImageRoute;
+            for (pending_responsive_routes[0..pending_responsive_count]) |prior| {
+                if (std.mem.eql(u8, prior, args[i + 1])) return error.UnprovedBackgroundImageRoute;
+            }
+            pending_responsive_routes[pending_responsive_count] = args[i + 1];
+            pending_responsive_count += 1;
             i += 2;
         } else if (std.mem.eql(u8, args[i], "--capture-image-input") and image_digest == null and i + 1 < args.len) {
             var digest: [32]u8 = undefined;
@@ -509,23 +516,16 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     }
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
-    var responsive_stage: ?paint.OfflineImageCapture.Stage = if (pending_responsive_route) |selected| stage: {
+    var responsive_stage: ?paint.OfflineImageCapture.Stage = null;
+    var responsive_indexes: [paint.OfflineImageCapture.Batch.max_owners]usize = undefined;
+    if (pending_responsive_count != 0) {
         if (image_digest == null or image_envelope != .ordinary or http_html_bytes or saw_scroll or
             sticky_scroll_snapshot or parser_live_dom or react_archive_desktop_1024)
             return error.UnprovedBackgroundCaptureScope;
-        for (image_routes[0..image_route_count], 0..) |row, index| {
-            if (!std.mem.eql(u8, selected, row.path)) continue;
-            // Existing exact header pin stays positive. Never turn a
-            // claimed negative or differently typed image into a pending route.
-            if (row.jpeg_header == null) return error.UnprovedBackgroundCaptureScope;
-            break :stage .{ .index = index };
-        }
-        if (image_route_count >= paint.OfflineImageCapture.max_routes) return error.UnprovedBackgroundImageRoute;
-        const index = image_route_count;
-        image_routes[index] = .{ .path = selected };
-        image_route_count += 1;
-        break :stage .{ .index = index };
-    } else null;
+        for (pending_responsive_routes[0..pending_responsive_count], 0..) |selected, slot_at|
+            responsive_indexes[slot_at] = try reserveImageRoute(&image_routes, &image_route_count, selected);
+        if (pending_responsive_count == 1) responsive_stage = .{ .index = responsive_indexes[0] };
+    }
     if ((image_digest == null) != (image_route_count == 0)) return error.UnprovedBackgroundCaptureScope;
     if (image_envelope == .react_terminal_v1 and (stock_fonts == null or stock_profile != .react or image_digest == null or
         image_route_count != paint.OfflineImageCapture.exact_react_terminal_route_count))
@@ -568,6 +568,14 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     if (capture_origin != null and (port == null or document_path == null or !certify_static or
         use_scripted_view or use_stable_view or count != 0 or local_journey or (recover_static_html and !captured_recovery) or use_static_xhtml))
         return error.InvalidViewportArgument;
+    // All invocation, profile, origin and route guards above have passed.
+    // Invalid opt-in syntax and legacy/single commands own no Batch heap.
+    const responsive_batch = if (pending_responsive_count > 1)
+        try paint.OfflineImageCapture.Batch.acquire(init.gpa, responsive_indexes[0..pending_responsive_count])
+    else
+        null;
+    defer if (responsive_batch) |group| init.gpa.destroy(group);
+    if (image_capture) |*scope| scope.batch = responsive_batch;
     const path = document_path orelse transport.fixture_path;
     if (local_journey) {
         const Cache = @import("conditional_journey.zig").Store;
@@ -638,10 +646,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     defer snapshot.deinit();
     var assets: LocalStylesheets = .{ .io = init.io, .allocator = init.gpa, .port = port orelse 0, .document_path = path, .capture_origin = capture_origin, .normalize_recovered_capture_paths = captured_recovery, .capture_routes = capture_routes[0..capture_route_count], .foreign_sheets = foreign_sheets[0..foreign_count] };
     defer assets.deinit();
-    var retained_css: ?pending_replay.ReplayCss = if (responsive_stage) |*pending|
-        .{ .stage = pending, .ctx = &assets, .fetch = LocalStylesheets.load, .allocator = init.arena.allocator() }
-    else
-        null;
+    var retained_css: ?pending_replay.ReplayCss = if (image_capture) |*captured| possible: {
+        if (captured.stage == null and captured.batch == null) break :possible null;
+        break :possible .{ .capture = captured, .ctx = &assets, .fetch = LocalStylesheets.load, .allocator = init.arena.allocator() };
+    } else null;
     const loader: ?paint.StylesheetLoader = if (retained_css) |*cached|
         .{ .ctx = cached, .load = pending_replay.ReplayCss.load }
     else if (port != null) .{
@@ -735,10 +743,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
             .archive_class_reference = if (stock_fonts != null and (stock_profile == .tailwind or stock_profile == .vercel)) htmlReference else null,
         };
-        if (responsive_stage != null) {
+        if (responsive_stage != null or responsive_batch != null) {
             var buf: [8192]u8 = undefined;
             var stream = std.Io.File.stdout().writerStreaming(init.io, &buf);
-            return pending_replay.run(.{
+            const input: pending_replay.Input = .{
                 .allocator = init.gpa,
                 .io = init.io,
                 .port = port.?,
@@ -748,7 +756,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 .loader = loader.?,
                 .fonts = if (fonts) |*set| set else null,
                 .output = &stream.interface,
-            });
+            };
+            if (responsive_batch != null) return @import("pending_responsive_batch.zig").run(input);
+            return pending_replay.run(input);
         }
         const result = if (parser_live_dom)
             @import("parser_live_snapshot.zig").snapshot(init.gpa, html, options, prefs, &receipt, &snapshot.writer)
@@ -1158,6 +1168,19 @@ fn lookupHandler(ctx: *const anyopaque, index: u32) ?[]const u8 {
     const page: *const scripted.Page = @ptrCast(@alignCast(ctx));
     const key = page.idForNode(index) orelse return null;
     return if (page.hasHandler(key)) key else null;
+}
+
+fn reserveImageRoute(routes: []paint.OfflineImageCapture.Route, count: *usize, selected: []const u8) !usize {
+    for (routes[0..count.*], 0..) |row, index| {
+        if (!std.mem.eql(u8, selected, row.path)) continue;
+        if (row.jpeg_header == null) return error.UnprovedBackgroundCaptureScope;
+        return index;
+    }
+    if (count.* >= paint.OfflineImageCapture.max_routes) return error.UnprovedBackgroundImageRoute;
+    const index = count.*;
+    routes[index] = .{ .path = selected };
+    count.* += 1;
+    return index;
 }
 
 const ImageWire = struct {

@@ -1,0 +1,174 @@
+{
+  "chromium": [
+    {
+      "actual_owner_boxes_before_any_response": [
+        [
+          1124,
+          64,
+          32,
+          false,
+          0
+        ],
+        [
+          1156,
+          64,
+          32,
+          false,
+          0
+        ]
+      ],
+      "height": 800,
+      "native_whole_rgb_exact": true,
+      "reverse_delivery_observed": [
+        [
+          1124,
+          64,
+          32,
+          false,
+          0
+        ],
+        [
+          1156,
+          64,
+          32,
+          true,
+          64
+        ]
+      ]
+    },
+    {
+      "actual_owner_boxes_before_any_response": [
+        [
+          1124,
+          64,
+          32,
+          false,
+          0
+        ],
+        [
+          1156,
+          64,
+          32,
+          false,
+          0
+        ]
+      ],
+      "height": 1000,
+      "native_whole_rgb_exact": true,
+      "reverse_delivery_observed": [
+        [
+          1124,
+          64,
+          32,
+          false,
+          0
+        ],
+        [
+          1156,
+          64,
+          32,
+          true,
+          64
+        ]
+      ]
+    }
+  ],
+  "css_and_document_sha256": "323e5608a5bb56afe084550b8192a51cd956fb7c1fda145be96af4f75833c36a",
+  "document_sha256": "ed3970cbd791df79f864c98cdc472d84006b14ca566974b234dc185b9b260271",
+  "native": [
+    {
+      "commit_order": [
+        "verified_header",
+        "verified_header"
+      ],
+      "height": 800,
+      "mode": "both-known",
+      "revocation": "peer_ready"
+    },
+    {
+      "commit_order": [
+        "verified_header",
+        "unresolved_or_invalid"
+      ],
+      "height": 800,
+      "mode": "one-unpinned",
+      "revocation": "peer_ready"
+    },
+    {
+      "commit_order": [
+        "unresolved_or_invalid",
+        "unresolved_or_invalid"
+      ],
+      "height": 800,
+      "mode": "timeout",
+      "revocation": "exchange_deadline"
+    },
+    {
+      "height": 800,
+      "mode": "visible-owner",
+      "zero_image_requests": true
+    },
+    {
+      "height": 800,
+      "mode": "touches",
+      "zero_image_requests": true
+    },
+    {
+      "height": 800,
+      "mode": "unselected-owner",
+      "zero_image_requests": true
+    },
+    {
+      "height": 800,
+      "mode": "repeat-owner",
+      "zero_image_requests": true
+    },
+    {
+      "commit_order": [
+        "verified_header",
+        "verified_header"
+      ],
+      "height": 1000,
+      "mode": "both-known",
+      "revocation": "peer_ready"
+    },
+    {
+      "commit_order": [
+        "verified_header",
+        "unresolved_or_invalid"
+      ],
+      "height": 1000,
+      "mode": "one-unpinned",
+      "revocation": "peer_ready"
+    },
+    {
+      "commit_order": [
+        "unresolved_or_invalid",
+        "unresolved_or_invalid"
+      ],
+      "height": 1000,
+      "mode": "timeout",
+      "revocation": "exchange_deadline"
+    },
+    {
+      "height": 1000,
+      "mode": "visible-owner",
+      "zero_image_requests": true
+    },
+    {
+      "height": 1000,
+      "mode": "touches",
+      "zero_image_requests": true
+    },
+    {
+      "height": 1000,
+      "mode": "unselected-owner",
+      "zero_image_requests": true
+    },
+    {
+      "height": 1000,
+      "mode": "repeat-owner",
+      "zero_image_requests": true
+    }
+  ]
+}

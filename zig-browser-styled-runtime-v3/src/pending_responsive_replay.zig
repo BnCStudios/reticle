@@ -218,7 +218,7 @@ pub fn run(input: Input) !void {
 // bytes so that a later reflow never performs another stylesheet GET.
 pub const ReplayCss = struct {
     const Entry = struct { href: []const u8, bytes: []const u8 };
-    stage: *paint.OfflineImageCapture.Stage,
+    capture: *paint.OfflineImageCapture.Capture,
     ctx: *anyopaque,
     fetch: @FieldType(paint.StylesheetLoader, "load"),
     allocator: std.mem.Allocator,
@@ -227,7 +227,8 @@ pub const ReplayCss = struct {
 
     pub fn load(raw: *anyopaque, href: []const u8, remaining: usize) ![]const u8 {
         const self: *ReplayCss = @ptrCast(@alignCast(raw));
-        if (self.stage.phase == .replay) {
+        const ready = if (self.capture.stage) |stage| stage.phase == .replay else self.capture.batch.?.replaying;
+        if (ready) {
             for (self.entries[0..self.count]) |row| {
                 if (!std.mem.eql(u8, href, row.href)) continue;
                 if (row.bytes.len > remaining) return error.StylesheetLimit;

@@ -426,6 +426,33 @@ pub fn observeStagedJpeg(io: std.Io, port: u16, path: []const u8, body: ?[]u8, p
     return exact.writer.buffered();
 }
 
+pub const PendingImageLease = @import("pending_jpeg_wire.zig").Lease;
+
+pub fn responsiveGroupDeadline(io: std.Io) i96 {
+    return std.Io.Clock.awake.now(io).nanoseconds + @as(i96, total_ms) * std.time.ns_per_ms;
+}
+
+pub fn beginStagedJpeg(io: std.Io, port: u16, path: []const u8, expected_size: usize, group_deadline: i96) !PendingImageLease {
+    if (port < 1024 or !validDocumentPath(path) or path.len < 2 or path[path.len - 1] == '/' or
+        std.mem.startsWith(u8, path, foreign_route_prefix) or expected_size > 65535)
+        return error.UnprovedBackgroundImageRoute;
+    return PendingImageLease.begin(io, port, path, expected_size,
+        .{ .per_operation_ms = operation_ms, .idle_ms = idle_ms, .total_ms = total_ms }, group_deadline);
+}
+
+pub fn finishStagedJpeg(lease: *PendingImageLease, body: ?[]u8) ![]const u8 {
+    const size = if (body) |bytes| bytes.len else 0;
+    if (lease.limit_bytes != size) return error.UnprovedBackgroundImageOutcome;
+    var exact: ExactResourceSink = .{ .writer = .fixed(body orelse &.{}), .size = size, .mime = "image/jpeg" };
+    const received = try lease.receive(.{
+        .ctx = &exact,
+        .selectWriter = if (body != null) ExactResourceSink.select else refuseUnpinnedResponsive,
+    });
+    if (body == null or received.status != 200 or received.streamed_bytes != size or exact.writer.buffered().len != size)
+        return error.UnprovedBackgroundImageOutcome;
+    return exact.writer.buffered();
+}
+
 fn refuseUnpinnedResponsive(_: *anyopaque, _: *const client.ResponseHead) !*std.Io.Writer {
     return error.UnprovedResponsiveImageResource;
 }

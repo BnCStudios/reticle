@@ -1,0 +1,12 @@
+[
+  {
+    "height": 800,
+    "immutable_native_known_svg_sha256": "42a4e09afe72e98de8178e56efffe707ab1b11413fb79128bf02e4a7d8b2372f",
+    "native_group_pending_equals_known_aperture": true
+  },
+  {
+    "height": 1000,
+    "immutable_native_known_svg_sha256": "e5dc8ef91c42739e196a0a8b196226d7cd9811a411e64a9fd44cf9ba8f52efbe",
+    "native_group_pending_equals_known_aperture": true
+  }
+]
