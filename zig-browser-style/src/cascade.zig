@@ -247,7 +247,41 @@ pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, cont
 
 pub const TabSize = struct { space_multiple: f64 };
 
-pub const GeneratedTarget = enum { before, after, first_letter, placeholder, archive_inactive_backdrop, selection, file_selector_button };
+pub const NativeInputParts = @import("native_input_parts.zig");
+pub const GeneratedTarget = enum {
+    before,
+    after,
+    first_letter,
+    placeholder,
+    archive_inactive_backdrop,
+    selection,
+    file_selector_button,
+    ua_search_decoration,
+    ua_search_cancel_button,
+    ua_search_results_button,
+    ua_search_results_decoration,
+    ua_date_time_value,
+    ua_datetime_edit,
+    ua_datetime_fields,
+    ua_datetime_text,
+    ua_datetime_day,
+    ua_datetime_hour,
+    ua_datetime_minute,
+    ua_datetime_month,
+    ua_datetime_year,
+    ua_datetime_week,
+    ua_datetime_second,
+    ua_datetime_millisecond,
+    ua_datetime_meridiem,
+    ua_calendar_picker,
+    ua_inner_spin,
+    ua_outer_spin,
+    ua_slider_track,
+    ua_slider_thumb,
+    ua_color_swatch,
+    ua_color_swatch_wrapper,
+    ua_file_upload_button,
+};
 pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
 pub const GeneratedContent = @import("generated_content.zig").Value;
 
@@ -648,6 +682,10 @@ pub const Element = struct {
     /// HTML's enumerated dir value folding requires a known HTML namespace
     /// in an HTML document, not merely an ASCII-insensitive element name.
     html_dir_values: enum { unknown, folded, exact } = .unknown,
+    /// Namespace and first decoded attribute value must both be witnessed.
+    /// Unknown projections cannot assume that an exact byte match is a
+    /// genuine match or that an ASCII-case mismatch is non-matching.
+    html_type_values: enum { unknown, folded, exact } = .unknown,
     id: ?[]const u8 = null,
     classes: []const []const u8 = &.{},
     attributes: []const Attribute = &.{},
@@ -758,6 +796,7 @@ const AttrTest = struct {
     value: []const u8 = "",
     nocase: bool = false,
     case_explicit: bool = false,
+    native_input_type: bool = false,
 
     fn eq(t: AttrTest, a: []const u8, b: []const u8) bool {
         return if (t.nocase) std.ascii.eqlIgnoreCase(a, b) else std.mem.eql(u8, a, b);
@@ -769,6 +808,11 @@ const AttrTest = struct {
         return switch (t.operator) {
             .present => true,
             .exact => result: {
+                if (t.native_input_type) break :result switch (e.html_type_values) {
+                    .unknown => error.UnsupportedSelector,
+                    .folded => if (e.xml_names) std.mem.eql(u8, value, want) else std.ascii.eqlIgnoreCase(value, want),
+                    .exact => std.mem.eql(u8, value, want),
+                };
                 const sensitive = t.eq(value, want);
                 if (sensitive or t.case_explicit or !std.ascii.eqlIgnoreCase(t.name, "dir")) break :result sensitive;
                 if (!std.ascii.eqlIgnoreCase(value, want)) break :result false;
@@ -800,6 +844,8 @@ const ParsedScope = struct {
     escaped_classes: bool = false,
     allow_selection: bool = false,
     allow_file_selector_button: bool = false,
+    allow_native_input_parts: bool = false,
+    input_type_where: bool = false,
     proof_allow_hover: bool = false,
     proof_extra_input: ?ArchivedInputState = null,
     depth: u8 = 0,
@@ -1310,6 +1356,7 @@ pub const Program = struct {
     has_placeholder: bool = false,
     has_selection: bool = false,
     has_file_selector_button: bool = false,
+    native_input_required: NativeInputParts.Mask = 0,
     font_viewport: ?FontViewport = null,
     font_zero: ?FontZeroMeasure = null,
     ahem_x_height: ?AhemXHeight = null,
@@ -1586,7 +1633,7 @@ pub const Program = struct {
     pub fn computeGeneratedWithScratch(self: *const Program, target: GeneratedTarget, element: Element, ancestors: []const Element, origin: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         // Highlight painting needs both the ordinary and highlight-inheritance
         // lineages, not the originating element's single generated parent.
-        if (target == .archive_inactive_backdrop or target == .selection or target == .file_selector_button) return error.UnsupportedSelector;
+        if (target == .archive_inactive_backdrop or target == .selection or NativeInputParts.required(target) != 0) return error.UnsupportedSelector;
         return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false, .ordinary, null);
     }
 
@@ -2893,9 +2940,18 @@ fn readFunctionalBranch(s: []const u8, i: *usize, relative: bool, scope: ParsedS
         if (i.* >= s.len or s[i.*] == ')' or s[i.*] == ',') return error.UnsupportedSelector;
         var generated: ?GeneratedTarget = null;
         out.* = try parseCompoundDepth(s, i, relation, &generated, scope);
-        if (generated != null or !logicalArgumentSafe(out.*)) return error.UnsupportedSelector;
+        if (generated != null) return error.UnsupportedSelector;
         skipSpace(s, i);
-        if (i.* == s.len or s[i.*] == ')' or s[i.*] == ',') return storage[0 .. index + 1];
+        const ends = i.* == s.len or s[i.*] == ')' or s[i.*] == ',';
+        if (scope.input_type_where and ends and index == 0 and out.tag == null and out.id == null and
+            out.class_count == 0 and out.tests_count == 1 and out.tests[0] == .attr)
+        {
+            const attr = &out.tests[0].attr;
+            attr.native_input_type = attr.operator == .exact and !attr.case_explicit and
+                std.ascii.eqlIgnoreCase(attr.name, "type");
+        }
+        if (!logicalArgumentSafe(out.*)) return error.UnsupportedSelector;
+        if (ends) return storage[0 .. index + 1];
         relation = takeCombinator(s, i, .descendant);
     }
     return error.SelectorLimit;
@@ -2905,6 +2961,7 @@ fn logicalArgumentSafe(arg: Compound) bool {
     for (arg.tests[0..arg.tests_count]) |test_| switch (test_) {
         .attr => |attr| {
             if (attr.case_explicit and !attr.nocase) return false;
+            if (attr.native_input_type) continue;
             if (attr.operator == .exact and !attr.case_explicit and std.ascii.eqlIgnoreCase(attr.name, "dir")) continue;
             // ARIA states use literal attribute selector comparison; they
             // are not in HTML's default case-insensitive value list. An
@@ -3036,10 +3093,11 @@ fn parseForgivingBody(s: []const u8, i: *usize, scope: ParsedScope) ParseError!F
     return error.SelectorLimit;
 }
 
-fn parseLogical(s: []const u8, i: *usize, kind: LogicalKind, scope: ParsedScope) ParseError!Logical {
+fn parseLogical(s: []const u8, i: *usize, kind: LogicalKind, scope: ParsedScope, input_type_where: bool) ParseError!Logical {
     if (i.* >= s.len or s[i.*] != '(') return error.UnsupportedSelector;
     i.* += 1;
-    const nested = try scope.enter(kind == .has);
+    var nested = try scope.enter(kind == .has);
+    nested.input_type_where = input_type_where;
     return .{ .kind = kind, .args = if (kind == .any or kind == .where)
         try parseForgivingBody(s, i, nested)
     else
@@ -3099,6 +3157,8 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                     GeneratedTarget.selection
                 else if (scope.allow_file_selector_button and double and std.ascii.eqlIgnoreCase(name, "file-selector-button"))
                     GeneratedTarget.file_selector_button
+                else if (scope.allow_native_input_parts and double and std.ascii.startsWithIgnoreCase(name, "-webkit-"))
+                    NativeInputParts.parseTarget(GeneratedTarget, name)
                 else
                     keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after }, .{ "first-letter", .first_letter }, .{ "placeholder", .placeholder } }) catch null;
                 if (pseudo_target) |target| {
@@ -3112,7 +3172,9 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                 if (out.tests_count == max_tests) return error.SelectorLimit;
                 const logical_kind = keyword(name, LogicalKind, &.{ .{ "is", .any }, .{ "where", .where }, .{ "not", .not }, .{ "has", .has } }) catch null;
                 if (logical_kind) |kind| {
-                    const logic = try parseLogical(s, i, kind, scope);
+                    const input_type_where = scope.allow_native_input_parts and kind == .where and
+                        (if (out.tag) |tag| std.ascii.eqlIgnoreCase(tag, "input") else false);
+                    const logic = try parseLogical(s, i, kind, scope, input_type_where);
                     // Preserve the historical single-attribute :not witness for
                     // the separately audited static positive-hover projection.
                     out.tests[out.tests_count] = if (kind == .not) single_not: {
@@ -3428,7 +3490,7 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
         while (true) {
             if (program.parts_count == program.partView().len or program.parts_count - parts_start == max_selector_parts)
                 return error.SelectorLimit;
-            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.retainsFileButton() });
+            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.retainsFileButton(), .allow_native_input_parts = profile.nativeInputParts() });
             if (i - selector_start > max_selector_bytes) return error.SelectorLimit;
             if (program.captured) |store| store.parts[program.parts_count] = part else program.parts[program.parts_count] = part;
             program.parts_count += 1;
@@ -3450,7 +3512,9 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
         const selector: Selector = .{ .parts = .{ .start = parts_start, .end = program.parts_count }, .rank = rank + @as(u32, @intFromBool(generated != null)), .generated = generated };
         if (program.captured) |store| store.selectors[program.selectors_count] = selector else program.selectors[program.selectors_count] = selector;
         program.selectors_count += 1;
-        program.has_generated = program.has_generated or (generated != null and generated != .selection and generated != .file_selector_button);
+        const native_input = if (generated) |target| NativeInputParts.required(target) else 0;
+        program.native_input_required |= native_input;
+        program.has_generated = program.has_generated or (generated != null and generated != .selection and native_input == 0);
         program.has_selection = program.has_selection or generated == .selection;
         program.has_file_selector_button = program.has_file_selector_button or generated == .file_selector_button;
         program.has_first_letter = program.has_first_letter or generated == .first_letter;
@@ -7694,6 +7758,7 @@ pub const SourceProfile = enum {
     container_certified_linked_highlights,
     container_certified_linked_vectors,
     container_certified_linked_file_pseudo,
+    container_certified_linked_input_parts,
     certified_linked,
     history_free_certified_linked,
     archive_certified_linked,
@@ -7722,7 +7787,10 @@ pub const SourceProfile = enum {
         return profile == .container_certified_linked_vectors or profile.retainsFileButton();
     }
     fn retainsFileButton(profile: SourceProfile) bool {
-        return profile == .container_certified_linked_file_pseudo;
+        return profile == .container_certified_linked_file_pseudo or profile.nativeInputParts();
+    }
+    pub fn nativeInputParts(profile: SourceProfile) bool {
+        return profile == .container_certified_linked_input_parts;
     }
     pub fn archiveEscapes(profile: SourceProfile) bool {
         return profile.linkedContainers() or profile == .archive_certified_linked or profile == .archive_history_free_certified_linked or profile.isTimelineFreeArchive();
@@ -7850,6 +7918,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_placeholder = false;
     program.has_selection = false;
     program.has_file_selector_button = false;
+    program.native_input_required = 0;
     program.font_viewport = null;
     program.font_zero = null;
     program.ahem_x_height = null;

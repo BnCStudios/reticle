@@ -15,6 +15,7 @@ pub const Attrs = struct {
     style: ?[]const u8 = null,
     media: ?[]const u8 = null,
     kind: ?[]const u8 = null,
+    type_value_exact: bool = true,
     rel: ?[]const u8 = null,
     href: ?[]const u8 = null,
     duplicate_href: bool = false,
@@ -43,6 +44,7 @@ pub const AttributeBuffer = struct {
     decoded_used: usize = 0,
     html_character_reference: ?CharacterReferenceResolver = null,
     authenticated_class_reference: ?CharacterReferenceResolver = null,
+    authenticated_type_reference: ?CharacterReferenceResolver = null,
     stock_unquoted_anchor_href: bool = false,
     raw_name_inventory: bool = false,
 
@@ -57,25 +59,7 @@ pub const AttributeBuffer = struct {
 
     pub fn decode(self: *AttributeBuffer, raw: []const u8, class_value: bool) ![]const u8 {
         if (self.html_character_reference orelse (if (class_value) self.authenticated_class_reference else null)) |resolve| {
-            if (std.mem.indexOfAny(u8, raw, "&\r") == null) return raw;
-            const start = self.decoded_used;
-            var i: usize = 0;
-            while (i < raw.len) {
-                if (raw[i] == '&') {
-                    var utf8: [8]u8 = undefined;
-                    if (resolve(raw[i..], true, &utf8)) |ref| {
-                        try self.appendDecoded(utf8[0..ref.utf8_len]);
-                        i += ref.consumed;
-                        continue;
-                    }
-                }
-                if (raw[i] == '\r') {
-                    if (i + 1 < raw.len and raw[i + 1] == '\n') i += 1;
-                    try self.appendDecoded("\n");
-                } else try self.appendDecoded(raw[i..][0..1]);
-                i += 1;
-            }
-            return self.decoded[start..self.decoded_used];
+            return self.decodeResolved(raw, resolve);
         }
         if (std.mem.indexOfScalar(u8, raw, '&') == null) return raw;
         const start = self.decoded_used;
@@ -92,6 +76,28 @@ pub const AttributeBuffer = struct {
             }
             self.decoded[self.decoded_used] = raw[i];
             self.decoded_used += 1;
+            i += 1;
+        }
+        return self.decoded[start..self.decoded_used];
+    }
+
+    fn decodeResolved(self: *AttributeBuffer, raw: []const u8, resolve: CharacterReferenceResolver) ![]const u8 {
+        if (std.mem.indexOfAny(u8, raw, "&\r") == null) return raw;
+        const start = self.decoded_used;
+        var i: usize = 0;
+        while (i < raw.len) {
+            if (raw[i] == '&') {
+                var utf8: [8]u8 = undefined;
+                if (resolve(raw[i..], true, &utf8)) |ref| {
+                    try self.appendDecoded(utf8[0..ref.utf8_len]);
+                    i += ref.consumed;
+                    continue;
+                }
+            }
+            if (raw[i] == '\r') {
+                if (i + 1 < raw.len and raw[i + 1] == '\n') i += 1;
+                try self.appendDecoded("\n");
+            } else try self.appendDecoded(raw[i..][0..1]);
             i += 1;
         }
         return self.decoded[start..self.decoded_used];
@@ -146,8 +152,16 @@ pub fn opening(source: []const u8, name: []const u8, sink: ?*AttributeBuffer) !O
                 value = source[begin..i];
             }
         }
+        const first_type = attrs.kind == null and dom.eq(key, "type");
+        if (first_type and std.mem.indexOfAny(u8, value, "&\r\x00") != null) attrs.type_value_exact = false;
         if (sink) |buffer| {
-            if (!buffer.raw_name_inventory) value = try buffer.decode(value, dom.eq(key, "class"));
+            if (!buffer.raw_name_inventory) {
+                const type_ref = if (first_type) buffer.html_character_reference orelse buffer.authenticated_type_reference else null;
+                if (type_ref) |resolve| {
+                    attrs.type_value_exact = std.mem.indexOfScalar(u8, value, 0) == null;
+                    value = try buffer.decodeResolved(value, resolve);
+                } else value = try buffer.decode(value, dom.eq(key, "class"));
+            }
             try buffer.append(attr_start, key, value);
         }
         if (dom.eq(key, "hidden")) attrs.hidden = true;

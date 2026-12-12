@@ -49,6 +49,7 @@ pub const Index = struct {
     stock_fixed_capture_terminal_ua_parts: bool = false,
     stock_html_type_color_absent: bool = false,
     stock_html_type_file_absent: bool = false,
+    native_input_owners: ?u16 = null,
     stock_html_type_range_absent: bool = false,
     /// Fixed original HTML: no lexical disabled attribute, including fieldsets.
     stock_html_disabled_absent: bool = false,

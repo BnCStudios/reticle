@@ -594,12 +594,13 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             };
         };
         const initial_file_controls: ?paint.InitialFileControlProof = if (initial_selection) |state| controls: {
-            const measured = file_control_origin.observe(init.gpa, html, state.generation, .none_for_this_frame) catch break :controls null;
+            const measured = file_control_origin.observeKinds(paint.NativeInputParts, init.gpa, html, state.generation, .none_for_this_frame) catch break :controls null;
             break :controls .{
                 .source_sha256 = measured.bytes_sha256,
                 .generation = measured.generation,
                 .html_input_count = measured.html_inputs,
                 .file_input_count = measured.file_inputs,
+                .observed_native_input_owners = measured.observed_native_input_owners,
                 .lifetime = .one_shot_no_mutation,
             };
         } else null;

@@ -217,6 +217,19 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
         index.stock_html_type_range_absent = false;
         index.initial_press_absent = false;
     }
+    if (css_profile.nativeInputParts()) {
+        if (selector_profile != .chromium_158_linux_headless_stock or index.native_input_owners == null)
+            return error.UnprovedNativeControlParts;
+        // Real typed UA targets must survive author certification even
+        // when their actual source-backed native owner is absent.
+        index.archive_input_hosts_absent = false;
+        index.stock_chromium_datetime_hosts_absent = false;
+        index.stock_chromium_inner_spin_hosts_absent = false;
+        index.stock_html_type_search_absent = false;
+        index.stock_html_type_color_absent = false;
+        index.stock_html_type_file_absent = false;
+        index.stock_html_type_range_absent = false;
+    }
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.source_sha256 = std.fmt.bytesToHex(digest, .lower);
@@ -552,6 +565,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
             mark.compiled_ordinal = receipt.rules_admitted;
         }
         if (checked) |_| {
+            try proveNativeControlParts(parsed, index, css_profile, receipt, trace);
             if (rule.len > out.len - written) return error.CertificationLimit;
             @memcpy(out[written..][0..rule.len], rule);
             written += rule.len;
@@ -567,6 +581,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
                 // use the exact compact path. Never project mixed declarations.
                 if (project_error == error.UnsupportedCustomProjection) {
                     try validateCompact(scratch.allocator(), rule, parsed, trace, receipt, css_profile);
+                    try proveNativeControlParts(parsed, index, css_profile, receipt, trace);
                     if (rule.len > out.len - written) return error.CertificationLimit;
                     @memcpy(out[written..][0..rule.len], rule);
                     written += rule.len;
@@ -596,6 +611,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
             out[written] = '}';
             written += 1;
             try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt, css_profile);
+            try proveNativeControlParts(parsed, index, css_profile, receipt, trace);
             _ = scratch.reset(.free_all);
         }
         receipt.recordRetained(parsed);
@@ -606,6 +622,14 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
     if (offsets) |entries| if (next_offset != entries.len) return error.UncertifiedStylesheet;
     // Caller uses the navigation arena for this returned slice.
     return out[0..written];
+}
+
+fn proveNativeControlParts(parsed: *const cascade.Program, index: reach.Index, profile: cascade.SourceProfile, receipt: *Receipt, trace: Trace) !void {
+    if (!profile.nativeInputParts() or parsed.native_input_required == 0) return;
+    const actual = index.native_input_owners orelse return error.UnprovedNativeControlParts;
+    if (actual & parsed.native_input_required == 0) return;
+    receipt.blocked = .{ .rule = trace, .reason = "UnprovedActiveNativeControlPart" };
+    return error.UncertifiedStylesheet;
 }
 
 fn recordAbsent(receipt: *Receipt, trace: Trace, selector: []const u8, index: reach.Index, pointer_pruned: bool, press_pruned: bool) void {

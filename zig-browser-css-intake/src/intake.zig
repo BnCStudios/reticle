@@ -201,6 +201,7 @@ const programmatic_document = @import("programmatic_document_proof.zig");
 pub const ProgrammaticDocumentProof = programmatic_document.Proof;
 pub const InitialSelectionProof = programmatic_document.InitialSelection;
 pub const InitialFileControlProof = programmatic_document.InitialFileControls;
+pub const NativeInputParts = cascade.NativeInputParts;
 pub const Preferences = struct {
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
@@ -1081,6 +1082,11 @@ fn indexElements(
             .background_consumer = std.math.cast(u16, i),
             .xml_names = xml_names,
             .html_dir_values = dir_values,
+            .html_type_values = if (!info.attrs.type_value_exact) .unknown else switch (dir_values) {
+                .folded => .folded,
+                .exact => .exact,
+                .unknown => .unknown,
+            },
             .relational_tree_complete = implied_shell == .none,
             .id = info.attrs.id,
             .classes = class_slots[0..n],
@@ -6142,6 +6148,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     else
         false;
     const archive_class_reference = if (authenticated_archive) prefs.archive_class_reference else null;
+    const archive_type_reference = if (linked_plan != null and prefs.initial_file_controls != null and
+        prefs.initial_file_controls.?.nativeOwners(source, prefs.linked_container_generation.?) != null)
+        archive_class_reference
+    else
+        null;
     if (prefs.archive_class_reference != null and archive_class_reference == null)
         return error.UnsupportedCharacterReferenceScope;
     const decoded_attributes = try allocator.alloc(u8, if (prefs.html_character_reference != null or archive_class_reference != null) 2 * source.len else source.len);
@@ -6151,6 +6162,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .decoded = decoded_attributes,
         .html_character_reference = prefs.html_character_reference,
         .authenticated_class_reference = archive_class_reference,
+        // Typed input equality is granted only to this authenticated
+        // linked capture; no generic raw-source attribute expansion.
+        .authenticated_type_reference = archive_type_reference,
         .stock_unquoted_anchor_href = fixed_capture_attributes,
     };
     const implied_shell = if (attrs == null) impliedShell(doc) else .none;
@@ -6374,7 +6388,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (prefs.initial_selection) |observed| observed.permits(source, prefs.linked_container_generation.?) else false;
     const passive_file_pseudo = passive_highlights and
         if (prefs.initial_file_controls) |observed| observed.noFileOwner(source, prefs.linked_container_generation.?) else false;
-    const certified_capture_profile: cascade.SourceProfile = if (passive_file_pseudo)
+    const native_input_owners = if (passive_highlights and prefs.initial_file_controls != null) owners: {
+        const state = prefs.initial_file_controls.?;
+        const inventory = state.nativeOwners(source, prefs.linked_container_generation.?) orelse break :owners null;
+        if (inventory & ~NativeInputParts.all_bits != 0 or
+            ((inventory & NativeInputParts.Owner.file.bit() != 0) != (state.file_input_count != 0)) or
+            (inventory != 0 and state.html_input_count == 0))
+            break :owners null;
+        break :owners inventory;
+    } else null;
+    const certified_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
+        .container_certified_linked_input_parts
+    else if (passive_file_pseudo)
         .container_certified_linked_file_pseudo
     else if (passive_highlights)
         .container_certified_linked_vectors
@@ -6505,6 +6530,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .color, fixed_capture_attributes and fixed_stock_interaction)),
             .archive_input_hosts_absent = authenticated_archive and fixed_stock_interaction and
                 @import("search_type_absence.zig").noInputOpenerInArchive(source),
+            .native_input_owners = native_input_owners,
             .stock_html_type_file_absent = quiet.file_absent or (prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 (@import("search_type_absence.zig").definitelyAbsentWithBudget(source, .file, fixed_capture_attributes and fixed_stock_interaction) or
@@ -6675,7 +6701,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return error.UnprovedSvgShapeRenderingConditional;
         } else if (entry.compiled_offset != null) return error.UnprovedSvgShapeRenderingConditional;
     };
-    if (sheet.has_file_selector_button and !passive_file_pseudo)
+    if (certified_capture_profile.nativeInputParts()) {
+        if (sheet.native_input_required & (native_input_owners orelse return error.UnprovedNativeControlParts) != 0)
+            return error.UnprovedActiveNativeControlPart;
+    } else if (sheet.has_file_selector_button and !passive_file_pseudo)
         return error.UnprovedInitialFileButton;
     if (sheet.has_selection and !passive_highlights)
         return error.UnprovedInitialSelection;

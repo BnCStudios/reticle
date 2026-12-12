@@ -119,7 +119,16 @@ pub const InitialFileControls = struct {
     generation: u32,
     html_input_count: u16,
     file_input_count: u16,
+    observed_native_input_owners: ?u16 = null,
     lifetime: enum { unknown, one_shot_no_mutation, mutable },
+
+    pub fn nativeOwners(self: InitialFileControls, source: []const u8, generation: u32) ?u16 {
+        if (self.lifetime != .one_shot_no_mutation or generation == 0 or generation != self.generation or
+            self.file_input_count > self.html_input_count)
+            return null;
+        const origin: Proof = .{ .source_sha256 = self.source_sha256 };
+        return if (origin.matchesSource(source)) self.observed_native_input_owners else null;
+    }
 
     pub fn noFileOwner(self: InitialFileControls, source: []const u8, generation: u32) bool {
         if (self.lifetime != .one_shot_no_mutation or self.file_input_count != 0 or
@@ -151,4 +160,29 @@ test "file-pseudo paint needs complete fresh owner authority, not input resembla
     try std.testing.expect(!snapshot.noFileOwner(source, 7));
     snapshot.lifetime = .unknown;
     try std.testing.expect(!snapshot.noFileOwner(source, 7));
+}
+
+test "native input inventory cannot move across generations or mutable source authority" {
+    const source = "<!doctype html><input type=search>";
+    var origin: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &origin, .{});
+    var proof: InitialFileControls = .{
+        .source_sha256 = origin,
+        .generation = 2,
+        .html_input_count = 1,
+        .file_input_count = 0,
+        .observed_native_input_owners = 1,
+        .lifetime = .one_shot_no_mutation,
+    };
+    try std.testing.expectEqual(@as(?u16, 1), proof.nativeOwners(source, 2));
+    try std.testing.expect(proof.nativeOwners(source, 0) == null);
+    try std.testing.expect(proof.nativeOwners(source, 3) == null);
+    try std.testing.expect(proof.nativeOwners(source ++ " ", 2) == null);
+    proof.lifetime = .mutable;
+    try std.testing.expect(proof.nativeOwners(source, 2) == null);
+    proof.lifetime = .unknown;
+    try std.testing.expect(proof.nativeOwners(source, 2) == null);
+    proof.lifetime = .one_shot_no_mutation;
+    proof.observed_native_input_owners = null;
+    try std.testing.expect(proof.nativeOwners(source, 2) == null);
 }

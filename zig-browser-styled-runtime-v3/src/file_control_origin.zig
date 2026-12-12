@@ -11,6 +11,7 @@ pub const Census = struct {
     html_inputs: u16,
     file_inputs: u16,
     radio_inputs: u16,
+    observed_native_input_owners: ?u16 = null,
 };
 
 fn names(a: []const u8, b: []const u8) bool {
@@ -31,6 +32,9 @@ fn isInertTemplateContents(rows: []const html.DomRow, subject: usize) !bool {
 }
 
 pub fn observe(allocator: std.mem.Allocator, source: []const u8, generation: u32, mutation: Mutation) !Census {
+    return observeKinds(void, allocator, source, generation, mutation);
+}
+pub fn observeKinds(comptime Roles: type, allocator: std.mem.Allocator, source: []const u8, generation: u32, mutation: Mutation) !Census {
     if (mutation != .none_for_this_frame or generation == 0) return error.UnprovedFileControlInventory;
     var storage: std.heap.ArenaAllocator = .init(allocator);
     defer storage.deinit();
@@ -38,7 +42,7 @@ pub fn observe(allocator: std.mem.Allocator, source: []const u8, generation: u32
     // tokenizer decides namespaces, template body ownership, replacement
     // of NUL in data and first duplicate attributes. No raw size shortcut.
     const rows = try html.parseDomIncludingTemplateContents(storage.allocator(), source, .{});
-    var found: Census = .{ .bytes_sha256 = undefined, .generation = generation, .html_inputs = 0, .file_inputs = 0, .radio_inputs = 0 };
+    var found: Census = .{ .bytes_sha256 = undefined, .generation = generation, .html_inputs = 0, .file_inputs = 0, .radio_inputs = 0, .observed_native_input_owners = if (Roles == void) null else 0 };
     for (rows, 0..) |row, i| {
         if (row.parent) |p| if (p >= i) return error.UnprovedFileControlInventory;
         if (!htmlEl(row)) continue;
@@ -54,6 +58,7 @@ pub fn observe(allocator: std.mem.Allocator, source: []const u8, generation: u32
             // token from the parser: whitespace/unknown values become text.
             if (std.ascii.eqlIgnoreCase(attr.value, "file")) found.file_inputs += 1;
             if (std.ascii.eqlIgnoreCase(attr.value, "radio")) found.radio_inputs += 1;
+            if (Roles != void) found.observed_native_input_owners.? |= Roles.fromEffectiveType(attr.value);
             break;
         }
     }
