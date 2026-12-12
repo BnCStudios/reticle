@@ -111,6 +111,105 @@ pub const RootFractionalOpaque = struct {
     const Error = error{UnsupportedFractionalPosition};
 };
 
+/// One actual solid physical border occupies the whole outer box
+/// because the corresponding content dimension is authored zero.
+/// Retain the semantic edge and layout box; DPR1 quantization happens
+/// at the border writer after the exact initial-containing-block anchor.
+pub const RootBorderBand = struct {
+    pub const Side = enum { top, right, bottom, left };
+    pub const Error = error{UnsupportedPositionScope};
+    const Inline = union(enum) { initial_containing: u32, body_content };
+    pub const Origin = struct { x_64: u32, y_64: u32 };
+
+    source: u32,
+    body_owner: RootBody,
+    side: Side,
+    inline_anchor: Inline,
+    top_64: u32,
+    content_width: u32,
+    content_height: u32,
+    thickness: u32,
+
+    pub fn bind(source: u32, owner: RootBody, left: ?cascade.Offset, top: ?cascade.Offset, side: Side, width: u32, height: u32, thickness: u32) ?RootBorderBand {
+        const vertical = side == .left or side == .right;
+        if (source == 0 or (owner == .explicit and (owner.explicit == 0 or owner.explicit >= source)) or
+            thickness == 0 or thickness > layout.max_viewport_axis or width > layout.max_viewport_axis or height > layout.max_viewport_axis or
+            (if (vertical) width != 0 or height == 0 else height != 0 or width == 0)) return null;
+        const anchor: Inline = if (left == null or left.? == .auto)
+            .body_content
+        else
+            .{ .initial_containing = stockPositiveLength64(left) orelse return null };
+        return .{ .source = source, .body_owner = owner, .side = side, .inline_anchor = anchor, .top_64 = stockPositiveLength64(top) orelse return null, .content_width = width, .content_height = height, .thickness = thickness };
+    }
+
+    pub fn edges(self: RootBorderBand) layout.Insets {
+        return switch (self.side) {
+            .top => .{ .top = self.thickness },
+            .right => .{ .right = self.thickness },
+            .bottom => .{ .bottom = self.thickness },
+            .left => .{ .left = self.thickness },
+        };
+    }
+
+    fn outerWidth(self: RootBorderBand) u32 {
+        return self.content_width + self.edges().left + self.edges().right;
+    }
+
+    fn outerHeight(self: RootBorderBand) u32 {
+        return self.content_height + self.edges().top + self.edges().bottom;
+    }
+
+    pub fn origin(self: RootBorderBand, active_body: RootBody, body: ?layout.Rect, padding: layout.Insets, content_width: u32, opt: layout.Options) Error!Origin {
+        if (!std.meta.eql(self.body_owner, active_body)) return error.UnsupportedPositionScope;
+        const unit = layout.subpixels_per_px;
+        const x: u32 = switch (self.inline_anchor) {
+            .initial_containing => |exact| exact,
+            .body_content => bound: {
+                // Reuse the actual ordinary-body content edge, never a
+                // preceding Grid item's position or the document origin.
+                const inline_owner: RootStaticInline = .{ .source = self.source, .body_owner = self.body_owner, .top = self.top_64 / unit, .width = self.outerWidth(), .height = self.outerHeight() };
+                const px = inline_owner.atBodyContentStart(self.source, active_body, body orelse return error.UnsupportedPositionScope, padding, content_width, opt.width) catch return error.UnsupportedPositionScope;
+                break :bound @as(u32, @intCast(px)) * unit;
+            },
+        };
+        if (@as(u64, x) + @as(u64, self.outerWidth()) * unit > @as(u64, opt.width) * unit or
+            @as(u64, self.top_64) + @as(u64, self.outerHeight()) * unit > @as(u64, layout.max_document_height) * unit)
+            return error.UnsupportedPositionScope;
+        return .{ .x_64 = x, .y_64 = self.top_64 };
+    }
+
+    pub fn place(self: RootBorderBand, actual: *layout.Box, origin64: Origin, opt: layout.Options) Error!void {
+        const unit = layout.subpixels_per_px;
+        if (actual.id != self.source or actual.actionable or actual.line_count != 0 or actual.continuations != null or
+            actual.horizontal != null or actual.precise != null or actual.rect.x != 0 or actual.rect.y != 0 or
+            actual.rect.width != self.outerWidth() or actual.rect.height != self.outerHeight() or origin64.y_64 != self.top_64 or
+            @as(u64, origin64.x_64) + @as(u64, self.outerWidth()) * unit > @as(u64, opt.width) * unit or
+            @as(u64, origin64.y_64) + @as(u64, self.outerHeight()) * unit > @as(u64, layout.max_document_height) * unit)
+            return error.UnsupportedPositionScope;
+        const h: layout.HorizontalGeometry = .{ .x_px64 = origin64.x_64, .width_px64 = self.outerWidth() * unit, .content_px64 = self.content_width * unit };
+        const z: layout.VerticalGeometry = .{ .y_64 = origin64.y_64, .height_64 = self.outerHeight() * unit };
+        actual.rect = h.project(z);
+        actual.horizontal = if (origin64.x_64 % unit == 0) null else h;
+        actual.precise = z.optional();
+        const visible = layout.clipVertical(actual.rect, actual.precise, opt.height, opt.scroll_y);
+        actual.visible = if (visible) |v| v.rect else null;
+        actual.visible_precise = if (visible) |v| v.precise else null;
+    }
+
+    pub fn documentPaint(self: RootBorderBand, measured: layout.Box) Error!layout.Rect {
+        const unit = layout.subpixels_per_px;
+        const y = measured.precise orelse layout.VerticalGeometry.fromRect(measured.rect);
+        if (measured.id != self.source or measured.actionable or measured.line_count != 0 or measured.continuations != null or
+            measured.rect.width != self.outerWidth() or y.y_64 != self.top_64 or y.height_64 != self.outerHeight() * unit)
+            return error.UnsupportedPositionScope;
+        if (measured.horizontal) |h| {
+            if (h.width_px64 != self.outerWidth() * unit or h.content_px64 != self.content_width * unit or
+                !std.meta.eql(h.project(y), measured.rect)) return error.UnsupportedPositionScope;
+        }
+        return y.snapRect(measured.rect.x, measured.rect.width);
+    }
+};
+
 fn stockPositiveLength64(a: ?cascade.Offset) ?u32 {
     const value = a orelse return null;
     const px: f64 = switch (value) {
@@ -142,6 +241,7 @@ pub const Placement = struct {
     inline_static_block_start: bool = false,
     root_static_inline: ?RootStaticInline = null,
     root_fractional_opaque: ?RootFractionalOpaque = null,
+    root_border_band: ?RootBorderBand = null,
     sticky_port: enum { visible, hidden, clip, unproved } = .visible,
     margin: [4]?cascade.MarginLength = @splat(null),
     auto_top: bool = false,
@@ -588,4 +688,21 @@ test "detached passive fractional width remains typed and snaps after the actual
     try p.place(owner, &result[0], opt);
     try std.testing.expectEqual(64 * u + u / 2, result[0].horizontal.?.x_px64);
     try std.testing.expectEqual(layout.Rect{ .x = 65, .y = 4, .width = 57, .height = 8 }, result[0].rect);
+}
+
+test "one border owns an explicitly zero content axis and all stock phases" {
+    const body: RootBody = .implied_standards;
+    const u = layout.subpixels_per_px;
+    const opt: layout.Options = .{ .width = 320, .height = 200, .scroll_y = 46 };
+    const horizontal = RootBorderBand.bind(10, body, null, .{ .length_percentage = .{ .px = 64.5, .percent = 0 } }, .bottom, 72, 0, 5).?;
+    const at = try horizontal.origin(body, .{ .x = 17, .y = 17, .width = 240, .height = 120 }, .{ .left = 11, .right = 9 }, 220, opt);
+    try std.testing.expectEqual(28 * u, at.x_64);
+    var natural: layout.Box = .{ .id = 10, .rect = .{ .x = 0, .y = 0, .width = 72, .height = 5 }, .visible = null, .first_line = 0, .line_count = 0, .actionable = false };
+    try horizontal.place(&natural, at, opt);
+    try std.testing.expectEqual(64 * u + u / 2, natural.precise.?.y_64);
+    try std.testing.expectEqual(layout.Rect{ .x = 28, .y = 65, .width = 72, .height = 5 }, try horizontal.documentPaint(natural));
+    try std.testing.expectEqual(18 * u + u / 2, natural.visible_precise.?.y_64);
+    try std.testing.expect(RootBorderBand.bind(10, body, .{ .px = 0 }, .{ .px = 0 }, .left, 3, 72, 5) == null);
+    try std.testing.expect(RootBorderBand.bind(10, body, .{ .px = 0 }, .{ .percent = 10 }, .left, 0, 72, 5) == null);
+    try std.testing.expectError(error.UnsupportedPositionScope, horizontal.origin(.{ .explicit = 3 }, null, .{}, 220, opt));
 }

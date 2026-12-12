@@ -560,6 +560,7 @@ pub const FontSet = struct {
             .position_decimal_label = if (self.captured != null) positionDecimalLabel else null,
             .position_card_single_ascii = if (self.captured != null) positionCapturedSingleAscii else null,
             .position_local_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalAscii else null,
+            .resolve_isolated_cyrillic = if (self.captured == null and self.regular_sfnt != null) resolveIsolatedCyrillic else null,
             .position_local_code_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalCodeAscii else null,
             .position_table_ascii = if (self.captured == null and self.regular_sfnt != null) positionTableAscii else null,
             .punctuation_fallback = self.punctuation_fallback != null,
@@ -1309,6 +1310,50 @@ pub const FontSet = struct {
             .substitute_glyph = glyph,
         };
         return out;
+    }
+
+    fn resolveIsolatedCyrillic(ctx: *const anyopaque, req: font_contract.FontRequest) ?font_contract.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        if (self.captured != null or self.stock != null or req.allow_ahem or req.font_px != 16 or req.weight != 400 or
+            req.text.len != 2 or req.letter_spacing_px != 0 or req.ligatures != .normal or !req.features.isNormal() or
+            req.punctuation != null or req.allow_punctuation_fallback or
+            registeredFace(req, self.bold != null, self.ahem != null) != @as(?u32, 1)) return null;
+        // The measured platform route names this exact face alone. Don't
+        // leapfrog aliases or other potentially available family entries.
+        const family = req.family orelse return null;
+        if (family.count != 1) return null;
+        switch (family.at(0) orelse return null) {
+            .name => |name| if (!std.ascii.eqlIgnoreCase(name, "Noto Sans")) return null,
+            else => return null,
+        }
+        const cp = std.unicode.utf8Decode(req.text) catch return null;
+        if (!(cp == 0x401 or cp == 0x451 or (cp >= 0x410 and cp <= 0x44f))) return null;
+        const sfnt = self.regular_sfnt orelse return null;
+        const face = self.faceAt(1) orelse return null;
+        const glyph = face.metrics.glyphForCodepoint(cp) orelse return null;
+        ascii_identity.verifyPinnedLocalNotoIsolatedCyrillic(sfnt, glyph) catch return null;
+        const hmtx = face.metrics.advanceForGlyph(glyph) orelse return null;
+        const em = face.metrics.units_per_em;
+        var pos: [1]ascii_run.Slot = undefined;
+        // The proof above verified actual absence of GPOS effect. Use the
+        // original local-face linear advance, not nominal px64 rounding.
+        const advance = ascii_run.positionLocalNoto(&.{.{ .hmtx_advance = hmtx, .gpos_delta = 0 }}, em, 16, &pos) catch return null;
+        const ink = (face.outlines.designBounds(glyph) catch return null) orelse return null;
+        const factor = 1024.0 / @as(f64, @floatFromInt(em));
+        if (ink.x_min < 0 or @as(f64, @floatFromInt(ink.x_max)) * factor > @as(f64, @floatFromInt(advance))) return null;
+        const above: u32 = @intFromFloat(@ceil(@max(0, @as(f64, @floatFromInt(ink.y_max)) * factor)));
+        const below: u32 = @intFromFloat(@ceil(@max(0, -@as(f64, @floatFromInt(ink.y_min)) * factor)));
+        var strut = req;
+        strut.text = "";
+        strut.allow_latin = false;
+        var metrics_for_glyph = resolve(ctx, strut) orelse return null;
+        if (metrics_for_glyph.face_id != 1 or above > metrics_for_glyph.ascent_64 or below > metrics_for_glyph.descent_64)
+            return null;
+        metrics_for_glyph.ordinary_cell_ink = true;
+        metrics_for_glyph.ordinary_cell_extents_64 = .{ .above = above, .below = below };
+        metrics_for_glyph.unicode[0] = .{ .byte_start = 0, .byte_len = 2, .glyph_id = glyph, .advance_64 = advance };
+        metrics_for_glyph.unicode_count = 1;
+        return metrics_for_glyph;
     }
 
     fn resolve(ctx: *const anyopaque, req: font_contract.FontRequest) ?font_contract.FaceMetrics {

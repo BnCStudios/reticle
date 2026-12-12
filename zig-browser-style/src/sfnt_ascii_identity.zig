@@ -319,6 +319,35 @@ fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_not
         } else if (!std.mem.eql(u16, standard[0..nstandard], selected[0..n])) return error.UnsupportedIdentityTable;
     }
 }
+// Expose only the single guarded script proof, not a general lookup bypass.
+const readU16 = u;
+const readU32 = big;
+const readOffset = off;
+const readCount = len;
+const readTag = tag;
+const fontTable = table;
+const glyphCoverage = covering;
+const lookupExtension = extension;
+const lookupChain = chain;
+const markOrSubstitution = verifyLookup;
+const IsolatedRead = struct {
+    pub const Err = Error;
+    pub const u = readU16;
+    pub const big = readU32;
+    pub const off = readOffset;
+    pub const len = readCount;
+    pub const tag = readTag;
+    pub const table = fontTable;
+    pub const covering = glyphCoverage;
+    pub const extension = lookupExtension;
+    pub const chain = lookupChain;
+    pub const verifyLookup = markOrSubstitution;
+};
+/// Exact SHA-bound upright local face and one known Cyrl base glyph only.
+pub fn verifyPinnedLocalNotoIsolatedCyrillic(font: []const u8, glyph: u16) Error!void {
+    return @import("sfnt_isolated_cyrl.zig").verify(IsolatedRead, font, glyph);
+}
+
 /// Caller binds a complete mark-free ASCII Latin run to explicit English.
 pub fn verify(font: []const u8, run: []const u16) Error!void {
     return verifyBound(font, run, false, false, false);

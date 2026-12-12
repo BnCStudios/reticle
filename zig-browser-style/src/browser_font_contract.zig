@@ -62,6 +62,9 @@ pub const TextMetricsProvider = struct {
     /// Explicit pinned local English/ASCII consumer only; must establish
     /// one complete run with default shaping features and no wrap or fallback.
     position_local_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    /// A complete ordinary isolated Cyrl owner only. The provider verifies
+    /// the pinned face, all possible language paths, and the actual glyph.
+    resolve_isolated_cyrillic: ?*const fn (*const anyopaque, FontRequest) ?FaceMetrics = null,
     /// Code token shaping admits verified common-script ASCII and can
     /// attest no pair adjustment across actual inline color boundaries.
     position_local_code_ascii: ?*const fn (*const anyopaque, FontRequest, []const u16, []PositionedAsciiGlyph) ?FaceMetrics = null,

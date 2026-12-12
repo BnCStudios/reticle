@@ -1,0 +1,675 @@
+{
+  "stock_pin_source_sha": "32daf7912071513af669b2d82dc8c391a4354154475e2902b72d55b3511c13ce",
+  "stock_sha": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "candidate_sha": "64c9bcb283f57e2a31b3e639cd365324d98a3dd494ad4c1cf052e6f0a1692e2f",
+  "native_base_sha": "0a59fead78589c7a6a4623c50ae281b76ca6ad8fdc38240c0d8cf2e5f5c91216",
+  "six_pinned_pairs": {
+    "css/css-gaps/grid/grid-gap-decorations-026.html": {
+      "stock_pair": 0,
+      "candidate_pair": 0,
+      "baseline_pair": null,
+      "sides": [
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-026.html",
+          "pinned_git_blob": "17e0a99dd844d607859d09aa85749b0946431f02",
+          "stock_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+          "with_chrome_exact_pixels": true,
+          "baseline": {
+            "status": 0,
+            "stdout_bytes": 2810,
+            "stdout_sha": "01b1e2322f25c34285897026569c0d9ea348a6d4f7946d3c2610416be774a87a",
+            "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "native_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5"
+          },
+          "candidate": {
+            "status": 0,
+            "stdout_bytes": 2810,
+            "stdout_sha": "01b1e2322f25c34285897026569c0d9ea348a6d4f7946d3c2610416be774a87a",
+            "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "native_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5"
+          }
+        },
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-026-ref.html",
+          "pinned_git_blob": "d1824498f2efd56f4acc62affce9dd6a1e4fcea6",
+          "stock_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+          "with_chrome_exact_pixels": true,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "bd673d41a21d38540727959eabddce1edcd0e9b2718d33bd39833fa61516ff68",
+            "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": 0,
+            "stdout_bytes": 2778,
+            "stdout_sha": "97ae305a53b65c8b6a953b66f0a87ca2ad1bddeb872b1ae50754a1b36c2a9ad9",
+            "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "native_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5"
+          }
+        }
+      ]
+    },
+    "css/css-gaps/grid/grid-gap-decorations-029.html": {
+      "stock_pair": 0,
+      "candidate_pair": null,
+      "baseline_pair": null,
+      "sides": [
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-029.html",
+          "pinned_git_blob": "6da75548d94b5e17e1ad7ba1011662c42b818d83",
+          "stock_rgb_sha": "fdb7873693a26bcbb762636f2c1d3729dfb06adbe966313bcf9f78b67edf43f7",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890",
+            "hold": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890",
+            "hold": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          }
+        },
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-029-ref.html",
+          "pinned_git_blob": "35450e07ae5579707c94b4a0a58f29eb83d7f7fa",
+          "stock_rgb_sha": "fdb7873693a26bcbb762636f2c1d3729dfb06adbe966313bcf9f78b67edf43f7",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "bd673d41a21d38540727959eabddce1edcd0e9b2718d33bd39833fa61516ff68",
+            "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "83d65ac26888b27f9674975fcace57fa55daa5235637321008a2c6348070d809",
+            "hold": "CSS admission did not certify the frame: UnsupportedGridScope"
+          }
+        }
+      ]
+    },
+    "css/css-gaps/grid/grid-gap-decorations-030.html": {
+      "stock_pair": 0,
+      "candidate_pair": null,
+      "baseline_pair": null,
+      "sides": [
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-030.html",
+          "pinned_git_blob": "ef4507ef92638eeff660e67e2024bbce323c1aa8",
+          "stock_rgb_sha": "dc20b6b2a4eb40cc69ad5baac2dbd1ab699103a3181ed338cc4edfe303f5505b",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d",
+            "hold": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d",
+            "hold": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          }
+        },
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-030-ref.html",
+          "pinned_git_blob": "d4953ae2ddda701324d350ccf25a113b8e67fc37",
+          "stock_rgb_sha": "dc20b6b2a4eb40cc69ad5baac2dbd1ab699103a3181ed338cc4edfe303f5505b",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef",
+            "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "84d9576ee687abaa295f47e0b10870c7eee1245846a581ccfef4ee7cbd273260",
+            "hold": "CSS admission did not certify the frame: UnsupportedGridScope"
+          }
+        }
+      ]
+    },
+    "css/css-gaps/grid/grid-gap-decorations-031.html": {
+      "stock_pair": 0,
+      "candidate_pair": null,
+      "baseline_pair": null,
+      "sides": [
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-031.html",
+          "pinned_git_blob": "530b661bfe32c5af7687954f3f4b2cbdfa61380a",
+          "stock_rgb_sha": "ea2315b1480fd9ac31805a55f18d96ea424a0989a5d1a6015a6b2590449b1a58",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890",
+            "hold": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890",
+            "hold": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          }
+        },
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-031-ref.html",
+          "pinned_git_blob": "0615305bc9f8de791f1c2061ad6d90039932b157",
+          "stock_rgb_sha": "ea2315b1480fd9ac31805a55f18d96ea424a0989a5d1a6015a6b2590449b1a58",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef",
+            "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "84d9576ee687abaa295f47e0b10870c7eee1245846a581ccfef4ee7cbd273260",
+            "hold": "CSS admission did not certify the frame: UnsupportedGridScope"
+          }
+        }
+      ]
+    },
+    "css/css-gaps/grid/grid-gap-decorations-040.html": {
+      "stock_pair": 0,
+      "candidate_pair": null,
+      "baseline_pair": null,
+      "sides": [
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-040.html",
+          "pinned_git_blob": "9ca52071393220ff94235f44bcc960d3dc50d118",
+          "stock_rgb_sha": "915641142aebb6062c70f170b93b4e1b5c3a7f1c23ce44aaaf1af6eb8c5bf9a7",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d",
+            "hold": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d",
+            "hold": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          }
+        },
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-040-ref.html",
+          "pinned_git_blob": "c651656d499f2e5aa381930c524831c918f9d7f8",
+          "stock_rgb_sha": "915641142aebb6062c70f170b93b4e1b5c3a7f1c23ce44aaaf1af6eb8c5bf9a7",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43",
+            "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43",
+            "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          }
+        }
+      ]
+    },
+    "css/css-gaps/grid/grid-gap-decorations-042.html": {
+      "stock_pair": 0,
+      "candidate_pair": null,
+      "baseline_pair": null,
+      "sides": [
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-042.html",
+          "pinned_git_blob": "214f87301dd9bbf71665b12006e9a595cb30885a",
+          "stock_rgb_sha": "07a386221e0e2c8240aec7fe7ec5e33065e87c453c7d78768855ad4beed8219c",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "f44f1b05c58b8cf3b5f76f04de6e42ce2e7ea790d059a885cbdaa5c18ee226bb",
+            "hold": "CSS admission did not certify the frame: UnsupportedGridScope"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "f44f1b05c58b8cf3b5f76f04de6e42ce2e7ea790d059a885cbdaa5c18ee226bb",
+            "hold": "CSS admission did not certify the frame: UnsupportedGridScope"
+          }
+        },
+        {
+          "url": "css/css-gaps/grid/grid-gap-decorations-042-ref.html",
+          "pinned_git_blob": "3e6fdc8c799a96767ec70e3288fef00ad12bfaed",
+          "stock_rgb_sha": "07a386221e0e2c8240aec7fe7ec5e33065e87c453c7d78768855ad4beed8219c",
+          "with_chrome_exact_pixels": false,
+          "baseline": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43",
+            "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": 1,
+            "stdout_bytes": 0,
+            "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderr_sha": "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43",
+            "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          }
+        }
+      ]
+    }
+  },
+  "authored": {
+    "top/explicit-half/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1121,
+        "stdout_sha": "4848295c8fd1cf6f714e671b4eac5685a849aace8ea42f83c105196f493430eb",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "6269670818a95441333f0141f889eea0d3eed63a0e7720f12e1ce57193a2fced"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "top/explicit-half/46": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1141,
+        "stdout_sha": "d2f95653959d4e51f02f55044e0c45d0dae0a73fe92904e8e2581ac0c04249f3",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "045434ff7df0ad0a3a39463b158d02df45ddbf24b4606d9e984dfee6e30413ea"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "top/auto-root-content/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1120,
+        "stdout_sha": "17499e2ae37302af19fd90c5426ef68923c6250c6c255037028d8f5b6aa37fd6",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "8bec1030a39415744743db6e1a0e22d4c19f7693244989757c59960b2297cc59"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "top/auto-root-content/46": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1140,
+        "stdout_sha": "90a55aec420ae20b711d158603c30a02b28dd88e67ec71ddc6123a50280dcf46",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "eea3468791a471d4467788413e14378cc99b0b3800f98f29f1e0a4642f99eb99"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "left/explicit-half/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1121,
+        "stdout_sha": "ef5ed30791e929fced8b8587ac81d863263fcc77bb3d9c5e0a22f7a6a716bdba",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "a1f31b29e1f473f0baded97e9a6cf2d564175439ddc451a3157ec182beec9a78"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "left/explicit-half/46": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1141,
+        "stdout_sha": "0670c87391ba2f766a17edb404597408f176e952be3833f42aa475458fd270f6",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "38e94e79140c1298aac4fa1f4740f3c1c003f3e6891cf557bc97d68d040be282"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "left/auto-root-content/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1120,
+        "stdout_sha": "a1ce432afa5e2a03d05682f663243856147de7fb922239fa4fe386220d764e06",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "6c68961eded0aab274ba2ca3e0800a5b30956c4bcae1321f5269978d01ea9bfd"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "left/auto-root-content/46": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1140,
+        "stdout_sha": "4e8aca1e13e551f2a2a2c18a599763f761b34bf31e60527bd7054dc0350a9c7a",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "d1202de6788142ec0e91d5146e11d10358c57c338352f6e6d287a25678988727"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "bottom/explicit-half/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1121,
+        "stdout_sha": "df13155b7b752a8117e1ec5d2490f125af50b9c623dd86c589877fd1910e9d38",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "6269670818a95441333f0141f889eea0d3eed63a0e7720f12e1ce57193a2fced"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "bottom/explicit-half/46": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1141,
+        "stdout_sha": "ad5728b8cd308b4829da5a76215aa2e6be6114e95e46be0ccbcd67e4ebbc08bd",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "045434ff7df0ad0a3a39463b158d02df45ddbf24b4606d9e984dfee6e30413ea"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "bottom/auto-root-content/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1120,
+        "stdout_sha": "6f7a9d45ba756bff069d261a01d3d6e5e30e4c6fc6143489e4fe83093c54d02e",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "8bec1030a39415744743db6e1a0e22d4c19f7693244989757c59960b2297cc59"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "bottom/auto-root-content/46": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1140,
+        "stdout_sha": "68dd8cd18ae31991b18a69c84958efe9e9d24fce2c4cae2201f0deb2a40b17bb",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "eea3468791a471d4467788413e14378cc99b0b3800f98f29f1e0a4642f99eb99"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "right/explicit-half/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1121,
+        "stdout_sha": "2c5b1b722cd00b59efbaea7d2c947dc7d4e2d24729f9aa7d17b1368fe08356c8",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "a1f31b29e1f473f0baded97e9a6cf2d564175439ddc451a3157ec182beec9a78"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "right/explicit-half/46": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1141,
+        "stdout_sha": "63b3ec27441b6fc876eb5e588a4422f301c92896de8602e659a1d6c21e73f422",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "38e94e79140c1298aac4fa1f4740f3c1c003f3e6891cf557bc97d68d040be282"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "right/auto-root-content/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1120,
+        "stdout_sha": "2557ca258fa86e53042295f70262eb5eb4b91d021f35c1895db2b1a6b3ff5491",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "6c68961eded0aab274ba2ca3e0800a5b30956c4bcae1321f5269978d01ea9bfd"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "right/auto-root-content/46": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1140,
+        "stdout_sha": "6ca31ef47d7db860cd02d481e566953105334937efd2b5bd596518ba0c5209ed",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "d1202de6788142ec0e91d5146e11d10358c57c338352f6e6d287a25678988727"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "6dc2620a321737fd01a36110566a5ea031c792995e3b6ce0b18b7cd0e91442e4",
+        "hold": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "actual-gap/root-sibling-owner/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1421,
+        "stdout_sha": "f6c6530b8bf8d7af6ea282c99abc31585584afddaa13e8cc962836219f2b624e",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "a172e18604f3fda39abc0139c1587bb670e8f257c696d13a1e5ae2342beb7e1e"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "0f7ecb62dbe5427a94ea1ec3482d6f479cad78f7054510aefc61c56c107ab890",
+        "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    },
+    "intersects-one-cell/root-sibling-owner/0": {
+      "candidate": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "0f7ecb62dbe5427a94ea1ec3482d6f479cad78f7054510aefc61c56c107ab890",
+        "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "0f7ecb62dbe5427a94ea1ec3482d6f479cad78f7054510aefc61c56c107ab890",
+        "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+      },
+      "stock_exact": false,
+      "unchanged": true,
+      "expected_match": false,
+      "pass_scope": true
+    },
+    "touches-cell-edge/root-sibling-owner/0": {
+      "candidate": {
+        "status": 0,
+        "stdout_bytes": 1428,
+        "stdout_sha": "7aafa0c3d2ba67b5f6d2ec14ff518a70a99c190ab7257c6d18f8fb9fbb3b5293",
+        "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native_rgb_sha": "00fc99d482732d2b71fe7856a00ede43148db34d01b4eab717d6dfbb2e31b70c"
+      },
+      "prior": {
+        "status": 1,
+        "stdout_bytes": 0,
+        "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha": "0f7ecb62dbe5427a94ea1ec3482d6f479cad78f7054510aefc61c56c107ab890",
+        "hold": "CSS admission did not certify the frame: UnsupportedPositionScope"
+      },
+      "stock_exact": true,
+      "unchanged": false,
+      "expected_match": true,
+      "pass_scope": true
+    }
+  },
+  "exact_uncredited_candidate_pairs": [
+    "css/css-gaps/grid/grid-gap-decorations-026.html"
+  ]
+}

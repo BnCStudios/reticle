@@ -1,0 +1,364 @@
+{
+  "schema": 1,
+  "chromium_sha": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "font_sha": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
+  "scope": "authored Chromium reference, not native proof, WPT or full image parity",
+  "cases": {
+    "/late-real-zhe": {
+      "sha256": "6ee682233773e20e3a1973220798497285b94c08113cc69e0f8015ec5647a2cc",
+      "bytes": 1264,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "windows-1251",
+      "text": "ж",
+      "scalars": [
+        1078
+      ],
+      "width": 12.015625,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        12.015625,
+        22
+      ]
+    },
+    "/same-utf8-zhe": {
+      "sha256": "dae5df02f028aa34ba38adb6e0b26f380054c7f69c956676c2950df88ead95cd",
+      "bytes": 158,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "ж",
+      "scalars": [
+        1078
+      ],
+      "width": 12.015625,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        12.015625,
+        22
+      ]
+    },
+    "/right-aligned-zhe": {
+      "sha256": "e214de3f7d90478a09a022315a4d5269ac37b1853aaccbe05aebc191848425aa",
+      "bytes": 1293,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "windows-1251",
+      "text": "ж",
+      "scalars": [
+        1078
+      ],
+      "width": 12.015625,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        95.984375,
+        17,
+        12.015625,
+        22
+      ]
+    },
+    "/russian-zhe": {
+      "sha256": "ff3110bc5743801c7663b7d0e885eb9892032254e64d8e0d4d02f54dd4b979a2",
+      "bytes": 168,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "ж",
+      "scalars": [
+        1078
+      ],
+      "width": 12.015625,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        12.015625,
+        22
+      ]
+    },
+    "/serbian-zhe": {
+      "sha256": "1438156de815bef9997f518e3d3d50d9f0bec1160c3f2d169b84b79ddddd9ba8",
+      "bytes": 168,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "ж",
+      "scalars": [
+        1078
+      ],
+      "width": 12.015625,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        12.015625,
+        22
+      ]
+    },
+    "/russian-be": {
+      "sha256": "81b53b76853cd86915d2dd46996f59ce7ecc6ddd410908d0a6dfe14327ae54a9",
+      "bytes": 168,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "б",
+      "scalars": [
+        1073
+      ],
+      "width": 9.59375,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        9.59375,
+        22
+      ]
+    },
+    "/serbian-be": {
+      "sha256": "cace043eb9bf0d2eebabbd16ea70672f5fd658b597cd5372146b028cb57f2319",
+      "bytes": 168,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "б",
+      "scalars": [
+        1073
+      ],
+      "width": 9.671875,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        9.671875,
+        22
+      ]
+    },
+    "/cyrl-active-pair": {
+      "sha256": "473a1380cfcceb9a4d925368ece49784d1cd4efdcaa97045e25afe1b0ff5e2e1",
+      "bytes": 170,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 2
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "Ту",
+      "scalars": [
+        1058,
+        1091
+      ],
+      "width": 16.421875,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        16.421875,
+        22
+      ]
+    },
+    "/cyrl-active-mark": {
+      "sha256": "e096b996d785f789d3d0bbf6927aabc3cf33dd77d863d4582a6368d76a0bdffd",
+      "bytes": 170,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 2
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "ж́",
+      "scalars": [
+        1078,
+        769
+      ],
+      "width": 12.015625,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        12.015625,
+        22
+      ]
+    },
+    "/cyrl-composition": {
+      "sha256": "efe0ea48e3ded9ca5846b15f88736150843fee82eca065bc04b37a5a8e053fe2",
+      "bytes": 170,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "ё",
+      "scalars": [
+        1077,
+        776
+      ],
+      "width": 9.03125,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        9.03125,
+        22
+      ]
+    },
+    "/mixed-lookalike": {
+      "sha256": "c345eaf60e849b1d8cbf4393f8e450e84f8636db654650be8e9be61e09d2c032",
+      "bytes": 169,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 2
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "жa",
+      "scalars": [
+        1078,
+        97
+      ],
+      "width": 20.984375,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        20.984375,
+        22
+      ]
+    },
+    "/cross-element": {
+      "sha256": "d409e0c6bc54492eb66116da6d7777f69cbfd1b4ca208579ab45535670ed36cc",
+      "bytes": 201,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 2
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "ж́",
+      "scalars": [
+        1078,
+        769
+      ],
+      "width": 12.015625,
+      "direction": "ltr",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        8,
+        17,
+        12.015625,
+        22
+      ]
+    },
+    "/rtl": {
+      "sha256": "36992ff797fbab0a3ec2e806cca8491a78246b091aef365353fa7d9c3b6d4718",
+      "bytes": 178,
+      "fonts": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 1
+        }
+      ],
+      "encoding": "UTF-8",
+      "text": "ж",
+      "scalars": [
+        1078
+      ],
+      "width": 12.015625,
+      "direction": "rtl",
+      "family": "\"Noto Sans\"",
+      "fontSize": "16px",
+      "inkBox": [
+        171.984375,
+        17,
+        12.015625,
+        22
+      ]
+    }
+  }
+}

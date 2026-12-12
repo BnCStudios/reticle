@@ -1,0 +1,185 @@
+{
+  "source_commit": "c1f561dfc9d3140bda46a1ec45f63f85eb52faa3",
+  "source_tree": "7c3778996b23738f442023dc4d63a63b72d19ba8",
+  "exact_frozen_inputs": 1140,
+  "installed_candidate_sha256": "64c9bcb283f57e2a31b3e639cd365324d98a3dd494ad4c1cf052e6f0a1692e2f",
+  "base_installed_sha256": "0a59fead78589c7a6a4623c50ae281b76ca6ad8fdc38240c0d8cf2e5f5c91216",
+  "source_patch_sha256": "f31245e2f656e9b594c172b9d5ba139e8b56c1175d78d216e0b2005c69cc8520",
+  "three_source_owner_changes": {
+    "zig-browser-css-intake/src/intake.zig": {
+      "old": "74905baa11d24599e3df1bd01aaa432ed3bc7e1f",
+      "new": "91d379061dc75c7f9135aa60f3e79c780a0fc9d5",
+      "new_sha256": "8319e3d23cf1615813aea42b4697ebac27d9bde69328129daa749724f2402f2e"
+    },
+    "zig-browser-css-intake/src/positioned.zig": {
+      "old": "093b43880b944e5130eec2510648e08f5b743a18",
+      "new": "5875345bd3968a3a2c1064fffe18bf332836f1b0",
+      "new_sha256": "c16dda68bee44a653cb4371bc511f60b95631bf87fb3f3b5840492b047c17700"
+    },
+    "zig-browser-styled-runtime-v3/src/frame.zig": {
+      "old": "3385b24dbbf19294b6354b6da23b96eb295587b9",
+      "new": "dd82d0f96d09f81dcde27054d24b87b7ea7da944",
+      "new_sha256": "3db3890a2731266fb2dbf6c6ea569b17918b64e1f17f383d29c2040f63e7797d"
+    }
+  },
+  "pinned_chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "new_complete_originals": [
+    "/css/css-gaps/grid/grid-gap-decorations-026.html"
+  ],
+  "unchanged_prior_gap_originals_retested": [
+    "/css/css-gaps/flex/flex-gap-decorations-002.html",
+    "/css/css-gaps/flex/flex-gap-decorations-007.html",
+    "/css/css-gaps/flex/flex-gap-decorations-040.html",
+    "/css/css-gaps/flex/flex-gap-decorations-041.html",
+    "/css/css-gaps/flex/flex-gap-decorations-042.html",
+    "/css/css-gaps/flex/flex-gap-decorations-043.html",
+    "/css/css-gaps/flex/flex-gap-decorations-044.html",
+    "/css/css-gaps/flex/flex-gap-decorations-045.html",
+    "/css/css-gaps/flex/flex-gap-decorations-046.html",
+    "/css/css-gaps/flex/flex-gap-decorations-047.html",
+    "/css/css-gaps/flex/flex-gap-decorations-048.html",
+    "/css/css-gaps/flex/flex-gap-decorations-049.html",
+    "/css/css-gaps/flex/flex-gap-decorations-057.html",
+    "/css/css-gaps/flex/flex-gap-decorations-058.html",
+    "/css/css-gaps/flex/flex-gap-decorations-059.html",
+    "/css/css-gaps/flex/flex-gap-decorations-060.html",
+    "/css/css-gaps/flex/flex-gap-decorations-061.html",
+    "/css/css-gaps/grid/grid-gap-decorations-002.html"
+  ],
+  "all_original_pairs_native": 252,
+  "distinct_native_source_files": 491,
+  "comparison_engine_pairs_replayed": 51,
+  "newly_admitted_native_sides_no_score_by_themselves": {
+    "/css/css-gaps/grid/grid-gap-decorations-026-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-026.html"
+    ],
+    "/css/css-gaps/flex/flex-gap-decorations-051-ref.html": [
+      "/css/css-gaps/flex/flex-gap-decorations-051.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-018-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-018.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-019-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-019.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-048-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-048.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-049-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-049.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-050-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-050.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-051-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-051.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-090-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-090.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-091-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-091.html"
+    ],
+    "/css/css-gaps/grid/grid-gap-decorations-092-ref.html": [
+      "/css/css-gaps/grid/grid-gap-decorations-092.html"
+    ]
+  },
+  "uncredited_previous_raster_losses": [],
+  "unchanged_historical_default_bytes": 2067,
+  "historical_baseline_exit_counts": {
+    "0": 1852,
+    "1": 215
+  },
+  "same_byte_authored_full_rgb": 18,
+  "authored_geometric_overlap_atomic_unchanged": true,
+  "bootstrap_original_json": "779759b70a9c4aa83a316e30c32d590c93a34344459629a06f66cf37987d6899",
+  "react_original_json": "ae08bbe0279548cc9ce6b652e92bbbabcf4aeb2c14ba9ed31a8008773d5c84ba",
+  "tailwind_unchanged_scope": "UnsupportedFlexContainer",
+  "new_unchanged_site_frames": 0,
+  "site_scope": "2/10",
+  "native_original_evidence": {
+    "reference": "/css/css-gaps/grid/grid-gap-decorations-026-ref.html",
+    "sides": [
+      {
+        "git_blob": "17e0a99dd844d607859d09aa85749b0946431f02",
+        "source_sha256": "41e30b5993d07867c56d8fedaaa29a12c7a536dd9a95e7b24873df9cf914db76",
+        "old": {
+          "exit": 0,
+          "stdout_bytes": 2810,
+          "stdout_sha": "01b1e2322f25c34285897026569c0d9ea348a6d4f7946d3c2610416be774a87a",
+          "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "first_diagnostic": null,
+          "svg_sha256": "1e864e5e6d5fbff617b062953f10605dfbac0571c61201b5a8a6c7dcb4209e87",
+          "certificate_scope": "static-css-admission-v1/standards-body/trusted-typography"
+        },
+        "new": {
+          "exit": 0,
+          "stdout_bytes": 2810,
+          "stdout_sha": "01b1e2322f25c34285897026569c0d9ea348a6d4f7946d3c2610416be774a87a",
+          "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "first_diagnostic": null,
+          "svg_sha256": "1e864e5e6d5fbff617b062953f10605dfbac0571c61201b5a8a6c7dcb4209e87",
+          "certificate_scope": "static-css-admission-v1/standards-body/trusted-typography"
+        },
+        "stock_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+        "stock_capture_error": null,
+        "pristine_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+        "candidate_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+        "candidate_rgb_cross_diff": 0
+      },
+      {
+        "git_blob": "d1824498f2efd56f4acc62affce9dd6a1e4fcea6",
+        "source_sha256": "79fbd25edd63a8b6eb2a5590d6f6f52f25655d648463c4a4bee8a0134d0a640f",
+        "old": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stderr_sha": "bd673d41a21d38540727959eabddce1edcd0e9b2718d33bd39833fa61516ff68",
+          "first_diagnostic": "CSS admission did not certify the frame: UnsupportedPositionScope"
+        },
+        "new": {
+          "exit": 0,
+          "stdout_bytes": 2778,
+          "stdout_sha": "97ae305a53b65c8b6a953b66f0a87ca2ad1bddeb872b1ae50754a1b36c2a9ad9",
+          "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "first_diagnostic": null,
+          "svg_sha256": "6fd18dc691f2d3ca8150dbee2591860154edec6cc80f16b1c5e28d6651eb4ab4",
+          "certificate_scope": "static-css-admission-v1/standards-body/trusted-typography"
+        },
+        "stock_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+        "stock_capture_error": null,
+        "pristine_rgb_sha": null,
+        "candidate_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+        "candidate_rgb_cross_diff": 0
+      }
+    ],
+    "pristine_admitted": false,
+    "candidate_admitted": true,
+    "stock_test_ref_diff": 0,
+    "pristine_test_ref_diff": null,
+    "candidate_test_ref_diff": 0,
+    "documents_and_resources": [
+      [
+        "https://wpt.invalid/css/css-gaps/grid/grid-gap-decorations-026.html",
+        "pinned-17e0a99dd844d607859d09aa85749b0946431f02"
+      ],
+      [
+        "https://wpt.invalid/css/css-gaps/grid/grid-gap-decorations-026-ref.html",
+        "pinned-d1824498f2efd56f4acc62affce9dd6a1e4fcea6"
+      ]
+    ],
+    "held_resource": false,
+    "stock_both_captures_available": true
+  },
+  "raw_run_receipts_sha256": {
+    "combined-wave401-overlap-seal.json": "647684d530c878703bd69835533b20a5e4382afa378d6acb0bf07aa35dea16dd",
+    "grid-auto-correction-seal.json": "06a28a46993c0b361b0f82c6ecd55898b62526dcb23dc38d4a31322ac7b250e6",
+    "wave401-border-grid-oracle.json": "32daf7912071513af669b2d82dc8c391a4354154475e2902b72d55b3511c13ce",
+    "grid-border-installed.json": "0ea3a839019f6ad416993b52d8ce927a533105040ffbf7fc6e2471e7dc8c15fd",
+    "next-native-and-stock.json": "363882d83cbb2462a24de0240d2b43c57a60b650da067a9749d68632e83c7163",
+    "default-retention-exact.json": "56d2c99675f2dc5b28d08749629778e81a862e08858260a73405b67de36b6d97",
+    "strict-64c9bcb283f5/strict-archive.json": "75b61710b262d71d041d9f97431d5cf986c73e48e6e9eb32b6b8b36250654d9d",
+    "strict-64c9bcb283f5/parser-live.json": "d9514b861ea8c87569e9fc9ee2583b2caf3dd27751c86e681e0aebe3a50b332c",
+    "strict-64c9bcb283f5/react/receipt.json": "b73f3599d5f36b6341c4e5e6995ed8bf30306a313756e1c82808a19878e14eda"
+  }
+}

@@ -299,6 +299,8 @@ pub const StylesheetResponse = stylesheet_source.StylesheetResponse;
 const max_attributes = 2048;
 const max_fixed_capture_attributes = 4096;
 
+pub const RootBorderBand = positioned.RootBorderBand;
+
 pub const BorderEdge = struct { width: u32 = 0, color: ?cascade.Color = null, style: cascade.BorderStyle = .solid, current_color: bool = false };
 
 pub const BorderEdges = struct {
@@ -439,6 +441,7 @@ pub const StyledBox = struct {
     /// Paint authority for a passive fractional opaque box. Its logical
     /// geometry stays in the normal layout result and is never snapped.
     stock_fractional_opaque_rect: bool = false,
+    stock_root_border_band: ?RootBorderBand = null,
     paint_sticky_inset_band: bool = false,
     inline_svg_line: ?InlineSvgLine = null,
     border_color: ?cascade.Color = null,
@@ -2740,6 +2743,129 @@ fn bindRootFractionalOpaque(doc: dom.Document, body: ?usize, owner: positioned.R
     return positioned.RootFractionalOpaque.bind(plan.id, owner, place.left, place.top, block.content_width orelse return null, height);
 }
 
+/// Source-only check. A real one-edge border and a definite zero
+/// content axis must come from style resolution, not a paint replacement.
+fn bindRootBorderBand(doc: dom.Document, body: ?usize, owner: positioned.RootBody, plan: *const Plan, block: *const layout.Block, place: *const positioned.Placement) ?RootBorderBand {
+    if (plan.id == 0 or plan.id > doc.nodes.len or block.id != plan.id or !isDirectBodyChild(doc, plan.id - 1, body) or
+        doc.nodes[plan.id - 1].kind != .element or !normalBlockTag(doc.nodes[plan.id - 1].value) or
+        !ordinaryClearanceMarginLeaf(plan.*) or !rowStyleBase(plan.style) or !ordinaryGridHolderPaint(plan.style) or
+        plan.block or plan.svg_picture != null or plan.replaced_block_size != null or plan.inline_svg_line != null or
+        plan.grid_item != null or plan.flow_parent != null or place.parent != null or place.static_position_parent != null or
+        place.root_static_inline != null or place.root_fractional_opaque != null or place.inline_static_block_start or place.owned_auto_port != null or
+        place.position != .absolute or place.level != null or !isAutoPositionInset(place.right) or !isAutoPositionInset(place.bottom) or
+        !zeroRowMargins(plan.style) or !layoutAutoMarginsEmpty(block.*) or block.text.len != 0 or block.rtl_containing or
+        block.kind != .text or block.box_sizing != .content_box or block.relative_width != null or block.relative_height != null or
+        block.fractional_width != null or block.intrinsic_width != null or block.aspect_ratio != null or
+        block.min_width != null or block.max_width != null or block.min_height != null or block.max_height != null or
+        block.stretch.any() or block.flex_overflow != .visible or block.percent_padding.any() or
+        (plan.style.display != null and plan.style.display != .block) or !zeroIntrinsicPadding(plan.style) or
+        plan.style.outline_style != null or plan.style.border_image_source != null or hasBackgroundImage(plan.style) or
+        (plan.style.background_clip orelse .border_box) != .border_box or plan.style.background_color != null or
+        (plan.style.mix_blend_mode orelse .normal) != .normal or plan.style.animation_effect == .possible)
+        return null;
+    for (doc.nodes[plan.id..], plan.id..) |child, next| {
+        if (!isDescendant(doc, next, plan.id - 1)) break;
+        if (child.kind != .text or dom.trim(child.value).len != 0) return null;
+    }
+    const borders = plan.border_edges orelse return null;
+    if (block.border_width != 0 or !std.meta.eql(block.border_edges orelse return null, borders.widths())) return null;
+    var side: ?RootBorderBand.Side = null;
+    var thickness: u32 = 0;
+    inline for (.{
+        .{ RootBorderBand.Side.top, borders.top },
+        .{ RootBorderBand.Side.right, borders.right },
+        .{ RootBorderBand.Side.bottom, borders.bottom },
+        .{ RootBorderBand.Side.left, borders.left },
+    }) |band| {
+        if (band[1].width != 0) {
+            if (side != null or band[1].style != .solid or band[1].color == null or band[1].color.?.a != 255) return null;
+            side = band[0];
+            thickness = band[1].width;
+        }
+    }
+    return RootBorderBand.bind(plan.id, owner, place.left, place.top, side orelse return null, block.content_width orelse return null, block.content_height orelse return null, thickness);
+}
+
+/// The ordinary root Grid painter already owns these cells. Permit the
+/// otherwise-held positioned+opacity combination only when the entire
+/// scene is composed of known out-of-flow border bands and ordinary
+/// direct Grid leaves; exact raster separation is required after layout.
+fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []const layout.Block, placements: []const positioned.Placement) bool {
+    var stripes: usize = 0;
+    var cells: usize = 0;
+    var translucent = false;
+    for (plans, blocks, placements, 0..) |plan, block, place, i| {
+        if (place.root_border_band != null) {
+            stripes += 1;
+            continue;
+        }
+        if (place.position != .static or plan.id == 0 or plan.id > doc.nodes.len or block.id != plan.id or
+            plan.generated or plan.anonymous_body or plan.block or plan.navigation_href != null or plan.positioned_parent != null or
+            plan.paint_containment or plan.auto_visibility or plan.replaced_block_size != null or plan.svg_picture != null or
+            plan.inline_svg_line != null or plan.style.outline_style != null or plan.style.border_image_source != null or
+            plan.style.animation_effect == .possible or (plan.style.mix_blend_mode orelse .normal) != .normal or
+            hasBackgroundImage(plan.style) or !zeroIntrinsicPadding(plan.style) or block.percent_padding.any() or !zeroRowMargins(plan.style) or
+            block.kind != .text or block.flex_row != null or block.columns != null or block.text.len != 0 or block.rtl_containing or
+            block.flow_parent != null or block.floating != null or block.flex_overflow != .visible)
+            return false;
+        const node = doc.nodes[plan.id - 1];
+        if (node.kind != .element or !normalBlockTag(node.value)) return false;
+        if (block.grid_template != null) {
+            if (!isDirectBodyChild(doc, plan.id - 1, body) or plan.style.display != .grid or block.grid_item != null or
+                !rowStyleBase(plan.style) or !ordinaryGridHolderPaint(plan.style) or hasPhysicalBorder(plan.style) or
+                block.gap_rule_stage != null or block.fractional_width != null)
+                return false;
+            continue;
+        }
+        const cell = block.grid_item orelse return false;
+        // Grid projection retains all four typed lines even when they are
+        // all auto. Presence is not an authored span or named placement.
+        const lines = cell.authored orelse layout.grid.AuthoredLines{};
+        if (!std.meta.eql(lines, layout.grid.AuthoredLines{}) or cell.column_start != null or cell.row_start != null or
+            cell.column_span != 1 or cell.row_span != 1 or plan.grid_item == null or hasPhysicalBorder(plan.style) or
+            plan.style.background_color == null or plan.style.background_color.?.a != 255 or
+            (plan.style.background_clip orelse .border_box) != .border_box)
+            return false;
+        const source_parent = node.parent orelse return false;
+        const grid_owner = for (blocks[0..i]) |prior| {
+            if (prior.id == @as(u32, source_parent) + 1 and prior.grid_template != null) break true;
+        } else false;
+        if (!grid_owner) return false;
+        const alpha = plan.style.opacity orelse 1;
+        if (!std.math.isFinite(alpha) or alpha <= 0 or alpha > 1) return false;
+        // Validate all unrelated paint fields without changing the retained
+        // computed opacity or the ordinary Grid/Frame paint transaction.
+        var otherwise = plan.style;
+        otherwise.opacity = null;
+        if (!rowStyleBase(otherwise) or !ordinaryGridHolderPaint(otherwise)) return false;
+        for (doc.nodes[plan.id..], plan.id..) |child, next| {
+            if (!isDescendant(doc, next, plan.id - 1)) break;
+            if (child.kind != .text or dom.trim(child.value).len != 0) return false;
+        }
+        cells += 1;
+        translucent = translucent or alpha != 1;
+    }
+    return stripes != 0 and cells != 0 and translucent;
+}
+
+fn verifyDisjointRootGridBorderPlane(blocks: []const layout.Block, placements: []const positioned.Placement, geometry: []const layout.Box) !void {
+    const unit = layout.subpixels_per_px;
+    for (placements, geometry) |place, box| {
+        const band = place.root_border_band orelse continue;
+        const stroke = try band.documentPaint(box);
+        for (blocks, geometry) |child, item| {
+            if (child.grid_item == null) continue;
+            if (item.id != child.id or item.actionable or item.line_count != 0 or item.continuations != null or item.precise != null)
+                return error.UnsupportedPositionScope;
+            if (item.horizontal) |h| if (h.x_px64 != item.rect.x * unit or h.width_px64 != item.rect.width * unit)
+                return error.UnsupportedPositionScope;
+            // Geometry is document-space and half-open. A strict overlap
+            // would depend on a compositor order this proof doesn't own.
+            if (clippedContainedRect(stroke, item.rect) != null) return error.UnsupportedPositionScope;
+        }
+    }
+}
+
 fn layoutAutoMarginsEmpty(block: layout.Block) bool {
     return std.meta.eql(block.auto_margin, layout.AutoMargins{});
 }
@@ -4074,12 +4200,26 @@ const BodyFlow = struct {
                 if (fractional_opaque != null and (fixed or placement.parent != null or !self.viewport_overflow_visible or
                     block.flow_parent != null or precise_padding_y != null or !isAutoPositionInset(placement.right) or
                     !isAutoPositionInset(placement.bottom))) return error.UnsupportedFractionalPosition;
+                const border_origin = if (placement.root_border_band) |proof| exact: {
+                    if (fixed or fractional_opaque != null or placement.parent != null or !self.viewport_overflow_visible or
+                        block.flow_parent != null or precise_padding_y != null or !isAutoPositionInset(placement.right) or
+                        !isAutoPositionInset(placement.bottom) or !std.meta.eql(block.border_edges orelse layout.Insets{}, proof.edges()))
+                        return error.UnsupportedPositionScope;
+                    const current_body = self.static_inline_body_owner orelse return error.UnsupportedPositionScope;
+                    break :exact try proof.origin(current_body, body.*, self.padding, self.width, opt);
+                } else null;
                 // Detached sizing can consume whole-pixel hypotheses here
                 // because both fixed sizes and zero margins are proven.
                 // The precise source start is applied after that sizing.
-                var l: ?i64 = if (fractional_opaque) |value| value.x_64 / unit else try positioned.used(placement.left, containing.width);
+                var l: ?i64 = if (fractional_opaque) |value| value.x_64 / unit else if (border_origin) |value|
+                    value.x_64 / unit
+                else
+                    try positioned.used(placement.left, containing.width);
                 const r = try positioned.used(placement.right, containing.width);
-                var t: ?i64 = if (fractional_opaque) |value| value.y_64 / unit else try positioned.used(placement.top, containing.height);
+                var t: ?i64 = if (fractional_opaque) |value| value.y_64 / unit else if (border_origin) |value|
+                    value.y_64 / unit
+                else
+                    try positioned.used(placement.top, containing.height);
                 const b = try positioned.used(placement.bottom, containing.height);
                 const margin = try placement.absoluteMargins(containing.width);
                 if (placement.inline_static_block_start) {
@@ -4183,6 +4323,10 @@ const BodyFlow = struct {
                     if (!std.meta.eql(margin, layout.Margins{}) or x != exact.x_64 / unit or y != exact.y_64 / unit)
                         return error.UnsupportedFractionalPosition;
                     try exact.place(self.static_inline_body_owner orelse return error.UnsupportedFractionalPosition, &box, opt);
+                } else if (border_origin) |used| {
+                    if (!std.meta.eql(margin, layout.Margins{}) or x != used.x_64 / unit or y != used.y_64 / unit)
+                        return error.UnsupportedPositionScope;
+                    try placement.root_border_band.?.place(&box, used, opt);
                 } else if (precise_padding_y) |py| {
                     if (!have_integral_svg or (l == null and r == null) or (t == null and b == null))
                         return error.UnsupportedPositionContainingBlock;
@@ -14737,7 +14881,31 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 }
             }
             const measure_table_lead = if (frontier.nested_table) |table| table.leading_body_paragraph == plan_index else false;
-            stored.* = resolveTrustedMetricsWithPunctuation(provider, strut, text, allow_breaks, loaded_ahem, mixed != null, measure_table_lead) catch |e| {
+            // Complete one-owner source proof, scoped to the ordinary
+            // pinned static lane; no mixed text, no shaped alternatives.
+            const cyrillic_identity = if (fixed_stock_interaction and !prefs.navigation_links and
+                !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !unproved_direction and
+                !plan.anonymous_body and !plan.generated and !plan.flex_item and plan.grid_item == null and
+                !hiddenVisibility(plan.style) and plan.white_space == .normal and plan.navigation_href == null and plan.first_letter == null and plan.columns == null and
+                mixed == null and !allow_breaks and !span.forced_break and !measure_table_lead and !loaded_ahem and
+                (plan.style.position orelse .static) == .static and
+                (strut.style.text_transform orelse .none) == .none and strut.style.direction != .rtl and
+                (strut.style.letter_spacing orelse 0) == 0 and
+                (strut.style.font_variant_numeric orelse .normal) == .normal and strut.style.font_variation_settings == null and
+                @import("ordinary_cyrl_source.zig").binds(doc, plan.id, text))
+            resolved: {
+                const resolve_cyrillic = provider.resolve_isolated_cyrillic orelse break :resolved null;
+                break :resolved resolve_cyrillic(provider.ctx, .{
+                    .family = strut.style.font_family,
+                    .font_px = strut.font_px,
+                    .weight = weightFor(strut),
+                    .text = text,
+                    .features = usedFontFeatures(strut),
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
+                });
+            } else null;
+            stored.* = if (cyrillic_identity) |face| try metricsWithLineHeight(strut, face) else resolveTrustedMetricsWithPunctuation(provider, strut, text, allow_breaks, loaded_ahem, mixed != null, measure_table_lead) catch |e| {
                 if (frontier.initial_footer != null and plan.id > 0 and plan.id <= doc.nodes.len)
                     archive_trace("Archive normal plan font refused sourceId={d} slot={d} tag={s} flexItem={any} flowParent={any} block={any} generated={any} link={any} anonymous={any} wraps={any} mixed={any} error={s}\n", .{
                         plan.id,                      plan_index,          doc.nodes[plan.id - 1].value, plan.flex_item, plan.flow_parent, plan.block, plan.generated,
@@ -15275,8 +15443,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         placement.inline_static_block_start = plan.inline_static_block_start;
         if (static_inline_body) |owner| {
             placement.root_static_inline = bindRootStaticInline(doc, frontier.body_index, owner, plan, block, placement.*);
-            if (prefs.reference_runtime == .chromium_158_linux_headless_stock and !prefs.navigation_links and container_stage == null)
+            if (prefs.reference_runtime == .chromium_158_linux_headless_stock and !prefs.navigation_links and container_stage == null) {
                 placement.root_fractional_opaque = bindRootFractionalOpaque(doc, frontier.body_index, owner, &plan, &block, placement);
+                placement.root_border_band = bindRootBorderBand(doc, frontier.body_index, owner, &plan, &block, placement);
+            }
         }
         any_positioned = any_positioned or placement.position != .static;
     }
@@ -15623,11 +15793,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         try InitialSectionsPosition.bind(doc, plans[0..frontier.count], placements[0..frontier.count], frontier, prefs, options)
     else
         null;
+    const disjoint_root_grid_border_plane = any_positioned and ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count]);
     if (any_positioned) for (plans[0..frontier.count], 0..) |plan, slot| {
         const separately_bound_root = if (separate_positioned_sections) |stage| stage.owns(slot) else false;
         if (plan.generated or plan.columns != null or (plan.flow_root and !separately_bound_root and !(any_sticky and
             plan.style.overflow_x == .hidden and plan.style.overflow_y == .hidden)) or (plan.style.float orelse .none) != .none or
-            (plan.style.clear orelse .none) != .none or ((plan.style.opacity orelse 1) != 1 and !plan.passive_flex_rule and (detached_opacity == null or detached_opacity.?.leaf != slot)))
+            (plan.style.clear orelse .none) != .none or ((plan.style.opacity orelse 1) != 1 and !plan.passive_flex_rule and
+            !disjoint_root_grid_border_plane and (detached_opacity == null or detached_opacity.?.leaf != slot)))
         {
             if (frontier.initial_footer != null) archive_trace("Archive exact position refused source={d} slot={d} flow-root={any} sticky={any} generated={any} opacity={any}\n", .{ plan.id, slot, plan.flow_root, any_sticky, plan.generated, plan.style.opacity });
             return error.UnsupportedPositionScope;
@@ -15922,6 +16094,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (geometry[i].rect.y != before or geometry[i].precise != null or geometry[i].rect.height != host.intrinsic_height)
             return error.UnsupportedContentVisibilityProximity;
     }
+    if (disjoint_root_grid_border_plane)
+        try verifyDisjointRootGridBorderPlane(blocks[0..frontier.count], placements[0..frontier.count], geometry[0..frontier.count]);
     // Translate used border-box geometry after normal flow and positioned
     // insets; siblings remain laid out at their original in-flow positions.
     for (plans[0..frontier.count], geometry[0..frontier.count], 0..) |plan, *box, i| {
@@ -16812,6 +16986,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 null,
             .background_color = if (resolved_background) |bg| bg.bottom orelse plan.style.background_color else plan.style.background_color,
             .hidden_box_paint = hiddenVisibility(plan.style),
+            // Keep the original border renderer for already-integral
+            // rectangles. Only physical subpixel origins need this writer.
+            .stock_root_border_band = if (box.horizontal != null or box.precise != null) placements[i].root_border_band else null,
             .paint_sticky_inset_band = sticky_inset_band[i],
             .inline_svg_line = plan.inline_svg_line,
             .stock_fractional_opaque_rect = placements[i].root_fractional_opaque != null or

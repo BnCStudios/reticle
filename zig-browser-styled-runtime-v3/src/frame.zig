@@ -487,6 +487,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     defer events.deinit(allocator);
     var decorated = false;
     var drew_latin = false;
+    var drew_isolated_cyrl = false;
     var drew_canonical_ahem = false;
     var drew_direct_punctuation = false;
     var drew_punctuation_fallback: ?u32 = null;
@@ -694,6 +695,26 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             if (box.visible) |paint_slice| {
                 const snapped = if (box.visible_precise) |vertical| vertical.snapRect(paint_slice.x, paint_slice.width) else paint_slice;
                 if (snapped.width != 0 and snapped.height != 0) try instances.pushRect(snapped, colorOf(rgb), box.id);
+            }
+        } else if (item.stock_root_border_band) |band| {
+            const edges = item.border_edges orelse return error.UnsupportedPositionScope;
+            const edge = switch (band.side) {
+                .top => edges.top,
+                .right => edges.right,
+                .bottom => edges.bottom,
+                .left => edges.left,
+            };
+            const rgb = edge.color orelse return error.UnsupportedPositionScope;
+            if (edge.style != .solid or edge.width != band.thickness or rgb.a != 255 or
+                !std.meta.eql(edges.widths(), band.edges()) or item.source_node != band.source or
+                item.hidden_box_paint or item.background_color != null or item.opacity != 1 or item.control or
+                item.control_group != null or item.outline != null or item.exterior_shadow != null or item.inset_shadow != null or
+                item.border_image != null or !cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or
+                page.svg_graphics[box_index] != null or page.background_svgs[box_index] != null)
+                return error.UnsupportedPositionScope;
+            const paint = try band.documentPaint(box);
+            if (layout.clipVertical(paint, null, options.height, options.scroll_y)) |shown| {
+                try instances.pushRect(shown.rect, colorOf(rgb), box.id);
             }
         } else if (!item.hidden_box_paint and box.visible != null and (item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or (box.actionable and item.control_group == null)) return error.UnsupportedCornerPaintScope;
@@ -1036,6 +1057,9 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                     if (direct != null and direct.?.source == .scalar) {
                         const cp = std.unicode.utf8Decode(line_text[offset..cursor]) catch return error.InvalidTrustedUnicodeSpan;
                         drew_direct_punctuation = drew_direct_punctuation or cascade.directPunctuation(cp) != null;
+                        if (direct.?.fallback_face_id == null and fonts.?.stock == null and fonts.?.captured == null and
+                            (cp == 0x401 or cp == 0x451 or (cp >= 0x410 and cp <= 0x44f)))
+                            drew_isolated_cyrl = true;
                     }
                     try addEvent(&events, allocator, instances.count, .{ .glyph = .{
                         .face_id = if (direct) |glyph| glyph.fallback_face_id orelse page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id) else page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id),
@@ -1142,7 +1166,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         .generation = generation,
         .viewport = .{ .width = options.width, .height = options.height },
         .body_geometry = page.body_geometry,
-        .typography = @as(?[]const u8, if (fonts != null and fonts.?.captured != null) "trusted-capture-ascii-single-scalar-unhinted/1" else if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) |face_id| (if (face_id == native_text.punctuation_symbols_id) "trusted-noto-symbols2-punctuation-fallback-unhinted/1" else "trusted-noto-math-punctuation-fallback-unhinted/1") else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
+        .typography = @as(?[]const u8, if (fonts != null and fonts.?.captured != null) "trusted-capture-ascii-single-scalar-unhinted/1" else if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) |face_id| (if (face_id == native_text.punctuation_symbols_id) "trusted-noto-symbols2-punctuation-fallback-unhinted/1" else "trusted-noto-math-punctuation-fallback-unhinted/1") else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_isolated_cyrl) "trusted-noto-cyrl-isolated-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
         .compositing = @as(?[]const u8, if (decorated) "ordered-border-and-leaf-opacity/1" else null),
         .actions = actions[0..action_count],
         .certificate = certificate,
