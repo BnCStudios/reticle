@@ -440,6 +440,15 @@ pub fn beginStagedJpeg(io: std.Io, port: u16, path: []const u8, expected_size: u
         .{ .per_operation_ms = operation_ms, .idle_ms = idle_ms, .total_ms = total_ms }, group_deadline);
 }
 
+// Only a successful bounded request write and readiness are observable
+// here. No response read/decode/status is authorized for this unknown PNG.
+pub fn beginStagedUnknownPng(io: std.Io, port: u16, path: []const u8, group_deadline: i96) !PendingImageLease {
+    if (port < 1024 or !validDocumentPath(path) or !std.mem.endsWith(u8, path, ".png") or
+        std.mem.startsWith(u8, path, foreign_route_prefix))
+        return error.UnprovedBackgroundImageRoute;
+    return PendingImageLease.begin(io, port, path, 0, .{ .per_operation_ms = operation_ms, .idle_ms = idle_ms, .total_ms = total_ms }, group_deadline);
+}
+
 pub fn finishStagedJpeg(lease: *PendingImageLease, body: ?[]u8) ![]const u8 {
     const size = if (body) |bytes| bytes.len else 0;
     if (lease.limit_bytes != size) return error.UnprovedBackgroundImageOutcome;

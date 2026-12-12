@@ -1,0 +1,44 @@
+{
+  "authored_native_cases": 12,
+  "authored_native_gate_consecutive_exact_runs": 3,
+  "candidate_installed_sha256": "6919a5a01abe12f2eb186ecc3036ba4c2a4749d049a3c261ff847750bdaf9e93",
+  "capture_limit_unchanged": 32,
+  "compiler_receipt_sha256": "56b494c6691f4d0f0a1203f469f14700728f65d3de2cad92d41ba74217787e41",
+  "default_old_checks": {
+    "default_css_outputs": 2067,
+    "published_native_first_frames": [
+      2,
+      10
+    ],
+    "site_report_cases": 10,
+    "strict_runtime_gates": 17
+  },
+  "evidence_sha256": {
+    "authored-observed-early.json": "02f5d1c46a31d8401f15cf607fd96cf20dcb9ea353c77cf5271cf15d4f0e1e71",
+    "exact-ordered-picture-attribution.json": "6ca3b506e6551c6e189da93f3f1cff6e4a62468dbd8366319bec8183400a3422",
+    "frozen-author-four.json": "acfb3d91df3e7866efcde5f59975baad0dbe5e72ee177097c9166c422be03efd"
+  },
+  "explicit_strict_stack_kib": [
+    8192,
+    8192
+  ],
+  "new_standards_credit": 0,
+  "original_hold": {
+    "frame_bytes": [
+      0,
+      0
+    ],
+    "new_site_frames": 0,
+    "reason": "UnprovedOrderedGridPictureAsset",
+    "selected_unknown_owners": 4,
+    "url": "https://www.mozilla.org/en-US/"
+  },
+  "parent": "ae37d343e515dd33528b06d02fba25d27750a468",
+  "parent_tree": "9b54a0b11cce443d1eee963ac5eb722c1f7d3a06",
+  "proof_manifest_sha256": "2b033edac8f74f47c5d39b346cfee63724452d6588626c6f08440738b7eaf1e5",
+  "purpose": "A literal PNG Figure joins an explicitly authorized same-origin pending image group only after typed native source and geometry proof. Resample the complete readiness set after private raster, before any provisional output. Revoke the whole generation on terminal or stale request; an unpinned literal cannot supply decoded bytes, status, intrinsic size or completed paint authority.",
+  "registered_controls": 3,
+  "source_manifest_sha256": "df2069225d8020a8ff70b9be1febe6e5b038f81271977ed829e64fc678ef372a",
+  "source_picture_roster_count": 8,
+  "still_unverified": "additional genuine selected Picture resources; attribution is original source order and stock reference/control inference, not a native source index"
+}

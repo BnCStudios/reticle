@@ -65,6 +65,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var image_digest: ?[32]u8 = null;
     var pending_responsive_routes: [paint.OfflineImageCapture.Batch.max_owners][]const u8 = undefined;
     var pending_responsive_count: usize = 0;
+    var pending_literal_png_route: ?[]const u8 = null;
     var image_routes: [paint.OfflineImageCapture.exact_react_terminal_route_count]paint.OfflineImageCapture.Route = undefined;
     var image_envelope: paint.OfflineImageCapture.Envelope = .ordinary;
     var react_archive_desktop_1024 = false;
@@ -153,6 +154,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--capture-react-terminal-image-envelope") and image_envelope == .ordinary and image_route_count == 0) {
             image_envelope = .react_terminal_v1;
             i += 1;
+        } else if (std.mem.eql(u8, args[i], "--trace-literal-png-lease") and pending_literal_png_route == null and i + 1 < args.len) {
+            if (!paint.OfflineImageCapture.rootResourcePath(args[i + 1]) or !std.mem.endsWith(u8, args[i + 1], ".png"))
+                return error.UnprovedBackgroundImageRoute;
+            pending_literal_png_route = args[i + 1];
+            i += 2;
         } else if (std.mem.eql(u8, args[i], "--trace-responsive-lease") and i + 1 < args.len) {
             if (!paint.OfflineImageCapture.rootResourcePath(args[i + 1]) or
                 pending_responsive_count >= pending_responsive_routes.len)
@@ -526,6 +532,14 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             responsive_indexes[slot_at] = try reserveImageRoute(&image_routes, &image_route_count, selected);
         if (pending_responsive_count == 1) responsive_stage = .{ .index = responsive_indexes[0] };
     }
+    const pending_literal_png_index: ?usize = if (pending_literal_png_route) |literal| slot: {
+        if (pending_responsive_count < 2 or pending_responsive_count >= paint.OfflineImageCapture.Batch.max_owners)
+            return error.UnprovedBackgroundCaptureScope;
+        for (image_routes[0..image_route_count]) |row| {
+            if (std.mem.eql(u8, literal, row.path)) return error.UnprovedBackgroundImageRoute;
+        }
+        break :slot try reserveImageRoute(&image_routes, &image_route_count, literal);
+    } else null;
     if ((image_digest == null) != (image_route_count == 0)) return error.UnprovedBackgroundCaptureScope;
     if (image_envelope == .react_terminal_v1 and (stock_fonts == null or stock_profile != .react or image_digest == null or
         image_route_count != paint.OfflineImageCapture.exact_react_terminal_route_count))
@@ -551,6 +565,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         .routes = image_routes[0..image_route_count],
         .envelope = image_envelope,
         .stage = if (responsive_stage) |*pending| pending else null,
+        .pending_literal_png_index = pending_literal_png_index,
         .witness = .{ .ctx = &image_wire, .observe = ImageWire.observe, .observe_svg = ImageWire.observeSvg, .observe_png = ImageWire.observePng, .observe_picture_png = ImageWire.observePicturePng, .observe_jpeg = ImageWire.observeJpeg },
     } else null;
     if (port == null and document_path != null) return error.InvalidViewportArgument;

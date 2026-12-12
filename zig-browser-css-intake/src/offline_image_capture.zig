@@ -148,6 +148,9 @@ pub const Capture = struct {
     verified: bool = false,
     stage: ?*Stage = null,
     batch: ?*Batch = null,
+    /// Separate serving disposition, never a selected-JPEG stage or an
+    /// unavailable status. Only an explicit mixed group can own this slot.
+    pending_literal_png_index: ?usize = null,
 
     pub fn prepare(self: *Capture, actual: [32]u8, allocator: std.mem.Allocator) !void {
         if (self.stage) |stage| {
@@ -165,6 +168,7 @@ pub const Capture = struct {
             }
             if (self.verified or stage.proof != null) return error.UnprovedBackgroundCaptureScope;
         }
+        if (self.pending_literal_png_index) |idx| try self.validateLiteralReservation(idx);
         if (self.batch) |batch| {
             if (self.stage != null or self.envelope != .ordinary or batch.count < 2 or
                 batch.count > Batch.max_owners or !std.mem.eql(u8, &self.expected, &actual))
@@ -243,7 +247,7 @@ pub const Capture = struct {
                 return error.UnprovedBackgroundImageRoute;
         }
         for (self.routes, 0..) |row, i| {
-            outcomes[i] = if (self.reservesIndex(i)) .reserved else if (row.picture) |entry| measured: {
+            outcomes[i] = if (self.reserveDisposition(i) != .required_response) .reserved else if (row.picture) |entry| measured: {
                 const observe = if (entry.mime == .png) self.witness.observe_picture_png.? else self.witness.observe_jpeg.?;
                 const bytes = try observe(self.witness.ctx, row.path, entry.pin.size);
                 if (bytes.len != entry.pin.size) return error.UnprovedBackgroundImageOutcome;
@@ -338,6 +342,34 @@ pub const Capture = struct {
             return jpeg_header.read(row.bytes orelse return null) catch null;
         }
         return null;
+    }
+
+    const ReserveDisposition = enum { required_response, responsive_selection, opaque_literal_png };
+
+    /// The capture consumer and its receipt must classify each pending
+    /// route identically. This is not the responsive source selection API.
+    fn reserveDisposition(self: *const Capture, index: usize) ReserveDisposition {
+        if (self.reservesIndex(index)) return .responsive_selection;
+        if (self.pending_literal_png_index == index) return .opaque_literal_png;
+        return .required_response;
+    }
+
+    fn validateLiteralReservation(self: *const Capture, index: usize) !void {
+        const group = self.batch orelse return error.UnprovedBackgroundCaptureScope;
+        if (self.stage != null or self.envelope != .ordinary or group.replaying or
+            group.count < 2 or group.count >= Batch.max_owners or group.slot(index) != null or index >= self.routes.len)
+            return error.UnprovedBackgroundCaptureScope;
+        const row = self.routes[index];
+        if (row.svg != null or row.png != null or row.jpeg_header != null or row.picture != null or
+            row.status != null or row.bytes != null or row.picture_geometry != null or row.png_rgb8 or
+            !bg.rootResourcePath(row.path) or !std.mem.endsWith(u8, row.path, ".png"))
+            return error.UnprovedBackgroundCaptureScope;
+    }
+
+    pub fn pendingLiteralPath(self: *const Capture) ?[]const u8 {
+        const index = self.pending_literal_png_index orelse return null;
+        self.validateLiteralReservation(index) catch return null;
+        return self.routes[index].path;
     }
 
     fn reservesIndex(self: *const Capture, index: usize) bool {
@@ -445,21 +477,40 @@ pub const Capture = struct {
         return null;
     }
 
-    pub fn receiptDigest(self: *const Capture) [32]u8 {
-        std.debug.assert(self.verified);
+    pub fn receiptDigest(self: *const Capture) ![32]u8 {
+        if (!self.verified) return error.UnprovedBackgroundCaptureScope;
+        if (self.pending_literal_png_index) |idx| try self.validateLiteralReservation(idx);
         var digest: Transcript = .{ .digest = Sha.init(.{}) };
         const has_reserve = for (0..self.routes.len) |index| {
-            if (self.reservesIndex(index)) break true;
+            if (self.reserveDisposition(index) != .required_response) break true;
         } else false;
-        digest.append(if (has_reserve) "offline-css-image-reserve/v1" else "offline-css-image-outcome/v1");
+        digest.append(if (self.pending_literal_png_index != null)
+            "offline-css-image-mixed-opaque-reserve/v1"
+        else if (has_reserve)
+            "offline-css-image-reserve/v1"
+        else
+            "offline-css-image-outcome/v1");
         digest.append(&self.expected);
         for (self.routes, 0..) |row, index| {
             digest.append(row.path);
-            if (self.reservesIndex(index)) {
-                digest.append("no-observed-response");
-                continue;
+            switch (self.reserveDisposition(index)) {
+                .responsive_selection => {
+                    if (row.status != null or row.bytes != null or row.picture_geometry != null)
+                        return error.UnprovedBackgroundImageOutcome;
+                    digest.append("no-observed-response");
+                    continue;
+                },
+                .opaque_literal_png => {
+                    digest.append("opaque-literal-png/no-observed-response/v1");
+                    continue;
+                },
+                .required_response => {},
             }
             if (row.picture) |entry| {
+                const geometry = row.picture_geometry orelse return error.UnprovedBackgroundImageOutcome;
+                if (row.status != null or row.bytes != null or geometry.figure_rgb != entry.figure_rgb or
+                    geometry.mime != entry.mime or !std.meta.eql(geometry.size, entry.upright))
+                    return error.UnprovedBackgroundImageOutcome;
                 digest.append(if (entry.figure_rgb) "200/image/png;figure-rgb-geometry/v1" else if (entry.mime == .png) "200/image/png;picture-geometry/v1" else "200/image/jpeg;picture-geometry/v1");
                 digest.append(&entry.pin.sha256);
                 var dimensions: [12]u8 = undefined;
@@ -468,9 +519,16 @@ pub const Capture = struct {
                 std.mem.writeInt(u32, dimensions[8..12], @intCast(entry.pin.size), .little);
                 digest.append(&dimensions);
             } else if (row.svg orelse row.png orelse row.jpeg_header) |pin| {
+                const body = row.bytes orelse return error.UnprovedBackgroundImageOutcome;
+                if (row.status != null or row.picture_geometry != null or body.len != pin.size)
+                    return error.UnprovedBackgroundImageOutcome;
                 digest.append(if (row.jpeg_header != null) "200/image/jpeg;header-only" else if (row.png_rgb8) "200/image/png;rgb8-background/v1" else if (row.png != null) "200/image/png" else "200/image/svg+xml");
                 digest.append(&pin.sha256);
-            } else digest.append(&.{@backingInt(row.status.?)});
+            } else {
+                const status = row.status orelse return error.UnprovedBackgroundImageOutcome;
+                if (row.bytes != null or row.picture_geometry != null) return error.UnprovedBackgroundImageOutcome;
+                digest.append(&.{@backingInt(status)});
+            }
         }
         return digest.finish();
     }
@@ -547,4 +605,54 @@ test "pending responsive group allocation happens only after bounded distinct ad
     try std.testing.expect(group.proofs[0] == null and group.proofs[1] == null);
     try std.testing.expectEqual(@as(?usize, 1), group.slot(1));
     try std.testing.expectEqual(@as(?usize, null), group.slot(2));
+}
+
+test "literal reserve stays typed in preparation and receipt without invented status" {
+    const Lab = struct {
+        calls: usize = 0,
+
+        fn observe(raw: *anyopaque, path: []const u8) !Status {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            if (!std.mem.eql(u8, path, "/observed.svg") and !std.mem.eql(u8, path, "/owned.png"))
+                return error.UnexpectedTestObservation;
+            self.calls += 1;
+            return .not_found;
+        }
+    };
+    const group = (try Batch.acquire(std.testing.allocator, &.{ 0, 1 })).?;
+    defer std.testing.allocator.destroy(group);
+    var obs: Lab = .{};
+    var routes = [_]Route{ .{ .path = "/one.jpg" }, .{ .path = "/two.jpg" }, .{ .path = "/owned.png" }, .{ .path = "/observed.svg" } };
+    var capture: Capture = .{
+        .expected = @splat(7),
+        .origin = "https://capture-owner.invalid",
+        .document_path = "/",
+        .routes = &routes,
+        .witness = .{ .ctx = &obs, .observe = Lab.observe },
+        .batch = group,
+        .pending_literal_png_index = 2,
+    };
+    try std.testing.expectError(error.UnprovedBackgroundCaptureScope, capture.receiptDigest());
+    try capture.prepare(@splat(7), std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 1), obs.calls);
+    try std.testing.expectEqual(@as(?usize, null), capture.reservationIndex("/owned.png"));
+    try std.testing.expectEqualStrings("/owned.png", capture.pendingLiteralPath().?);
+    try std.testing.expect(routes[2].status == null and routes[2].bytes == null and routes[2].picture_geometry == null);
+    try std.testing.expectEqual([_]u8{ 0x3c, 0xf2, 0x02, 0xc5, 0xf8, 0xf0, 0xc5, 0xa3, 0x8f, 0xb7, 0xd9, 0xb3, 0x5c, 0x65, 0x28, 0x44, 0x2e, 0x78, 0x02, 0x51, 0x04, 0xc5, 0x0e, 0xe9, 0x4c, 0x83, 0x72, 0x45, 0xfc, 0xbe, 0x3d, 0xb3 }, try capture.receiptDigest());
+
+    routes[3].status = null;
+    try std.testing.expectError(error.UnprovedBackgroundImageOutcome, capture.receiptDigest());
+    routes[3].status = .not_found;
+    routes[2].status = .not_found;
+    try std.testing.expectError(error.UnprovedBackgroundCaptureScope, capture.receiptDigest());
+    routes[2].status = null;
+    capture.pending_literal_png_index = 1;
+    try std.testing.expectError(error.UnprovedBackgroundCaptureScope, capture.receiptDigest());
+
+    capture.pending_literal_png_index = null;
+    capture.verified = false; // independently repeat the old supported roster.
+    obs.calls = 0;
+    try capture.prepare(@splat(7), std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 2), obs.calls);
+    try std.testing.expectEqual([_]u8{ 0xec, 0xe9, 0x04, 0x1a, 0x42, 0x47, 0x9f, 0xbb, 0x6f, 0x04, 0x08, 0x9b, 0x43, 0x63, 0x1f, 0x66, 0x5c, 0x6e, 0x30, 0xe3, 0xf3, 0x52, 0x64, 0x67, 0xaf, 0x82, 0xaf, 0x74, 0x7a, 0x16, 0xb6, 0x69 }, try capture.receiptDigest());
 }

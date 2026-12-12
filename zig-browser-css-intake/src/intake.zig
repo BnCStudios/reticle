@@ -208,7 +208,20 @@ pub const ProgrammaticDocumentProof = programmatic_document.Proof;
 pub const InitialSelectionProof = programmatic_document.InitialSelection;
 pub const InitialFileControlProof = programmatic_document.InitialFileControls;
 pub const NativeInputParts = cascade.NativeInputParts;
+const pending_inline_figure = @import("pending_inline_figure.zig");
+const pending_literal_png = @import("pending_literal_png_key.zig");
+pub const PendingLiteralFigureHost = pending_literal_png.Host;
+pub const PendingLiteralFigureProof = struct {
+    key: pending_literal_png.Key,
+    figure_id: u32,
+    child: layout.Box,
+    authored_ratio: [2]u16,
+};
+
 pub const Preferences = struct {
+    /// Host-only explicit preflight. Ordinary paint rejects until the
+    /// transaction host separately attests a current, issued reservation.
+    pending_literal_figure: ?*const PendingLiteralFigureHost = null,
     react_archive_desktop_1024: bool = false,
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
@@ -592,6 +605,7 @@ pub const DocumentOwners = @import("document_owners.zig").View(StyledBox);
 
 pub const Frame = struct {
     pending_responsive_aperture: bool = false,
+    pending_literal_figure_proof: ?PendingLiteralFigureProof = null,
     owned_preview_replay: ?OwnedPreviewReplay = null,
     deferred_preview_count: u8 = 0,
     // Same-frame source-owned signed geometry and complete stack intervals
@@ -4166,6 +4180,18 @@ fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: 
 pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
     if (prefs.recovered_static_html or prefs.recovered_static_xhtml or prefs.recovered_parser_live_dom or
         (loader != null and loader.?.load_recovered_import != null)) return error.InvalidStageTree;
+    if (prefs.pending_literal_figure) |host| {
+        if (loader == null or receipt == null or prefs.offline_images == null or
+            prefs.offline_images.?.envelope != .ordinary or !prefs.capture_sheet_budget or
+            !prefs.fragmentless_initial_snapshot or prefs.body_geometry != .standards_block_fixture or
+            prefs.text_metrics == null or prefs.navigation_links or prefs.owned_root_scroll or
+            prefs.owned_keyboard_focus != null or prefs.owned_link_revision != null or prefs.owned_parent_href != null or
+            prefs.plain_root_wheel or prefs.plain_root_programmatic or prefs.programmatic_document != null or
+            prefs.authored_container_generation != null or prefs.linked_container_generation != null or
+            prefs.reference_runtime != .chromium_158_linux_headless_stock or options.scroll_y != 0 or
+            host.viewport.width != options.width or host.viewport.height != options.height)
+            return error.UnprovedPendingLiteralFigureSource;
+    }
     if (prefs.html_character_reference != null and
         (prefs.linked_css_byte_input == .legacy or receipt == null or loader == null or
             prefs.initial_focus != .unproved or prefs.navigation_links))
@@ -6203,9 +6229,10 @@ const SummaryParagraphShape = struct {
 const RasterFigure = struct {
     source_img: u16,
     fit: layout.OrdinaryRasterFigure,
+    pending_literal_route: ?[]const u8 = null,
 };
 
-noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, index: usize, inherited: cascade.Computed, figure_style: *const cascade.Style, storage: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, capture: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, allow_ahem: bool) !?RasterFigure {
+noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, index: usize, inherited: cascade.Computed, figure_style: *const cascade.Style, storage: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, capture: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, allow_ahem: bool, lease: ?*const PendingLiteralFigureHost) !?RasterFigure {
     const image_index = soleInlineGraphicChild(doc, index, "img") orelse return null;
     const node = indexes[image_index];
     var raw_src: ?[]const u8 = null;
@@ -6216,7 +6243,11 @@ noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sh
     }
     const src = raw_src orelse return null;
     const route = if (std.mem.startsWith(u8, src, capture.origin)) src[capture.origin.len..] else src;
-    const geometry = capture.availableFigureGeometry(route) orelse return null;
+    const geometry = capture.availableFigureGeometry(route);
+    const pending = if (lease) |host| std.mem.eql(u8, host.exact_lease_path, route) else false;
+    if (pending and (!capture.verified or geometry != null))
+        return error.UnprovedPendingLiteralFigureSource;
+    if (!pending and geometry == null) return null;
     if (node.attrs.hidden or node.attrs.style != null or
         !columnHeadingNeutralBox(figure_style.*) or
         (figure_style.display orelse .block) != .block or (figure_style.position orelse .static) != .static or
@@ -6239,8 +6270,11 @@ noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sh
             sizes = try html_image.attrsDimension(attr.value[0 .. attr.value.len - 2]);
         } else if (!isAny(attr.name, &.{ "src", "alt", "id", "class" })) return error.UnsupportedRasterFigure;
     }
-    if (w == null or h == null or w.? != geometry.width or h.? != geometry.height or (sizes != null and sizes.? != w.?))
+    if (w == null or h == null or (sizes != null and sizes.? != w.?))
         return error.UnsupportedRasterFigure;
+    if (geometry) |complete| {
+        if (w.? != complete.width or h.? != complete.height) return error.UnsupportedRasterFigure;
+    }
     var generated: GeneratedBoxes = .{};
     const resolved = try compute(sheet, doc, indexes, image_index, inherited, storage, scratch, implied_shell, &generated, null);
     var neutral = resolved.style;
@@ -6261,15 +6295,30 @@ noinline fn checkedRasterFigure(doc: dom.Document, indexes: []const NodeInfo, sh
     const desc = @as(i64, @intCast((metrics.face.descent_64 + unit / 2) / unit * unit));
     const baseline = @divFloor(asc + @divFloor(@as(i64, line) - asc - desc, 2), unit) * unit;
     if (baseline < 0 or baseline > line) return error.UnsupportedRasterFigure;
+    const above: u32 = @intCast(baseline);
+    const below = line - above;
+    if (pending) {
+        const parent = doc.nodes[index].parent orelse return error.UnprovedPendingLiteralFigureSource;
+        const held = try pending_inline_figure.Prepared.initialize(.{
+            .figure = @as(u32, @intCast(index)) + 1,
+            .image = @as(u32, @intCast(image_index)) + 1,
+            .direct_parent = @as(u32, parent) + 1,
+            .literal_route = route,
+            .width = std.math.cast(u16, w.?) orelse return error.UnprovedPendingLiteralFigureSource,
+            .height = std.math.cast(u16, h.?) orelse return error.UnprovedPendingLiteralFigureSource,
+        }, .{ .above_64 = above, .below_64 = below });
+        return .{ .source_img = @intCast(image_index), .fit = held.fit, .pending_literal_route = route };
+    }
+    const complete = geometry.?;
     return .{ .source_img = @intCast(image_index), .fit = .{
-        .width = geometry.width,
-        .height = geometry.height,
-        .strut_above_64 = @intCast(baseline),
-        .strut_below_64 = line - @as(u32, @intCast(baseline)),
+        .width = complete.width,
+        .height = complete.height,
+        .strut_above_64 = above,
+        .strut_below_64 = below,
     } };
 }
 
-noinline fn attachCheckedRasterFigure(plans: []Plan, count: *usize, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, i: usize, state: *State, style: *const cascade.Style, storage: std.mem.Allocator, allocator: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, loaded_ahem: bool) !bool {
+noinline fn attachCheckedRasterFigure(plans: []Plan, count: *usize, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, i: usize, state: *State, style: *const cascade.Style, storage: std.mem.Allocator, allocator: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture, provider: TextMetricsProvider, loaded_ahem: bool, lease: ?*const PendingLiteralFigureHost) !bool {
     const host = state.owner orelse return false;
     const parent_id = doc.nodes[i].parent orelse return false;
     const parent = &plans[host];
@@ -6278,7 +6327,7 @@ noinline fn attachCheckedRasterFigure(plans: []Plan, count: *usize, doc: dom.Doc
         !normalBlockTag(doc.nodes[parent_id].value) or (parent.style.display orelse .block) != .block or
         !flatFlexStackPosition(parent.style) or !ordinaryGridHolderPaint(parent.style))
         return false;
-    const figure = (try checkedRasterFigure(doc, indexes, sheet, i, state.computed, style, storage, allocator, implied_shell, images, provider, loaded_ahem)) orelse return false;
+    const figure = (try checkedRasterFigure(doc, indexes, sheet, i, state.computed, style, storage, allocator, implied_shell, images, provider, loaded_ahem, lease)) orelse return false;
     const own = try addPlan(plans, count, i, state.*, false, style.*);
     plans[own].flow_parent = host;
     plans[own].owned_raster_figure = figure;
@@ -7624,7 +7673,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         var bound: std.crypto.hash.sha2.Sha256 = .init(.{});
         bound.update("paint-css-image-outcomes/v1");
         bound.update(&trace.source_sha256);
-        bound.update(&images.receiptDigest());
+        const image_receipt = try images.receiptDigest();
+        bound.update(&image_receipt);
         trace.source_sha256 = std.fmt.bytesToHex(bound.finalResult(), .lower);
     }
     // The linked one-shot host carries the same independent pointer/focus
@@ -9993,6 +10043,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         (prepared.mask_cascade_owned or prepared.owned_inline_mask != null or std.ascii.findIgnoreCase(source, "maskUnits") != null) and
         try bindIntegralSvgMask(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next, prepared.owned_inline_mask, prepared.mask_cascade_owned))
     {
+        if (prefs.pending_literal_figure != null) return error.UnprovedPendingLiteralFigureSource;
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
@@ -10003,12 +10054,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         (try bindSvgRectShadow(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next) or
             try bindCalibratedPeel(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next)))
     {
+        if (prefs.pending_literal_figure != null) return error.UnprovedPendingLiteralFigureSource;
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
         try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
     {
+        if (prefs.pending_literal_figure != null) return error.UnprovedPendingLiteralFigureSource;
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
@@ -10017,6 +10070,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and
         try standaloneInterruptedBadge(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
+        if (prefs.pending_literal_figure != null) return error.UnprovedPendingLiteralFigureSource;
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
@@ -10025,6 +10079,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and
         try standalonePassiveClipboard(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
+        if (prefs.pending_literal_figure != null) return error.UnprovedPendingLiteralFigureSource;
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
@@ -10033,6 +10088,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and
         try standaloneStepTriplet(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
+        if (prefs.pending_literal_figure != null) return error.UnprovedPendingLiteralFigureSource;
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
@@ -10041,6 +10097,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and prefs.text_metrics.?.position_local_ascii != null and
         try standaloneDesktopLocalLinks(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
+        if (prefs.pending_literal_figure != null) return error.UnprovedPendingLiteralFigureSource;
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
@@ -10102,12 +10159,83 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         }
     }
     try finishRenderOwners(&owner_context, frontier);
+    if (prefs.pending_literal_figure != null and next.pending_literal_figure_proof == null)
+        return error.UnprovedPendingLiteralFigureSource;
     if (source_bound_backgrounds and prove_backgrounds and pending_backgrounds.count != 0) {
         const capture = prefs.offline_images orelse return error.UnprovedBackgroundCaptureScope;
         if (!hasVisiblePinnedBackgroundOwner(capture, plans[0..frontier.count], next, options))
             return error.UnprovedBackgroundVisibleAnchor;
     }
     transferRenderFrame(out, next);
+}
+
+noinline fn bindPendingLiteralFigure(
+    doc: dom.Document,
+    states: []const State,
+    plans: []const Plan,
+    placements: []const positioned.Placement,
+    plan: *const Plan,
+    raster: RasterFigure,
+    measured: layout.Box,
+    options: layout.Options,
+    prefs: Preferences,
+    route: []const u8,
+    receipt: *const Certification,
+) !PendingLiteralFigureProof {
+    const lease = prefs.pending_literal_figure orelse return error.UnprovedPendingLiteralFigureSource;
+    const capture = prefs.offline_images orelse return error.UnprovedPendingLiteralFigureSource;
+    if (!verifiedOrdinaryBackgroundCapture(prefs) or !prefs.fragmentless_initial_snapshot or
+        !std.mem.eql(u8, &lease.css_and_document, &capture.expected))
+        return error.UnprovedPendingLiteralFigureSource;
+    var origin: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(capture.origin, &origin, .{});
+    var document: [32]u8 = undefined;
+    _ = std.fmt.hexToBytes(&document, &receipt.document_sha256) catch return error.UnprovedPendingLiteralFigureSource;
+    if (!std.mem.eql(u8, &lease.origin, &origin) or !std.mem.eql(u8, &lease.document, &document))
+        return error.UnprovedPendingLiteralFigureSource;
+    const image = raster.source_img;
+    const figure = doc.nodes[image].parent orelse return error.UnprovedPendingLiteralFigureGeometry;
+    const parent = doc.nodes[figure].parent orelse return error.UnprovedPendingLiteralFigureGeometry;
+    const parent_slot = plan.flow_parent orelse return error.UnprovedPendingLiteralFigureGeometry;
+    if (plan.id != @as(u32, figure) + 1 or !dom.eq(doc.nodes[figure].value, "figure") or
+        parent_slot >= plans.len or parent_slot >= placements.len or plans[parent_slot].id != @as(u32, parent) + 1)
+        return error.UnprovedPendingLiteralFigureGeometry;
+    var ancestor: ?u16 = figure;
+    var depth: usize = 0;
+    while (ancestor) |owner| : (ancestor = doc.nodes[owner].parent) {
+        depth += 1;
+        var style = states[owner].computed.style;
+        if ((style.position orelse .static) == .relative) {
+            const parent_pos = placements[parent_slot];
+            if (owner != parent or parent_pos.position != .relative or parent_pos.level != null or
+                !flatFlexStackPosition(style) or !isAutoPositionInset(parent_pos.left) or !isAutoPositionInset(parent_pos.right) or
+                !isAutoPositionInset(parent_pos.top) or !isAutoPositionInset(parent_pos.bottom))
+                return error.UnprovedPendingLiteralFigureGeometry;
+            // Only check the effect predicate as static. The real retained
+            // relative containing block and padding remain in placement.
+            style.position = .static;
+        }
+        if (depth > 32 or states[owner].hidden or !pending_background.safeChainStyle(style) or
+            style.scale != null or style.neutral_filter != null or
+            (style.box_shadow != null and style.box_shadow.? != .none) or
+            (style.outline_style orelse .none) != .none)
+            return error.UnprovedPendingLiteralFigureGeometry;
+    }
+    const ready = try pending_inline_figure.Prepared.initialize(.{
+        .direct_parent = @as(u32, parent) + 1,
+        .figure = plan.id,
+        .image = @as(u32, image) + 1,
+        .literal_route = route,
+        .width = std.math.cast(u16, raster.fit.width) orelse return error.UnprovedPendingLiteralFigureSource,
+        .height = std.math.cast(u16, raster.fit.height) orelse return error.UnprovedPendingLiteralFigureSource,
+    }, .{ .above_64 = raster.fit.strut_above_64, .below_64 = raster.fit.strut_below_64 });
+    const placed = try ready.bind(options, measured, @as(u32, parent) + 1, @as(u32, image) + 1, lease.exact_lease_path);
+    return .{
+        .key = try pending_literal_png.Key.bind(lease.*, placed),
+        .figure_id = placed.figure,
+        .child = placed.child,
+        .authored_ratio = .{ placed.width_attr, placed.height_attr },
+    };
 }
 
 fn verifiedOrdinaryBackgroundCapture(prefs: Preferences) bool {
@@ -14102,7 +14230,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         generated.first_letter == null and cursor.generated_scope_count == 0 and !unproved_direction)
                     {
                         if (prefs.offline_images) |images| {
-                            if (try attachCheckedRasterFigure(plans, &frontier.count, doc, indexes, sheet, i, &state, &style, variable_storage.allocator(), allocator, implied_shell, images, prefs.text_metrics.?, loaded_ahem)) {
+                            if (try attachCheckedRasterFigure(plans, &frontier.count, doc, indexes, sheet, i, &state, &style, variable_storage.allocator(), allocator, implied_shell, images, prefs.text_metrics.?, loaded_ahem, prefs.pending_literal_figure)) {
                                 states[i] = state;
                                 continue;
                             }
@@ -17294,6 +17422,22 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 figure.source_img >= doc.nodes.len or !dom.eq(doc.nodes[figure.source_img].value, "img") or
                 !isDescendant(doc, figure.source_img, plan.id - 1))
                 return error.UnprovedRasterFigurePaint;
+            if (figure.pending_literal_route) |path| {
+                if (next.pending_literal_figure_proof != null) return error.UnprovedPendingLiteralFigureSource;
+                next.pending_literal_figure_proof = try bindPendingLiteralFigure(
+                    doc,
+                    states,
+                    plans[0..frontier.count],
+                    placements[0..frontier.count],
+                    &plan,
+                    figure,
+                    box,
+                    options,
+                    prefs,
+                    path,
+                    receipt orelse return error.UnprovedPendingLiteralFigureSource,
+                );
+            }
         }
         if (plan.owned_summary_paragraph) {
             const owner = plan.flow_parent orelse return error.UnsupportedOrderedGridSummary;

@@ -186,6 +186,15 @@ pub const Lease = struct {
         return lease;
     }
 
+    /// Confirms a successful copied HTTP request write for a zero-read
+    /// opaque lease at the enclosing shared observation boundary.
+    pub fn opaqueWrittenRequest(self: *const Lease, path: []const u8, by: i96) ![32]u8 {
+        if (self.finished or self.limit_bytes != 0 or self.sent_at > by or by >= self.notPast() or
+            !std.mem.eql(u8, self.path_bytes[0..self.path_len], path))
+            return error.UnprovedResponsiveBatchObservation;
+        return self.outbound_digest;
+    }
+
     pub fn close(self: *Lease) void {
         self.stream.close(self.io);
     }

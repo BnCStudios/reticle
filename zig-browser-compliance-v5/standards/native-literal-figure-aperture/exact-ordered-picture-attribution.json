@@ -1,0 +1,386 @@
+{
+  "completed_site_credit": false,
+  "default_ten_raw_identical": true,
+  "diagnostic_matrix": [
+    {
+      "additional_picture_routes": 0,
+      "early_total_cap_32_reject": false,
+      "first_unenrolled_picture_by_unmodified_source_order": {
+        "actual_request_observed_in_both_chromium_apertures": true,
+        "before_literal_figure": false,
+        "fallback_width_height": [
+          1400,
+          1120
+        ],
+        "line": 1049,
+        "ordinal": 3,
+        "selected_descriptor": 800,
+        "selected_route": "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "source_size_css_px": 624,
+        "source_width_height": [
+          1400,
+          700
+        ]
+      },
+      "native_actual_error": "zig-styled-browser: UnprovedOrderedGridPictureAsset",
+      "native_actual_wire": [
+        30,
+        30
+      ],
+      "ordinary_capture_entries": 28,
+      "source_exact_held_routes": [
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png",
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/showcase-som-2025.width-1376.png"
+      ]
+    },
+    {
+      "additional_picture_routes": 1,
+      "early_total_cap_32_reject": false,
+      "first_unenrolled_picture_by_unmodified_source_order": {
+        "actual_request_observed_in_both_chromium_apertures": true,
+        "before_literal_figure": false,
+        "fallback_width_height": [
+          1400,
+          1120
+        ],
+        "line": 1146,
+        "ordinal": 4,
+        "selected_descriptor": 800,
+        "selected_route": "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg",
+        "source_size_css_px": 624,
+        "source_width_height": [
+          1400,
+          700
+        ]
+      },
+      "native_actual_error": "zig-styled-browser: UnprovedOrderedGridPictureAsset",
+      "native_actual_wire": [
+        30,
+        30
+      ],
+      "ordinary_capture_entries": 29,
+      "source_exact_held_routes": [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png",
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/showcase-som-2025.width-1376.png"
+      ]
+    },
+    {
+      "additional_picture_routes": 2,
+      "early_total_cap_32_reject": false,
+      "first_unenrolled_picture_by_unmodified_source_order": {
+        "actual_request_observed_in_both_chromium_apertures": true,
+        "before_literal_figure": false,
+        "fallback_width_height": [
+          1400,
+          1120
+        ],
+        "line": 1243,
+        "ordinal": 5,
+        "selected_descriptor": 800,
+        "selected_route": "/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png",
+        "source_size_css_px": 624,
+        "source_width_height": [
+          1400,
+          700
+        ]
+      },
+      "native_actual_error": "zig-styled-browser: UnprovedOrderedGridPictureAsset",
+      "native_actual_wire": [
+        30,
+        30
+      ],
+      "ordinary_capture_entries": 30,
+      "source_exact_held_routes": [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png",
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/showcase-som-2025.width-1376.png"
+      ]
+    },
+    {
+      "additional_picture_routes": 3,
+      "early_total_cap_32_reject": false,
+      "first_unenrolled_picture_by_unmodified_source_order": {
+        "actual_request_observed_in_both_chromium_apertures": true,
+        "before_literal_figure": false,
+        "fallback_width_height": [
+          1400,
+          1120
+        ],
+        "line": 1340,
+        "ordinal": 6,
+        "selected_descriptor": 800,
+        "selected_route": "/media/cms/images/Hands_1920x1080.2e16d0ba.fill-800x400.jpg",
+        "source_size_css_px": 624,
+        "source_width_height": [
+          1400,
+          700
+        ]
+      },
+      "native_actual_error": "zig-styled-browser: UnprovedOrderedGridPictureAsset",
+      "native_actual_wire": [
+        30,
+        30
+      ],
+      "ordinary_capture_entries": 31,
+      "source_exact_held_routes": [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png",
+        "/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png",
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/showcase-som-2025.width-1376.png"
+      ]
+    },
+    {
+      "additional_picture_routes": 4,
+      "early_total_cap_32_reject": false,
+      "first_unenrolled_picture_by_unmodified_source_order": {
+        "actual_request_observed_in_both_chromium_apertures": true,
+        "before_literal_figure": false,
+        "fallback_width_height": [
+          1400,
+          1120
+        ],
+        "line": 1437,
+        "ordinal": 7,
+        "selected_descriptor": 800,
+        "selected_route": "/media/cms/images/download.2e16d0ba.fill-800x400.png",
+        "source_size_css_px": 624,
+        "source_width_height": [
+          1400,
+          700
+        ]
+      },
+      "native_actual_error": "zig-styled-browser: UnprovedOrderedGridPictureAsset",
+      "native_actual_wire": [
+        30,
+        30
+      ],
+      "ordinary_capture_entries": 32,
+      "source_exact_held_routes": [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/Hands_1920x1080.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png",
+        "/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png",
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/showcase-som-2025.width-1376.png"
+      ]
+    },
+    {
+      "additional_picture_routes": 5,
+      "early_total_cap_32_reject": true,
+      "first_unenrolled_picture_by_unmodified_source_order": {
+        "actual_request_observed_in_both_chromium_apertures": true,
+        "before_literal_figure": false,
+        "fallback_width_height": [
+          1400,
+          1120
+        ],
+        "line": 1534,
+        "ordinal": 8,
+        "selected_descriptor": 800,
+        "selected_route": "/media/cms/images/ventures-mobile-1450_9Uxbeik.2e16d0ba.fill-800x400.jpg",
+        "source_size_css_px": 624,
+        "source_width_height": [
+          1400,
+          700
+        ]
+      },
+      "native_actual_error": "zig-styled-browser: UnprovedBackgroundImageRoute",
+      "native_actual_wire": [
+        0,
+        0
+      ],
+      "ordinary_capture_entries": 33,
+      "source_exact_held_routes": [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/Hands_1920x1080.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/download.2e16d0ba.fill-800x400.png",
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png",
+        "/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png",
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/showcase-som-2025.width-1376.png"
+      ]
+    },
+    {
+      "additional_picture_routes": 6,
+      "early_total_cap_32_reject": true,
+      "first_unenrolled_picture_by_unmodified_source_order": null,
+      "native_actual_error": "zig-styled-browser: UnprovedBackgroundImageRoute",
+      "native_actual_wire": [
+        0,
+        0
+      ],
+      "ordinary_capture_entries": 34,
+      "source_exact_held_routes": [
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/Hands_1920x1080.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/download.2e16d0ba.fill-800x400.png",
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png",
+        "/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png",
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+        "/media/cms/images/showcase-som-2025.width-1376.png",
+        "/media/cms/images/ventures-mobile-1450_9Uxbeik.2e16d0ba.fill-800x400.jpg"
+      ]
+    }
+  ],
+  "established": "Unchanged previous profile and all defaults. Fresh optional Figure can pass previous topology and encounter post-Figure ordered Picture route reservation; omitted route chooses strict refusal rather than guessed body, geometry or terminal status.",
+  "exact_document_sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+  "literal_image_original_line": 927,
+  "pictures": [
+    {
+      "actual_request_observed_in_both_chromium_apertures": true,
+      "before_literal_figure": true,
+      "fallback_width_height": [
+        1400,
+        700
+      ],
+      "line": 770,
+      "ordinal": 1,
+      "selected_descriptor": 800,
+      "selected_route": "/media/cms/images/download_1.39e371cc.fill-800x400.png",
+      "source_size_css_px": 624,
+      "source_width_height": [
+        1400,
+        700
+      ]
+    },
+    {
+      "actual_request_observed_in_both_chromium_apertures": true,
+      "before_literal_figure": true,
+      "fallback_width_height": [
+        1400,
+        700
+      ],
+      "line": 863,
+      "ordinal": 2,
+      "selected_descriptor": 800,
+      "selected_route": "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+      "source_size_css_px": 624,
+      "source_width_height": [
+        1400,
+        700
+      ]
+    },
+    {
+      "actual_request_observed_in_both_chromium_apertures": true,
+      "before_literal_figure": false,
+      "fallback_width_height": [
+        1400,
+        1120
+      ],
+      "line": 1049,
+      "ordinal": 3,
+      "selected_descriptor": 800,
+      "selected_route": "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+      "source_size_css_px": 624,
+      "source_width_height": [
+        1400,
+        700
+      ]
+    },
+    {
+      "actual_request_observed_in_both_chromium_apertures": true,
+      "before_literal_figure": false,
+      "fallback_width_height": [
+        1400,
+        1120
+      ],
+      "line": 1146,
+      "ordinal": 4,
+      "selected_descriptor": 800,
+      "selected_route": "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg",
+      "source_size_css_px": 624,
+      "source_width_height": [
+        1400,
+        700
+      ]
+    },
+    {
+      "actual_request_observed_in_both_chromium_apertures": true,
+      "before_literal_figure": false,
+      "fallback_width_height": [
+        1400,
+        1120
+      ],
+      "line": 1243,
+      "ordinal": 5,
+      "selected_descriptor": 800,
+      "selected_route": "/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png",
+      "source_size_css_px": 624,
+      "source_width_height": [
+        1400,
+        700
+      ]
+    },
+    {
+      "actual_request_observed_in_both_chromium_apertures": true,
+      "before_literal_figure": false,
+      "fallback_width_height": [
+        1400,
+        1120
+      ],
+      "line": 1340,
+      "ordinal": 6,
+      "selected_descriptor": 800,
+      "selected_route": "/media/cms/images/Hands_1920x1080.2e16d0ba.fill-800x400.jpg",
+      "source_size_css_px": 624,
+      "source_width_height": [
+        1400,
+        700
+      ]
+    },
+    {
+      "actual_request_observed_in_both_chromium_apertures": true,
+      "before_literal_figure": false,
+      "fallback_width_height": [
+        1400,
+        1120
+      ],
+      "line": 1437,
+      "ordinal": 7,
+      "selected_descriptor": 800,
+      "selected_route": "/media/cms/images/download.2e16d0ba.fill-800x400.png",
+      "source_size_css_px": 624,
+      "source_width_height": [
+        1400,
+        700
+      ]
+    },
+    {
+      "actual_request_observed_in_both_chromium_apertures": true,
+      "before_literal_figure": false,
+      "fallback_width_height": [
+        1400,
+        1120
+      ],
+      "line": 1534,
+      "ordinal": 8,
+      "selected_descriptor": 800,
+      "selected_route": "/media/cms/images/ventures-mobile-1450_9Uxbeik.2e16d0ba.fill-800x400.jpg",
+      "source_size_css_px": 624,
+      "source_width_height": [
+        1400,
+        700
+      ]
+    }
+  ],
+  "published_three_owner_exact": true,
+  "renderer_sha256": "6919a5a01abe12f2eb186ecc3036ba4c2a4749d049a3c261ff847750bdaf9e93",
+  "static_vs_native_limit": "Generic native error does not emit source line; ordered source attribution follows exact native selectPicture source and pinned Chromium actual requests, independently checked against real cap matrix."
+}

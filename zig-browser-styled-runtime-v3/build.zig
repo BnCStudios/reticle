@@ -124,7 +124,10 @@ pub fn build(b: *std.Build) void {
     inline for (.{ "cascade", "layout" }) |name| batch_owner.addImport(name, intake.import_table.get(name).?);
     const owner_test = b.addRunArtifact(b.addTest(.{
         .root_module = batch_owner,
-        .filters = &.{"pending responsive group allocation happens only after bounded distinct admission"},
+        .filters = &.{
+            "pending responsive group allocation happens only after bounded distinct admission",
+            "literal reserve stays typed in preparation and receipt without invented status",
+        },
     }));
     grouped_responsive.dependOn(&owner_test.step);
 
