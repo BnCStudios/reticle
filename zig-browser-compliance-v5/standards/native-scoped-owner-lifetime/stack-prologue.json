@@ -1,0 +1,13 @@
+{
+  "native_sha256": "6cc8f8fde9e1d5757f1b9c68504f15b53e7bd35801e8d42a468afcae15bc4d76",
+  "frame_bytes": {
+    "intake.collectRenderOwners": 5752936,
+    "intake.finishRenderOwners": 3484040,
+    "intake.renderPreparedDocument": 31784
+  },
+  "baseline_collector_frame_bytes": 5889096,
+  "held_collector_frame_bytes": 5943464,
+  "collector_delta_from_baseline_bytes": -136160,
+  "collector_reclaimed_vs_held_bytes": 190528,
+  "old_curve_retention_still_requires_strict_raw": true
+}

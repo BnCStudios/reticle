@@ -545,7 +545,20 @@ fn stockLatinLiga(data: []const u8, script: []const u8) Error!u16 {
 /// in DFLT and Latin; all other authored active features prove identity.
 /// This does not provide cursor boundaries, glyph fallback, or ink.
 pub fn applyPinnedStockDefaultLigatures(font: []const u8, run: []const u16, out: []u16) Error!usize {
+    return applyPinnedLatinDefaultLigatures(false, font, run, out, null);
+}
+
+/// Same already verified GDEF, default-liga, DFLT/latn and remaining
+/// feature proof as the stock incumbent. Also retain exact scalar spans.
+/// Caller owns immutable registered face provenance and same-face Unicode
+/// selection. No fallback or shaping across CSS-run boundaries.
+pub fn applyPinnedLatinLigatureClusters(font: []const u8, run: []const u16, out: []u16, scalar_counts: []u8) Error!usize {
+    return applyPinnedLatinDefaultLigatures(true, font, run, out, scalar_counts);
+}
+
+fn applyPinnedLatinDefaultLigatures(comptime clusters: bool, font: []const u8, run: []const u16, out: []u16, counts: if (clusters) []u8 else @TypeOf(null)) Error!usize {
     if (run.len == 0 or run.len > 256 or out.len < run.len) return error.UnsupportedIdentityTable;
+    if (clusters) if (counts.len < run.len) return error.UnsupportedIdentityTable;
     // Ensure the optional feature is the only difference before and
     // after; no contextual or language-specific substitutions hidden.
     try verifyPinnedStockUnsubstitutedIdentity(font, run, &.{}, true);
@@ -570,6 +583,7 @@ pub fn applyPinnedStockDefaultLigatures(font: []const u8, run: []const u16, out:
     var count: usize = 0;
     var staged: [256]u16 = undefined;
     var ligatures: [128]u16 = undefined;
+    var taken: if (clusters) [256]u8 else void = undefined;
     var used: usize = 0;
     while (at < run.len) : (count += 1) {
         const replacement = found: {
@@ -583,10 +597,12 @@ pub fn applyPinnedStockDefaultLigatures(font: []const u8, run: []const u16, out:
             used += 1;
         }
         staged[count] = replacement.glyph;
+        if (clusters) taken[count] = std.math.cast(u8, replacement.consumed) orelse return error.InvalidIdentityTable;
     }
     if (count == run.len) return error.SubstitutionNeeded;
     try verifyWithMaterializedLigatures(font, staged[0..count], true, false, true, ligatures[0..used]);
     @memcpy(out[0..count], staged[0..count]);
+    if (clusters) @memcpy(counts[0..count], taken[0..count]);
     return count;
 }
 

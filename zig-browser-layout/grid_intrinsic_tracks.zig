@@ -194,6 +194,42 @@ pub fn settlePassive(tracks: []const Track, demands: []const Contribution, optio
     @memcpy(output[0..tracks.len], bases[0..tracks.len]);
 }
 
+/// Distinct minimum and maximum demands already collected from real,
+/// single-span items into each auto track, including inherited subgrid
+/// shims. Uses the same degree-of-freedom distribution as ordinary Grid.
+pub fn settleNonSpanningAuto(
+    minimums: []const u32,
+    maximums: []const u32,
+    options: Options,
+    output: []u32,
+) Error!u32 {
+    const available = options.available_64 orelse return error.UnsupportedGridScope;
+    if (minimums.len == 0 or minimums.len > max_tracks or maximums.len != minimums.len or
+        output.len != minimums.len or available > max_extent or options.gap_64 > max_extent)
+        return error.UnsupportedGridScope;
+    const occupied = extent(minimums, options.gap_64);
+    if (occupied > max_extent or extent(maximums, options.gap_64) > max_extent)
+        return error.InputLimit;
+    var capacities: Limits = @splat(null);
+    var targets: Indices = .{};
+    for (minimums, maximums, 0..) |base, limit, i| {
+        if (limit < base) return error.UnsupportedGridScope;
+        capacities[i] = limit - base;
+        targets.append(i);
+    }
+    var remaining = deficit(available, occupied);
+    var extra: Values = @splat(0);
+    try share(&remaining, targets.slice(), &capacities, &extra);
+    if (options.stretch and remaining != 0)
+        try share(&remaining, targets.slice(), &@as(Limits, @splat(null)), &extra);
+    for (minimums, extra[0..minimums.len]) |base, *raised|
+        raised.* = try add(raised.*, base);
+    const used = extent(extra[0..minimums.len], options.gap_64);
+    if (used > max_extent) return error.InputLimit;
+    @memcpy(output, extra[0..minimums.len]);
+    return @intCast(used);
+}
+
 test "ordinary auto track bases, growth caps and span groups are separate" {
     const px = grid.subpixels_per_px;
     const tracks = [_]Track{ .auto, .auto, .auto, .auto };

@@ -10,6 +10,8 @@ pub const AutoTable = @import("auto_table.zig");
 pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
+pub const IntrinsicColumnSubgrid = @import("intrinsic_column_subgrid.zig");
+pub const OwnedSubgridRowFlow = @import("owned_subgrid_row_flow.zig");
 pub const GapRuleGeometry = @import("gap_rule_geometry.zig");
 pub const grouped_grid_flow = @import("grouped_grid_flow.zig");
 pub const OwnedGridCard = @import("owned_grid_card.zig");
@@ -271,7 +273,7 @@ pub const ascii_printable_count = 95;
 pub const subpixels_per_px = 64;
 pub const max_unicode_glyphs = 32;
 pub const UnicodeGlyph = struct {
-    source: enum { scalar, ascii_base_mark_pair } = .scalar,
+    source: enum { scalar, ascii_base_mark_pair, captured_latin_ligature, captured_latin_scalar } = .scalar,
     byte_start: usize,
     byte_len: u8,
     glyph_id: u16,
@@ -348,7 +350,12 @@ pub const FaceMetrics = struct {
         if (g.byte_len == 0 or g.byte_len > text.len - start or g.glyph_id == 0 or g.advance_64 == 0) return null;
         const original = text[start..][0..g.byte_len];
         const skip: usize = switch (g.source) {
-            .scalar => 0,
+            .captured_latin_ligature => {
+                if (g.fallback_face_id != null or original.len < 2 or original.len > 4) return null;
+                for (original) |c| if (!std.ascii.isAlphabetic(c)) return null;
+                return .{ .byte_len = g.byte_len, .advance_64 = g.advance_64 };
+            },
+            .scalar, .captured_latin_scalar => 0,
             .ascii_base_mark_pair => ahem: {
                 if (original.len < 3 or !std.ascii.isAlphabetic(original[0])) return null;
                 break :ahem 1;
@@ -572,6 +579,7 @@ pub const OrdinaryRasterFigure = struct {
 /// not a viewport or estimated track width. The producer must be deterministic
 /// and side-effect-free across trial and final measurement. It owns no paint.
 pub const OwnedGridNestedContent = struct {
+    role: enum { nested_in_grid, ordinary_in_flow } = .nested_in_grid,
     parent_id: u32,
     source_id: u32,
     ctx: *const anyopaque,
@@ -1274,7 +1282,7 @@ noinline fn layoutMeasuredOnScratch(blocks: []const Block, opt: Options, boxes: 
     var owned_grid_flow = false;
     for (blocks) |block| {
         if (block.grid_flow_contents.len != 0 or
-            (block.owned_grid_nested_content != null and !block.owned_grid_flow_leaf) or
+            (if (block.owned_grid_nested_content) |owner| owner.role == .nested_in_grid and !block.owned_grid_flow_leaf else false) or
             (block.owned_grid_column and !block.owned_grid_flow_root) or
             (block.owned_grid_column_order != null and !block.owned_grid_flow_leaf) or
             ((block.ordered_grid_picture != null or block.ordered_grid_summary) and
@@ -5439,18 +5447,44 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             const parent = block.flow_parent orelse return error.UnsupportedGridScope;
             // A terminal direct source leaf in the ordinary block sequence.
             // Other role adapters or generic children cannot share its slot.
-            if (grid_basis_64 == null or parent >= i or !blocks[parent].owned_grid_flow_leaf or
-                nested.source_id == 0 or nested.parent_id == 0 or nested.source_id == nested.parent_id or
-                block.id != nested.source_id or blocks[parent].id != nested.parent_id or
-                !ownedGridFlowChild(block) or block.disabled or block.text.len != 0 or block.font != null or
-                block.ordered_grid_picture != null or block.ordered_grid_summary or block.owned_grid_column_order != null or
-                block.ordinary_raster_figure != null or block.content_height != null or
-                block.replaced_column_height_64 != null or block.flex_flow_height_64 != null or
-                block.signed_tabs != null or block.clipped_initial_indent != null or
-                !std.meta.eql(block.margin, Margins{}) or model.content_inset.horizontal() != 0 or
-                model.content_inset.vertical() != 0 or model.exactWidth() == 0 or
-                model.exactWidth() != prepared[parent].model.exactWidth())
-                return error.UnsupportedGridScope;
+            switch (nested.role) {
+                .nested_in_grid => {
+                    if (grid_basis_64 == null or parent >= i or !blocks[parent].owned_grid_flow_leaf or
+                        nested.source_id == 0 or nested.parent_id == 0 or nested.source_id == nested.parent_id or
+                        block.id != nested.source_id or blocks[parent].id != nested.parent_id or
+                        !ownedGridFlowChild(block) or block.disabled or block.text.len != 0 or block.font != null or
+                        block.ordered_grid_picture != null or block.ordered_grid_summary or block.owned_grid_column_order != null or
+                        block.ordinary_raster_figure != null or block.content_height != null or
+                        block.replaced_column_height_64 != null or block.flex_flow_height_64 != null or
+                        block.signed_tabs != null or block.clipped_initial_indent != null or
+                        !std.meta.eql(block.margin, Margins{}) or model.content_inset.horizontal() != 0 or
+                        model.content_inset.vertical() != 0 or model.exactWidth() == 0 or
+                        model.exactWidth() != prepared[parent].model.exactWidth())
+                        return error.UnsupportedGridScope;
+                },
+                .ordinary_in_flow => {
+                    if (parent >= i or nested.source_id == 0 or nested.parent_id == 0 or nested.source_id == nested.parent_id or
+                        block.id != nested.source_id or blocks[parent].id != nested.parent_id or
+                        block.disabled or block.text.len != 0 or block.font != null or
+                        block.kind != .text or block.columns != null or block.floating != null or
+                        block.clear_float != .none or block.flex_item or block.flex_row != null or
+                        block.grid_template != null or block.grid_item != null or block.grid_owner != null or block.rtl_containing or
+                        block.flow_root or block.aspect_ratio != null or block.percent_padding.any() or
+                        block.owned_initial_block_extent != null or block.terminal_block_height_64 != null or
+                        block.max_width != null or block.min_width != null or block.max_height != null or block.min_height != null or
+                        grid_basis_64 != null or block.owned_grid_flow_leaf or blocks[parent].owned_grid_flow_leaf or
+                        blocks[parent].flex_row != null or blocks[parent].grid_template != null or blocks[parent].columns != null or
+                        block.margin.left != 0 or block.margin.right != 0 or block.margin.top < 0 or block.margin.bottom < 0 or
+                        block.auto_margin.left or block.auto_margin.right or !std.meta.eql(block.percent_margin, Margins{}) or
+                        block.ordered_grid_picture != null or block.ordered_grid_summary or block.owned_grid_column_order != null or
+                        block.ordinary_raster_figure != null or block.content_height != null or
+                        block.replaced_column_height_64 != null or block.flex_flow_height_64 != null or
+                        block.signed_tabs != null or block.clipped_initial_indent != null or
+                        model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or model.exactWidth() == 0 or
+                        model.exactWidth() != prepared[parent].model.exactWidth())
+                        return error.UnsupportedGridScope;
+                },
+            }
             for (blocks[i + 1 ..]) |later|
                 if (later.flow_parent == i or later.grid_owner == i or later.admitted_flex_owner == i)
                     return error.UnsupportedGridScope;

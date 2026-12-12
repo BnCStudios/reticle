@@ -703,6 +703,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     defer events.deinit(allocator);
     var decorated = false;
     var drew_latin = false;
+    var drew_captured_clusters = false;
     var drew_isolated_cyrl = false;
     var drew_canonical_ahem = false;
     var drew_direct_punctuation = false;
@@ -1246,9 +1247,25 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 if (line.font) |font| {
                     if (fonts == null) return error.TrustedFontBindingMissing;
                     drew_latin = drew_latin or direct != null;
-                    if (direct) |glyph| if (glyph.source == .ascii_base_mark_pair) {
-                        if (font.face_id != native_text.ahem_face_id) return error.InvalidTrustedUnicodeSpan;
-                        drew_canonical_ahem = true;
+                    if (direct) |glyph| switch (glyph.source) {
+                        .ascii_base_mark_pair => {
+                            if (font.face_id != native_text.ahem_face_id) return error.InvalidTrustedUnicodeSpan;
+                            drew_canonical_ahem = true;
+                        },
+                        .captured_latin_ligature => {
+                            if (fonts.?.captured == null or glyph.fallback_face_id != null or
+                                glyph.byte_len < 2 or glyph.byte_len > 4)
+                                return error.InvalidTrustedUnicodeSpan;
+                            for (line_text[offset..cursor]) |c| if (!std.ascii.isAlphabetic(c)) return error.InvalidTrustedUnicodeSpan;
+                            drew_captured_clusters = true;
+                        },
+                        .captured_latin_scalar => {
+                            if (fonts.?.captured == null or glyph.fallback_face_id != null or glyph.byte_len < 2)
+                                return error.InvalidTrustedUnicodeSpan;
+                            _ = std.unicode.utf8Decode(line_text[offset..cursor]) catch return error.InvalidTrustedUnicodeSpan;
+                            drew_captured_clusters = true;
+                        },
+                        .scalar => {},
                     };
                     if (direct) |glyph| {
                         if (glyph.fallback_face_id) |id| drew_punctuation_fallback = id;
@@ -1369,7 +1386,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         .generation = generation,
         .viewport = .{ .width = options.width, .height = options.height },
         .body_geometry = page.body_geometry,
-        .typography = @as(?[]const u8, if (fonts != null and fonts.?.captured != null) "trusted-capture-ascii-single-scalar-unhinted/1" else if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) |face_id| (if (face_id == native_text.punctuation_symbols_id) "trusted-noto-symbols2-punctuation-fallback-unhinted/1" else "trusted-noto-math-punctuation-fallback-unhinted/1") else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_isolated_cyrl) "trusted-noto-cyrl-isolated-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
+        .typography = @as(?[]const u8, if (drew_captured_clusters) "trusted-capture-source-cluster-unhinted/1" else if (fonts != null and fonts.?.captured != null) "trusted-capture-ascii-single-scalar-unhinted/1" else if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) |face_id| (if (face_id == native_text.punctuation_symbols_id) "trusted-noto-symbols2-punctuation-fallback-unhinted/1" else "trusted-noto-math-punctuation-fallback-unhinted/1") else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_isolated_cyrl) "trusted-noto-cyrl-isolated-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
         .compositing = @as(?[]const u8, if (decorated) "ordered-border-and-leaf-opacity/1" else null),
         .actions = actions[0..action_count],
         .certificate = certificate,
@@ -1794,7 +1811,7 @@ fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloc
             .graphic = image.graphic,
             .page = page,
             .rect = image.rect,
-            .vertical = layout.VerticalGeometry.fromRect(image.rect),
+            .vertical = image.vertical orelse layout.VerticalGeometry.fromRect(image.rect),
             .scroll_y = scroll,
         } }),
         .diagonal => |pattern| {

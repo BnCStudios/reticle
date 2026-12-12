@@ -1,0 +1,2 @@
+1/1 actual-test.test.unchanged two authenticated natural SVG source bodies bind all actual CSS placement...OK
+All 1 tests passed.

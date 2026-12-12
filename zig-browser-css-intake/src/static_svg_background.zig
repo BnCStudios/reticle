@@ -2,6 +2,7 @@
 const std = @import("std");
 const cascade = @import("cascade");
 const svg = @import("svg_symbols.zig");
+const coverage = @import("svg_path_coverage.zig");
 const layout = @import("layout");
 const B = cascade.StaticBackground;
 
@@ -9,6 +10,7 @@ pub const Result = struct {
     picture: svg.Picture,
     rect: layout.Rect,
     bottom: ?cascade.Color,
+    vertical: ?layout.VerticalGeometry = null,
 };
 
 const Error = error{UnsupportedBackgroundSvg};
@@ -94,6 +96,10 @@ pub const Intrinsic = struct {
     picture: svg.Picture,
     width: f64,
     height: f64,
+    /// The native compositor extent is not necessarily an authored viewBox.
+    /// With no viewBox the SVG initial transform maps one user unit to one
+    /// CSS px; this lease is only valid at the exact intrinsic tile size.
+    coordinates: enum { authored_view_box, initial_intrinsic_viewport } = .authored_view_box,
     dimensions_present: bool = true,
 };
 fn dimension(raw: []const u8) Error!f64 {
@@ -200,6 +206,33 @@ pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsi
 }
 
 fn readHostedSvgWithInitialColor(bytes: []const u8, expected: ?ExpectedDimensions, initial_color: ?cascade.Color) !Intrinsic {
+    return readHostedSvgResource(bytes, expected, initial_color, .require_author_view_box);
+}
+
+const ViewportSource = enum { require_author_view_box, allow_exact_intrinsic_viewport };
+
+/// Already-authenticated static material, not a loader. The scoped owner
+/// must rebind CSS used size and geometric aperture before actual paint.
+pub fn readOwnedHostedSvg(bytes: []const u8) !Intrinsic {
+    return readHostedSvgResource(bytes, null, null, .allow_exact_intrinsic_viewport);
+}
+
+fn rootCssPixels(authored: []const u8) Error!f64 {
+    const token = B.trim(authored);
+    const n = try dimension(if (std.ascii.endsWithIgnoreCase(token, "px")) token[0 .. token.len - 2] else token);
+    if (n != @trunc(n)) return error.UnsupportedBackgroundSvg;
+    return n;
+}
+
+noinline fn inkInsideInitialViewport(path: []const u8, width: f64, height: f64) Error!void {
+    var scratch: [svg.max_path_segments]svg.PathSegment = undefined;
+    const commands = svg.decodePath(path, &scratch) catch return error.UnsupportedBackgroundSvg;
+    const ink = coverage.visualHull(commands) catch return error.UnsupportedBackgroundSvg;
+    if (ink.left < 0 or ink.top < 0 or ink.right > width or ink.bottom > height or
+        ink.left >= ink.right or ink.top >= ink.bottom) return error.UnsupportedBackgroundSvg;
+}
+
+fn readHostedSvgResource(bytes: []const u8, expected: ?ExpectedDimensions, initial_color: ?cascade.Color, scope: ViewportSource) !Intrinsic {
     if (bytes.len == 0 or bytes.len > 8192) return error.UnsupportedBackgroundSvg;
     for (bytes) |c| if ((c < 0x20 and (c != ' ' and c != '\t' and c != '\n' and c != '\r')) or c > 0x7e) return error.UnsupportedBackgroundSvg;
     var raw = bytes;
@@ -212,12 +245,20 @@ fn readHostedSvgWithInitialColor(bytes: []const u8, expected: ?ExpectedDimension
         } else false;
         if (!allowed) try verifyHostedMetadata(attr.name, attr.value);
     }
-    const vb = try svg.viewBox(host.attr("viewBox") orelse return error.UnsupportedBackgroundSvg);
+    const view = host.attr("viewBox");
+    const natural_user_units = view == null;
     const w = host.attr("width");
     const h = host.attr("height");
     if ((w == null) != (h == null)) return error.UnsupportedBackgroundSvg;
-    const width = if (w) |v| try dimension(v) else vb.width;
-    const height = if (h) |v| try dimension(v) else vb.height;
+    // This is the natural viewport's actual coordinate extent, not a
+    // synthetic attribute. The affine placement is separately constrained
+    // to exact identity scale once CSS supplies the used tile dimensions.
+    const vb: svg.Band = if (view) |source| try svg.viewBox(source) else initial: {
+        if (scope != .allow_exact_intrinsic_viewport or w == null or h == null) return error.UnsupportedBackgroundSvg;
+        break :initial .{ .x = 0, .y = 0, .width = try rootCssPixels(w.?), .height = try rootCssPixels(h.?) };
+    };
+    const width = if (natural_user_units) vb.width else if (w) |v| try dimension(v) else vb.width;
+    const height = if (natural_user_units) vb.height else if (h) |v| try dimension(v) else vb.height;
     if (expected) |wanted| {
         if (w == null or width != wanted.width or height != wanted.height) return error.UnsupportedBackgroundSvg;
     }
@@ -245,7 +286,7 @@ fn readHostedSvgWithInitialColor(bytes: []const u8, expected: ?ExpectedDimension
                 return error.UnsupportedBackgroundSvg;
         }
         const data = path.attr("d") orelse return error.UnsupportedBackgroundSvg;
-        try svg.validatePath(data);
+        if (natural_user_units) try inkInsideInitialViewport(data, width, height) else try svg.validatePath(data);
         var paint = if (path.attr("fill")) |v| try svg.optionalPaint(v) else default_paint;
         if (path.attr("class")) |classes| {
             var tokens = std.mem.tokenizeAny(u8, classes, " \n\t\r");
@@ -269,7 +310,13 @@ fn readHostedSvgWithInitialColor(bytes: []const u8, expected: ?ExpectedDimension
         picture.count += 1;
     }
     if (picture.count == 0) return error.UnsupportedBackgroundSvg;
-    return .{ .picture = picture, .width = width, .height = height, .dimensions_present = w != null };
+    return .{
+        .picture = picture,
+        .width = width,
+        .height = height,
+        .coordinates = if (natural_user_units) .initial_intrinsic_viewport else .authored_view_box,
+        .dimensions_present = w != null,
+    };
 }
 
 /// This boundary does not fetch or authenticate. The caller supplies an
@@ -624,7 +671,20 @@ pub fn realize(style: cascade.Style, box: layout.Box, border: layout.Insets, em:
     return try realizeIntrinsic(style, box, border, em, rem, art, source.bottom);
 }
 
+/// Owned CSS background artwork whose actual native inline position and
+/// used sizes are integral, but whose document block origin is fractional.
+/// Preserve that origin in the existing native SVG compositor coordinate
+/// stream. This does not change the default hosted-image admission.
+pub fn realizeHostedVertical64(style: cascade.Style, box: layout.Box, em: f64, rem: f64, bytes: []const u8) !Result {
+    const verified = try readOwnedHostedSvg(bytes);
+    return realizeIntrinsicScoped(style, box, .{}, em, rem, verified, null, true);
+}
+
 fn realizeIntrinsic(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, art: Intrinsic, bottom: ?[4]u8) !Result {
+    return realizeIntrinsicScoped(style, box, border, em, rem, art, bottom, false);
+}
+
+fn realizeIntrinsicScoped(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, art: Intrinsic, bottom: ?[4]u8, owned_vertical: bool) !Result {
     const repeat = if (style.background_repeat) |r| r.raw else "repeat";
     if (!std.ascii.eqlIgnoreCase(try B.first(repeat), "no-repeat")) return error.UnsupportedBackgroundSvg;
     if (bottom != null) {
@@ -632,7 +692,7 @@ fn realizeIntrinsic(style: cascade.Style, box: layout.Box, border: layout.Insets
         if (!std.ascii.eqlIgnoreCase(last, "repeat")) return error.UnsupportedBackgroundSvg;
     }
     const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-    if (v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or box.horizontal != null or
+    if ((!owned_vertical and v.y_64 % 64 != 0) or v.height_64 % 64 != 0 or box.horizontal != null or
         box.continuations != null or style.background_clip == .content_box or style.background_clip == .padding_box or
         (style.box_shadow != null and style.box_shadow.? != .none))
         return error.UnsupportedBackgroundSvg;
@@ -651,6 +711,9 @@ fn realizeIntrinsic(style: cascade.Style, box: layout.Box, border: layout.Insets
     const used_w = width orelse if (height) |a| a * art.width / art.height else art.width;
     const used_h = height orelse if (width) |a| a * art.height / art.width else art.height;
     if (area_width <= 0 or area_height <= 0 or used_w <= 0 or used_h <= 0) return error.UnsupportedBackgroundSvg;
+    if (art.coordinates == .initial_intrinsic_viewport and
+        (used_w != art.width or used_h != art.height or bottom != null))
+        return error.UnsupportedBackgroundSvg;
     if (bottom != null) if (try B.last(sizing, 2)) |second| {
         // With repeat/repeat an opaque solid-gradient image fills the
         // border-area clip. Accept only positive second image sizes.
@@ -682,7 +745,10 @@ fn realizeIntrinsic(style: cascade.Style, box: layout.Box, border: layout.Insets
         .y = v.y_64 / 64 + border.top + try requireInt(y),
         .width = try requireInt(used_w),
         .height = try requireInt(used_h),
-    }, .bottom = b };
+    }, .bottom = b, .vertical = if (owned_vertical) .{
+        .y_64 = v.y_64 + (border.top + try requireInt(y)) * 64,
+        .height_64 = (try requireInt(used_h)) * 64,
+    } else null };
 }
 
 test "closed data images reject foreign attributes and markup" {
@@ -725,4 +791,49 @@ test "fixed repeat stripe accepts exact integral grid edges but not fractional p
     strip.horizontal.?.x_px64 -= 1;
     strip.horizontal.?.width_px64 += 1;
     try std.testing.expectError(error.UnsupportedBackgroundSvg, realizeRepeatDiagonal(style, strip, border, 16, 16, null, ink, opt));
+}
+
+test "owned natural SVG extent has identity user units and true center offsets" {
+    const source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24px\"><path d=\"M1 1H16V16H1Z\" fill=\"#131314\"/></svg>";
+    const art = try readOwnedHostedSvg(source);
+    try std.testing.expectEqual(.initial_intrinsic_viewport, art.coordinates);
+    try std.testing.expectEqual(@as(f64, 24), art.width);
+    try std.testing.expectEqual(@as(f64, 24), art.height);
+    try std.testing.expectEqual(@as(usize, 1), art.picture.items().len);
+    try std.testing.expectError(error.UnsupportedBackgroundSvg, readHostedSvg(source, null));
+
+    const box: layout.Box = .{
+        .id = 3,
+        .rect = .{ .x = 27, .y = 70, .width = 32, .height = 33 },
+        .precise = .{ .y_64 = 70 * 64 + 37, .height_64 = 32 * 64 },
+        .visible = null,
+        .first_line = 0,
+        .line_count = 0,
+        .actionable = false,
+    };
+    var paint: cascade.Style = .{
+        .background_size = .{ .raw = "24px 24px" },
+        .background_position = .{ .raw = "50%" },
+        .background_repeat = .{ .raw = "no-repeat" },
+    };
+    const actual = try realizeHostedVertical64(paint, box, 16, 16, source);
+    try std.testing.expectEqual(@as(u32, 31), actual.rect.x);
+    try std.testing.expectEqual(@as(u32, 74 * 64 + 37), actual.vertical.?.y_64);
+    try std.testing.expectEqual(@as(u32, 24 * 64), actual.vertical.?.height_64);
+    try std.testing.expectEqual(@as(u32, 24), actual.rect.width);
+    paint.background_size = .{ .raw = "22px 22px" };
+    try std.testing.expectError(error.UnsupportedBackgroundSvg, realizeHostedVertical64(paint, box, 16, 16, source));
+    paint.background_size = .{ .raw = "24px 24px" };
+    paint.background_position = .{ .raw = "33% 50%" };
+    try std.testing.expectError(error.UnsupportedBackgroundSvg, realizeHostedVertical64(paint, box, 16, 16, source));
+}
+
+test "unresolved sizes, path overflow and effects cannot get a natural SVG extent" {
+    for ([_][]const u8{
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\"><path d=\"M1 1H8V8H1Z\"/></svg>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24%\" height=\"24\"><path d=\"M1 1H8V8H1Z\"/></svg>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"23.5px\"><path d=\"M1 1H8V8H1Z\"/></svg>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><path d=\"M-4 1H8V8H1Z\"/></svg>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><path transform=\"translate(4)\" d=\"M1 1H8V8H1Z\"/></svg>",
+    }) |rejected| try std.testing.expectError(error.UnsupportedBackgroundSvg, readOwnedHostedSvg(rejected));
 }

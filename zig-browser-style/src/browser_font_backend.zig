@@ -53,7 +53,14 @@ pub const CapturedFonts = struct {
             .family = family,
             .weight = weight,
             .style = style,
-            .ranges = &.{.{ .first = 32, .last = 126 }},
+            // This exact descriptor enrolls only when author CSS omits
+            // unicode-range (its initial all-scalar range). Actual cmap
+            // coverage and the bounded shaping repertoire both apply when
+            // consuming a scalar. No non-ASCII fallback is inferred.
+            .ranges = &.{
+                .{ .first = 0, .last = 0xd7ff },
+                .{ .first = 0xe000, .last = 0x10ffff },
+            },
         }, resource, source);
         self.rules[@backingInt(id)] = rule;
         const hashed = std.fmt.bytesToHex(resource.sfnt_sha256, .lower);
@@ -137,12 +144,14 @@ pub const CapturedFonts = struct {
     }
 
     fn select(self: *const CapturedFonts, req: font_contract.FontRequest) ?u32 {
+        // The legacy ASCII call keeps exactly its prior scope.
+        if (req.text.len != 1 or req.text[0] <= ' ' or req.text[0] > '~') return null;
+        return self.selectScalar(req, req.text[0]);
+    }
+
+    fn selectScalar(self: *const CapturedFonts, req: font_contract.FontRequest, cp: u21) ?u32 {
         if (req.synthesis != null) return null; // This roster's style matching is not proved.
-        // No general shaping or synthesis is asserted. One non-space
-        // ASCII scalar per text run avoids contextual substitution and
-        // pair kerning. The fallback list cannot mask an unknown face.
-        if (req.text.len != 1 or req.text[0] <= ' ' or req.text[0] > '~' or req.weight < 1 or req.weight > 1000)
-            return null;
+        if (req.weight < 1 or req.weight > 1000) return null;
         const stack = req.family orelse return null;
         const family = family: {
             var i: usize = 0;
@@ -162,7 +171,7 @@ pub const CapturedFonts = struct {
             }
             return null;
         };
-        const id = self.registry.resolveActive(family, .normal, req.weight, req.text[0], &self.active) orelse return null;
+        const id = self.registry.resolveActive(family, .normal, req.weight, cp, &self.active) orelse return null;
         if (req.weight >= 600 and (self.registry.weightAt(id) orelse return null) < 600) return null;
         const raw = @backingInt(id);
         return if (self.active[raw]) first_id + raw else null;
@@ -594,6 +603,7 @@ pub const FontSet = struct {
             .ahem_x_height_64 = if (self.ahem != null) ahemXHeight64 else null,
             .font_zero_advance_64 = if (self.captured != null) capturedZeroAdvance else null,
             .position_ascii = if (self.captured != null) positionAscii else null,
+            .position_captured_latin_clusters = if (self.captured != null) positionCapturedLatinClusters else null,
             .position_decimal_label = if (self.captured != null) positionDecimalLabel else null,
             .position_card_single_ascii = if (self.captured != null) positionCapturedSingleAscii else null,
             .position_local_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalAscii else null,
@@ -784,30 +794,7 @@ pub const FontSet = struct {
         }
         _ = ascii_run.positionTracked(steps[0..out.len], font.metrics.units_per_em, @intFromFloat(req.font_px), req.letter_spacing_px, slots[0..out.len]) catch return null;
         if (req.measure_clip_ink or req.measure_outline_run_ink) {
-            const em: i64 = font.metrics.units_per_em;
-            const size: i64 = @intFromFloat(req.font_px);
-            const divisor = em * 1024; // fixed-65536 pens to px64.
-            var ink: ?font_contract.OutlineRunInk = null;
-            for (glyphs[0..out.len], slots[0..out.len]) |glyph, slot| {
-                if ((font.outlines.designBounds(glyph) catch return null)) |bounds| {
-                    const pen = @as(i64, slot.draw_pen_65536) * em;
-                    const unit = size * 65536;
-                    const box: font_contract.OutlineRunInk = .{
-                        .left_64 = std.math.cast(i32, @divFloor(pen + @as(i64, bounds.x_min) * unit, divisor)) orelse return null,
-                        .top_64 = std.math.cast(i32, @divFloor(-@as(i64, bounds.y_max) * unit, divisor)) orelse return null,
-                        .right_64 = std.math.cast(i32, -@divFloor(-(pen + @as(i64, bounds.x_max) * unit), divisor)) orelse return null,
-                        .bottom_64 = std.math.cast(i32, -@divFloor(@as(i64, bounds.y_min) * unit, divisor)) orelse return null,
-                    };
-                    if (ink) |accumulated| {
-                        ink = .{
-                            .left_64 = @min(accumulated.left_64, box.left_64),
-                            .top_64 = @min(accumulated.top_64, box.top_64),
-                            .right_64 = @max(accumulated.right_64, box.right_64),
-                            .bottom_64 = @max(accumulated.bottom_64, box.bottom_64),
-                        };
-                    } else ink = box;
-                }
-            }
+            const ink = capturedInkHull(font, req.font_px, glyphs[0..out.len], slots[0..out.len]) orelse return null;
             if (req.measure_clip_ink) positioned_metrics.clipped_run_right_ink_64 = @intCast(@max(0, if (ink) |box| box.right_64 else 0));
             if (req.measure_outline_run_ink) positioned_metrics.measured_outline_run_ink = ink;
         }
@@ -817,6 +804,139 @@ pub const FontSet = struct {
         };
         positioned_metrics.pinned_capture_integral_baseline = captured.calibrated_integral_baseline[id];
         return positioned_metrics;
+    }
+
+    noinline fn capturedInkHull(font: *const capture.StaticFace, size_px: f64, glyphs: []const u16, glyph_slots: []const ascii_run.Slot) ??font_contract.OutlineRunInk {
+        if (glyphs.len != glyph_slots.len) return null;
+        const em: i64 = font.metrics.units_per_em;
+        const size: i64 = @intFromFloat(size_px);
+        const divisor = em * 1024; // fixed-65536 pens to px64.
+        var ink: ?font_contract.OutlineRunInk = null;
+        for (glyphs, glyph_slots) |glyph, slot| {
+            if ((font.outlines.designBounds(glyph) catch return null)) |bounds| {
+                const pen = @as(i64, slot.draw_pen_65536) * em;
+                const unit = size * 65536;
+                const box: font_contract.OutlineRunInk = .{
+                    .left_64 = std.math.cast(i32, @divFloor(pen + @as(i64, bounds.x_min) * unit, divisor)) orelse return null,
+                    .top_64 = std.math.cast(i32, @divFloor(-@as(i64, bounds.y_max) * unit, divisor)) orelse return null,
+                    .right_64 = std.math.cast(i32, -@divFloor(-(pen + @as(i64, bounds.x_max) * unit), divisor)) orelse return null,
+                    .bottom_64 = std.math.cast(i32, -@divFloor(@as(i64, bounds.y_min) * unit, divisor)) orelse return null,
+                };
+                if (ink) |accumulated| {
+                    ink = .{
+                        .left_64 = @min(accumulated.left_64, box.left_64),
+                        .top_64 = @min(accumulated.top_64, box.top_64),
+                        .right_64 = @max(accumulated.right_64, box.right_64),
+                        .bottom_64 = @max(accumulated.bottom_64, box.bottom_64),
+                    };
+                } else ink = box;
+            }
+        }
+        return @as(?font_contract.OutlineRunInk, ink);
+    }
+
+    /// Private owned-font path: keep every scalar in the actually selected
+    /// captured face, and publish final glyphs only after identity/feature,
+    /// pair positioning, native outline and source span verification.
+    noinline fn positionCapturedLatinClusters(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.CapturedGlyphCluster) ?font_contract.CapturedLatinRun {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        const captured = self.captured orelse return null;
+        if (!req.features.isNormal() or req.allow_ahem or req.allow_punctuation_fallback or req.letter_spacing_px != 0 or
+            req.text.len == 0 or req.text.len > ascii_run.limit or !std.math.isFinite(req.font_px) or
+            req.font_px < 8 or req.font_px > 96 or req.font_px != @floor(req.font_px))
+            return null;
+        var codepoint_ends: [ascii_run.limit + 1]u16 = undefined;
+        codepoint_ends[0] = 0;
+        var cmap_run: [ascii_run.limit]u16 = undefined;
+        var selected: ?u32 = null;
+        var off: usize = 0;
+        var scalar_len: usize = 0;
+        while (off < req.text.len) {
+            const n = std.unicode.utf8ByteSequenceLength(req.text[off]) catch return null;
+            if (n > req.text.len - off) return null;
+            const cp = std.unicode.utf8Decode(req.text[off..][0..n]) catch return null;
+            if (!latin.isDirectScalar(cp)) return null;
+            const id = captured.selectScalar(req, cp) orelse return null;
+            if (selected != null and id != selected.?) return null;
+            selected = id;
+            const f = captured.nativeFace(id) orelse return null;
+            const glyph = f.metrics.glyphForCodepoint(cp) orelse return null;
+            if (glyph == 0) return null;
+            cmap_run[scalar_len] = glyph;
+            scalar_len += 1;
+            off += n;
+            codepoint_ends[scalar_len] = @intCast(off);
+        }
+        if (scalar_len > out.len) return null; // stage any worst-case output privately
+        const id = selected orelse return null;
+        const f = captured.nativeFace(id) orelse return null;
+        const numeric_id = id - CapturedFonts.first_id;
+        const sfnt = captured.registry.preparedBytes(@fromBackingInt(@intCast(numeric_id))) orelse return null;
+        const original = cmap_run[0..scalar_len];
+        var replacement: [ascii_run.limit]u16 = undefined;
+        var scalars_per_cluster: [ascii_run.limit]u8 = @splat(1);
+        const shaped = shaped: {
+            if (req.ligatures == .none) {
+                ascii_identity.verifyPinnedStockUnsubstitutedIdentity(sfnt, original, &.{}, true) catch return null;
+                break :shaped original;
+            }
+            if (req.ligatures != .normal) return null;
+            ascii_identity.verifyPinnedStockReference(sfnt, original) catch |failure| {
+                if (failure != error.SubstitutionNeeded) return null;
+                const used = ascii_identity.applyPinnedLatinLigatureClusters(sfnt, original, &replacement, &scalars_per_cluster) catch return null;
+                break :shaped replacement[0..used];
+            };
+            break :shaped original;
+        };
+        const pairs = pair_position.PairTable.fromPinnedStockMarkFree(sfnt, shaped) catch return null;
+        var steps: [ascii_run.limit]ascii_run.Step = undefined;
+        var positions: [ascii_run.limit]ascii_run.Slot = undefined;
+        for (shaped, 0..) |g, i| steps[i] = .{
+            .hmtx_advance = f.metrics.advanceForGlyph(g) orelse return null,
+            .gpos_delta = if (i + 1 == shaped.len) 0 else pairs.adjustment(g, shaped[i + 1]) catch return null,
+        };
+        const width = ascii_run.positionDownloaded(steps[0..shaped.len], f.metrics.units_per_em, @intFromFloat(req.font_px), positions[0..shaped.len]) catch return null;
+        const metric = f.metrics;
+        const scale = req.font_px / @as(f64, @floatFromInt(metric.units_per_em));
+        const asc = @as(f64, @floatFromInt(metric.ascent)) * scale;
+        const desc = @as(f64, @floatFromInt(-@as(i32, metric.descent))) * scale;
+        const leading = @as(f64, @floatFromInt(metric.line_gap)) * scale;
+        var face: font_contract.FaceMetrics = .{
+            .face_id = id,
+            .ascent_64 = fixed(asc),
+            .descent_64 = fixed(desc),
+            .normal_line_height = @intFromFloat(@ceil(asc + desc + leading)),
+            .pinned_capture_integral_baseline = captured.calibrated_integral_baseline[numeric_id],
+            .advances_64 = @splat(0),
+        };
+        for (&face.advances_64, 0..) |*advance, i| {
+            const nominal = metric.advanceForCodepoint(@as(u8, @intCast(' ' + i))) orelse continue;
+            advance.* = fixed(@as(f64, @floatFromInt(nominal)) * scale);
+        }
+        if (req.measure_clip_ink or req.measure_outline_run_ink) {
+            const ink = capturedInkHull(f, req.font_px, shaped, positions[0..shaped.len]) orelse return null;
+            if (req.measure_clip_ink) face.clipped_run_right_ink_64 = @intCast(@max(0, if (ink) |bounds| bounds.right_64 else 0));
+            if (req.measure_outline_run_ink) face.measured_outline_run_ink = ink;
+        }
+        var staged: [ascii_run.limit]font_contract.CapturedGlyphCluster = undefined;
+        var total: usize = 0;
+        for (shaped, scalars_per_cluster[0..shaped.len], positions[0..shaped.len], staged[0..shaped.len]) |glyph, count, pos, *dest| {
+            if (count == 0 or count > 4 or total + count > scalar_len or pos.layout_advance_64 == 0)
+                return null;
+            const byte = codepoint_ends[total];
+            const end_byte = codepoint_ends[total + count];
+            if (end_byte <= byte) return null;
+            if (count > 1) {
+                // No unproved cross-script or cross-word clusters can
+                // borrow the renderer's bounded simple Latin ligature.
+                for (req.text[byte..end_byte]) |ch| if (!std.ascii.isAlphabetic(ch)) return null;
+            }
+            dest.* = .{ .byte_start = byte, .byte_len = @intCast(end_byte - byte), .glyph_id = glyph, .layout_advance_64 = pos.layout_advance_64, .draw_pen_65536 = pos.draw_pen_65536 };
+            total += count;
+        }
+        if (total != scalar_len) return null;
+        @memcpy(out[0..shaped.len], staged[0..shaped.len]);
+        return .{ .cluster_count = @intCast(shaped.len), .width_64 = width, .face = face };
     }
 
     fn positionLocalAscii(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {

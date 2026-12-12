@@ -40,6 +40,18 @@ pub const PositionedAsciiGlyph = struct {
     draw_pen_65536: u32,
     substitute_glyph: u16 = 0,
 };
+pub const CapturedGlyphCluster = struct {
+    byte_start: u16,
+    byte_len: u8,
+    glyph_id: u16,
+    layout_advance_64: u32,
+    draw_pen_65536: u32,
+};
+pub const CapturedLatinRun = struct {
+    cluster_count: u16,
+    width_64: u32,
+    face: FaceMetrics,
+};
 pub const CommandBadgeGlyph = struct {
     face: FaceMetrics,
     glyph_id: u16,
@@ -78,6 +90,9 @@ pub const TextMetricsProvider = struct {
     /// One scalar slot per UTF-8 character, with a genuine font glyph on
     /// every admitted typographic apostrophe or an isolated period.
     position_latin_prose: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    /// One complete default Latin run from a verified downloaded, static
+    /// face. Retains source byte spans for ligatures and scalar punctuation.
+    position_captured_latin_clusters: ?*const fn (*const anyopaque, FontRequest, []CapturedGlyphCluster) ?CapturedLatinRun = null,
     /// Authenticates stock React face independently from an actual U+2019 run.
     position_archive_latin_prose: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     position_archive_placeholder_ink: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
