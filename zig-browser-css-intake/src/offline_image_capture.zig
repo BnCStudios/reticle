@@ -23,6 +23,7 @@ pub const PicturePin = struct {
 pub const PictureGeometry = struct { mime: picture_source.Mime, size: picture_source.Dimensions, figure_rgb: bool = false };
 pub const jpeg_header = @import("jpeg_header.zig");
 pub const Responsive = @import("responsive_resource_lifecycle.zig");
+pub const PendingOnly = @import("pending_only_roster.zig");
 
 /// One explicitly authorized route on the initial, scripts-off local replay.
 /// Reservation is neither absence nor authenticated terminal JPEG material.
@@ -151,8 +152,24 @@ pub const Capture = struct {
     /// Separate serving disposition, never a selected-JPEG stage or an
     /// unavailable status. Only an explicit mixed group can own this slot.
     pending_literal_png_index: ?usize = null,
+    /// Orthogonal private media proof state. Never a route/status/bytes
+    /// source for the ordinary authenticated capture observer.
+    pending_only: ?*PendingOnly.Roster = null,
 
     pub fn prepare(self: *Capture, actual: [32]u8, allocator: std.mem.Allocator) !void {
+        if (self.pending_only) |owner| {
+            var origin: [32]u8 = undefined;
+            Sha.hash(self.origin, &origin, .{});
+            if (self.stage != null or self.batch != null or self.pending_literal_png_index != null or
+                self.envelope != .ordinary or self.verified or self.routes.len > max_routes or
+                !std.mem.eql(u8, &owner.frame.origin, &origin) or
+                !std.mem.eql(u8, &owner.frame.css_and_document, &actual) or
+                !std.mem.eql(u8, &self.expected, &actual))
+                return error.UnprovedBackgroundCaptureScope;
+            for (self.routes) |row| {
+                if (owner.hasMaterialAlias(row.path)) return error.UnprovedBackgroundCaptureScope;
+            }
+        }
         if (self.stage) |stage| {
             if (self.envelope != .ordinary or stage.index >= self.routes.len or
                 !std.mem.eql(u8, &self.expected, &actual)) return error.UnprovedBackgroundCaptureScope;
@@ -367,6 +384,7 @@ pub const Capture = struct {
     }
 
     pub fn pendingLiteralPath(self: *const Capture) ?[]const u8 {
+        if (self.pending_only) |owner| return owner.literalRoot();
         const index = self.pending_literal_png_index orelse return null;
         self.validateLiteralReservation(index) catch return null;
         return self.routes[index].path;

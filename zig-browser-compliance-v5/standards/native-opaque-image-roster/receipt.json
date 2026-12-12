@@ -1,0 +1,46 @@
+{
+  "authored_completed_control_equivalence": {
+    "dimensions": [
+      [
+        1280,
+        800
+      ],
+      [
+        1280,
+        1000
+      ]
+    ],
+    "identical_evidence_repetitions": 3,
+    "known_material": 24,
+    "real_requests": 10
+  },
+  "build_source_manifest_sha256": "9f630aa64831a43316be3de5788e4fc093e9d3118756c3a27679373077af28cf",
+  "compiler_receipt_sha256": "bba398964fe2aa7fa5b8b7e709f46e5246ada8bd0bb605c1b423d56ca3d8eb88",
+  "installed_sha256": "5993c50a32089f301ef1d657ccfd9f732052c3de570694d839ab282dedaaae6c",
+  "max_distinct_opaque_routes": 12,
+  "new_css_js_html_or_site_credit": 0,
+  "ordinary_asset_budget_unchanged": true,
+  "original": {
+    "first_refusal": "UnsupportedPositionScope",
+    "known_http_requests": 30,
+    "native_frame_bytes": 0,
+    "opaque_http_requests": 0,
+    "url": "https://www.mozilla.org/en-US/"
+  },
+  "parent": "bf349cbebdd69f2a3905eb512874c4d0717bc28b",
+  "parent_tree": "1af9d8940f7d8affae4afc7d8d11ebe3c9d47004",
+  "retention": {
+    "frozen_ten_unchanged": 10,
+    "hard_and_soft_8192_KiB_runtime_gates": 17,
+    "unchanged_default_css_outputs": 2067
+  },
+  "run_main_stack_bytes_baseline_candidate": [
+    251528,
+    259752
+  ],
+  "semantic_scope": "Explicit, separately heap-budgeted pending-only loopback image roster. Exact owner and selected source must be established. No unavailable response body/status is interpreted. Shared readiness sample permits an all-or-nothing private frame or revokes it; no continuation from stale authority.",
+  "verified_native_first_frames": [
+    2,
+    10
+  ]
+}

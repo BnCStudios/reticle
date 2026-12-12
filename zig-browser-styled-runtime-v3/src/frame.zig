@@ -129,12 +129,24 @@ pub const PrivateLiteralAperture = struct {
         const key = self.geometry();
         _ = try key.key.observe(issued);
         if (private.written().len != 0) return error.UnprovedPendingResponsiveGeometry;
-        try paintPreparedFrameObserved(allocator, self.page, self.options, 1, null, self.fonts, null, null, key, &private.writer);
+        try paintPreparedFrameObserved(allocator, self.page, self.options, 1, null, self.fonts, null, null, key, null, &private.writer);
+    }
+
+    pub fn paintOpaquePrivate(self: *const PrivateLiteralAperture, allocator: std.mem.Allocator, issued: ?OfflineImageCapture.Responsive.Issued, witness: OfflineImageCapture.PendingOnly.Witness, private: *std.Io.Writer.Allocating) !void {
+        const roster = self.page.pending_opaque_roster orelse return error.UnprovedPendingResponsiveGeometry;
+        if (!roster.permitsPrivatePaint(witness) or private.written().len != 0)
+            return error.UnprovedPendingResponsiveGeometry;
+        const key = if (self.page.pending_literal_figure_proof) |*proof| proof else null;
+        if (key) |expected| {
+            _ = try expected.key.observe(issued);
+        } else if (issued != null) return error.UnprovedPendingResponsiveGeometry;
+        try paintPreparedFrameObserved(allocator, self.page, self.options, 1, null, self.fonts, null, null, key, &witness, &private.writer);
     }
 };
 
 pub fn preparePrivateLiteralAperture(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: StylesheetLoader, fonts: *const TrustedFonts) !PrivateLiteralAperture {
-    if (preferences.pending_literal_figure == null or preferences.owned_root_scroll or
+    const separate_opaque = if (preferences.offline_images) |capture| capture.pending_only != null else false;
+    if ((preferences.pending_literal_figure == null and !separate_opaque) or preferences.owned_root_scroll or
         !preferences.fragmentless_initial_snapshot or options.scroll_y != 0)
         return error.UnprovedPendingLiteralFigureSource;
     var receipt: Certification = .{};
@@ -192,7 +204,7 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
         page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
     }
     if (hold_literal) |result| {
-        if (page.pending_literal_figure_proof == null or !page.pending_responsive_aperture or
+        if ((page.pending_literal_figure_proof == null and page.pending_opaque_roster == null) or !page.pending_responsive_aperture or
             page.badge_source_paint != null or executor != null or scroll_certificate != null)
             return error.UnprovedPendingLiteralFigureGeometry;
         result.* = page;
@@ -498,7 +510,7 @@ fn validateInterruptedBadge(page: *const intake.Frame, options: layout.Options, 
 }
 
 fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
-    return paintPreparedFrameObserved(allocator, page, options, generation, identities, fonts, null, null, null, output);
+    return paintPreparedFrameObserved(allocator, page, options, generation, identities, fonts, null, null, null, null, output);
 }
 
 // Synchronous private verification hook; never retains Frame or event slices.
@@ -566,7 +578,12 @@ fn paintGapRules(
     return emitted;
 }
 
-fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, literal_scope: ?*const PendingLiteralFigureProof, output: *std.Io.Writer) !void {
+fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, literal_scope: ?*const PendingLiteralFigureProof, opaque_scope: ?*const OfflineImageCapture.PendingOnly.Witness, output: *std.Io.Writer) !void {
+    if (page.pending_opaque_roster) |owner| {
+        const observed = opaque_scope orelse return error.UnprovedPendingResponsiveGeometry;
+        if (!owner.permitsPrivatePaint(observed.*) or !page.pending_responsive_aperture)
+            return error.UnprovedPendingResponsiveGeometry;
+    } else if (opaque_scope != null) return error.UnprovedPendingResponsiveGeometry;
     // Preflight is private: an independently verified literal wire
     // observation and a grouped writer are prerequisites to publication.
     if (page.pending_literal_figure_proof) |*actual| {
@@ -3658,7 +3675,7 @@ test "actual rounded owner from native HTML through finished ordinary writer" {
         };
         var queried: std.Io.Writer.Allocating = .init(a);
         defer queried.deinit();
-        try paintPreparedFrameObserved(a, page, options, 1, null, null, &probe, null, null, &queried.writer);
+        try paintPreparedFrameObserved(a, page, options, 1, null, null, &probe, null, null, null, &queried.writer);
         try std.testing.expectEqualSlices(u8, normal.written(), queried.written());
         std.debug.print("fixture expected={any} got={any} source={any} box={any}\n", .{ fixture.witnessed, probe.result != null, probe.expected, r });
         try std.testing.expectEqual(fixture.witnessed, probe.result != null);
@@ -3669,7 +3686,7 @@ test "actual rounded owner from native HTML through finished ordinary writer" {
             probe.query.r += 200;
             var over: std.Io.Writer.Allocating = .init(a);
             defer over.deinit();
-            try paintPreparedFrameObserved(a, page, options, 1, null, null, &probe, null, null, &over.writer);
+            try paintPreparedFrameObserved(a, page, options, 1, null, null, &probe, null, null, null, &over.writer);
             try std.testing.expect(probe.result == null);
             try std.testing.expectEqualSlices(u8, normal.written(), over.written());
         }
@@ -3777,7 +3794,7 @@ test "actual ordinary SVG writer binds source clip and resolved ink before blend
         var replay: SvgInkReplay = .{ .owner = owner };
         var observed: std.Io.Writer.Allocating = .init(a);
         defer observed.deinit();
-        try paintPreparedFrameObserved(a, page, options, 1, null, null, null, &replay, null, &observed.writer);
+        try paintPreparedFrameObserved(a, page, options, 1, null, null, null, &replay, null, null, &observed.writer);
         try std.testing.expectEqualSlices(u8, normal.written(), observed.written());
         const w = replay.result orelse return error.MissingPositionedSourceInk;
         try std.testing.expectEqual(owner, w.owner);
@@ -3802,7 +3819,7 @@ test "actual ordinary SVG writer binds source clip and resolved ink before blend
         replay.owner = .{ .node = owner.node + 1, .box_id = owner.box_id };
         var wrong: std.Io.Writer.Allocating = .init(a);
         defer wrong.deinit();
-        try paintPreparedFrameObserved(a, page, options, 1, null, null, null, &replay, null, &wrong.writer);
+        try paintPreparedFrameObserved(a, page, options, 1, null, null, null, &replay, null, null, &wrong.writer);
         try std.testing.expect(replay.result == null);
         try std.testing.expectEqualSlices(u8, normal.written(), wrong.written());
         std.debug.print("OWNED-SVG-INK {s} {s}\n", .{ sample.name, normal.written() });

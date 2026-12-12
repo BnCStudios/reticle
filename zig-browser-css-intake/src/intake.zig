@@ -607,6 +607,7 @@ pub const DocumentOwners = @import("document_owners.zig").View(StyledBox);
 pub const Frame = struct {
     pending_responsive_aperture: bool = false,
     pending_literal_figure_proof: ?PendingLiteralFigureProof = null,
+    pending_opaque_roster: ?*const OfflineImageCapture.PendingOnly.Roster = null,
     owned_preview_replay: ?OwnedPreviewReplay = null,
     deferred_preview_count: u8 = 0,
     // Same-frame source-owned signed geometry and complete stack intervals
@@ -6438,7 +6439,7 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     const chosen = try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
     const decoded = images.availablePictureGeometry(chosen.candidate.route);
     const hint = chosen.hint;
-    if (images.stage == null and images.batch == null) {
+    if (images.stage == null and images.batch == null and images.pending_only == null) {
         const terminal = decoded orelse return error.UnprovedOrderedGridPictureAsset;
         if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, terminal.size, terminal.mime))
             return error.UnprovedOrderedGridPictureAsset;
@@ -6483,11 +6484,15 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     // Only an exact explicitly enrolled owner route can use the source
     // attribute ratio as a transient layout reserve. Its unknown late
     // response cannot be promoted via the JPEG-header-only wire policy.
-    const selected_index = images.reservationIndex(chosen.candidate.route) orelse
-        return error.UnprovedOrderedGridPictureAsset;
     const fallback = img.dimensions.?;
-    if (images.routes[selected_index].jpeg_header != null or hint.width != fallback.width)
-        return error.UnprovedOrderedGridPictureAsset;
+    if (hint.width != fallback.width) return error.UnprovedOrderedGridPictureAsset;
+    if (images.pending_only) |owner| {
+        _ = try owner.stagePicture(images.origin, @as(u32, img_id) + 1, sources[0..n], img);
+    } else {
+        const selected_index = images.reservationIndex(chosen.candidate.route) orelse
+            return error.UnprovedOrderedGridPictureAsset;
+        if (images.routes[selected_index].jpeg_header != null) return error.UnprovedOrderedGridPictureAsset;
+    }
     return .{ .source_img = img_id, .selected_source = selected_source, .in_flight = chosen.candidate, .fit = .{ .width = hint.width, .height = hint.height, .max_inline = fallback.width, .basis = .author_fallback } };
 }
 
@@ -10147,6 +10152,21 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     try finishRenderOwners(&owner_context, frontier);
     if (prefs.pending_literal_figure != null and next.pending_literal_figure_proof == null)
         return error.UnprovedPendingLiteralFigureSource;
+    if (prefs.offline_images) |capture| if (capture.pending_only) |roster| {
+        if (next.pending_literal_figure_proof) |*proof| {
+            try roster.bindLiteralFigure(.{
+                .figure = proof.figure_id,
+                .literal_route = proof.key.path(),
+                .width_attr = proof.authored_ratio[0],
+                .height_attr = proof.authored_ratio[1],
+                .child = proof.child,
+            }, true); // bindPendingLiteralFigure proved actual source/effect and real native content geometry.
+        }
+        var order: [OfflineImageCapture.PendingOnly.max_opaque]OfflineImageCapture.PendingOnly.Ordered = undefined;
+        _ = try roster.ordered(&order);
+        next.pending_opaque_roster = roster;
+        next.pending_responsive_aperture = true;
+    };
     if (source_bound_backgrounds and prove_backgrounds and pending_backgrounds.count != 0) {
         const capture = prefs.offline_images orelse return error.UnprovedBackgroundCaptureScope;
         if (!hasVisiblePinnedBackgroundOwner(capture, plans[0..frontier.count], next, options))
@@ -13893,7 +13913,16 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             // Header enrollment binds the selected candidate and
                             // pixel dimensions, not entropy decode or CSS layout.
                             const image_scope = prefs.offline_images.?;
-                            const pending = image_scope.reservesSelected(selection.route);
+                            const new_roster_member = if (image_scope.pending_only) |roster|
+                                roster.contains(selection.route, .responsive_img)
+                            else
+                                false;
+                            const pending = image_scope.reservesSelected(selection.route) or new_roster_member;
+                            if (new_roster_member) _ = try image_scope.pending_only.?.stageNativeResponsiveImg(
+                                image_scope.origin,
+                                @as(u32, @intCast(i)) + 1,
+                                selection,
+                            );
                             const dimensions = if (pending) null else try ResponsiveResource.requireCompletedJpeg(selection, image_scope.availableJpegHeader(selection.route));
                             if (state.owner) |owner| grid_block_image: {
                                 const host = &plans[owner];
@@ -14282,7 +14311,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 !columnHeadingNeutralBox(plans[parent].style))
                                 break :picture null;
                             const images = prefs.offline_images orelse break :picture null;
-                            if (!images.pictureGeometryEnabled() and images.stage == null and images.batch == null) break :picture null;
+                            if (!images.pictureGeometryEnabled() and images.stage == null and images.batch == null and images.pending_only == null) break :picture null;
                             for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                                 if (!isDescendant(doc, j, i)) break;
                                 if (child.kind == .element and child.parent == @as(u16, @intCast(i)) and dom.eq(child.value, "picture"))
@@ -18176,7 +18205,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         if (plan.pending_replacement) |owner| {
             const captured = prefs.offline_images orelse return error.UnprovedPendingResponsiveRequest;
-            if (!captured.reservesSelected(owner.selection.route) or receipt == null or !prefs.fragmentless_initial_snapshot)
+            const kind: OfflineImageCapture.PendingOnly.Kind = if (plan.owned_column_picture != null) .ordered_picture else .responsive_img;
+            if (receipt == null or !prefs.fragmentless_initial_snapshot or
+                (if (captured.pending_only) |roster| !roster.contains(owner.selection.route, kind) else !captured.reservesSelected(owner.selection.route)))
                 return error.UnprovedPendingResponsiveRequest;
             const proved = try provePendingReplacement(
                 captured,
@@ -18191,7 +18222,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 options,
                 receipt.?.document_sha256,
             );
-            try captured.bindReserveOwner(proved);
+            if (captured.pending_only) |roster|
+                try roster.bindStagedSelection(kind, owner.selection, proved.owner)
+            else
+                try captured.bindReserveOwner(proved);
             next.pending_responsive_aperture = true;
         }
         if (plan.grid_responsive_block) |fit| {

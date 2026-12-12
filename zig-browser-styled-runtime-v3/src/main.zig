@@ -15,6 +15,7 @@ const stable = @import("stable_page");
 const journey = @import("journey_http.zig");
 const owned_journey = @import("owned_journey.zig");
 const pending_replay = @import("pending_responsive_replay.zig");
+const pending_opaque = @import("pending_opaque_host.zig");
 
 pub fn main(init: std.process.Init) u8 {
     // One sequential stream owns all diagnostics, even if stderr is
@@ -66,6 +67,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var pending_responsive_routes: [paint.OfflineImageCapture.Batch.max_owners][]const u8 = undefined;
     var pending_responsive_count: usize = 0;
     var pending_literal_png_route: ?[]const u8 = null;
+    var opaque_intent: ?*pending_opaque.Arguments = null;
+    defer if (opaque_intent) |explicit| init.gpa.destroy(explicit);
     var image_routes: [paint.OfflineImageCapture.exact_react_terminal_route_count]paint.OfflineImageCapture.Route = undefined;
     var image_envelope: paint.OfflineImageCapture.Envelope = .ordinary;
     var react_archive_desktop_1024 = false;
@@ -154,6 +157,18 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--capture-react-terminal-image-envelope") and image_envelope == .ordinary and image_route_count == 0) {
             image_envelope = .react_terminal_v1;
             i += 1;
+        } else if (std.mem.eql(u8, args[i], "--trace-opaque-image-lease") and i + 2 < args.len) {
+            const name = std.meta.stringToEnum(paint.OfflineImageCapture.PendingOnly.Kind, args[i + 1]) orelse return error.UnprovedOpaqueRoster;
+            const route = args[i + 2];
+            try pending_opaque.Arguments.validateOne(name, route);
+            const roster_args = opaque_intent orelse start: {
+                const heap = try init.gpa.create(pending_opaque.Arguments);
+                heap.count = 0;
+                opaque_intent = heap;
+                break :start heap;
+            };
+            try roster_args.add(name, route);
+            i += 3;
         } else if (std.mem.eql(u8, args[i], "--trace-literal-png-lease") and pending_literal_png_route == null and i + 1 < args.len) {
             if (!paint.OfflineImageCapture.rootResourcePath(args[i + 1]) or !std.mem.endsWith(u8, args[i + 1], ".png"))
                 return error.UnprovedBackgroundImageRoute;
@@ -541,6 +556,13 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         break :slot try reserveImageRoute(&image_routes, &image_route_count, literal);
     } else null;
     if ((image_digest == null) != (image_route_count == 0)) return error.UnprovedBackgroundCaptureScope;
+    if (opaque_intent) |explicit| {
+        if (image_digest == null or image_envelope != .ordinary or pending_responsive_count != 0 or
+            pending_literal_png_index != null or http_html_bytes or saw_scroll or sticky_scroll_snapshot or
+            parser_live_dom or react_archive_desktop_1024 or linked_container_first_frame)
+            return error.UnprovedBackgroundCaptureScope;
+        try explicit.checkDisjoint(image_routes[0..image_route_count], document_path orelse transport.fixture_path, capture_routes[0..capture_route_count]);
+    }
     if (image_envelope == .react_terminal_v1 and (stock_fonts == null or stock_profile != .react or image_digest == null or
         image_route_count != paint.OfflineImageCapture.exact_react_terminal_route_count))
         return error.UnprovedBackgroundCaptureScope;
@@ -758,7 +780,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
             .archive_class_reference = if (stock_fonts != null and (stock_profile == .tailwind or stock_profile == .vercel)) htmlReference else null,
         };
-        if (responsive_stage != null or responsive_batch != null) {
+        if (responsive_stage != null or responsive_batch != null or opaque_intent != null) {
             var buf: [8192]u8 = undefined;
             var stream = std.Io.File.stdout().writerStreaming(init.io, &buf);
             const input: pending_replay.Input = .{
@@ -772,6 +794,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 .fonts = if (fonts) |*set| set else null,
                 .output = &stream.interface,
             };
+            if (opaque_intent) |explicit| return pending_opaque.run(input, explicit);
             if (responsive_batch != null) return @import("pending_responsive_batch.zig").run(input);
             return pending_replay.run(input);
         }
