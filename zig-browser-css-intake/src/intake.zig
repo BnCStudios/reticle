@@ -11222,6 +11222,20 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
             } else {
                 const node_attrs = indexes[i].attrs;
                 const element = indexes[i].element.?;
+                // The real HTML Hidden state never creates a CSS box.
+                // Keep selector/DOM rows and values unchanged; this static
+                // render decision is not form submission or mutation state.
+                if (dom.eq(tag, "input") and fixed_stock_interaction and standards_body and
+                    prefs.initial_focus == .fresh_scripts_off and !prefs.recovered_static_html and
+                    !prefs.recovered_static_xhtml and !prefs.recovered_parser_live_dom and
+                    !prefs.navigation_links and prefs.owned_keyboard_focus == null and
+                    prefs.programmatic_document == null and container_stage == null and
+                    @import("hidden_input_render_state.zig").owns(&node_attrs, element.html_type_values == .folded and !element.xml_names))
+                {
+                    state.hidden = true;
+                    states[i] = state;
+                    continue;
+                }
                 // Used display:none removes the flex item and its paint,
                 // never its authored selector ancestry or sibling topology.
                 if (flex_item and !grid_item and container_stage == null and standards_body and receipt != null and
