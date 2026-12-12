@@ -188,6 +188,9 @@ pub fn build(b: *std.Build) void {
         const compare_conditional_scroll = b.addSystemCommand(&.{ "python3", "-B", "tests/conditional_scroll_journey.py", "--chromium", chromium, "--font", font_regular, "--native" });
         compare_conditional_scroll.addArtifactArg(cli);
         b.step("test-conditional-scroll-journey", "Compare conditional stylesheet reload through history, resize and restored action geometry").dependOn(&compare_conditional_scroll.step);
+        const classic_routes = b.addSystemCommand(&.{ "python3", "-B", "../zig-browser-compliance-v5/standards/integrated-v33/owned_classic_routes.py", "--chromium", chromium, "--font", font_regular, "--native" });
+        classic_routes.addArtifactArg(cli);
+        b.step("test-owned-classic-routes", "Compare exact authorized classic scripts per document and retained journey actions").dependOn(&classic_routes.step);
     }
     const point_tests = b.addTest(.{
         .root_module = b.createModule(.{

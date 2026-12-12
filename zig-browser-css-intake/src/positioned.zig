@@ -30,6 +30,64 @@ pub const RootStaticInline = struct {
     }
 };
 
+/// Exact local passive fractional absolute origin. CSS px64 placement
+/// is not the stock one-pixel physical projection used when painting.
+pub const RootFractionalOpaque = struct {
+    source: u32,
+    body_owner: RootBody,
+    x_64: u32,
+    y_64: u32,
+    width: u32,
+    height: u32,
+
+    pub fn bind(source: u32, owner: RootBody, left: ?cascade.Offset, top: ?cascade.Offset, width: u32, height: u32) ?RootFractionalOpaque {
+        const x = stockPositiveLength64(left) orelse return null;
+        const y = stockPositiveLength64(top) orelse return null;
+        const unit = layout.subpixels_per_px;
+        if (source == 0 or (owner == .explicit and (owner.explicit == 0 or owner.explicit >= source)) or
+            width == 0 or width > layout.max_viewport_axis or height == 0 or height > layout.max_viewport_axis or
+            (x % unit == 0 and y % unit == 0)) return null;
+        return .{ .source = source, .body_owner = owner, .x_64 = x, .y_64 = y, .width = width, .height = height };
+    }
+
+    /// Used after existing detached absolute layout. This only replaces the
+    /// placement phase; it neither estimates box dimensions nor adds a new
+    /// containing block or root scroll range.
+    pub fn place(self: RootFractionalOpaque, current_body: RootBody, original: *layout.Box, opt: layout.Options) Error!void {
+        const unit = layout.subpixels_per_px;
+        if (!std.meta.eql(current_body, self.body_owner) or original.id != self.source or
+            original.actionable or original.line_count != 0 or original.continuations != null or original.horizontal != null or
+            original.precise != null or original.rect.x != 0 or original.rect.y != 0 or
+            original.rect.width != self.width or original.rect.height != self.height or
+            @as(u64, self.x_64) + @as(u64, self.width) * unit > @as(u64, opt.width) * unit or
+            @as(u64, self.y_64) + @as(u64, self.height) * unit > @as(u64, layout.max_document_height) * unit)
+            return error.UnsupportedFractionalPosition;
+        const v: layout.VerticalGeometry = .{ .y_64 = self.y_64, .height_64 = self.height * unit };
+        const h: layout.HorizontalGeometry = .{ .x_px64 = self.x_64, .width_px64 = self.width * unit, .content_px64 = self.width * unit };
+        original.rect = h.project(v);
+        original.horizontal = if (self.x_64 % unit == 0) null else h;
+        original.precise = v.optional();
+        const shown = layout.clipVertical(original.rect, original.precise, opt.height, opt.scroll_y);
+        original.visible = if (shown) |part| part.rect else null;
+        original.visible_precise = if (shown) |part| part.precise else null;
+    }
+
+    const Error = error{UnsupportedFractionalPosition};
+};
+
+fn stockPositiveLength64(a: ?cascade.Offset) ?u32 {
+    const value = a orelse return null;
+    const px: f64 = switch (value) {
+        .px => |v| @floatFromInt(v),
+        .length_percentage => |length| if (length.percent == 0) length.px else return null,
+        else => return null,
+    };
+    if (!std.math.isFinite(px) or px < 0 or px > layout.max_viewport_axis) return null;
+    // CSSOM keeps this used-layout tick (e.g. 239.17 -> 239.15625);
+    // paint-device nearest rounding is performed after the exact origin.
+    return @intFromFloat(@floor(px * layout.subpixels_per_px));
+}
+
 pub const Placement = struct {
     position: cascade.Position = .static,
     top: ?cascade.Offset = null,
@@ -47,6 +105,7 @@ pub const Placement = struct {
     /// The body layout resolves the vertical offset before adding margin.
     inline_static_block_start: bool = false,
     root_static_inline: ?RootStaticInline = null,
+    root_fractional_opaque: ?RootFractionalOpaque = null,
     sticky_port: enum { visible, hidden, clip, unproved } = .visible,
     margin: [4]?cascade.MarginLength = @splat(null),
     auto_top: bool = false,
@@ -440,4 +499,34 @@ test "source-attested root inline anchor uses the resolved body content edge and
     var overflow = fixture;
     overflow.width = 297;
     try std.testing.expectError(error.UnsupportedPositionStaticInset, overflow.atBodyContentStart(12, .{ .explicit = 6 }, body, pad, 190, 320));
+}
+
+test "direct-body passive absolute stores exact CSS px64 and only snaps projected paint" {
+    const owner: RootBody = .{ .explicit = 2 };
+    const proof = RootFractionalOpaque.bind(5, owner, .{ .length_percentage = .{ .px = 239.17, .percent = 0 } }, .{ .length_percentage = .{ .px = 52.5, .percent = 0 } }, 5, 8).?;
+    const unit = layout.subpixels_per_px;
+    try std.testing.expectEqual(@as(u32, 239 * unit + 10), proof.x_64);
+    try std.testing.expectEqual(@as(u32, 52 * unit + 32), proof.y_64);
+    var natural: layout.Box = .{
+        .id = 5,
+        .rect = .{ .x = 0, .y = 0, .width = 5, .height = 8 },
+        .visible = null,
+        .first_line = 0,
+        .line_count = 0,
+        .actionable = false,
+    };
+    const options: layout.Options = .{ .width = 320, .height = 48, .scroll_y = 46 };
+    const untouched = natural;
+    try std.testing.expectError(error.UnsupportedFractionalPosition, proof.place(.implied_standards, &natural, options));
+    try std.testing.expectEqualDeep(untouched, natural);
+    try proof.place(owner, &natural, options);
+    try std.testing.expectEqual(@as(u32, 239 * unit + 10), natural.horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 52 * unit + 32), natural.precise.?.y_64);
+    try std.testing.expectEqual(@as(u32, 6 * unit + 32), natural.visible_precise.?.y_64);
+    try std.testing.expectEqual(layout.Rect{ .x = 239, .y = 53, .width = 5, .height = 8 }, natural.precise.?.snapRect(natural.rect.x, natural.rect.width));
+
+    try std.testing.expect(RootFractionalOpaque.bind(5, owner, .{ .length_percentage = .{ .px = -0.5, .percent = 0 } }, .{ .px = 5 }, 5, 8) == null);
+    try std.testing.expect(RootFractionalOpaque.bind(5, owner, .{ .length_percentage = .{ .px = 2.5, .percent = 0.5 } }, .{ .px = 5 }, 5, 8) == null);
+    try std.testing.expect(RootFractionalOpaque.bind(5, owner, .{ .px = 2 }, .{ .px = 5 }, 5, 8) == null);
+    try std.testing.expect(RootFractionalOpaque.bind(5, owner, .{ .auto = {} }, .{ .px = 5 }, 5, 8) == null);
 }

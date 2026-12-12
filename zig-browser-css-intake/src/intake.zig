@@ -422,6 +422,9 @@ pub const StyledBox = struct {
     outline: ?OutlinePaint = null,
     hidden_box_paint: bool = false,
     snap_rectangular_css_paint: bool = false,
+    /// Paint authority for a passive fractional opaque box. Its logical
+    /// geometry stays in the normal layout result and is never snapped.
+    stock_fractional_opaque_rect: bool = false,
     paint_sticky_inset_band: bool = false,
     inline_svg_line: ?InlineSvgLine = null,
     border_color: ?cascade.Color = null,
@@ -2632,6 +2635,92 @@ fn bindRootStaticInline(doc: dom.Document, body: ?usize, owner: positioned.RootB
     };
 }
 
+/// Source-owned direct root Flex group. A computed flex display on an
+/// empty child is retained; its inner formatting context contributes no ink.
+fn bindStockPassiveFlexDistribution(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []const layout.Block, owner: usize) bool {
+    const parent = plans[owner];
+    const host = blocks[owner];
+    const row = host.flex_row orelse return false;
+    if (parent.id == 0 or parent.id > doc.nodes.len or parent.id != host.id or
+        !isDirectBodyChild(doc, parent.id - 1, body) or !normalBlockTag(doc.nodes[parent.id - 1].value) or
+        parent.generated or parent.anonymous_body or parent.block or parent.navigation_href != null or parent.positioned_parent != null or
+        host.kind != .text or host.text.len != 0 or host.flow_parent != null or host.flex_item or host.grid_item != null or
+        host.fractional_width != null or host.relative_width != null or host.relative_height != null or host.rtl_containing or
+        host.flex_overflow != .visible or !rowStyleBase(parent.style) or !ordinaryGridHolderPaint(parent.style) or
+        parent.style.display != .flex or (parent.style.position orelse .static) != .static or
+        (parent.style.mix_blend_mode orelse .normal) != .normal or hasBackgroundImage(parent.style) or
+        (row.direction != .row and row.direction != .column) or row.wrap_reverse or
+        (row.alignment != .start and row.alignment != .stretch) or row.justify == .center or
+        (if (row.direction == .column) host.content_height == null else host.content_width == null))
+        return false;
+
+    var expected = owner + 1;
+    for (doc.nodes[parent.id..], parent.id..) |node, index| {
+        if (!isDescendant(doc, index, parent.id - 1)) break;
+        if (node.parent != @as(u16, @intCast(parent.id - 1))) {
+            if (node.kind != .text or dom.trim(node.value).len != 0) return false;
+            continue;
+        }
+        if (node.kind == .text and dom.trim(node.value).len == 0) continue;
+        if (node.kind != .element or !normalBlockTag(node.value) or expected >= plans.len or
+            expected - owner > layout.GapRuleGeometry.max_slots) return false;
+        const plan = plans[expected];
+        const child = blocks[expected];
+        const size = child.flex_sizing orelse layout.FlexSizing{};
+        if (plan.id != index + 1 or child.id != plan.id or child.admitted_flex_owner != owner or !child.flex_item or
+            plan.generated or plan.block or plan.navigation_href != null or plan.positioned_parent != null or
+            plan.svg_picture != null or plan.replaced_block_size != null or plan.inline_svg_line != null or
+            child.kind != .text or child.text.len != 0 or child.flow_parent != null or child.flex_row != null or
+            child.grid_item != null or child.columns != null or child.rtl_containing or child.flex_overflow != .visible or
+            child.content_width == null or child.content_width.? == 0 or child.content_height == null or child.content_height.? == 0 or
+            child.relative_width != null or child.relative_height != null or child.fractional_width != null or
+            child.min_width != null or child.max_width != null or child.min_height != null or child.max_height != null or
+            child.aspect_ratio != null or child.stretch.any() or !zeroRowMargins(plan.style) or !layoutAutoMarginsEmpty(child) or
+            size.order != 0 or size.grow != 0 or size.basis != .auto or (size.alignment_override != null and
+            size.alignment_override.? != .start and size.alignment_override.? != .stretch) or
+            (plan.style.position orelse .static) != .static or !rowStyleBase(plan.style) or !ordinaryGridHolderPaint(plan.style) or
+            hasPhysicalBorder(plan.style) or !zeroIntrinsicPadding(plan.style) or hasBackgroundImage(plan.style) or
+            plan.style.border_image_source != null or plan.style.outline_style != null or
+            (plan.style.background_clip orelse .border_box) != .border_box or
+            (plan.style.mix_blend_mode orelse .normal) != .normal or plan.style.animation_effect == .possible or
+            plan.style.background_color == null or plan.style.background_color.?.a != 255)
+            return false;
+        expected += 1;
+    }
+    if (expected > owner + 1) {
+        return expected == plans.len or blocks[expected].admitted_flex_owner != owner;
+    } else {
+        return false;
+    }
+}
+
+fn bindRootFractionalOpaque(doc: dom.Document, body: ?usize, owner: positioned.RootBody, plan: *const Plan, block: *const layout.Block, place: *const positioned.Placement) ?positioned.RootFractionalOpaque {
+    if (plan.id == 0 or plan.id > doc.nodes.len or block.id != plan.id or !isDirectBodyChild(doc, plan.id - 1, body) or
+        doc.nodes[plan.id - 1].kind != .element or !normalBlockTag(doc.nodes[plan.id - 1].value) or
+        !ordinaryClearanceMarginLeaf(plan.*) or !rowStyleBase(plan.style) or !ordinaryGridHolderPaint(plan.style) or
+        plan.block or plan.svg_picture != null or plan.replaced_block_size != null or plan.inline_svg_line != null or
+        plan.grid_item != null or plan.flow_parent != null or place.parent != null or place.static_position_parent != null or
+        place.root_static_inline != null or place.inline_static_block_start or place.owned_auto_port != null or
+        place.position != .absolute or place.level != null or !isAutoPositionInset(place.right) or !isAutoPositionInset(place.bottom) or
+        !zeroRowMargins(plan.style) or !layoutAutoMarginsEmpty(block.*) or block.text.len != 0 or block.rtl_containing or
+        block.kind != .text or block.relative_width != null or block.relative_height != null or block.fractional_width != null or
+        block.aspect_ratio != null or block.min_width != null or block.max_width != null or block.min_height != null or
+        block.max_height != null or block.stretch.any() or block.flex_overflow != .visible or
+        plan.style.display != null and plan.style.display != .block or hasPhysicalBorder(plan.style) or
+        !zeroIntrinsicPadding(plan.style) or plan.style.outline_style != null or plan.style.border_image_source != null or
+        hasBackgroundImage(plan.style) or (plan.style.background_clip orelse .border_box) != .border_box or
+        (plan.style.mix_blend_mode orelse .normal) != .normal or plan.style.background_color == null or
+        plan.style.background_color.?.a != 255 or plan.style.animation_effect == .possible)
+        return null;
+    // A retained element descendant could create competing ink, an action,
+    // or an independently formatted containing block despite a blank label.
+    for (doc.nodes[plan.id..], plan.id..) |child, next| {
+        if (!isDescendant(doc, next, plan.id - 1)) break;
+        if (child.kind != .text or dom.trim(child.value).len != 0) return null;
+    }
+    return positioned.RootFractionalOpaque.bind(plan.id, owner, place.left, place.top, block.content_width orelse return null, block.content_height orelse return null);
+}
+
 fn layoutAutoMarginsEmpty(block: layout.Block) bool {
     return std.meta.eql(block.auto_margin, layout.AutoMargins{});
 }
@@ -3962,9 +4051,16 @@ const BodyFlow = struct {
                         return error.UnsupportedPositionContainingBlock;
                     containing = .{ .x = rect.x + border.left, .y = rect.y + border.top, .width = rect.width - border.left - border.right, .height = exact_height - border.top - border.bottom };
                 }
-                var l = try positioned.used(placement.left, containing.width);
+                const fractional_opaque = placement.root_fractional_opaque;
+                if (fractional_opaque != null and (fixed or placement.parent != null or !self.viewport_overflow_visible or
+                    block.flow_parent != null or precise_padding_y != null or !isAutoPositionInset(placement.right) or
+                    !isAutoPositionInset(placement.bottom))) return error.UnsupportedFractionalPosition;
+                // Detached sizing can consume whole-pixel hypotheses here
+                // because both fixed sizes and zero margins are proven.
+                // The precise source start is applied after that sizing.
+                var l: ?i64 = if (fractional_opaque) |value| value.x_64 / unit else try positioned.used(placement.left, containing.width);
                 const r = try positioned.used(placement.right, containing.width);
-                var t = try positioned.used(placement.top, containing.height);
+                var t: ?i64 = if (fractional_opaque) |value| value.y_64 / unit else try positioned.used(placement.top, containing.height);
                 const b = try positioned.used(placement.bottom, containing.height);
                 const margin = try placement.absoluteMargins(containing.width);
                 if (placement.inline_static_block_start) {
@@ -4061,7 +4157,11 @@ const BodyFlow = struct {
                 // these from the rounded/shifted box in a paint stage.
                 const detached_svg_rect = box.rect;
                 const have_integral_svg = box.horizontal == null and box.precise == null and box.continuations == null;
-                if (precise_padding_y) |py| {
+                if (fractional_opaque) |exact| {
+                    if (!std.meta.eql(margin, layout.Margins{}) or x != exact.x_64 / unit or y != exact.y_64 / unit)
+                        return error.UnsupportedFractionalPosition;
+                    try exact.place(self.static_inline_body_owner orelse return error.UnsupportedFractionalPosition, &box, opt);
+                } else if (precise_padding_y) |py| {
                     if (!have_integral_svg or (l == null and r == null) or (t == null and b == null))
                         return error.UnsupportedPositionContainingBlock;
                     try positioned.shiftOwnedSvgY64(&box, @as(i64, containing.x) + x, @as(i64, py) + y * layout.subpixels_per_px, opt);
@@ -15058,6 +15158,16 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     for (frontier.fixed_painted_controls[0..frontier.fixed_painted_count]) |staged| {
         blocks[staged.owner].measured_compound_row = .{ .width_64 = staged.width_64, .height_64 = staged.height_64 };
     }
+    if (standards_body and receipt != null and !prepared.authenticated_archive and !prefs.recovered_parser_live_dom and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.navigation_links and
+        prefs.reference_runtime == .chromium_158_linux_headless_stock and container_stage == null and
+        options.scroll_y == 0 and frontier.root_viewport_overflow_visible and !unproved_direction)
+    {
+        for (blocks[0..frontier.count], 0..) |*block, owner| {
+            if (block.flex_row == null) continue;
+            block.stock_passive_flex_distribution = bindStockPassiveFlexDistribution(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], owner);
+        }
+    }
     const placements = try allocator.create([layout.max_blocks]positioned.Placement);
     defer allocator.destroy(placements);
     var any_positioned = false;
@@ -15083,8 +15193,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         placement.static_position_parent = plan.static_position_parent;
         placement.owned_auto_port = plan.owned_auto_port;
         placement.inline_static_block_start = plan.inline_static_block_start;
-        if (static_inline_body) |owner|
+        if (static_inline_body) |owner| {
             placement.root_static_inline = bindRootStaticInline(doc, frontier.body_index, owner, plan, block, placement.*);
+            if (prefs.reference_runtime == .chromium_158_linux_headless_stock and !prefs.navigation_links and container_stage == null)
+                placement.root_fractional_opaque = bindRootFractionalOpaque(doc, frontier.body_index, owner, &plan, &block, placement);
+        }
         any_positioned = any_positioned or placement.position != .static;
     }
     var owned_static_stack: [layout.max_blocks]?i64 = @splat(null);
@@ -16615,6 +16728,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .hidden_box_paint = hiddenVisibility(plan.style),
             .paint_sticky_inset_band = sticky_inset_band[i],
             .inline_svg_line = plan.inline_svg_line,
+            .stock_fractional_opaque_rect = placements[i].root_fractional_opaque != null or
+                (if (blocks[i].admitted_flex_owner) |parent|
+                    blocks[parent].stock_passive_flex_distribution and (box.horizontal != null or box.precise != null)
+                else
+                    false),
             .snap_rectangular_css_paint = has_measured_nested_row and !plan.block and !plan.generated and
                 box.continuations == null and resolved_background == null and !hasTranslation(plan.style) and
                 ((plan.style.opacity orelse 1) == 1 or plan.passive_flex_rule) and !plan.style.hasCornerPaint() and plan.style.box_shadow == null and

@@ -1,0 +1,16 @@
+{
+  "prior_native": {
+    "stderr": "       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML",
+    "wire": []
+  },
+  "routes_sha256": {
+    "/docs/app.js": "77794284452c952c472f5297539c8abfadc707d1820694f44e69913e94f83b0e",
+    "/docs/final.css": "82d77a9a26c8cac13ce7c13358f28052bf74e6bb4f783609383ae588c06fccab",
+    "/docs/final.html": "b6d2b5d741dd90ef1a818452c8f019dbe7c0554938fb5ae047f73ff13401b8b1",
+    "/docs/index.html": "9215edfe3486b59ada023333fd9a1253da7a1ba1837a6c6fcbdd7cc80e6fbe0a",
+    "/docs/nested/app.js": "e1e177ba19c661ca7281947c917b81871e90b47451eb625301473053f42fac58",
+    "/docs/nested/step.html": "4fb2a2930c2d79ad17f7e5c3cad592266b396d614ef178a645d1c9c6a1960db4",
+    "/docs/nested/theme.css": "bfaced1879530a9f7d92ede076ba171b62f114d30fbf30aaa2e5d2fbc928c21f",
+    "/docs/start.css": "6e8b74c715afe6af1fa7bddcac3576bc7a8f554c1fe69e35958455c75d20b62a"
+  }
+}

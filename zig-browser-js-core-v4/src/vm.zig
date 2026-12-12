@@ -3934,7 +3934,7 @@ const Parser = struct {
         self.noteArgumentsReference(name);
         const implicit_args = active and !target.base_this and self.implicitArgumentsName(name);
         const binding_idx = if (active and !target.base_this and !implicit_args) self.findBinding(name) else null;
-        var property: ?Property = null;
+        var property: ?AssignmentReference = null;
         if (target.members != 0) {
             const base: Value = if (!active) .undefined else if (target.base_this)
                 (try self.materializeThis()) orelse return error.UnsupportedSyntax
@@ -3950,7 +3950,12 @@ const Parser = struct {
                 collectionIntrinsic(kind.constructor())
             else
                 (try self.intrinsicPrototypeReference(name, target.members)) orelse return error.MissingBinding;
-            property = if (target.calls == 0) try self.memberReference(base, target.members, active) else try self.callingMemberReference(base, target.members, target.calls, active);
+            property = if (target.calls == 0)
+                try self.memberAssignmentReference(base, target.members, active, true)
+            else if (try self.callingMemberReference(base, target.members, target.calls, active)) |resolved|
+                .{ .property = resolved }
+            else
+                null;
         }
         for (0..target.groups) |_| _ = try self.need(.rparen);
         _ = try self.need(target.kind);
@@ -3959,7 +3964,7 @@ const Parser = struct {
         const logical = target.kind == .and_assign or target.kind == .or_assign or target.kind == .nullish_assign;
         // Compound/logical forms perform GetValue before evaluating the RHS.
         const left = if (active and target.kind != .assign) blk: {
-            if (property) |p| break :blk try self.propertyGet(p);
+            if (property) |p| break :blk try self.propertyGet(try p.resolve(self));
             if (implicit_args) break :blk try self.implicitArgumentValue();
             break :blk self.bindingValue(binding_idx) catch |err| {
                 if (logical and err == error.MissingBinding) return self.raiseNative(.ReferenceError);
@@ -3984,7 +3989,7 @@ const Parser = struct {
         if (!exec_rhs) return left;
         const value = if (compoundOperation(target.kind)) |op| try self.bin(op, left, right) else right;
         if (property) |p| {
-            try self.propertySet(p, value);
+            try self.propertySet(try p.resolve(self), value);
         } else if (implicit_args) {
             try self.setImplicitArgumentValue(value);
         } else {
@@ -8821,7 +8826,9 @@ const Parser = struct {
             if (operation == .getPrototypeOf and (isTypedArrayConstructor(ref) or
                 ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != null))
                 return .{ .callable = (try self.callableParent(ref)).? };
-            if (!fullyBackedOrdinaryCallable(ref)) return error.UnsupportedSyntax;
+            const class_reference = isClassCallable(ref) and
+                (operation == .get or operation == .set or operation == .has);
+            if (!fullyBackedOrdinaryCallable(ref) and !class_reference) return error.UnsupportedSyntax;
         }
         const owner = try self.ordinaryDescriptorTarget(target);
         const second = if (args.len > 1) args[1] else .undefined;
@@ -8845,7 +8852,10 @@ const Parser = struct {
             else => {},
         }
         const key = try self.propertyKey(second);
-        const p: Property = .{ .object = owner, .key = key, .callable_receiver = callable };
+        const p: Property = if (callable != null and isClassCallable(callable.?))
+            try self.classPropertyReference(callable.?, key)
+        else
+            .{ .object = owner, .key = key, .callable_receiver = callable };
         const third = if (args.len > 2) args[2] else .undefined;
         return switch (operation) {
             .has => .{ .boolean = if (callable) |ref| (try self.callableSetDescriptor(ref, key)) != null else try self.propertyHas(p, false) },
@@ -8900,7 +8910,7 @@ const Parser = struct {
 
         if (try self.inheritedInvalidTypedIndex(p)) return true;
         if (receiver != .object and receiver != .callable) return false;
-        if (receiver == .callable and !fullyBackedOrdinaryCallable(receiver.callable))
+        if (receiver == .callable and !fullyBackedOrdinaryCallable(receiver.callable) and !isClassCallable(receiver.callable))
             return error.UnsupportedSyntax;
         const identity = try self.ordinaryDescriptorTarget(receiver);
         if (try self.boxedStringOwn(identity, p.key)) return false;
@@ -9831,6 +9841,28 @@ const Parser = struct {
         }
     }
 
+    const AssignmentReference = union(enum) {
+        property: Property,
+        class_computed: struct { receiver: CallableRef, name_value: Value },
+
+        fn resolve(self: AssignmentReference, parser: *Parser) Error!Property {
+            return switch (self) {
+                .property => |p| p,
+                // Pinned Chromium coerces at the actual Get/Put, not during
+                // evaluation of the LHS. An observable object key is
+                // re-coerced on Put after an earlier Get (binary/logical).
+                .class_computed => |raw| parser.classPropertyReference(raw.receiver, try parser.propertyKey(raw.name_value)),
+            };
+        }
+    };
+
+    fn computedClassAssignmentReference(self: *Parser, receiver: CallableRef) Error!AssignmentReference {
+        _ = try self.need(.lbracket);
+        const name_value = try self.sequenceExpression(true);
+        _ = try self.need(.rbracket);
+        return .{ .class_computed = .{ .receiver = receiver, .name_value = name_value } };
+    }
+
     fn callingMemberReference(self: *Parser, base: Value, parts: usize, calls: usize, active: bool) Error!?Property {
         var current = base;
         var this_arg: Value = .undefined;
@@ -9857,12 +9889,34 @@ const Parser = struct {
         return null;
     }
 
+    fn classPropertyReference(self: *Parser, ref: CallableRef, key: heap.Key) Error!Property {
+        // Keep the exact callable receiver separate from the heap descriptor
+        // owner. A class may inherit a static setter, but writes and the
+        // setter's this still refer to the original subclass.
+        const own = (try self.classRecord(ref)).properties;
+        return .{ .object = own, .key = key, .callable_receiver = ref };
+    }
+
     fn memberReference(self: *Parser, base: Value, count: usize, active: bool) Error!?Property {
+        const ref = (try self.memberAssignmentReference(base, count, active, false)) orelse return null;
+        return try ref.resolve(self);
+    }
+
+    fn memberAssignmentReference(self: *Parser, base: Value, count: usize, active: bool, defer_class_key: bool) Error!?AssignmentReference {
         var receiver = base;
         for (0..count) |i| {
             try self.charge(active);
+            const final = i + 1 == count;
+            if (active and final and defer_class_key and receiver == .callable and isClassCallable(receiver.callable) and self.tok.kind == .lbracket)
+                return try self.computedClassAssignmentReference(receiver.callable);
             const key = try self.nextPropertyKey(active);
             if (!active) continue;
+            if (receiver == .callable and isClassCallable(receiver.callable)) {
+                const property = try self.classPropertyReference(receiver.callable, key);
+                if (final) return .{ .property = property };
+                receiver = try self.propertyGet(property);
+                continue;
+            }
             const owner = if (receiver == .object) receiver.object else if (receiver == .callable)
                 (try self.reflectFunctionProperties(receiver.callable)) orelse return error.UnsupportedSyntax
             else if (receiver == .symbol)
@@ -9882,7 +9936,7 @@ const Parser = struct {
             if (receiver == .callable and !managed) {
                 if (try self.locateProperty(property, false)) |found| if (found.accessor) return error.UnsupportedSyntax;
             }
-            if (i + 1 == count) return property;
+            if (final) return .{ .property = property };
             receiver = try self.propertyGet(property);
         }
         return null;

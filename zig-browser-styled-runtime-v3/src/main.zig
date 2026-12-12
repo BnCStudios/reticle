@@ -304,8 +304,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             revalidate_local = true;
             i += 1;
         } else if (i + 4 < args.len and (std.mem.eql(u8, args[i], "--owned-inline-route") or std.mem.eql(u8, args[i], "--owned-static-route"))) {
-            try owned_routes.add(std.mem.eql(u8, args[i], "--owned-inline-route"), args[i + 1 .. i + 5]);
+            try owned_routes.add(if (std.mem.eql(u8, args[i], "--owned-inline-route")) .inline_classic else .passive, args[i + 1 .. i + 5]);
             i += 5;
+        } else if (i + 7 < args.len and std.mem.eql(u8, args[i], "--owned-classic-route")) {
+            try owned_routes.addExternal(args[i + 1 .. i + 8]);
+            i += 8;
         } else if (std.mem.eql(u8, args[i], "--owned-keyboard") and !owned_routes.keyboard_profile) {
             owned_routes.keyboard_profile = true;
             i += 1;

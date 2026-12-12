@@ -21,6 +21,9 @@ pub const Settings = struct {
     align_content: ContentAlign = .stretch,
     allow_visible_main_overflow: bool = false,
     allow_distributed_visible_main_overflow: bool = false,
+    /// Use the stock browser's positive distributed used-value ticks
+    /// only for a previously owned passive fixed-size group.
+    stock_passive_distribution: bool = false,
     align_items: legacy.Align = .stretch,
 };
 
@@ -144,6 +147,14 @@ fn offset(alignment_override: ContentAlign, free: u32, n: usize, i: usize) f64 {
     };
 }
 
+fn isDistributed(value: ContentAlign) bool {
+    return value == .space_between or value == .space_around or value == .space_evenly;
+}
+
+fn fixedStart(n: f64, stock_distributed: bool) Error!u32 {
+    return fixed(if (stock_distributed) @floor(n) else n);
+}
+
 pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Result {
     return placeMeasured(items, settings, output, {}, existingCross);
 }
@@ -230,12 +241,13 @@ pub fn placeMeasuredObserved(items: []const Item, settings: Settings, output: []
     for (lines[0..used_lines], 0..) |line, l| {
         const extra = if (cross_stretch) 0 else offset(settings.align_content, free_cross, used_lines, l);
         const cross_line = @as(f64, @floatFromInt(line.cross)) + each_cross;
+        const stock_cross = settings.stock_passive_distribution and !cross_stretch and isDistributed(settings.align_content);
         if (observation != null) {
             if (settings.reverse or settings.cross_reverse) return error.InvalidFlex;
             for (ordered[line.lo..line.hi], line.lo..) |index, expected| if (index != expected) return error.InvalidFlex;
             observed.append(line.lo, line.hi, .{
-                .start_64 = try fixed(origin + extra),
-                .size_64 = try fixed(origin + extra + cross_line) - try fixed(origin + extra),
+                .start_64 = try fixedStart(origin + extra, stock_cross),
+                .size_64 = try fixedStart(origin + extra + cross_line, stock_cross) - try fixedStart(origin + extra, stock_cross),
             }) catch return error.FlexLimit;
         }
         const free = main -| line.main;
@@ -266,8 +278,8 @@ pub fn placeMeasuredObserved(items: []const Item, settings: Settings, output: []
                 .baseline => @as(f64, @floatFromInt(line.baseline - item.cross_before - item.first_baseline.?)),
             };
             staged[index] = .{
-                .main = try fixed(if (settings.reverse) @as(f64, @floatFromInt(main - main_i)) - main_offset else main_offset),
-                .cross = try fixed(if (settings.cross_reverse) @as(f64, @floatFromInt(cross)) - cross_offset - size_cross else cross_offset),
+                .main = try fixedStart(if (settings.reverse) @as(f64, @floatFromInt(main - main_i)) - main_offset else main_offset, settings.stock_passive_distribution and !settings.reverse and isDistributed(settings.justify)),
+                .cross = try fixedStart(if (settings.cross_reverse) @as(f64, @floatFromInt(cross)) - cross_offset - size_cross else cross_offset, stock_cross and !settings.cross_reverse),
                 .main_size = main_i,
                 .cross_size = try fixed(size_cross),
             };

@@ -737,6 +737,9 @@ pub const Block = struct {
     flex_item: bool = false,
     /// Explicit DOM-certified immediate group for a nested flex root.
     admitted_flex_owner: ?usize = null,
+    /// Intake proved a direct root Flex group of definite passive opaque leaves.
+    /// Only its layout may use the stock distributed coordinate phase.
+    stock_passive_flex_distribution: bool = false,
     /// Both computed axes are auto; success requires no actual overflow.
     fit_auto_scroll: bool = false,
     /// Computed axis selected by the owning flex container. Mixed
@@ -2789,7 +2792,11 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
     const model = prepared[container].model;
     const cross_size_64 = if (model.content_height) |height| height * subpixels_per_px else null;
     var rule_lines: GapRuleGeometry.FlexLines = .{};
-    const content_height_64 = try flex_rows.placeObserved(items[0 .. end - start], model.content_width, cross_size_64, row, slots[0 .. end - start], if (blocks[container].gap_rule_stage != null) &rule_lines else null);
+    const content_height_64 = flex_rows.placeObserved(items[0 .. end - start], model.content_width, cross_size_64, row, slots[0 .. end - start], if (blocks[container].gap_rule_stage != null) &rule_lines else null) catch |err| {
+        if (err == error.UnsupportedFractionalFlexGap and blocks[container].stock_passive_flex_distribution)
+            return finishAdvancedFlex(container, end, blocks, prepared, opt, false);
+        return err;
+    };
     if (blocks[container].gap_rule_stage) |stage| {
         try admitFlexRuleSlots(blocks[container], blocks[start..end], row, true);
         var tracks: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
@@ -2919,6 +2926,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     const start = container + 1;
     const row = blocks[container].flex_row.?;
     const container_model = prepared[container].model;
+    const stock_distribution = blocks[container].stock_passive_flex_distribution and !fractional;
     const vertical = row.direction == .column or row.direction == .column_reverse;
     const reverse = row.direction == .row_reverse or row.direction == .column_reverse;
     const main_size = if (vertical) container_model.content_height else container_model.content_width;
@@ -3151,6 +3159,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .align_items = row.alignment,
         .allow_visible_main_overflow = visible_ratio_overhang,
         .allow_distributed_visible_main_overflow = visible_distributed_overhang,
+        .stock_passive_distribution = stock_distribution,
     }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt, .vertical = vertical, .alignment = row.alignment, .definite_stretch_cross = if (row.wrap) null else cross_size }, FlexCrossMeasurement.used, if (blocks[container].gap_rule_stage != null) &rule_lines else null);
     if (blocks[container].gap_rule_stage) |stage| {
         try admitFlexRuleSlots(blocks[container], blocks[start..end], row, !fractional and !reverse);
@@ -3181,14 +3190,26 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
                 return error.UnsupportedFlexOverflow;
         }
         const fractional_box = x_64 % subpixels_per_px != 0 or width_64 % subpixels_per_px != 0;
-        if (block.owned_paired_cta_row == null and block.owned_column_flex_text == null and !fractional and !exact_column_cross and fractional_box and (!precise_items or block.kind != .text or
+        if (stock_distribution) {
+            // The paint contract is definite, not a general fractional
+            // resizing or overflow owner. Validate the solved sizes and
+            // that the opaque child stays inside the flow's real aperture.
+            const h_64 = if (vertical) slot.main_size else slot.cross_size;
+            const y_64 = if (vertical) slot.main else slot.cross;
+            const cross_bound = if (vertical) planned.main else planned.cross;
+            if (width_64 != (block.content_width orelse return error.UnsupportedFractionalFlexGap) * subpixels_per_px or
+                h_64 != (block.content_height orelse return error.UnsupportedFractionalFlexGap) * subpixels_per_px or
+                @as(u64, x_64) + width_64 > container_model.exactWidth() or @as(u64, y_64) + h_64 > cross_bound)
+                return error.UnsupportedFractionalFlexGap;
+        }
+        if (block.owned_paired_cta_row == null and block.owned_column_flex_text == null and !fractional and !exact_column_cross and !stock_distribution and fractional_box and (!precise_items or block.kind != .text or
             (block.text.len != 0 and width_64 % subpixels_per_px != 0 and !block.flex_precise_text)))
             return error.UnsupportedFractionalFlexGap;
         const inset = item.model.content_inset.horizontal() * subpixels_per_px;
         if (width_64 < inset) return error.InvalidFlex;
         const used_content_64 = width_64 - inset;
         const used_content_width = used_content_64 / subpixels_per_px;
-        if (fractional or block.replaced_column_height_64 != null or ((precise_items or exact_column_cross) and fractional_box)) {
+        if (fractional or block.replaced_column_height_64 != null or ((precise_items or exact_column_cross or stock_distribution) and fractional_box)) {
             item.model.inline_px64 = used_content_64;
             item.inline_offset_px64 = @intCast(x_64 % subpixels_per_px);
         }

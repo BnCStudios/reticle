@@ -11,8 +11,15 @@ const owned_frame = @import("owned_frame.zig");
 const layout = @import("layout");
 
 const Digest = [32]u8;
+
+pub const DocumentScript = union(enum) {
+    passive,
+    inline_classic,
+    owned_external: inline_doc.Classic,
+};
+
 const Entry = struct {
-    inline_script: bool,
+    script: DocumentScript,
     document: []const u8,
     document_sha: Digest,
     css: []const u8,
@@ -31,13 +38,7 @@ pub const Routes = struct {
 
     pub fn classicScript(self: *Routes, fields: []const []const u8) !void {
         if (self.classic != null or fields.len != 3) return error.InvalidOwnedScriptRoute;
-        const pin: inline_doc.Classic = .{
-            .path = fields[0],
-            .digest = try parseDigest(fields[1]),
-            .size = std.fmt.parseInt(usize, fields[2], 10) catch return error.InvalidOwnedScriptRoute,
-        };
-        try pin.validate();
-        self.classic = pin;
+        self.classic = try parseClassic(fields);
     }
 
     pub fn parentEdge(self: *Routes, fields: []const []const u8) !void {
@@ -45,13 +46,18 @@ pub const Routes = struct {
         self.parent = try ParentEdge.init(fields);
     }
 
-    pub fn add(self: *Routes, inline_script: bool, args: []const []const u8) !void {
-        if (args.len != 4 or self.count == self.entries.len or (inline_script and self.count != 0)) return error.InvalidOwnedJourneyRoster;
+    pub fn addExternal(self: *Routes, args: []const []const u8) !void {
+        if (args.len != 7) return error.InvalidOwnedScriptRoute;
+        try self.add(.{ .owned_external = try parseClassic(args[4..7]) }, args[0..4]);
+    }
+
+    pub fn add(self: *Routes, script: DocumentScript, args: []const []const u8) !void {
+        if (args.len != 4 or self.count == self.entries.len or (script == .inline_classic and self.count != 0)) return error.InvalidOwnedJourneyRoster;
         _ = try journey.Path.absolute(args[0]);
         _ = try journey.Path.absolute(args[2]);
         if (equal(args[0], args[2]) or self.lookup(args[0]) != null) return error.InvalidOwnedJourneyRoster;
         self.entries[self.count] = .{
-            .inline_script = inline_script,
+            .script = script,
             .document = args[0],
             .document_sha = try parseDigest(args[1]),
             .css = args[2],
@@ -65,18 +71,35 @@ pub const Routes = struct {
         if (self.history_restoration == .auto_scroll and !self.scroll_profile)
             return error.UnsupportedOwnedScrollRestoration;
         if (self.count < 2 or !equal(self.entries[0].document, path)) return error.InvalidOwnedJourneyRoster;
+        const entries = self.entries[0..self.count];
+        var has_external = false;
+        for (entries) |entry| {
+            if (entry.script == .owned_external) has_external = true;
+            if (self.scroll_profile and entry.script != .passive) return error.UnsupportedOwnedScrollScope;
+        }
+        if (self.classic != null and (has_external or self.entries[0].script != .inline_classic))
+            return error.InvalidOwnedScriptRoute;
         if (self.scroll_profile) {
-            if (self.entries[0].inline_script or self.parent != null or self.classic != null or self.click_events)
+            if (self.parent != null or self.classic != null or self.click_events)
                 return error.UnsupportedOwnedScrollScope;
-        } else if (!self.entries[0].inline_script) return error.InvalidOwnedJourneyRoster;
+        } else if (self.entries[0].script == .passive and !has_external) return error.InvalidOwnedJourneyRoster;
         if (self.parent) |edge| {
             const source = self.lookup(edge.source) orelse return error.InvalidOwnedParentEdge;
-            if (source.inline_script or self.lookup(edge.target) == null) return error.InvalidOwnedParentEdge;
+            if (source.script != .passive or self.lookup(edge.target) == null) return error.InvalidOwnedParentEdge;
         }
-        for (self.entries[0..self.count]) |entry| {
+        for (entries, 0..) |entry, index| {
             if (self.lookup(entry.css) != null) return error.InvalidOwnedJourneyRoster;
-            if (self.classic) |pin| {
-                if (equal(entry.document, pin.path) or equal(entry.css, pin.path)) return error.InvalidOwnedScriptRoute;
+            if (self.scriptFor(entry)) |pin| {
+                for (entries) |other| {
+                    if (equal(other.document, pin.path) or equal(other.css, pin.path))
+                        return error.InvalidOwnedScriptRoute;
+                }
+                for (entries[0..index]) |other| {
+                    const earlier = self.scriptFor(other) orelse continue;
+                    if (equal(earlier.path, pin.path) and
+                        (earlier.size != pin.size or !equal(&earlier.digest, &pin.digest)))
+                        return error.InvalidOwnedScriptRoute;
+                }
             }
         }
     }
@@ -87,8 +110,16 @@ pub const Routes = struct {
     pub fn allowsConditionalStyles(self: *const Routes) bool {
         if (self.count < 2 or !self.scroll_profile or self.keyboard_profile or
             self.parent != null or self.classic != null or self.click_events) return false;
-        for (self.entries[0..self.count]) |entry| if (entry.inline_script) return false;
+        for (self.entries[0..self.count]) |entry| if (entry.script != .passive) return false;
         return true;
+    }
+
+    fn scriptFor(self: Routes, entry: Entry) ?inline_doc.Classic {
+        return switch (entry.script) {
+            .passive => null,
+            .inline_classic => self.classic,
+            .owned_external => |pin| pin,
+        };
     }
 
     fn lookup(self: Routes, path: []const u8) ?Entry {
@@ -167,12 +198,12 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
     var effective = prefs;
     const parent = if (routes.parent) |edge| (if (equal(path, edge.source)) edge else null) else null;
     if (parent) |edge| {
-        if (entry.inline_script) return error.InvalidOwnedParentEdge;
+        if (entry.script != .passive) return error.InvalidOwnedParentEdge;
         effective.owned_parent_href = .{ .document_sha256 = entry.document_sha, .raw = edge.href };
     }
     const policy: owned_frame.Policy = .{ .options = options, .prefs = effective, .fonts = fonts, .sheet_path = entry.css };
 
-    if (entry.inline_script) {
+    if (entry.script != .passive) {
         const value = try a.create(Owner);
         var loader = ScriptLoader{ .io = io };
         const page = inline_doc.Document.create(a, .{
@@ -182,7 +213,7 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
             .stylesheet_path = entry.css,
             .stylesheet = entry.css_sha,
             .click_events = routes.click_events,
-            .external = if (routes.classic) |pin| .{ .pin = pin, .ctx = &loader, .load = ScriptLoader.load } else null,
+            .external = if (routes.scriptFor(entry)) |pin| .{ .pin = pin, .ctx = &loader, .load = ScriptLoader.load } else null,
         }, .{ .port = port, .path = path, .document = response.body, .stylesheet_path = entry.css, .stylesheet = css }) catch |err| {
             a.destroy(value);
             return err;
@@ -209,6 +240,16 @@ fn digest(input: []const u8) Digest {
     var out: Digest = undefined;
     std.crypto.hash.sha2.Sha256.hash(input, &out, .{});
     return out;
+}
+
+fn parseClassic(fields: []const []const u8) !inline_doc.Classic {
+    const pin: inline_doc.Classic = .{
+        .path = fields[0],
+        .digest = try parseDigest(fields[1]),
+        .size = std.fmt.parseInt(usize, fields[2], 10) catch return error.InvalidOwnedScriptRoute,
+    };
+    try pin.validate();
+    return pin;
 }
 
 fn parseDigest(raw: []const u8) !Digest {

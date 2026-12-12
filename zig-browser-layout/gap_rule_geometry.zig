@@ -86,16 +86,13 @@ fn snapMainStart(twice: i64, policy: Snap) Error!u32 {
         else
             error.UnsupportedGapDecorationGeometry,
         .chromium_dpr1_opaque_rect => admitted: {
-            // The gap center must be representable in the formatter's
-            // 1/64 CSS-pixel unit before converting to physical paint.
-            // Half layout cells can be rounded differently by Flex and
-            // Grid, so keep that ambiguity out of this paint-only path.
-            if (@mod(twice, 2) != 0) return error.UnsupportedGapDecorationGeometry;
-            const logical = @divExact(twice, 2);
-            // Caller bounds the positive range, leaves the cross edges
-            // unchanged and proves the main physical origin is integral.
-            // Both edges snap together because thickness is integral.
-            const physical = @divFloor(logical + unit / 2, unit) * unit;
+            // A half-layout tick isn't itself representable. Accept it
+            // only if both neighbouring layout ticks snap to the same
+            // physical edge; whichever formatter tie wins cannot matter.
+            const lo = @divFloor(twice, 2);
+            const hi = lo + @mod(twice, 2);
+            const physical = @divFloor(lo + unit / 2, unit) * unit;
+            if (@divFloor(hi + unit / 2, unit) * unit != physical) return error.UnsupportedGapDecorationGeometry;
             break :admitted std.math.cast(u32, physical) orelse error.UnsupportedGapDecorationGeometry;
         },
     };
@@ -249,7 +246,7 @@ test "stock one-pixel device snaps orthogonal bands, not the solved track coordi
     try std.testing.expectEqual(28 * unit, tracks[1].start_64);
 }
 
-test "nearest dpr1 rounds only representable main edges; unsupported second axis cannot replace a prior parcel" {
+test "nearest dpr1 accepts only physically equivalent half ticks; unsupported second axis cannot replace a prior parcel" {
     const size: Size = .{ .inline_64 = 48 * unit, .block_64 = 48 * unit };
     var tracks = [_]Track{ .{ .start_64 = 0, .size_64 = 20 * unit }, .{ .start_64 = 28 * unit, .size_64 = 14 * unit } };
     var stage: Stage = .{ .widths = .{ 5, 5 }, .snap = .chromium_dpr1_opaque_rect };
@@ -263,7 +260,10 @@ test "nearest dpr1 rounds only representable main edges; unsupported second axis
     const prior = stage.batch.?;
     try std.testing.expectEqual(22 * unit, prior.items[0].x_64);
     const known = tracks;
-    tracks[1].start_64 -= 1; // ambiguous half layout tick
+    tracks[1].start_64 -= 1; // Both adjacent ticks snap to 22px.
+    try stage.install(&tracks, &known, size, .{});
+    try std.testing.expectEqualSlices(Rule, prior.rules(), stage.batch.?.rules());
+    tracks[1].start_64 -= 2; // Adjacent ticks now snap to 21px and 22px.
     try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.install(&tracks, &known, size, .{}));
     try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.install(&known, &known, size, .{ .inline_64 = unit / 4 }));
     try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.install(

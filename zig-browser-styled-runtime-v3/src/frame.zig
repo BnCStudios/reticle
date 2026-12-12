@@ -682,6 +682,19 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         if (owned_inset) |material| {
             try addEvent(&events, allocator, instances.count, material);
             decorated = true;
+        } else if (item.stock_fractional_opaque_rect) {
+            const rgb = item.background_color orelse return error.UnsupportedFractionalFlexGap;
+            if (rgb.a != 255 or box.actionable or box.line_count != 0 or item.hidden_box_paint or box.continuations != null or
+                item.border_width != 0 or (item.border_edges != null and !std.meta.eql(item.border_edges.?.widths(), layout.Insets{})) or
+                item.opacity != 1 or item.outline != null or item.control or item.control_group != null or
+                item.background_clip != .border_box or !cascade.PaintRadius.squareAll(item.radii) or
+                item.exterior_shadow != null or item.inset_shadow != null or page.background_svgs[box_index] != null or
+                page.svg_graphics[box_index] != null)
+                return error.UnsupportedFractionalFlexGap;
+            if (box.visible) |paint_slice| {
+                const snapped = if (box.visible_precise) |vertical| vertical.snapRect(paint_slice.x, paint_slice.width) else paint_slice;
+                if (snapped.width != 0 and snapped.height != 0) try instances.pushRect(snapped, colorOf(rgb), box.id);
+            }
         } else if (!item.hidden_box_paint and box.visible != null and (item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or (box.actionable and item.control_group == null)) return error.UnsupportedCornerPaintScope;
             const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y, page.background_svgs[box_index] != null);

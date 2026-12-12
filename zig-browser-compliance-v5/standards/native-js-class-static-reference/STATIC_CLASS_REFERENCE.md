@@ -1,0 +1,9 @@
+# Class static reference behavior
+
+This patch types the actual class callable receiver separately from the backing descriptor storage; inherited setters, class getter-only writes and explicit Reflect.get/set/has therefore follow normal reference behavior without enabling class prototype or integrity mutations. Existing delete syntax removes only the configurable own accessor, not the inherited descriptor.
+
+A bracketed class assignment captures the original receiver and JS value of the property name. The key expression evaluates once. Under pinned Chromium, an observable object key is converted after RHS for simple assignment, or once at Get and again at Put for a taken compound/logical assignment. The skipped branch performs no Put and a throwing RHS for simple assignment does not coerce the property name. Existing tests separately hold member postfix, call-result lvalues, raw Reflect prototype changes and integrity operations.
+
+The worktree reset forced a clean rebuild, so historical executable hashes are kept separately. Wave399 and static VM source bytes, full module hashes, compiler toolchain and flags are pinned in `recovered-provenance.json`. An exact independent replay matched 816 prior raw observations against published matrices, then 12,065 prior originals (23,881 modes) compared byte-identically between the two rebuilt VMs. This is VM standards evidence; the receipt does not claim a new website frame.
+
+Normative references: [Reference Record, GetValue and PutValue](https://tc39.es/ecma262/multipage/ecmascript-data-types-and-values.html#sec-reference-record-specification-type); [property access and key evaluation](https://tc39.es/ecma262/multipage/ecmascript-language-expressions.html#sec-property-accessors); [ordinary Set](https://tc39.es/ecma262/multipage/ordinary-and-exotic-objects-behaviours.html#sec-ordinary-object-internal-methods-and-internal-slots-set-p-v-receiver).

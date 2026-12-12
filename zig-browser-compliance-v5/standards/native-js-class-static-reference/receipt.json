@@ -1,0 +1,55 @@
+{
+  "published_source_base": "bd25759d1e0cb0a6d20916a51b9b6f97ce591ee2",
+  "predecessor_relative_path": "../native-js-iterator-class/receipt.json",
+  "predecessor_sha256": "c7147a93774eee3355b0f51bff2c46c1b746a96ac6492d92ddbdc702378b532c",
+  "base_vm_sha256": "f5d24d9e232858cb32f9f6562766737206c8c36165a44e54ce1ae9e9a442d42c",
+  "candidate_vm_sha256": "2dae549fb3655f18ce6ea3dbe7e4ce21cfe961205be1feaf1b11d424bbc118c3",
+  "published_predecessor_harness_sha256": "8278c905a8d0cec7eba4f7a6e6ec47fce4bae3fd6bc86cef0629f97e7754cfed",
+  "baseline_harness_sha256": "6ea26e6b24655a1044a70bae6f6ac3b678d14d30a6e8be792ad26dbaec8383de",
+  "candidate_harness_sha256": "d45a577cd1d6532c7e4f5cb58f27b0332e5cdd658ce4b73d28f108293c27d499",
+  "baseline_behavioral_bridge_modes": 816,
+  "test262_source_commit": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "chromium_revision": "@03768130ff041b65ae5b9ec12e4f1902756ffb44",
+  "pinned_inventory": {
+    "js_Test262": [
+      12156,
+      53832
+    ]
+  },
+  "original_subset": {
+    "originals": 117,
+    "modes": 234
+  },
+  "retained_originals": 12065,
+  "retained_modes": 23881,
+  "retained_diagnostic_changes": 0,
+  "implemented_behavior": {
+    "originals": 91,
+    "modes": 182
+  },
+  "already_passing_independently_validated": {
+    "originals": 0,
+    "modes": 0
+  },
+  "authored_controls": {
+    "cases": 11,
+    "assertions": 66,
+    "delete_assertions": 7,
+    "deliberate_holds": 4
+  },
+  "scope": "Class static reference/Reflect get-set-has. No new prototype/integrity, no postfix or call-result grammar, no archived site claim.",
+  "artifact_sha256": {
+    "STATIC_CLASS_REFERENCE.md": "f647201e7612ade6fe881a621eaaac35f786322d3f58a3416ee9e34660858378",
+    "authored.json": "35bdb805999e9bdd09a49686a5bf84595e725815ae3f1c744ec5b94fb18bb2ef",
+    "authored.py": "023098d6293d1b258a5745564b03836cea658a74aae3b6ae196fcdfd0b8f9f06",
+    "baseline-modules.sha256": "7f00edd97c284e55b595568bc23708d261b58bd028942477a5aa74a6dc4007d6",
+    "candidate-modules.sha256": "6992b4736a7f80cd5ee22ffe71605c06f13787182305c59b1d9f9ace9d291d8e",
+    "exact-original-modes.json.gz": "c81528e91da7a00e474709854323615338d5ee1b00dde00524b50a724d24c2d8",
+    "iterator-to-static-source.patch.gz": "e13c71716c7df93f37fa43c77e818487adebd1429152ade168d810be858cf562",
+    "recovered-provenance.json": "bc8a5bb73f659d0a42d0e34b6daffa16a21aba70d60158563d7410d43b72668c",
+    "retention.json": "1616ec9d52a3e31a119bc1d4b21dc5ef434d753d3aba8a6edd3f0d04b4b7d227",
+    "static-class-new-behavior.txt": "65dbeefd2fcc6944e9c306bdb9c6a7cd6afaf7b95a34637676c25ae04836ecd6",
+    "verify_receipt.py": "2919f8b92deda75ed8b75a62448fcbac9c2184396368624b25b5cfeae931e65a"
+  }
+}

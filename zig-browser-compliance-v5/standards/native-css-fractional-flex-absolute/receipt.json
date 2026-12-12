@@ -1,0 +1,67 @@
+{
+  "revision": "native-css-fractional-flex-absolute",
+  "original_published_source": "bd25759d1e0cb0a6d20916a51b9b6f97ce591ee2",
+  "original_published_tree": "ba12ab264ba684131529621f5b60a07bf7143b96",
+  "source_patch_sha256": "f90d0377ae43b48fc37db7b62ef7cf66fcf56e4cf6be6b6e0d2126dc6b419535",
+  "installed_candidate_sha256": "d50396727c852902c532d115d7f5125518c25881cd8cb567da8db6ef36b60a54",
+  "installed_exact_source_baseline_sha256": "857c069e9ab68ca9d533cf9078173bf744a06a4c6450c13b26e9b20addc0348a",
+  "pinned_chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "six_source_files": {
+    "zig-browser-css-intake/src/intake.zig": {
+      "source_sha256": "e4dc987885e05ccb500b56fc69f4d14ee64eff0f28748e6b445bbf2678b5a8fb",
+      "git_blob": "f000cc945f99cdc65da5a65cf60fe2a6ce45f0e3"
+    },
+    "zig-browser-css-intake/src/positioned.zig": {
+      "source_sha256": "392e1d0ca944446937f92e2c4111cebf4821e1d4ebd010efd75b36c19f59031c",
+      "git_blob": "06cc9e35146dfc8d1feec6ca0e84ca812e09536c"
+    },
+    "zig-browser-layout/flex_advanced.zig": {
+      "source_sha256": "f07e33d2c71c5a0aa983f39f54045ac3000f1f30045c55cc55f71d582e71c459",
+      "git_blob": "2a1b592fb283d6baddc6399a96fc725f6c7472b1"
+    },
+    "zig-browser-layout/gap_rule_geometry.zig": {
+      "source_sha256": "3a71739883ac1a70b1210b7e1f520f8a2f9d7fc1894db8b59d159a455c1e05a6",
+      "git_blob": "6b9d61994e375632c802f293873f205d69a9f7ee"
+    },
+    "zig-browser-layout/layout.zig": {
+      "source_sha256": "f9e241e2f7df500bc67abaf44aa078d823df9ba27d617a73b0d55037a3e26aa8",
+      "git_blob": "0f04d0e248fa251e2375bd252b555f0e8ea1c0ba"
+    },
+    "zig-browser-styled-runtime-v3/src/frame.zig": {
+      "source_sha256": "2d1cd7dc86df21fc65b0d066039dd9c570a8ee9747b180f783ccb6e3b5467d60",
+      "git_blob": "87b7da66d058cc79bffeaaeb0ee5628db335b545"
+    }
+  },
+  "newly_matching_originals": [
+    "/css/css-gaps/flex/flex-gap-decorations-040.html",
+    "/css/css-gaps/flex/flex-gap-decorations-042.html",
+    "/css/css-gaps/flex/flex-gap-decorations-043.html",
+    "/css/css-gaps/flex/flex-gap-decorations-044.html",
+    "/css/css-gaps/flex/flex-gap-decorations-046.html",
+    "/css/css-gaps/flex/flex-gap-decorations-047.html",
+    "/css/css-gaps/flex/flex-gap-decorations-048.html",
+    "/css/css-gaps/flex/flex-gap-decorations-049.html",
+    "/css/css-gaps/flex/flex-gap-decorations-058.html"
+  ],
+  "forty_three_original_pairs_replayed": 43,
+  "previous_original_pair_failures": [],
+  "retained_default_stdout_stderr_exact": 2067,
+  "exits": {
+    "0": 1852,
+    "1": 215
+  },
+  "strict_bootstrap_frame_sha256": "779759b70a9c4aa83a316e30c32d590c93a34344459629a06f66cf37987d6899",
+  "strict_react_frame_sha256": "ae08bbe0279548cc9ce6b652e92bbbabcf4aeb2c14ba9ed31a8008773d5c84ba",
+  "strict_tailwind_refusal": "UnsupportedFlexContainer",
+  "new_unchanged_site_frames": 0,
+  "exact_receipt_artifact_sha256": {
+    "input-seal.json": "cbd56c0584c8e67de76d708493c59e8ee8bc0ac4e629d55cbadb6b44fcca94c6",
+    "roster.json": "e998789e4f3f8d7190423aca7ad75dd958ea616349ecf2648104d9154e57ae51",
+    "default-retention-exact.json": "635f2981d0893acf16b538d7fb0d2d812c5d63f7b8a420b6966231767f5ca61e",
+    "strict-archive.json": "32892fe186e4b3c3b60b8d1fe41e1d86dbf505dea1fea6cad16bc238122f48be",
+    "react/receipt.json": "5ea768201b1aac340d9c9ec8d9a178433b3f769b9c9d34667b26e77fcbb670c7",
+    "parser-live.json": "d9514b861ea8c87569e9fc9ee2583b2caf3dd27751c86e681e0aebe3a50b332c",
+    "authored.json": "8918d53e101a28aab744caf602a30a3d7a569e657b523f775975e78ee2a883c7"
+  },
+  "scope": "Rebuilt from exact published Wave399 inputs after a cloud reconnect; independent re-verification, not a carried score from missing private scratch."
+}

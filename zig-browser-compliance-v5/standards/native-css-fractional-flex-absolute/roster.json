@@ -1,0 +1,2767 @@
+{
+  "stock_version": "158.0.8127.107",
+  "prior_ledger_sha256": "8bf10c6ebba398c5cecea65eb61e1694221602fe32f9be6b0a78395f0ec60d15",
+  "published_roster_sha256": "08c965a8955dcdf8ed804ec995fad858bf990aaa942eac86ee0989e304e15770",
+  "cases": [
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-002.html",
+      "reference": "/css/css-gaps/agnostic/gap-decorations-001-ref.html",
+      "stock_diff": 0,
+      "base_diff": 0,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-002.html",
+          "source_sha256": "b152b25552158d77a2433849853deebba66284729b6ef4cded757ad20381ddce",
+          "source_git_blob": "58740200d4a8cdb2a9c450353adb920df97763fd",
+          "stock_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc",
+          "base": {
+            "status": [
+              0,
+              1655,
+              "b56da55abba8dea087b8b66dbf90d173a753179dbc4ac6af1b78cc3f09c69ef8",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "6a426c780b4267753be0a212adfd3d36c5473ab2b492e4f4cf0a9707559d015d",
+            "native_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1655,
+              "b56da55abba8dea087b8b66dbf90d173a753179dbc4ac6af1b78cc3f09c69ef8",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "6a426c780b4267753be0a212adfd3d36c5473ab2b492e4f4cf0a9707559d015d",
+            "native_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/agnostic/gap-decorations-001-ref.html",
+          "source_sha256": "aea7408ff58a4fa377dba53990ae7e0c3ce026cc3b8747591de65df0f6513817",
+          "source_git_blob": "a7314fc7dca1545dacd710c261c7594117a3894a",
+          "stock_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc",
+          "base": {
+            "status": [
+              0,
+              1506,
+              "0f8a28c152714acb526ec2684f7b850c2d69fa00b22bea58b75643e2609cf662",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a58c9a4f05416a6950a733d9559f998355d5b47339ba63443075938b55b3c1eb",
+            "native_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1506,
+              "0f8a28c152714acb526ec2684f7b850c2d69fa00b22bea58b75643e2609cf662",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a58c9a4f05416a6950a733d9559f998355d5b47339ba63443075938b55b3c1eb",
+            "native_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-003.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-003-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-003.html",
+          "source_sha256": "3fba35a131dc7b47188a51ba3e500eb82ea8cb7baf1cdfd92bd582764ba575a7",
+          "source_git_blob": "effab7fee24a20936dd0cc487947693c8e87a72d",
+          "stock_rgb_sha": "e2009d1c020a44e9026fdb265594f19cdd4bcdde758296b54d9c1a1177da97cc",
+          "base": {
+            "status": [
+              0,
+              12528,
+              "efbdb9df7fcac63aa024829a3ff0709d23c6e80ad61952f955c86a56fe78d759",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "6d7f86d9fd0f266aa5d1d6e452bcca6a4777997961af0fe9a6608dfbc3059df7",
+            "native_rgb_sha": "5a4c4d5608311040a8a937ace0e68e3eff96c27c3217ae0b7569927859fe5a29"
+          },
+          "candidate": {
+            "status": [
+              0,
+              12528,
+              "efbdb9df7fcac63aa024829a3ff0709d23c6e80ad61952f955c86a56fe78d759",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "6d7f86d9fd0f266aa5d1d6e452bcca6a4777997961af0fe9a6608dfbc3059df7",
+            "native_rgb_sha": "5a4c4d5608311040a8a937ace0e68e3eff96c27c3217ae0b7569927859fe5a29"
+          },
+          "base_to_stock": 22489,
+          "candidate_to_stock": 22489
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-003-ref.html",
+          "source_sha256": "afae2b007cb6899c83feb8918693b95456ebe662cfdd49865b77253f21152f74",
+          "source_git_blob": "137a63474b80d8cae010511de93d21144052366f",
+          "stock_rgb_sha": "e2009d1c020a44e9026fdb265594f19cdd4bcdde758296b54d9c1a1177da97cc",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "efc94f9aa4bc5357d3a1d60db106b155ccf93da9f925f1f39d00fa2a404060e2"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "efc94f9aa4bc5357d3a1d60db106b155ccf93da9f925f1f39d00fa2a404060e2"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-007.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-007-ref.html",
+      "stock_diff": 0,
+      "base_diff": 0,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-007.html",
+          "source_sha256": "7e899345e0d02eac0936e80d9c6e0977566eef9316a8cab7d6dcddef8b6d55c9",
+          "source_git_blob": "34853bb32062009381d7d868fcef8c99fdc9ffa8",
+          "stock_rgb_sha": "b2c5862216c247f7cd63fe4c3c87dd20a740142370fb6a148d6ae805b318ac8d",
+          "base": {
+            "status": [
+              0,
+              5975,
+              "e7ad50c1a73f9ddd40ca011489060481144fe6a8c8ac7dcf2e6217eee91f7da7",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "2733a4cba79e3703b54fb45029a193e276dadacf7dec99335a023ab0bbfcda8c",
+            "native_rgb_sha": "4180adb27b31cb6cb925c35d4e7aa950b5e456034f20f3b66eeccc77b0cc72ea"
+          },
+          "candidate": {
+            "status": [
+              0,
+              5975,
+              "e7ad50c1a73f9ddd40ca011489060481144fe6a8c8ac7dcf2e6217eee91f7da7",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "2733a4cba79e3703b54fb45029a193e276dadacf7dec99335a023ab0bbfcda8c",
+            "native_rgb_sha": "4180adb27b31cb6cb925c35d4e7aa950b5e456034f20f3b66eeccc77b0cc72ea"
+          },
+          "base_to_stock": 4198,
+          "candidate_to_stock": 4198
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-007-ref.html",
+          "source_sha256": "5b4de9f5d1975374dc319126af00dbae4c8e817327c1f3b3b43a2d2a1d009899",
+          "source_git_blob": "8511c66acf4511670a0268f8bf170a883e2d3924",
+          "stock_rgb_sha": "b2c5862216c247f7cd63fe4c3c87dd20a740142370fb6a148d6ae805b318ac8d",
+          "base": {
+            "status": [
+              0,
+              5966,
+              "b75e9f65ad9e4da2282b3b999ec5e55179bb0f1361e72b6993941b10daac23ab",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "957c1379d9f87c57814864240f6804a8c2cf52ce7b7d8f3a90b0d763545c7b98",
+            "native_rgb_sha": "4180adb27b31cb6cb925c35d4e7aa950b5e456034f20f3b66eeccc77b0cc72ea"
+          },
+          "candidate": {
+            "status": [
+              0,
+              5966,
+              "b75e9f65ad9e4da2282b3b999ec5e55179bb0f1361e72b6993941b10daac23ab",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "957c1379d9f87c57814864240f6804a8c2cf52ce7b7d8f3a90b0d763545c7b98",
+            "native_rgb_sha": "4180adb27b31cb6cb925c35d4e7aa950b5e456034f20f3b66eeccc77b0cc72ea"
+          },
+          "base_to_stock": 4198,
+          "candidate_to_stock": 4198
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-012.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-012-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-012.html",
+          "source_sha256": "4559b74f46fa87fb293557183980d53845714014d7e41e4f3662e909564f10d7",
+          "source_git_blob": "c8242bbeb4c1e06fd4d15f899294c60db31ffbab",
+          "stock_rgb_sha": "9cd9bdd2f11fc412a2a286a065d456426479f1b62f043ef40c3aca05238f9567",
+          "base": {
+            "status": [
+              0,
+              12528,
+              "1ebb0de3ef619bb9c56facca6ffa12c79f3d2be86e68d66653192a5df8228b0f",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "9c79d331fd9e4a350c8febad4e55c9cc8dd355b70e4c7662603665f632b5f9c3",
+            "native_rgb_sha": "913cf1848b0d84e4cb792c2d6a2e168abd25b139d031690c3fa74bf43c320016"
+          },
+          "candidate": {
+            "status": [
+              0,
+              12528,
+              "1ebb0de3ef619bb9c56facca6ffa12c79f3d2be86e68d66653192a5df8228b0f",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "9c79d331fd9e4a350c8febad4e55c9cc8dd355b70e4c7662603665f632b5f9c3",
+            "native_rgb_sha": "913cf1848b0d84e4cb792c2d6a2e168abd25b139d031690c3fa74bf43c320016"
+          },
+          "base_to_stock": 22489,
+          "candidate_to_stock": 22489
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-012-ref.html",
+          "source_sha256": "9e7dd49a10fe0b199d81f42a48e4163722c6ab7b5b2f95d73138cafe4a476a5a",
+          "source_git_blob": "8e5488c88f820a0db402173dd7aaca287105cc77",
+          "stock_rgb_sha": "9cd9bdd2f11fc412a2a286a065d456426479f1b62f043ef40c3aca05238f9567",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "efc94f9aa4bc5357d3a1d60db106b155ccf93da9f925f1f39d00fa2a404060e2"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "efc94f9aa4bc5357d3a1d60db106b155ccf93da9f925f1f39d00fa2a404060e2"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-015.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-015-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-015.html",
+          "source_sha256": "93eb3b79ab52e32b670d7266279b2edf4c2a107acbe2d686402a682269896bc3",
+          "source_git_blob": "40f5506a70e27801642330235b40aaf360744db8",
+          "stock_rgb_sha": "d6a741134bb41e4140c7e184f2c9714e0f00916ef146a7cb6449bb0a4e207c1e",
+          "base": {
+            "status": [
+              0,
+              9667,
+              "4b578bc96fe991cce3afa66426ea3e7e983a6584a7d6993707093bc4dd043e1d",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "2961ae58db2cad1f856db932bee319f172abde4860b290749fe0de37a4019b66",
+            "native_rgb_sha": "8fef79239f8476e9cb48067b3491e2c4eef2e691f453eab6df25c85fa7b9a287"
+          },
+          "candidate": {
+            "status": [
+              0,
+              9667,
+              "4b578bc96fe991cce3afa66426ea3e7e983a6584a7d6993707093bc4dd043e1d",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "2961ae58db2cad1f856db932bee319f172abde4860b290749fe0de37a4019b66",
+            "native_rgb_sha": "8fef79239f8476e9cb48067b3491e2c4eef2e691f453eab6df25c85fa7b9a287"
+          },
+          "base_to_stock": 14992,
+          "candidate_to_stock": 14992
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-015-ref.html",
+          "source_sha256": "f5a083312323cf8499140ec6b474d8daa547d4e562a72538fc08ce4a4dbc287d",
+          "source_git_blob": "48745eff931a803f4da17ea6a527b62367720560",
+          "stock_rgb_sha": "d6a741134bb41e4140c7e184f2c9714e0f00916ef146a7cb6449bb0a4e207c1e",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-016.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-016-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-016.html",
+          "source_sha256": "80d5c93ba6319f18d7312a0138c90169975748953924a09de34842220fdd8632",
+          "source_git_blob": "dbc5798d87f2a9cb9b77c5a7431ee5c7e778cf97",
+          "stock_rgb_sha": "7fdcea3216afec68838eedffc7f7afce9dcd6e17054c11aa27dbffef9055811f",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "0d9f22a22a674e57e95a218a13a4ce84e5c9149f2f514bb2d4978222d169a87b"
+            ],
+            "error": "CSS admission did not certify the frame: InvalidFlex"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "0d9f22a22a674e57e95a218a13a4ce84e5c9149f2f514bb2d4978222d169a87b"
+            ],
+            "error": "CSS admission did not certify the frame: InvalidFlex"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-016-ref.html",
+          "source_sha256": "580c5ad01c11dd6ee61c42aa0dbf6d291d9362ba1c08642c17e5c52275c84c7b",
+          "source_git_blob": "155e0bfac7b35307f211535f4a940edc7af32dfc",
+          "stock_rgb_sha": "7fdcea3216afec68838eedffc7f7afce9dcd6e17054c11aa27dbffef9055811f",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-020.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-020-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-020.html",
+          "source_sha256": "8515894371ad7fc61d67aba1019b50923f71a966e7b2398d16c4c0b22dcf3dc5",
+          "source_git_blob": "6c07493d14d576026e7693b4391fd8baeadbba14",
+          "stock_rgb_sha": "f5d7abe196ad965c216d0eaa8d02b62a7eea1a105a95694964f89c578e25389f",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "794e83492d4f32140f101e724faab1ae587f9e137711391ab5f258603a299b58"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "794e83492d4f32140f101e724faab1ae587f9e137711391ab5f258603a299b58"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-020-ref.html",
+          "source_sha256": "066e876402659394386d0010b742ad18f057d39aeac5e5b86085799f7d2292d6",
+          "source_git_blob": "b708a78a3472f1a903febe26cbec09da22db1f19",
+          "stock_rgb_sha": "f5d7abe196ad965c216d0eaa8d02b62a7eea1a105a95694964f89c578e25389f",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b255bb91b4fad31f9bad156e69b8d866d25666667e6b23d427c90b12bfa88966"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b255bb91b4fad31f9bad156e69b8d866d25666667e6b23d427c90b12bfa88966"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-021.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-021-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-021.html",
+          "source_sha256": "bf737856aa0a272fb0919ab49772134371e80085bcdf79fb42f815df5ce4168d",
+          "source_git_blob": "c59db4f635b361c4f8f5d77c94129264f560d79b",
+          "stock_rgb_sha": "f5d7abe196ad965c216d0eaa8d02b62a7eea1a105a95694964f89c578e25389f",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bbf1735407a93d3e094eb8178243975f1567e6ad819fef484cc68fc7a18a558b"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFloatScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bbf1735407a93d3e094eb8178243975f1567e6ad819fef484cc68fc7a18a558b"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFloatScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-021-ref.html",
+          "source_sha256": "2899f8e2d92605d65a7b905fde4746402dfc5d9a12a72a3b3750b6da5f786548",
+          "source_git_blob": "1e28d73b4e2ce48d62880be1aa66e26f511ab7b1",
+          "stock_rgb_sha": "f5d7abe196ad965c216d0eaa8d02b62a7eea1a105a95694964f89c578e25389f",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "e46e74db52addc356161ffd70e94f3d89c3a9aeadb58d173408215b56d944601"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFloatScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "e46e74db52addc356161ffd70e94f3d89c3a9aeadb58d173408215b56d944601"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFloatScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-025.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-025-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-025.html",
+          "source_sha256": "1cf4e9fe826aa936bf16e7dd473966781f41264ec7e957b61cccff2c0d5dd665",
+          "source_git_blob": "42b46a301c3b0c0d9c0d50423334290fe1d781c0",
+          "stock_rgb_sha": "e5ff8650ecffbfab6d2adaf7eb56ba02725eb9bbcfb8fa20e597acb8ba922712",
+          "base": {
+            "status": [
+              0,
+              1306,
+              "d471eb06fe0a1a8ded09768d5be9a69219311d9cb5166d7c99f953f757ca8015",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "08603c52719d20e81c38dd91bcec844929fbae1e2f6b367e6f2e03ce3a54cde9",
+            "native_rgb_sha": "e5ff8650ecffbfab6d2adaf7eb56ba02725eb9bbcfb8fa20e597acb8ba922712"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1306,
+              "d471eb06fe0a1a8ded09768d5be9a69219311d9cb5166d7c99f953f757ca8015",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "08603c52719d20e81c38dd91bcec844929fbae1e2f6b367e6f2e03ce3a54cde9",
+            "native_rgb_sha": "e5ff8650ecffbfab6d2adaf7eb56ba02725eb9bbcfb8fa20e597acb8ba922712"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-025-ref.html",
+          "source_sha256": "4924a70e02b1a88a1d9ee9a5668b194b65acd1850388fc1de9198f3058495528",
+          "source_git_blob": "d4cbf509854b9b7e8e9e003f0d785635c987cb21",
+          "stock_rgb_sha": "e5ff8650ecffbfab6d2adaf7eb56ba02725eb9bbcfb8fa20e597acb8ba922712",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "0f7ecb62dbe5427a94ea1ec3482d6f479cad78f7054510aefc61c56c107ab890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "0f7ecb62dbe5427a94ea1ec3482d6f479cad78f7054510aefc61c56c107ab890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-032.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-032-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-032.html",
+          "source_sha256": "632d4d369c8ff259b6dacfb61bb6430ceafa439bcaf7cbc3c02f50dad4e577c2",
+          "source_git_blob": "46b0d8bc938c35f75c5a45effe93ff99402ecf17",
+          "stock_rgb_sha": "a6cd4d65a1b7c7de076cc050636b2f95e4023f037feb23d4c921502738c590d8",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b64a1ae7484f4cafacb849d1650f9025cb1ca79e1053f3120cd2f98e0bd768f6"
+            ],
+            "error": "CSS admission refused: normalized rule 4, byte 361: UnsupportedProperty"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b64a1ae7484f4cafacb849d1650f9025cb1ca79e1053f3120cd2f98e0bd768f6"
+            ],
+            "error": "CSS admission refused: normalized rule 4, byte 361: UnsupportedProperty"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-032-ref.html",
+          "source_sha256": "cf238d15ce337b091f6a8ae4f0b7bb1208aeeaed2a8993116bc8a02d2a4de33d",
+          "source_git_blob": "90ae251ece5f1a425f0136d04426d55086da2784",
+          "stock_rgb_sha": "a6cd4d65a1b7c7de076cc050636b2f95e4023f037feb23d4c921502738c590d8",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "e35dd5e9e5ff0ae34c5300c9b8b72f7c2b934ec191a3d6f65efde10109cfc058"
+            ],
+            "error": "CSS admission refused: normalized rule 4, byte 289: UnsupportedProperty"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "e35dd5e9e5ff0ae34c5300c9b8b72f7c2b934ec191a3d6f65efde10109cfc058"
+            ],
+            "error": "CSS admission refused: normalized rule 4, byte 289: UnsupportedProperty"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-033.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-033-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-033.html",
+          "source_sha256": "255d98fdc6bfa4b5af67ca3d9c30224ed5beff17b8d4867f129bb37d475ec671",
+          "source_git_blob": "8772d944e5e4afdf5660abccfe67fad2bc529bcd",
+          "stock_rgb_sha": "97bdc9d91eda1f8e426619e1acaaae5130e3e61b3056a8505cc552fa022c1c55",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "3ddce46fd9a639c64cddc25ab5adc933548bf3bb93729e1da6bc044a53b30035"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "3ddce46fd9a639c64cddc25ab5adc933548bf3bb93729e1da6bc044a53b30035"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-033-ref.html",
+          "source_sha256": "906ca6394b25ab36b27977c5b4849f2694e21d8dd3cd6caa8041c7be362d6b8e",
+          "source_git_blob": "dd0cff431d3234fd681d79bb58c2097b7f7ad83a",
+          "stock_rgb_sha": "97bdc9d91eda1f8e426619e1acaaae5130e3e61b3056a8505cc552fa022c1c55",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "2f5b41d51f6a14831d97708b56d2bb8d41e13ccf607fc572ce16b2d8a5091331"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "2f5b41d51f6a14831d97708b56d2bb8d41e13ccf607fc572ce16b2d8a5091331"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-039.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-039-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-039.html",
+          "source_sha256": "f1c04da592b6a068e95b299ccf2551559f920fed790c45f63bb830415a49758f",
+          "source_git_blob": "807a1df8eea411f3bf21b9d8f5db940759d95430",
+          "stock_rgb_sha": "75e8e01137a1944de273b62e60b9e08f610c0b177b9d5ad364be1f613b297976",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "6a51df16b61765e8287ed0605377395e5919c63c43ae436cc2555f60c8771ba9"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedInlineFlexScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "6a51df16b61765e8287ed0605377395e5919c63c43ae436cc2555f60c8771ba9"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedInlineFlexScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-039-ref.html",
+          "source_sha256": "e234975364edd21dc2268135a2fc7f9e4cf9dd9892967344d2518ffb3730d33e",
+          "source_git_blob": "a794a8e86175d700d869484cdafffbbd7056846f",
+          "stock_rgb_sha": "75e8e01137a1944de273b62e60b9e08f610c0b177b9d5ad364be1f613b297976",
+          "base": {
+            "status": [
+              0,
+              1589,
+              "917f97bd8aad4d5d11495ae473d93afe44a79efe56d8f2272308d13bbee046af",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "7c1d5f060a0fb5187a55b573e7e8c31cf07d2ba87b7815a568a4f27692be41b3",
+            "native_rgb_sha": "75e8e01137a1944de273b62e60b9e08f610c0b177b9d5ad364be1f613b297976"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1589,
+              "917f97bd8aad4d5d11495ae473d93afe44a79efe56d8f2272308d13bbee046af",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "7c1d5f060a0fb5187a55b573e7e8c31cf07d2ba87b7815a568a4f27692be41b3",
+            "native_rgb_sha": "75e8e01137a1944de273b62e60b9e08f610c0b177b9d5ad364be1f613b297976"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-040.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-040-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-040.html",
+          "source_sha256": "944e2a3f513d044dba7c74a77ecf426a149c0672d4d5d1045e8ff2a1ef665bf2",
+          "source_git_blob": "3aafd93ec67811ecc9567562963530910d7ad907",
+          "stock_rgb_sha": "003cd27e1da13de8f51e71e6eb845695df1dd034b36136d7463918c8ba36984b",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "497bd70eeb8ed554cf30d841daad7a924b7356df2e7b923bb7d447bf5ad92629"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2926,
+              "294357e2e0ad11dbc68db1c6bf95b5d6ef778e423da6a4ea7b6051352e24dadf",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "5e795454e105004943324c3a0f89b62a0ff8a2c06478ef7a18c8d7b7ba1dd402",
+            "native_rgb_sha": "003cd27e1da13de8f51e71e6eb845695df1dd034b36136d7463918c8ba36984b"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-040-ref.html",
+          "source_sha256": "aaec532efd19e8f27efcc12e618182c00fcf60d375be534a9b3b05a8d8f8cce3",
+          "source_git_blob": "a714752e951324db7395a84cf83fcb48a993fee8",
+          "stock_rgb_sha": "003cd27e1da13de8f51e71e6eb845695df1dd034b36136d7463918c8ba36984b",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b01da43ae223deae167e3a025031bd4e4a8d5601e59b5670bc9c731216577908"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2874,
+              "9ae86b888e30b839917507dcf3273c5cfacb03b3eca7be4190abb83aa9256bcc",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "cc26d36317c59e278c63e08cc1945ff77cd76052ff2e1ba11c616b726be176e5",
+            "native_rgb_sha": "003cd27e1da13de8f51e71e6eb845695df1dd034b36136d7463918c8ba36984b"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-041.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-041-ref.html",
+      "stock_diff": 0,
+      "base_diff": 0,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-041.html",
+          "source_sha256": "7397d23346b870cb7843d062ee6bc3448ec4a127c16687d2cbdaf55a56e36969",
+          "source_git_blob": "2bf63837c46d68185eca334f3fe272287ca30006",
+          "stock_rgb_sha": "e119d2bd793f0bb537291308a834605fa973a465df4abbff3a9e99759fbd2f37",
+          "base": {
+            "status": [
+              0,
+              2931,
+              "7c8d552a1e809511ae1e0855c3488c6cb04b145515ff73881ada0c4a5a4e8d6c",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "d8e3edad261f91cc9a6649cd4d8c0663e4da24ee88f128af8bac394a1fe93201",
+            "native_rgb_sha": "e119d2bd793f0bb537291308a834605fa973a465df4abbff3a9e99759fbd2f37"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2931,
+              "7c8d552a1e809511ae1e0855c3488c6cb04b145515ff73881ada0c4a5a4e8d6c",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "d8e3edad261f91cc9a6649cd4d8c0663e4da24ee88f128af8bac394a1fe93201",
+            "native_rgb_sha": "e119d2bd793f0bb537291308a834605fa973a465df4abbff3a9e99759fbd2f37"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-041-ref.html",
+          "source_sha256": "fb78ce4a62283fe5937857629712c2adf1877feaa20b20f5b9f51214a9adb210",
+          "source_git_blob": "b9bd750871b8cdc0fdcfc622af14637033f13f05",
+          "stock_rgb_sha": "e119d2bd793f0bb537291308a834605fa973a465df4abbff3a9e99759fbd2f37",
+          "base": {
+            "status": [
+              0,
+              2876,
+              "3aa97cb119d3e5c6acaa07c664f5d4b8e7d18937af05adce3d32ba00b908d9f5",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "901f26d9af343dbcd8b7c439d37f1e24d463add1deff77a3007244ed3135de92",
+            "native_rgb_sha": "e119d2bd793f0bb537291308a834605fa973a465df4abbff3a9e99759fbd2f37"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2876,
+              "3aa97cb119d3e5c6acaa07c664f5d4b8e7d18937af05adce3d32ba00b908d9f5",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "901f26d9af343dbcd8b7c439d37f1e24d463add1deff77a3007244ed3135de92",
+            "native_rgb_sha": "e119d2bd793f0bb537291308a834605fa973a465df4abbff3a9e99759fbd2f37"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-042.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-042-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-042.html",
+          "source_sha256": "946fbfed715a62b26565328465711ba99ef1dd4ee256c53f12558ef36fafa5a4",
+          "source_git_blob": "f1aa3e9b3a894baf62bec07d04ec7cd41a8d054b",
+          "stock_rgb_sha": "645064cbe8c028a17a7d38365b17757926991876dec85a8f05cfbfd70d183299",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "497bd70eeb8ed554cf30d841daad7a924b7356df2e7b923bb7d447bf5ad92629"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2932,
+              "8f923e89b8234358c121db89c87e3f1e388cd83e5b24b45f9db21d2f04204769",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "0d142b07b1ecc5b66189ffecff904cb8cd4368cfbe31a8f4f0b0efe8faf8646c",
+            "native_rgb_sha": "645064cbe8c028a17a7d38365b17757926991876dec85a8f05cfbfd70d183299"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-042-ref.html",
+          "source_sha256": "cf02af0b0583dce082cc29efebb46ea869d1ba2551009f95bd7b0e6dbcf9aba5",
+          "source_git_blob": "db5d7583ffd1c05216b7fa3840b0205d595df1ba",
+          "stock_rgb_sha": "645064cbe8c028a17a7d38365b17757926991876dec85a8f05cfbfd70d183299",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b01da43ae223deae167e3a025031bd4e4a8d5601e59b5670bc9c731216577908"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2877,
+              "1e67503e8d91a98a2a5a344ef84b23098cdd6df32ea0ccb8896ec7380702012b",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "85b6d20c62c7f6dc9745d00c8ebda09fa4beb56581e3832a7cecb622cc3cf866",
+            "native_rgb_sha": "645064cbe8c028a17a7d38365b17757926991876dec85a8f05cfbfd70d183299"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-043.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-043-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-043.html",
+          "source_sha256": "decec22da8a3a7d33be5113838d9dfc371bb1cb21800dd1ed9d6bcfc07047207",
+          "source_git_blob": "6fc057e852854d97460cdccf5dec9f10385404c3",
+          "stock_rgb_sha": "8c2b79defbfd26c82afa5489b1270d41614db3195db9429e28168d3ac6f66a05",
+          "base": {
+            "status": [
+              0,
+              2938,
+              "e4ea5d759e4d7ec3e5dd140d7edd048eb0fe2d4b1a3fbfefe1b6c96f8cacc286",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "80e51bd58aba3742e635961d4831ab1c21277f41a83b33ed33e0345f41746d7d",
+            "native_rgb_sha": "e07fa6013e270d186f8c17bf1ef31769f76bbac604c9497f59e246902be5ce33"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2926,
+              "9fbad25d320979eba17f6f6249484563527905352467a7eeb54f136826e4f151",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "fe2f10fe5a2dc019e88dd2c7e299313c7fa115b190e4bb0ba60ecc00fb3b4e42",
+            "native_rgb_sha": "8c2b79defbfd26c82afa5489b1270d41614db3195db9429e28168d3ac6f66a05"
+          },
+          "base_to_stock": 200,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-043-ref.html",
+          "source_sha256": "facacaff6faebcccc4443bbc744c8208456aae65f144f98e9b286d23830ead45",
+          "source_git_blob": "c724ffd234a34eeddf6fb08e01ce56d7899b0dd0",
+          "stock_rgb_sha": "8c2b79defbfd26c82afa5489b1270d41614db3195db9429e28168d3ac6f66a05",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bab8a139f7ece854b96139d8ef6eac7a8438f2fa8acc86439a328dd007262d7c"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2874,
+              "be06ea8b19d71b5fce4a09d47ec0e3330138bf53d691dbf37f6c4b1b9f919023",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "3d4ccf76cbe45bc32fa1669095f10fcd45f5572f8f279c2f76d1bc61457bbe01",
+            "native_rgb_sha": "8c2b79defbfd26c82afa5489b1270d41614db3195db9429e28168d3ac6f66a05"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-044.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-044-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-044.html",
+          "source_sha256": "102c951585e8373eb40280c853161de44f02e81d5b5c6a6731cac4c84dccd408",
+          "source_git_blob": "d06bee00a6fb68c743fed5a09e49d966526d3516",
+          "stock_rgb_sha": "54b1f5de7f08245a3ba3d12cbe016be3f313e75519a9d6bb843d2d1c2c9bce1a",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "497bd70eeb8ed554cf30d841daad7a924b7356df2e7b923bb7d447bf5ad92629"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2926,
+              "e40ba2cc9c4ad77f145ef3fe6dad3805c2f013544f30e01cd3a72e4605f9a6d9",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "1bb5cb10d0ad066312682e4ee6c1766a9a55eb44f2cb95c7bff5d6ba84fe63ac",
+            "native_rgb_sha": "54b1f5de7f08245a3ba3d12cbe016be3f313e75519a9d6bb843d2d1c2c9bce1a"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-044-ref.html",
+          "source_sha256": "c2ab169c8bc243e186f707addbbf29e1b07f07115d4f1b270087fe216ec003fd",
+          "source_git_blob": "5b8620baab074031819c7e71f7b3a4768f71f1f7",
+          "stock_rgb_sha": "54b1f5de7f08245a3ba3d12cbe016be3f313e75519a9d6bb843d2d1c2c9bce1a",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b01da43ae223deae167e3a025031bd4e4a8d5601e59b5670bc9c731216577908"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2874,
+              "b7794486e5e8e939bc7e5b686448481cb830d63ccbbac462c498dc190cb549ce",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "57697804baad6518a998b65df24b67c4d92fa6223ae288e770a4c76f2314deba",
+            "native_rgb_sha": "54b1f5de7f08245a3ba3d12cbe016be3f313e75519a9d6bb843d2d1c2c9bce1a"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-045.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-045-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-045.html",
+          "source_sha256": "291ad8edfb1ba1bd25d6c1f1002b1636818fd03ea64f4c71071e76aa504df9dd",
+          "source_git_blob": "f3b51e82304302bba3a1eb126217fc01875c2339",
+          "stock_rgb_sha": "42e10c029565dbb2736eb1242087474666819ffbdd63e62b03a979307140d0e9",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-045-ref.html",
+          "source_sha256": "6ca1722fa9d7073982a3cae23d7329dcc975817b367c79df5534c5b9677380d9",
+          "source_git_blob": "4043d1fba50721893bfb296b8b961a99df7c60bf",
+          "stock_rgb_sha": "42e10c029565dbb2736eb1242087474666819ffbdd63e62b03a979307140d0e9",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "6bd050b83c9a5eb28145fa1ea56797821de3f2efe14f9b1f0c0ac177c045d0d2"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalWidthScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "6bd050b83c9a5eb28145fa1ea56797821de3f2efe14f9b1f0c0ac177c045d0d2"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalWidthScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-046.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-046-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-046.html",
+          "source_sha256": "2c538c5e83e47882fb59a24b4c4419573be5d412daa870cdcfb9981f4d3dc213",
+          "source_git_blob": "5b435a0ab17d766d7058190901cd9e4b06e295c1",
+          "stock_rgb_sha": "879175c74255d80163486b7cb6077a24903c70f9f25d8cc49af04ba57d46eae9",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "497bd70eeb8ed554cf30d841daad7a924b7356df2e7b923bb7d447bf5ad92629"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1830,
+              "496ccfaf0f1e699e50f249f4265acde0dd5f51266a31b63a713cbffcc04d5fc8",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "99aa07e8b0876aeece42121e233ab67c0a8391f27c84add2b0c8692b8173c4ce",
+            "native_rgb_sha": "879175c74255d80163486b7cb6077a24903c70f9f25d8cc49af04ba57d46eae9"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-046-ref.html",
+          "source_sha256": "37e870cd555917b11265c97762d4c1296f3900e0ff531242ee0fdeef837e001e",
+          "source_git_blob": "2fc674756daabde42fea770877dfc7b2693c1629",
+          "stock_rgb_sha": "879175c74255d80163486b7cb6077a24903c70f9f25d8cc49af04ba57d46eae9",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b01da43ae223deae167e3a025031bd4e4a8d5601e59b5670bc9c731216577908"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1817,
+              "a86ef273d46d9285e08f64eefa0631eac63d71cb7d6323c6ef323dd0646d7230",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "f94d29d9332ebde35c92d8cdcfd5d47fe7c664126cc0285513292ec27b670fa0",
+            "native_rgb_sha": "879175c74255d80163486b7cb6077a24903c70f9f25d8cc49af04ba57d46eae9"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-047.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-047-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-047.html",
+          "source_sha256": "f10fd053918b7485e8388b90e9cbb8dedb2582a51129e8db74ef4218e9998dac",
+          "source_git_blob": "eb14f86c2ecfa0ff9621d4ffb96343178614de6e",
+          "stock_rgb_sha": "207019bea87c8055c874ed5a1c20911b00c1ed4af05b2edaf069ccfc8e71716c",
+          "base": {
+            "status": [
+              0,
+              1830,
+              "c48d37c684caee033c6d049961f299a86f2de645d5bf76ee503fd11608373e81",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a68ee2b6a7071269f8fdfd7a17c268fa478c7c25eabca30a4531dd279a0114e9",
+            "native_rgb_sha": "207019bea87c8055c874ed5a1c20911b00c1ed4af05b2edaf069ccfc8e71716c"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1830,
+              "c48d37c684caee033c6d049961f299a86f2de645d5bf76ee503fd11608373e81",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a68ee2b6a7071269f8fdfd7a17c268fa478c7c25eabca30a4531dd279a0114e9",
+            "native_rgb_sha": "207019bea87c8055c874ed5a1c20911b00c1ed4af05b2edaf069ccfc8e71716c"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-047-ref.html",
+          "source_sha256": "05d7c1e19c9f1fc1301287be46e5d1be24651c4328286d9c2733475d89abfb2f",
+          "source_git_blob": "693f919d15cfdb3abce4f01cd55b1b91aceb7e04",
+          "stock_rgb_sha": "207019bea87c8055c874ed5a1c20911b00c1ed4af05b2edaf069ccfc8e71716c",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bab8a139f7ece854b96139d8ef6eac7a8438f2fa8acc86439a328dd007262d7c"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1817,
+              "994a3ed2a8f9cee25c615e4ffd96807f65b2647c219831bddf56cf8fd508a0b1",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "9e1568aa2f0fd946c591bd1486354d0001df6342e5c79216a216f49c5815b358",
+            "native_rgb_sha": "207019bea87c8055c874ed5a1c20911b00c1ed4af05b2edaf069ccfc8e71716c"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-048.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-048-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-048.html",
+          "source_sha256": "04f555b956bc6e224c635725d8619b4c925ef26b2b80ffe1b9e311d516a9fb65",
+          "source_git_blob": "4a6381d3307e85f1003851695b8277de3e3262dc",
+          "stock_rgb_sha": "24d2e619d1980efb62eeca2af5761db44a683d8975a498833b79aadac02ca034",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1832,
+              "f0d61e2a8d90839ee15ada21f39549d3ddcd8bc491c12d895fc9dd6c500b0ac5",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "18cda6bcc6d1ed244852b3931a8f3016a0d12856389709d2f2a3f2bc0bf8a4b0",
+            "native_rgb_sha": "24d2e619d1980efb62eeca2af5761db44a683d8975a498833b79aadac02ca034"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-048-ref.html",
+          "source_sha256": "14b22f44f94046f37c5848e0c831c7d041689a9ea5137b1aba1d41ff319f11f5",
+          "source_git_blob": "31cf1aff64d230b86e6132d9572c01fac8d4c761",
+          "stock_rgb_sha": "24d2e619d1980efb62eeca2af5761db44a683d8975a498833b79aadac02ca034",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bab8a139f7ece854b96139d8ef6eac7a8438f2fa8acc86439a328dd007262d7c"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1819,
+              "272a6939e7bd1d2ac06551ad73c9cc6c613128bdf5d39dac9102bb98d18a4630",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "3dda300fc23e41a4b1faa405430332c2ce1322a34c62986078316010e74c7da1",
+            "native_rgb_sha": "24d2e619d1980efb62eeca2af5761db44a683d8975a498833b79aadac02ca034"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-049.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-049-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-049.html",
+          "source_sha256": "badb3466f481b7de71ab6c0ddb711358b3581966b5e56f49953055ec58a3d72f",
+          "source_git_blob": "ef6c35605dd7b5ef439ffb428c7230c01611acad",
+          "stock_rgb_sha": "ac3f8c68637beef0c31136fb4caabaa4587b88d9618fe10065acc9d38f61ec4c",
+          "base": {
+            "status": [
+              0,
+              2196,
+              "3ad3c8ad218af74a26faa2ed7d01130d7195fd83a2cb165f2efccd15c848b573",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "23ac68edf243af72ac25a1e9d3e18b89d7443d265c0039136281b49ebb90197a",
+            "native_rgb_sha": "ac3f8c68637beef0c31136fb4caabaa4587b88d9618fe10065acc9d38f61ec4c"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2196,
+              "3ad3c8ad218af74a26faa2ed7d01130d7195fd83a2cb165f2efccd15c848b573",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "23ac68edf243af72ac25a1e9d3e18b89d7443d265c0039136281b49ebb90197a",
+            "native_rgb_sha": "ac3f8c68637beef0c31136fb4caabaa4587b88d9618fe10065acc9d38f61ec4c"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-049-ref.html",
+          "source_sha256": "a521cfc7f4660cdaa218f821f757599336d9611aeef90268fe40d3bac0b39874",
+          "source_git_blob": "13d2326910deb09210316db6fc3802b2c1072e2b",
+          "stock_rgb_sha": "ac3f8c68637beef0c31136fb4caabaa4587b88d9618fe10065acc9d38f61ec4c",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bab8a139f7ece854b96139d8ef6eac7a8438f2fa8acc86439a328dd007262d7c"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2183,
+              "3e96e9a3d19213cdd884e083c6809d6c640cfaf27b1436306de1c3350b5dfd18",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "10cd7ff4c8468d09f70cf037961dd510130752d927c12889726e56f0aca5b7d5",
+            "native_rgb_sha": "ac3f8c68637beef0c31136fb4caabaa4587b88d9618fe10065acc9d38f61ec4c"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-057.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-057-ref.html",
+      "stock_diff": 0,
+      "base_diff": 0,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-057.html",
+          "source_sha256": "ac5b3a3266ed6980800fbd2cc1c3f57df5cb18aa2a4c1762d37e2ea82518fca9",
+          "source_git_blob": "2eef539a0c3079ad930a9e3db2ed1fe777419893",
+          "stock_rgb_sha": "93d2cf22212fcb7728b73faf8be50248bab442801f5064d636171dc97d2d036b",
+          "base": {
+            "status": [
+              0,
+              1662,
+              "d074765f7971907c5efcc0c16c664315ecfcfd7d5dba4564592ffc85ac0dcdc9",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "6722d1b0b31d0096932e9909ce9706ea9f9caff12577adb249e08fac985f06aa",
+            "native_rgb_sha": "93d2cf22212fcb7728b73faf8be50248bab442801f5064d636171dc97d2d036b"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1662,
+              "d074765f7971907c5efcc0c16c664315ecfcfd7d5dba4564592ffc85ac0dcdc9",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "6722d1b0b31d0096932e9909ce9706ea9f9caff12577adb249e08fac985f06aa",
+            "native_rgb_sha": "93d2cf22212fcb7728b73faf8be50248bab442801f5064d636171dc97d2d036b"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-057-ref.html",
+          "source_sha256": "17d0e8540a78e54eed364054e177e03fd6de7951d33a51f5030f0e40627a62f9",
+          "source_git_blob": "58ebdf0b27f8811421fafaf5e3c5058e706d5964",
+          "stock_rgb_sha": "93d2cf22212fcb7728b73faf8be50248bab442801f5064d636171dc97d2d036b",
+          "base": {
+            "status": [
+              0,
+              1662,
+              "301c1c00955d0949647c1e07b4014f3900f0f0ab9642a7592124d1e9758e07cc",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "6722d1b0b31d0096932e9909ce9706ea9f9caff12577adb249e08fac985f06aa",
+            "native_rgb_sha": "93d2cf22212fcb7728b73faf8be50248bab442801f5064d636171dc97d2d036b"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1662,
+              "301c1c00955d0949647c1e07b4014f3900f0f0ab9642a7592124d1e9758e07cc",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "6722d1b0b31d0096932e9909ce9706ea9f9caff12577adb249e08fac985f06aa",
+            "native_rgb_sha": "93d2cf22212fcb7728b73faf8be50248bab442801f5064d636171dc97d2d036b"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-058.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-058-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-058.html",
+          "source_sha256": "3695525b1bc9a85be05ca930f7652409efcef44d2bbf7ed931070dc7312b6895",
+          "source_git_blob": "a5998fa759b959fef59b7ac5b1062fa69025f64a",
+          "stock_rgb_sha": "fa1c3458a381fb4a7cb4083fd33d90a5c98180d59a39847e1a52652dbf02f11d",
+          "base": {
+            "status": [
+              0,
+              3029,
+              "c009a7715adf0aa586075329387e0f8caa5f15d0aa4de0425e3a7f3bfc7bc14d",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "678d795c8e52d17fcd21dc4dc79508cb773f013c5bffcca09d5365f0f703ab28",
+            "native_rgb_sha": "d8850ccde632e436c3d7d7a02dc286fc89083ac7eaafc6bec33f5e2730e51241"
+          },
+          "candidate": {
+            "status": [
+              0,
+              3017,
+              "d0954ee860b832da7d443b179b9e7472f8e395b51656fd261ce0dec485cfc31d",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "4be5a43203d6836d8ffbf8555f4775a20d61bad9e714095ce2c8017d37f5a5fc",
+            "native_rgb_sha": "fa1c3458a381fb4a7cb4083fd33d90a5c98180d59a39847e1a52652dbf02f11d"
+          },
+          "base_to_stock": 200,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-058-ref.html",
+          "source_sha256": "d9cf80d50554fa4fecd9ca7e6bb6ce6c2a233ec957571aa89d02a55553bf4de5",
+          "source_git_blob": "423a2c76a36b819c71c644b0adb9f66a4b90c891",
+          "stock_rgb_sha": "fa1c3458a381fb4a7cb4083fd33d90a5c98180d59a39847e1a52652dbf02f11d",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "6457d5923529c4b0976a10865f2673f5f797d9fd0cc864374fbb8c67daab0a25"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2960,
+              "c2627e5f12f21f8d0255bac5b3cca573a90e471bfd8fa7c9a18f8ea1a03c75d3",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "d78dd33a103949329fdf972a7675417df9beb90a27a9348e0e69b5b4d29d5333",
+            "native_rgb_sha": "fa1c3458a381fb4a7cb4083fd33d90a5c98180d59a39847e1a52652dbf02f11d"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-059.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-059-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-059.html",
+          "source_sha256": "9a0907a465bba45a83dddf5d7ee26aaa5649437947598534c87207e979890645",
+          "source_git_blob": "e61b1e7ea00cb7a235ac5ab706f04361344cdf33",
+          "stock_rgb_sha": "8564b9eff07c731465da1ff4f08e727e116baf8be67c8c1d909ad51a7dac2dc5",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-059-ref.html",
+          "source_sha256": "1070f57f6875e014cc39307efe1a88cd05752c3b2ce0e7d7cca5c5c03dab8681",
+          "source_git_blob": "a17d09099a8cb08264e2ad65f69a2768a2ad93ef",
+          "stock_rgb_sha": "8564b9eff07c731465da1ff4f08e727e116baf8be67c8c1d909ad51a7dac2dc5",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "a07ca64fddb170801fb8a692b2800d42f48ce4a8398ccc0db57d0a969a198c3f"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalPosition"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2077,
+              "5176ae194e87098783f91f2e62ad56b1d6b96ae0a0f9ab032fb2bdd0dd7d43e7",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a934bac717e97be05c2dc37fcfb538efb82036e389a0b01d897b4e94ec7481a3",
+            "native_rgb_sha": "8564b9eff07c731465da1ff4f08e727e116baf8be67c8c1d909ad51a7dac2dc5"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-060.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-060-ref.html",
+      "stock_diff": 0,
+      "base_diff": 0,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-060.html",
+          "source_sha256": "f8250443b4f6c853e3688177879d7ebb62a53564080b67d8bd47841403c07ddd",
+          "source_git_blob": "973f23fddc49bb9a6c6a36535e8c8c42b928047a",
+          "stock_rgb_sha": "990f5171860fa21a71be6416c4badc83e979a5eca71c342b3806f17fb0f67a89",
+          "base": {
+            "status": [
+              0,
+              2196,
+              "243621b6fa37b2aac35f7a79e427f5e92fe25929f23d56f923f600c7e9081c84",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "9d043af3261d05121b90d64ccef74ddee88e84c99f6aa6aac834723bd34487fa",
+            "native_rgb_sha": "990f5171860fa21a71be6416c4badc83e979a5eca71c342b3806f17fb0f67a89"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2196,
+              "243621b6fa37b2aac35f7a79e427f5e92fe25929f23d56f923f600c7e9081c84",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "9d043af3261d05121b90d64ccef74ddee88e84c99f6aa6aac834723bd34487fa",
+            "native_rgb_sha": "990f5171860fa21a71be6416c4badc83e979a5eca71c342b3806f17fb0f67a89"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-060-ref.html",
+          "source_sha256": "490a4dafce5c34879e19033de500dd9ccbd08a26d8f752fd56b3229ff6d0a211",
+          "source_git_blob": "69842d95df052ed266092b526edb59ddf860fd87",
+          "stock_rgb_sha": "990f5171860fa21a71be6416c4badc83e979a5eca71c342b3806f17fb0f67a89",
+          "base": {
+            "status": [
+              0,
+              2183,
+              "6ed2d0f663b3692913b5a874c0cc857bc506b4a853264b7089b8ce0666a42294",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a535e6be92ee45e0885269ee9c6347aec80e79f498601b121a1d50b215f037b1",
+            "native_rgb_sha": "990f5171860fa21a71be6416c4badc83e979a5eca71c342b3806f17fb0f67a89"
+          },
+          "candidate": {
+            "status": [
+              0,
+              2183,
+              "6ed2d0f663b3692913b5a874c0cc857bc506b4a853264b7089b8ce0666a42294",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a535e6be92ee45e0885269ee9c6347aec80e79f498601b121a1d50b215f037b1",
+            "native_rgb_sha": "990f5171860fa21a71be6416c4badc83e979a5eca71c342b3806f17fb0f67a89"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-061.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-061-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-061.html",
+          "source_sha256": "ffea2868d03a54cb6f753f8d3237ecc090525255910c024ede9fa1527ca3cf72",
+          "source_git_blob": "34ec12c0b01fbd7f9196232605a5695e676919a0",
+          "stock_rgb_sha": "97b56d67c612aa9163b86891d1fc0272911aa5e3e83305de5ff8455b2d7cbcb0",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "3d8a6fedf5010cf6a30c4ea3121d1c09e1cafc700ab9babbe2d7c26ebebe163f"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "3d8a6fedf5010cf6a30c4ea3121d1c09e1cafc700ab9babbe2d7c26ebebe163f"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-061-ref.html",
+          "source_sha256": "9e37da4289b9e85753ce8979aec49790bb441803e7543dd3fab982c7df2cb423",
+          "source_git_blob": "e78bb5cafb09687333897ec2f31b53994233880f",
+          "stock_rgb_sha": "97b56d67c612aa9163b86891d1fc0272911aa5e3e83305de5ff8455b2d7cbcb0",
+          "base": {
+            "status": [
+              0,
+              1593,
+              "5b5b616c9d459574abc196f75dc72250e821eda2b2ab8893347605bb19038f68",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "306be2e0bd19c3a008a1989fb87e75b6bb6c5981b3cc5a0457a9b1b9ac60d2a0",
+            "native_rgb_sha": "97b56d67c612aa9163b86891d1fc0272911aa5e3e83305de5ff8455b2d7cbcb0"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1593,
+              "5b5b616c9d459574abc196f75dc72250e821eda2b2ab8893347605bb19038f68",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "306be2e0bd19c3a008a1989fb87e75b6bb6c5981b3cc5a0457a9b1b9ac60d2a0",
+            "native_rgb_sha": "97b56d67c612aa9163b86891d1fc0272911aa5e3e83305de5ff8455b2d7cbcb0"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-002.html",
+      "reference": "/css/css-gaps/agnostic/gap-decorations-001-ref.html",
+      "stock_diff": 0,
+      "base_diff": 0,
+      "candidate_diff": 0,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-002.html",
+          "source_sha256": "f8a50b4a047d3a2f3fa4755592ab181aa5044641657aeb4868be412b5d455188",
+          "source_git_blob": "7e7e0e4d325a89d96e9e4978da56d410769a5719",
+          "stock_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc",
+          "base": {
+            "status": [
+              0,
+              1564,
+              "b762dcf27c0ed582648b43fbbe502938349f736051da0617863aa6412e226aca",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "4c58e990dcb39be2b9f4667159b2003504af143834800564b5c2b02b988b58f8",
+            "native_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1564,
+              "b762dcf27c0ed582648b43fbbe502938349f736051da0617863aa6412e226aca",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "4c58e990dcb39be2b9f4667159b2003504af143834800564b5c2b02b988b58f8",
+            "native_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        },
+        {
+          "url": "/css/css-gaps/agnostic/gap-decorations-001-ref.html",
+          "source_sha256": "aea7408ff58a4fa377dba53990ae7e0c3ce026cc3b8747591de65df0f6513817",
+          "source_git_blob": "a7314fc7dca1545dacd710c261c7594117a3894a",
+          "stock_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc",
+          "base": {
+            "status": [
+              0,
+              1506,
+              "0f8a28c152714acb526ec2684f7b850c2d69fa00b22bea58b75643e2609cf662",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a58c9a4f05416a6950a733d9559f998355d5b47339ba63443075938b55b3c1eb",
+            "native_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1506,
+              "0f8a28c152714acb526ec2684f7b850c2d69fa00b22bea58b75643e2609cf662",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "a58c9a4f05416a6950a733d9559f998355d5b47339ba63443075938b55b3c1eb",
+            "native_rgb_sha": "fe0eb32e63bbf301a25cbc1ce1dd4aa1d994ef75bb4074bb1618a62ecd1e9edc"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-006.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-006-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-006.html",
+          "source_sha256": "224ade16dba6fdd9e78c9d8c072b9bb37b4cfd28cc6376a512a369d183251627",
+          "source_git_blob": "4240949163753e05d19d2c64c2384d8fcb8f7b42",
+          "stock_rgb_sha": "05211098cdfd198bc963b4c01854b8b8153ac70dc79177834d9162078cb98936",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "fadef76be94323f4bdc746084b3c39fd18864e97ce06ae124cb03121d1409467"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGridScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "fadef76be94323f4bdc746084b3c39fd18864e97ce06ae124cb03121d1409467"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGridScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-006-ref.html",
+          "source_sha256": "4fb9fad7e962450a50ecc8d61df7277c5b4c43229ba1ed1f0e72d733fa1784f5",
+          "source_git_blob": "f93e09f9aed34431a750de837d7a47010712fb2a",
+          "stock_rgb_sha": "05211098cdfd198bc963b4c01854b8b8153ac70dc79177834d9162078cb98936",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-009.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-009-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-009.html",
+          "source_sha256": "7f4e4bbd11052803b746ec2da711063f712f36378c211604bd8c97d2f589591d",
+          "source_git_blob": "4aa4f36d3a9c61af151efbd6aad1c0d395c3a972",
+          "stock_rgb_sha": "c1155b1535f4ce4f0706801a6f4638437ff8561f4dcf41c1550018870dd2479d",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "fadef76be94323f4bdc746084b3c39fd18864e97ce06ae124cb03121d1409467"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGridScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "fadef76be94323f4bdc746084b3c39fd18864e97ce06ae124cb03121d1409467"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGridScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-009-ref.html",
+          "source_sha256": "7704f0de4febc5cd9600e55f0aee62125de87c46d3793796978aa38c66eb3e89",
+          "source_git_blob": "eb1f0eb8e2ebb93b7ee32bd900b88ff9a2f45332",
+          "stock_rgb_sha": "c1155b1535f4ce4f0706801a6f4638437ff8561f4dcf41c1550018870dd2479d",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "efc94f9aa4bc5357d3a1d60db106b155ccf93da9f925f1f39d00fa2a404060e2"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "efc94f9aa4bc5357d3a1d60db106b155ccf93da9f925f1f39d00fa2a404060e2"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-026.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-026-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-026.html",
+          "source_sha256": "41e30b5993d07867c56d8fedaaa29a12c7a536dd9a95e7b24873df9cf914db76",
+          "source_git_blob": "17e0a99dd844d607859d09aa85749b0946431f02",
+          "stock_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-026-ref.html",
+          "source_sha256": "79fbd25edd63a8b6eb2a5590d6f6f52f25655d648463c4a4bee8a0134d0a640f",
+          "source_git_blob": "d1824498f2efd56f4acc62affce9dd6a1e4fcea6",
+          "stock_rgb_sha": "a8b3505f21175bb6c08c51d5777a44a75a043ec3903b9b3cc73e09adc66516b5",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bd673d41a21d38540727959eabddce1edcd0e9b2718d33bd39833fa61516ff68"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bd673d41a21d38540727959eabddce1edcd0e9b2718d33bd39833fa61516ff68"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-029.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-029-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-029.html",
+          "source_sha256": "6c403591c2bcc61e10076eecbafd929beb8314445fa610ce40cc3b08a778fc4a",
+          "source_git_blob": "6da75548d94b5e17e1ad7ba1011662c42b818d83",
+          "stock_rgb_sha": "fdb7873693a26bcbb762636f2c1d3729dfb06adbe966313bcf9f78b67edf43f7",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-029-ref.html",
+          "source_sha256": "1ca04fd535e404029b2818cd710f4943aedf7ef999109bc2b0d0c24c800fe152",
+          "source_git_blob": "35450e07ae5579707c94b4a0a58f29eb83d7f7fa",
+          "stock_rgb_sha": "fdb7873693a26bcbb762636f2c1d3729dfb06adbe966313bcf9f78b67edf43f7",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bd673d41a21d38540727959eabddce1edcd0e9b2718d33bd39833fa61516ff68"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bd673d41a21d38540727959eabddce1edcd0e9b2718d33bd39833fa61516ff68"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-030.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-030-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-030.html",
+          "source_sha256": "8f7c2f2ea8bb80cddee7e5c813d0c6aee3a240d3ebb76ea72d4b80cd00b307f2",
+          "source_git_blob": "ef4507ef92638eeff660e67e2024bbce323c1aa8",
+          "stock_rgb_sha": "dc20b6b2a4eb40cc69ad5baac2dbd1ab699103a3181ed338cc4edfe303f5505b",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-030-ref.html",
+          "source_sha256": "6d7c55cd15209994829931ab54852e496d8bc2da060ac1a7bb6310e0b8e9e887",
+          "source_git_blob": "d4953ae2ddda701324d350ccf25a113b8e67fc37",
+          "stock_rgb_sha": "dc20b6b2a4eb40cc69ad5baac2dbd1ab699103a3181ed338cc4edfe303f5505b",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-031.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-031-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-031.html",
+          "source_sha256": "27db78da2639f3f431a9ccdcd21518fecf3810d3c372640ef67d5097eac89361",
+          "source_git_blob": "530b661bfe32c5af7687954f3f4b2cbdfa61380a",
+          "stock_rgb_sha": "ea2315b1480fd9ac31805a55f18d96ea424a0989a5d1a6015a6b2590449b1a58",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51f5c9c021a4e041d080c07ad0dccc8c97a75894f54f5edb296c85876619890"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-031-ref.html",
+          "source_sha256": "7feddcca4b98dc84dfae83f32177735ff623ce6d272590f50b51a1eb56d3003a",
+          "source_git_blob": "0615305bc9f8de791f1c2061ad6d90039932b157",
+          "stock_rgb_sha": "ea2315b1480fd9ac31805a55f18d96ea424a0989a5d1a6015a6b2590449b1a58",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f1e6205dad408728116f72c15286032d3c6147eff2bc3b05eff131f2738ec1ef"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-035.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-035-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-035.html",
+          "source_sha256": "bf315632d4cfb50b9d4a0bb1804440847fc9e58add280976b4655b9c78108b20",
+          "source_git_blob": "d2fa76094a96e8b7f786ca903288b1a057c999e3",
+          "stock_rgb_sha": "59fe88f2debb114cdcde90996c1957e449d5e2fc0c46f83b210d31368993c493",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "2d0abd0885aced1c8e6c79da85db0fee9a424692d2583ae80e80ae13135ad1ac"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "2d0abd0885aced1c8e6c79da85db0fee9a424692d2583ae80e80ae13135ad1ac"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-035-ref.html",
+          "source_sha256": "725f32a848ab911183cc16bd94bbfe4fa8584e6ced9223169e09182a7ac29f36",
+          "source_git_blob": "851360a99a4bb9262e24368fed9a81d34f066a45",
+          "stock_rgb_sha": "59fe88f2debb114cdcde90996c1957e449d5e2fc0c46f83b210d31368993c493",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "7c460848efaf0bff0936a4893cf9831be687fa42b86f66dfc222785e76295313"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "7c460848efaf0bff0936a4893cf9831be687fa42b86f66dfc222785e76295313"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-036.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-036-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-036.html",
+          "source_sha256": "cd60c825510c6bad3db9ddc9bb90da24cb3925c00963b08269b84710fc9e9880",
+          "source_git_blob": "8b1e1e2e1c2d37e9a3367e3d2224b15ded9ebf57",
+          "stock_rgb_sha": "59fe88f2debb114cdcde90996c1957e449d5e2fc0c46f83b210d31368993c493",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "426f107d24e90aee8acfd7da7bf953bd06d1d7eb8acfcda9c41cab09a087055f"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFloatScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "426f107d24e90aee8acfd7da7bf953bd06d1d7eb8acfcda9c41cab09a087055f"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFloatScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-036-ref.html",
+          "source_sha256": "4aead9f6d38a99eea94ca621903924246906e79a4eec0660270a8b3f489ebd2f",
+          "source_git_blob": "29ed684d85f72c24fcf6e67187c834f5624eeda3",
+          "stock_rgb_sha": "59fe88f2debb114cdcde90996c1957e449d5e2fc0c46f83b210d31368993c493",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "372f8ca16e63d3903ec13d584ec7c0a454a967ef230ebfe250ca66d4abad78bf"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFloatScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "372f8ca16e63d3903ec13d584ec7c0a454a967ef230ebfe250ca66d4abad78bf"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFloatScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-037.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-037-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-037.html",
+          "source_sha256": "e518fb0e0cc525e467677fd9e8116c019e2b6f31d45fc80d740998d30056c495",
+          "source_git_blob": "656bfee7dfcdd7f568a3ff9bf088c0ece08a57df",
+          "stock_rgb_sha": "824e48a85aa09fa41da9eb9fdce2cd7429973b3d60e74d856fa9d5f46429944b",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "2d0abd0885aced1c8e6c79da85db0fee9a424692d2583ae80e80ae13135ad1ac"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "2d0abd0885aced1c8e6c79da85db0fee9a424692d2583ae80e80ae13135ad1ac"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-037-ref.html",
+          "source_sha256": "41b8604cab5826db4d897622b1b993aaf1daa1a38a68f8a327c80276966dbcd9",
+          "source_git_blob": "4a2ee5bd5c6fbdb25e5a70eac56a9b0bbac5d56f",
+          "stock_rgb_sha": "824e48a85aa09fa41da9eb9fdce2cd7429973b3d60e74d856fa9d5f46429944b",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "7c460848efaf0bff0936a4893cf9831be687fa42b86f66dfc222785e76295313"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "7c460848efaf0bff0936a4893cf9831be687fa42b86f66dfc222785e76295313"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-040.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-040-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-040.html",
+          "source_sha256": "5cce42c3efec38f290223c61db0706863bb7286eb4a4660c9ad30cce5b2fa355",
+          "source_git_blob": "9ca52071393220ff94235f44bcc960d3dc50d118",
+          "stock_rgb_sha": "915641142aebb6062c70f170b93b4e1b5c3a7f1c23ce44aaaf1af6eb8c5bf9a7",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "ed178aedf4e72a25c21ec8c4c273283a4fe952a2a9c9231a13d210008c41c17d"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGapDecorationGeometry"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-040-ref.html",
+          "source_sha256": "1c6d3936192112c7b7370d532260341ca2d3d7dba28878ef00c3a4920783fe81",
+          "source_git_blob": "c651656d499f2e5aa381930c524831c918f9d7f8",
+          "stock_rgb_sha": "915641142aebb6062c70f170b93b4e1b5c3a7f1c23ce44aaaf1af6eb8c5bf9a7",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-042.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-042-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-042.html",
+          "source_sha256": "7505f0e3ff23115acefd424e6589dbd6c58a44e0bdc47aa0efa57071b3688370",
+          "source_git_blob": "214f87301dd9bbf71665b12006e9a595cb30885a",
+          "stock_rgb_sha": "07a386221e0e2c8240aec7fe7ec5e33065e87c453c7d78768855ad4beed8219c",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f44f1b05c58b8cf3b5f76f04de6e42ce2e7ea790d059a885cbdaa5c18ee226bb"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGridScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f44f1b05c58b8cf3b5f76f04de6e42ce2e7ea790d059a885cbdaa5c18ee226bb"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedGridScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-042-ref.html",
+          "source_sha256": "9383269dacbe66e0d56c3f61887cedb5e0a5d10a0a1ab311bbcbf1f837879513",
+          "source_git_blob": "3e6fdc8c799a96767ec70e3288fef00ad12bfaed",
+          "stock_rgb_sha": "07a386221e0e2c8240aec7fe7ec5e33065e87c453c7d78768855ad4beed8219c",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/grid/grid-gap-decorations-066.html",
+      "reference": "/css/css-gaps/grid/grid-gap-decorations-066-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-066.html",
+          "source_sha256": "9103a6a9383c7bcd36d5d53c83114eee177bae3f2abaf5b951846bdcde221f00",
+          "source_git_blob": "ec80787da09f691ed9153c4039a0577e252fc8cc",
+          "stock_rgb_sha": "f9f86087fd338204cab5daf8ddc828ba47e44e8012111799aca10de0cb7dd495",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b07b225168f9f196cd7715afb494ac0872985176800363924489db5036a3b1df"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedInlineGridScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b07b225168f9f196cd7715afb494ac0872985176800363924489db5036a3b1df"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedInlineGridScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/grid/grid-gap-decorations-066-ref.html",
+          "source_sha256": "126fc8e59350deb7b7faf9b9f7ee2c071acd9a2163fe05697fcc8ec9d2ab236e",
+          "source_git_blob": "26faedcc5517eaf4d30979252ece6629a5bccfa8",
+          "stock_rgb_sha": "f9f86087fd338204cab5daf8ddc828ba47e44e8012111799aca10de0cb7dd495",
+          "base": {
+            "status": [
+              0,
+              1504,
+              "0d530fa95b52d111787226173ab78a0e08be7b1fb1c72a68c5dda5a2962ccf05",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "b8263515036e6fb7055cd7552dd510bec243a29a205ff1830c2dbf5383341826",
+            "native_rgb_sha": "f9f86087fd338204cab5daf8ddc828ba47e44e8012111799aca10de0cb7dd495"
+          },
+          "candidate": {
+            "status": [
+              0,
+              1504,
+              "0d530fa95b52d111787226173ab78a0e08be7b1fb1c72a68c5dda5a2962ccf05",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ],
+            "error": null,
+            "native_svg_sha": "b8263515036e6fb7055cd7552dd510bec243a29a205ff1830c2dbf5383341826",
+            "native_rgb_sha": "f9f86087fd338204cab5daf8ddc828ba47e44e8012111799aca10de0cb7dd495"
+          },
+          "base_to_stock": 0,
+          "candidate_to_stock": 0
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-008.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-008-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-008.html",
+          "source_sha256": "b1e839d472c6860b1df45348bb5415019c91e0a4b3ebe8144ea6ad1991ccae22",
+          "source_git_blob": "bd4e73c158c1d329d7c747d69477d19c8ed6c3fd",
+          "stock_rgb_sha": "32eb893751ff1e62c5da361078fa99f5d82a87061d65bc38f401bcb9f5b131df",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "794e83492d4f32140f101e724faab1ae587f9e137711391ab5f258603a299b58"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "794e83492d4f32140f101e724faab1ae587f9e137711391ab5f258603a299b58"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-008-ref.html",
+          "source_sha256": "646945757928eeb4b45b2907dfbd3e2d8da59e08a8db9bc1d816ad37e8721b80",
+          "source_git_blob": "8ca5749417f4eac98bbd9145f8a7cdd6bddc8cc0",
+          "stock_rgb_sha": "32eb893751ff1e62c5da361078fa99f5d82a87061d65bc38f401bcb9f5b131df",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "3224de6f7bd1c7ddb9ea6bdc134c82bbb04182fda414400fc493eb0683dfad1a"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "3224de6f7bd1c7ddb9ea6bdc134c82bbb04182fda414400fc493eb0683dfad1a"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-027.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-027-ref.html",
+      "stock_diff": 0,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-027.html",
+          "source_sha256": "aae9e3e0327873f4ac3bf0e189126ee4856c344b5fa8ecc88cfe213abcc108c3",
+          "source_git_blob": "1a6241704525f996c73eb9e1ad02ba6bc523f9a5",
+          "stock_rgb_sha": "f589e73d3fd0c9dab6a3b2327780f8dc0b6202c331be2028ca053ddaba49fa7d",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "89687b8504204ecab320f52c32cb22e9a060a54738c4d6b862f28385b2dca965"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexItem"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "89687b8504204ecab320f52c32cb22e9a060a54738c4d6b862f28385b2dca965"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexItem"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-027-ref.html",
+          "source_sha256": "e3dec0719b9ff7e73a6e049dbb7a3321e826b9c2b74ad768f68e018c0ef0bafb",
+          "source_git_blob": "4fbe5ccb935829733a198517c1a475577a364b7f",
+          "stock_rgb_sha": "f589e73d3fd0c9dab6a3b2327780f8dc0b6202c331be2028ca053ddaba49fa7d",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "a92ad9b2896b770855ad01bbb56ce58c30d50216b84dc63c70f246e26ed267ae"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexItem"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "a92ad9b2896b770855ad01bbb56ce58c30d50216b84dc63c70f246e26ed267ae"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFlexItem"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    },
+    {
+      "test": "/css/css-gaps/flex/flex-gap-decorations-070.html",
+      "reference": "/css/css-gaps/flex/flex-gap-decorations-070-ref.html",
+      "stock_diff": 2000,
+      "base_diff": null,
+      "candidate_diff": null,
+      "sides": [
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-070.html",
+          "source_sha256": "78c63d66c78714843e9704bdf151d575a8766664a1fb4651d340d1ca48bdee44",
+          "source_git_blob": "c9e2ffb923ed9c55ced018be72fc9694d44d2724",
+          "stock_rgb_sha": "48927156bed7ed3277fad711fd0c501b33e4f0a03c5fab44eea38494909d5ff2",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "52bbfa5c36d113e835e0c300c56638e2bad829874f8c07f106e004c8089ea158"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "52bbfa5c36d113e835e0c300c56638e2bad829874f8c07f106e004c8089ea158"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedFractionalFlexGap"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        },
+        {
+          "url": "/css/css-gaps/flex/flex-gap-decorations-070-ref.html",
+          "source_sha256": "2061dde34e8adc17aff66d2e72777aef2a04800ee6d6ca4e084db349a7cded63",
+          "source_git_blob": "63e0be64d7bd93634137732028b0f001855bb2be",
+          "stock_rgb_sha": "1045ec138a535cf97b5f20462023dc8bdd80380942b049bd9efa702585974b12",
+          "base": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "dba0787a9a7be4e4ad92096203b6134b487bc5f15c44d09dd4eaf9a53b6c5bc3"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "candidate": {
+            "status": [
+              1,
+              0,
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "dba0787a9a7be4e4ad92096203b6134b487bc5f15c44d09dd4eaf9a53b6c5bc3"
+            ],
+            "error": "CSS admission did not certify the frame: UnsupportedPositionScope"
+          },
+          "base_to_stock": null,
+          "candidate_to_stock": null
+        }
+      ]
+    }
+  ],
+  "new_stock_exact_uncredited": [
+    "/css/css-gaps/flex/flex-gap-decorations-040.html",
+    "/css/css-gaps/flex/flex-gap-decorations-042.html",
+    "/css/css-gaps/flex/flex-gap-decorations-043.html",
+    "/css/css-gaps/flex/flex-gap-decorations-044.html",
+    "/css/css-gaps/flex/flex-gap-decorations-046.html",
+    "/css/css-gaps/flex/flex-gap-decorations-047.html",
+    "/css/css-gaps/flex/flex-gap-decorations-048.html",
+    "/css/css-gaps/flex/flex-gap-decorations-049.html",
+    "/css/css-gaps/flex/flex-gap-decorations-058.html"
+  ],
+  "retained_prior_pair_failures": [],
+  "pinned_chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "installed_base_sha256": "857c069e9ab68ca9d533cf9078173bf744a06a4c6450c13b26e9b20addc0348a",
+  "installed_candidate_sha256": "d50396727c852902c532d115d7f5125518c25881cd8cb567da8db6ef36b60a54"
+}
