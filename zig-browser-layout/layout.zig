@@ -161,7 +161,10 @@ pub const WhiteSpace = enum {
         return mode == .pre or mode == .pre_wrap or mode == .pre_line or mode == .break_spaces;
     }
 };
-pub const OverflowWrap = enum { normal, anywhere, break_word };
+// break_all is an internal effective line policy, not a value of the
+// authored overflow-wrap property.
+pub const OverflowWrap = enum { normal, anywhere, break_word, break_all };
+pub const AsciiWordBreak = @import("ascii_word_break.zig");
 pub const Insets = struct {
     top: u32 = 0,
     right: u32 = 0,
@@ -4804,6 +4807,8 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
         opt.width < 2 * (opt.outer + opt.padding) + opt.cell_width) return error.InvalidMetrics;
     if (phases == .compatibility and blocks.len > max_blocks) return error.InputLimit;
     std.debug.assert(prepared.len >= blocks.len);
+    for (blocks) |*block| if (block.overflow_wrap == .break_all and !knownAsciiWordBreak(block))
+        return error.UnsupportedTextWrapping;
     const fractional_document = for (blocks) |block| {
         if (block.fractional_width != null) break true;
     } else false;
@@ -7377,15 +7382,26 @@ fn simplePreserved(text: []const u8) bool {
     return true;
 }
 
+fn knownAsciiWordBreak(block: *const Block) bool {
+    return block.kind == .text and block.font != null and !block.forced_break and
+        block.inline_metric_runs.len == 0 and block.inline_advances_64.len == 0 and
+        switch (block.white_space) {
+            .normal => AsciiWordBreak.independent(block.text),
+            .pre_wrap, .break_spaces => AsciiWordBreak.independentPreserved(block.text),
+            else => false,
+        };
+}
+
 /// Measure the same glyph advances and soft opportunities used by the
 /// trusted line layout. Nothing about enclosing Grid/Flex constraints is
 /// assumed, so their later content contributions can reuse this primitive.
 pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
     if (block.text.len == 0) return .{ .min_64 = 0, .max_64 = 0 };
+    if (block.overflow_wrap == .break_all and !knownAsciiWordBreak(&block)) return error.UnsupportedIntrinsicInlineSize;
     const font = block.font orelse return error.UnsupportedIntrinsicInlineSize;
     if (!font.valid() or block.text.len > max_text_bytes) return error.UnsupportedIntrinsicInlineSize;
     const preserved_opportunities = block.white_space == .pre_wrap or block.white_space == .break_spaces;
-    if (preserved_opportunities and (!simplePreserved(block.text) or block.overflow_wrap != .normal or block.inline_metric_runs.len != 0))
+    if (preserved_opportunities and (!simplePreserved(block.text) or (block.overflow_wrap != .normal and block.overflow_wrap != .break_all) or block.inline_metric_runs.len != 0))
         return error.UnsupportedIntrinsicInlineSize;
     if (block.white_space.collapsedSoftWrap() and !simpleWrapForBlock(block))
         return error.UnsupportedIntrinsicInlineSize;
@@ -7407,7 +7423,7 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
         line = std.math.add(u32, line, cluster.advance_64) catch return error.InputLimit;
         if (block.white_space == .break_spaces) {
             word = std.math.add(u32, word, cluster.advance_64) catch return error.InputLimit;
-            if (c == ' ') {
+            if (c == ' ' or (block.overflow_wrap == .break_all and AsciiWordBreak.after(c))) {
                 result.min_64 = @max(result.min_64, word);
                 word = 0;
             }
@@ -7415,7 +7431,7 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
             if (c == ' ') {
                 result.min_64 = @max(result.min_64, word);
                 word = 0;
-            } else if (block.overflow_wrap == .anywhere) {
+            } else if (block.overflow_wrap == .anywhere or block.overflow_wrap == .break_all) {
                 result.min_64 = @max(result.min_64, cluster.advance_64);
             } else {
                 // break-word uses the same emergency layout as anywhere,
@@ -7448,7 +7464,8 @@ const TrustedSpans = struct {
 
     fn next(self: *TrustedSpans) LayoutError!?Span {
         if (self.offset == self.text.len) return null;
-        if (self.white_space == .pre_wrap and self.overflow_wrap == .normal and
+        if (self.white_space == .pre_wrap and
+            (self.overflow_wrap == .normal or self.overflow_wrap == .break_all) and
             self.inline_metric_runs.len == 0 and simplePreserved(self.text)) return try self.nextHanging();
         const preserve = self.white_space.segmentBreaks();
         const breaks_after_space = self.white_space == .break_spaces;
@@ -7472,7 +7489,8 @@ const TrustedSpans = struct {
             }
             if (cluster.advance_64 > self.width_64 - width) {
                 if (breaks_after_space) {
-                    if (self.overflow_wrap != .normal or !simplePreserved(self.text)) return error.UnsupportedTextWrapping;
+                    if ((self.overflow_wrap != .normal and self.overflow_wrap != .break_all) or !simplePreserved(self.text))
+                        return error.UnsupportedTextWrapping;
                     const chosen = last_break orelse return error.UnsupportedTextWrapping;
                     self.offset = chosen.resume_at;
                     return chosen.span;
@@ -7491,7 +7509,8 @@ const TrustedSpans = struct {
                 self.offset = end;
                 return .{ .start = start, .end = end, .advance_64 = width };
             }
-            const opportunity = self.simple_wrap and self.white_space.collapsedSoftWrap() and simpleLetterHyphen(self.text, end);
+            const ordinary_hyphen = self.simple_wrap and self.white_space.collapsedSoftWrap() and simpleLetterHyphen(self.text, end);
+            const opportunity = ordinary_hyphen or (self.overflow_wrap == .break_all and AsciiWordBreak.after(ch));
             width += cluster.advance_64;
             end += cluster.byte_len;
             if ((breaks_after_space and ch == ' ') or opportunity)
@@ -7532,6 +7551,8 @@ const TrustedSpans = struct {
                 edge = null;
                 width += cluster.advance_64;
                 end += cluster.byte_len;
+                if (self.overflow_wrap == .break_all and AsciiWordBreak.after(c))
+                    hanging = .{ .cut = .{ .start = start, .end = end, .advance_64 = width }, .resume_at = end };
             }
         }
         self.offset = end + @as(usize, @intFromBool(end < self.text.len));
@@ -10043,4 +10064,40 @@ test "explicit flat document refuses other topology and allocation errors before
     var failing = std.testing.FailingAllocator.init(a, .{ .fail_index = 0 });
     try std.testing.expectError(error.OutOfMemory, layoutFlatDocument(failing.allocator(), &blocks, opt, &out, &lines, budget));
     try std.testing.expectEqualDeep([_]Box{ sentinel, sentinel }, out);
+}
+
+test "break-all uses real in-line cuts that overflow-wrap does not prefer and counts them intrinsically" {
+    const font = fixtureProportionalFont();
+    const view: Options = .{ .width = 60, .height = 100, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [1]Box = undefined;
+    var lines: [6]Line = undefined;
+    var block: Block = .{ .id = 1, .text = "Wi WWW", .font = &font, .content_width = 24, .overflow_wrap = .break_all };
+    try std.testing.expectEqual(@as(usize, 2), (try layout(&.{block}, view, &boxes, &lines)).lines_written);
+    try std.testing.expectEqualStrings("Wi W", block.text[lines[0].byte_start..lines[0].byte_end]);
+    try std.testing.expectEqualStrings("WW", block.text[lines[1].byte_start..lines[1].byte_end]);
+    const inline_intrinsic = try intrinsicInlineSize(block);
+    try std.testing.expectEqual(@as(u32, 9 * 64), inline_intrinsic.min_64);
+    block.overflow_wrap = .anywhere;
+    try std.testing.expectEqual(@as(usize, 3), (try layout(&.{block}, view, &boxes, &lines)).lines_written);
+    try std.testing.expectEqualStrings("Wi", block.text[lines[0].byte_start..lines[0].byte_end]);
+    try std.testing.expectEqual(inline_intrinsic, try intrinsicInlineSize(block));
+    block.overflow_wrap = .break_word;
+    try std.testing.expectEqual(@as(u32, 27 * 64), (try intrinsicInlineSize(block)).min_64);
+    block.overflow_wrap = .break_all;
+    block.text = "Wi é";
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{block}, view, &boxes, &lines));
+}
+
+test "preserved leading space and measured break-all keep real owned glyph advances" {
+    const font = fixtureProportionalFont();
+    const view: Options = .{ .width = 40, .height = 100, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [1]Box = undefined;
+    var lines: [6]Line = undefined;
+    for ([_]WhiteSpace{ .pre_wrap, .break_spaces }) |mode| {
+        const block: Block = .{ .id = 1, .text = " WWWW", .font = &font, .content_width = 23, .overflow_wrap = .break_all, .white_space = mode };
+        try std.testing.expectEqual(@as(usize, 2), (try layout(&.{block}, view, &boxes, &lines)).lines_written);
+        try std.testing.expectEqualStrings(" WW", block.text[lines[0].byte_start..lines[0].byte_end]);
+        try std.testing.expectEqualStrings("WW", block.text[lines[1].byte_start..lines[1].byte_end]);
+        try std.testing.expectEqual(@as(u32, 9 * 64), (try intrinsicInlineSize(block)).min_64);
+    }
 }

@@ -1,0 +1,218 @@
+{
+  "all_controls": true,
+  "baseline_elf": "99bfbc4793177574daccf53f803cb0b0de42d11d2d68008782aa0b30bb44c211",
+  "cases": {
+    "break-all-new-inline-opportunity": {
+      "bytes": 1979,
+      "document_digest_and_actions": true,
+      "exact_red": 1536,
+      "exit": 0,
+      "expected_red": 1536,
+      "expected_red_cells": [
+        "11010",
+        "11100",
+        "00000"
+      ],
+      "proven": true,
+      "raw_sha256": "59a2e86af7c8c3f830f7fff54ee37e29c9cdccace4b956fd7cc83a8be053f73e",
+      "red_cells": [
+        "11010",
+        "11100",
+        "00000"
+      ],
+      "stderr": "",
+      "stdout_sha256": "9477a36096a1d270a7af571c563d09c6b451f4dfd4143bfce41a5f388eca7109"
+    },
+    "break-spaces-preserves-leading-space": {
+      "bytes": 1768,
+      "document_digest_and_actions": true,
+      "exact_red": 1280,
+      "exit": 0,
+      "expected_red": 1280,
+      "expected_red_cells": [
+        "01110",
+        "11000",
+        "00000"
+      ],
+      "proven": true,
+      "raw_sha256": "f1acb5794c1f9217126914fef9e7a993737f8060a90d22183c96f34236e10c62",
+      "red_cells": [
+        "01110",
+        "11000",
+        "00000"
+      ],
+      "stderr": "",
+      "stdout_sha256": "a70a2205ddccc22a61bc6badbe31d907743b2cd44ed237a70a913f91267ff2f4"
+    },
+    "cascade-inheritance": {
+      "bytes": 1979,
+      "document_digest_and_actions": true,
+      "exact_red": 1536,
+      "exit": 0,
+      "expected_red": 1536,
+      "expected_red_cells": [
+        "11010",
+        "11100",
+        "00000"
+      ],
+      "proven": true,
+      "raw_sha256": "b8e230afa30d7f921f25bb23222f71d1af21f5a283bf2ff3372b32b6478235c5",
+      "red_cells": [
+        "11010",
+        "11100",
+        "00000"
+      ],
+      "stderr": "",
+      "stdout_sha256": "765f23888ca68fdd9b3ceb7fd9f6780fe5e42a3afdf789da65277ff0b5648f0d"
+    },
+    "higher-important-normal-wins": {
+      "bytes": 1979,
+      "document_digest_and_actions": true,
+      "exact_red": 1536,
+      "exit": 0,
+      "expected_red": 1536,
+      "expected_red_cells": [
+        "11000",
+        "11110",
+        "00000"
+      ],
+      "proven": true,
+      "raw_sha256": "dc91e6f67d773f7c39298fc69cde8f08c00597b1890bd51fa0b3714fdf889a6b",
+      "red_cells": [
+        "11000",
+        "11110",
+        "00000"
+      ],
+      "stderr": "",
+      "stdout_sha256": "19d94d59c8bdf75653b9f8e0c73f687e6cf773079e39101fd206a0bcbb488ff7"
+    },
+    "hold-nested-inline-owner": {
+      "bytes": 0,
+      "exit": 1,
+      "proven": true,
+      "raw_sha256": "9a6fad3453ca53dc301b036bba6b1785e0da33860e2738eba60dad1547b2359c",
+      "stderr": "CSS admission did not certify the frame: UnsupportedOrdinaryWordBreak\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrdinaryWordBreak\n",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "hold-non-ascii-cluster": {
+      "bytes": 0,
+      "exit": 1,
+      "proven": true,
+      "raw_sha256": "32769523a269f4b75372f0d9715cb16ec6834c1028ae786a5aa43d6c80aafb5b",
+      "stderr": "CSS admission did not certify the frame: UnsupportedOrdinaryWordBreak\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrdinaryWordBreak\n",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "hold-unknown-word-break": {
+      "bytes": 0,
+      "exit": 1,
+      "proven": true,
+      "raw_sha256": "91a626ceab901ab58d391725f181f7b5fd7d29441f64491309e46c649546d83a",
+      "stderr": "CSS admission refused: normalized rule 3, byte 136: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "hold-unmeasured-latin-face": {
+      "bytes": 0,
+      "exit": 1,
+      "proven": true,
+      "raw_sha256": "cdcb58b22b5d7777f8fb685b69a041b81d37ca9d33d02161cc01653eba427338",
+      "stderr": "CSS admission did not certify the frame: UnsupportedOrdinaryWordBreak\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedOrdinaryWordBreak\n",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "legacy-break-word-prefers-whole-word": {
+      "bytes": 1979,
+      "document_digest_and_actions": true,
+      "exact_red": 1536,
+      "exit": 0,
+      "expected_red": 1536,
+      "expected_red_cells": [
+        "11000",
+        "11110",
+        "00000"
+      ],
+      "proven": true,
+      "raw_sha256": "2d3bdaa168383174046e4322c0a57e148864cbeaa37588313bd1e88396c10b83",
+      "red_cells": [
+        "11000",
+        "11110",
+        "00000"
+      ],
+      "stderr": "",
+      "stdout_sha256": "d45f60ebb0e6b9c364897686a785a249741c3294ab0119c793a033ee9c2f7926"
+    },
+    "minimum-inline-contribution-measured": {
+      "bytes": 1622,
+      "document_digest_and_actions": true,
+      "exact_red": 1024,
+      "exit": 0,
+      "expected_red": 1024,
+      "expected_red_cells": [
+        "10000",
+        "10000",
+        "10000",
+        "10000",
+        "00000"
+      ],
+      "proven": true,
+      "raw_sha256": "3c0e20786c467ed5791cd73fed9bba72c50e531a71a902ceb73bd1517d194224",
+      "red_cells": [
+        "10000",
+        "10000",
+        "10000",
+        "10000",
+        "00000"
+      ],
+      "stderr": "",
+      "stdout_sha256": "c71338fca215d7acb32dc110e99f51c0d3554d95b50c8a411c7a0aae52ac3752"
+    },
+    "pre-wrap-preserves-leading-space": {
+      "bytes": 1768,
+      "document_digest_and_actions": true,
+      "exact_red": 1280,
+      "exit": 0,
+      "expected_red": 1280,
+      "expected_red_cells": [
+        "01110",
+        "11000",
+        "00000"
+      ],
+      "proven": true,
+      "raw_sha256": "0cdcfc0204b82eb538028f2fc6161b21c700f0b689f87320f12f13a2cee27ef5",
+      "red_cells": [
+        "01110",
+        "11000",
+        "00000"
+      ],
+      "stderr": "",
+      "stdout_sha256": "ea6231e64fcd467bd02ba499c9b3802d9bee5dee8a5860a8dfad64e992dd78dd"
+    },
+    "unchanged-emergency-wrap": {
+      "baseline_bytes_identical": true,
+      "bytes": 1979,
+      "document_digest_and_actions": true,
+      "exact_red": 1536,
+      "exit": 0,
+      "expected_red": 1536,
+      "expected_red_cells": [
+        "11000",
+        "11110",
+        "00000"
+      ],
+      "proven": true,
+      "raw_sha256": "dffa710ee7cd04559a0182f4a03510825497af93e6c88eebf4129232d851590a",
+      "red_cells": [
+        "11000",
+        "11110",
+        "00000"
+      ],
+      "stderr": "",
+      "stdout_sha256": "0c55970592f07a32de5954d1388294b36281c737f86c3911f3b66cc3a41abd6b"
+    }
+  },
+  "corrected_elf": "0413084034415378263cda5825676c2585ab49770b46c6e7e0ddc8a65dac2616",
+  "native_browser_authority_only": true,
+  "new_original_css_credit": 0,
+  "strict_stack_bytes": [
+    8388608,
+    8388608
+  ]
+}

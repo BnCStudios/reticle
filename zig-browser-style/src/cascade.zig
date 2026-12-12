@@ -120,6 +120,7 @@ pub const AlignSelf = Flex.SelfAlignment;
 pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
 pub const OverflowWrap = enum { normal, anywhere, break_word };
+pub const WordBreak = enum { normal, break_all, break_word };
 pub const TextWrapStyle = enum { auto, balance };
 pub const TextWrapMode = enum {
     wrap,
@@ -609,6 +610,7 @@ pub const Style = struct {
 
     white_space: ?WhiteSpace = null,
     overflow_wrap: ?OverflowWrap = null,
+    word_break: ?WordBreak = null,
     text_wrap_style: ?TextWrapStyle = null,
     text_wrap_mode: ?TextWrapMode = null,
     text_box_trim: ?TextBoxTrim = null,
@@ -1489,6 +1491,15 @@ pub const Program = struct {
         return count;
     }
 
+    pub noinline fn hasActiveOrdinaryWordBreak(self: *const Program) bool {
+        const slot = comptime fieldIndex("word_break");
+        for (self.ruleView()[0..self.count]) |*rule| {
+            if ((rule.declarations.style.word_break orelse .normal) != .normal or
+                rule.declarations.deferred[slot] != null) return true;
+        }
+        return false;
+    }
+
     fn ruleView(self: *const Program) []const Rule {
         return if (self.captured) |store| store.rules else &self.rules;
     }
@@ -2298,6 +2309,7 @@ pub const Program = struct {
 
         if (!priorities[comptime fieldIndex("caption_side")].present) out.caption_side = parent.style.caption_side;
         if (!priorities[comptime fieldIndex("overflow_wrap")].present) out.overflow_wrap = parent.style.overflow_wrap;
+        if (!priorities[comptime fieldIndex("word_break")].present) out.word_break = parent.style.word_break;
         if (!priorities[comptime fieldIndex("font_variant_ligatures")].present)
             out.font_variant_ligatures = parent.style.font_variant_ligatures;
         if (!priorities[comptime fieldIndex("font_variant_numeric")].present)
@@ -4272,6 +4284,8 @@ pub fn declarationEvidence(raw: []const u8) DeclarationEvidence {
 pub fn supportsDeclaration(raw: []const u8) bool {
     const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
     const name = canonicalProperty(trim(raw[0..sep]));
+    // Usage proof below is not general conditional-query support.
+    if (std.ascii.eqlIgnoreCase(name, "word-break")) return false;
     if (chromiumUnrecognizedTextDecoration(name)) return false;
     // Preserve feature-query behavior of the general profile. This
     // grammar is not a blanket renderer capability.
@@ -4317,7 +4331,7 @@ pub fn supportsDeclaration(raw: []const u8) bool {
         const important = declarationImportantAt(raw_value) catch return false;
         if (Flex.invalidUnitlessBasis(if (important) |i| trim(raw_value[0..i]) else raw_value)) return false;
     }
-    if (staticIdentity(name, false) != null) return false; // No general touch or text-inflation capability.
+    if (staticIdentity(name, false) != null) return false; // An inert/held rendering property is not a general capability.
     if (syntax.has_var) {
         if (Visual.property(name) != null or std.ascii.eqlIgnoreCase(name, "text-decoration") or
             std.ascii.eqlIgnoreCase(name, "flex-flow") or std.ascii.eqlIgnoreCase(name, "gap") or std.ascii.eqlIgnoreCase(name, "columns") or std.ascii.eqlIgnoreCase(name, "column-rule") or
@@ -4419,7 +4433,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?SvgFill) return if (std.mem.eql(u8, field, "stroke")) .none else .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
     if (comptime @FieldType(Style, field) == ?SvgStrokeWidth) return .{ .scalar = 1 };
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
-    if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
+    if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "word_break")) return .normal;
     if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style")) return .auto;
     if (comptime @FieldType(Style, field) == ?TextWrapMode) return .wrap;
     if (comptime std.mem.eql(u8, field, "text_box_trim")) return .none;
@@ -4742,6 +4756,9 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Display => try renderDisplay(value),
         OverflowWrap => try keyword(value, OverflowWrap, &.{
             .{ "normal", .normal }, .{ "anywhere", .anywhere }, .{ "break-word", .break_word },
+        }),
+        WordBreak => try keyword(LineHeight.singleToken(value) catch return error.UnsupportedValue, WordBreak, &.{
+            .{ "normal", .normal }, .{ "break-all", .break_all }, .{ "break-word", .break_word },
         }),
         Direction => try keyword(LineHeight.singleToken(value) catch return error.UnsupportedValue, Direction, &.{ .{ "ltr", .ltr }, .{ "rtl", .rtl } }),
         TextAlignLast => try keyword(LineHeight.singleToken(value) catch return error.UnsupportedValue, TextAlignLast, &.{
@@ -6016,7 +6033,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime !isGap(field)) unreachable;
         return try computedGapComponent(field, deferred.gap_math, bases);
     }
-    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_wrap_mode") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_variant_numeric") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "word_break") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_wrap_mode") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_variant_numeric") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -6913,9 +6930,11 @@ const DeclarationEntry = struct {
     }
 };
 
-const StaticIdentity = enum { text_size_adjust, tap_highlight_color };
+const HorizontalLogicalSizing = @import("horizontal_logical_sizing.zig");
+const StaticIdentity = enum { text_size_adjust, tap_highlight_color, horizontal_writing_mode };
 
 fn staticIdentity(name: []const u8, standard_adjust: bool) ?StaticIdentity {
+    if (std.ascii.eqlIgnoreCase(name, "writing-mode")) return .horizontal_writing_mode;
     if (standard_adjust and std.ascii.eqlIgnoreCase(name, "text-size-adjust")) return .text_size_adjust;
     if (std.ascii.eqlIgnoreCase(name, "-webkit-text-size-adjust")) return .text_size_adjust;
     if (std.ascii.eqlIgnoreCase(name, "-webkit-tap-highlight-color")) return .tap_highlight_color;
@@ -6935,6 +6954,10 @@ fn checkStaticIdentity(identity: StaticIdentity, raw: []const u8) ParseError!voi
         // not evidence for a font, alias or @supports capability.
         .text_size_adjust => std.ascii.eqlIgnoreCase(token, "100%") or std.ascii.eqlIgnoreCase(token, "none"),
         .tap_highlight_color => std.ascii.eqlIgnoreCase(token, "transparent"),
+        // The normal layout only knows horizontal-tb, whether inherited,
+        // defaulted or explicit. Check all admitted declarations so a late
+        // source, var() or CSS-wide winner cannot silently rotate the axes.
+        .horizontal_writing_mode => HorizontalLogicalSizing.preservesMode(token),
     };
     if (!preserves_frame) return error.UnsupportedValue;
 }
@@ -7947,7 +7970,11 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         } else {
             ordinary_or_legacy_count += 1;
         }
-        const name = canonicalProperty(entry.name);
+        // In the admitted horizontal render profile these declarations
+        // share the exact physical field and source sequence, with original
+        // importance/layer/var semantics. CSSOM's property names are not
+        // rewritten. Compact and inline paths share this same boundary.
+        const name = if (custom) entry.name else HorizontalLogicalSizing.physicalProperty(canonicalProperty(entry.name));
         if (!custom and FontShorthand.exactWord(name, "font all font-style font-synthesis font-synthesis-style"))
             declarations.author_font_reset = true;
         var value = entry.value;
@@ -12638,4 +12665,62 @@ test "independent dormant spin pair retains exact terminals but never active gen
     }) |unowned| try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(unowned, profile, p, .{ .spin_reset = true }));
     try parseInto("div{color:#008000}", profile, p);
     try std.testing.expect(!p.has_independent_dormant_spin_reset and p.dormantSpinResetTarget(0) == null);
+}
+
+test "horizontal logical sizes and physical counterparts share the one true dimension cascade" {
+    const sheet = try parse("main{writing-mode:horizontal-tb;direction:rtl;" ++
+        "width:90px;inline-size:100px;min-inline-size:35px;max-width:75%;max-inline-size:80%;" ++
+        "height:30px;block-size:40px;min-height:2px;min-block-size:5px;max-block-size:60px}" ++
+        "#important{inline-size:55px!important;width:99px} .physical{width:62px}");
+    const normal = try sheet.compute(.{ .tag = "main" });
+    try std.testing.expectEqual(@as(?Width, .{ .px = 100 }), normal.width);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 35 }), normal.min_width);
+    try std.testing.expectEqual(@as(?Width, .{ .percent = 80 }), normal.max_width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 40 }), normal.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 5 }), normal.min_height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 60 }), normal.max_height);
+    const important = try sheet.computeWithContext(.{ .tag = "main", .id = "important" }, &.{}, "width:57px");
+    try std.testing.expectEqual(@as(?Width, .{ .px = 55 }), important.width);
+    const physical = try sheet.compute(.{ .tag = "main", .classes = &.{"physical"} });
+    try std.testing.expectEqual(@as(?Width, .{ .px = 62 }), physical.width);
+}
+
+test "logical sizes preserve vars, invalid declarations, inheritance and the late-axis refusal" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const sheet = try parse("main{--x:37px;inline-size:var(--x);block-size:28px}" ++
+        "div{writing-mode:inherit;inline-size:inherit;height:13px;block-size:-1px}");
+    const parent = try sheet.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, a);
+    const child = try sheet.computeResolved(.{ .tag = "div" }, &.{.{ .tag = "main" }}, null, parent, a);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 37 }), child.style.width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 13 }), child.style.height);
+    try std.testing.expectError(error.UnsupportedValue, parse("main{inline-size:4px;writing-mode:vertical-rl}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("main{writing-mode:var(--m);inline-size:4px}"));
+    try std.testing.expectError(error.UnsupportedValue, sheet.computeResolved(.{ .tag = "div" }, &.{}, "writing-mode:sideways-lr", parent, a));
+}
+
+test "ordinary word break is a separate inherited property, not an overflow alias" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const sheet = try parse("main{word-break:break-all;overflow-wrap:normal}div{word-break:initial}span{--wb:break-word;word-break:var(--wb)}");
+    const parent = try sheet.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, a);
+    const inherited = try sheet.computeResolved(.{ .tag = "p" }, &.{.{ .tag = "main" }}, null, parent, a);
+    try std.testing.expectEqual(@as(?WordBreak, .break_all), inherited.style.word_break);
+    try std.testing.expectEqual(@as(?OverflowWrap, .normal), inherited.style.overflow_wrap);
+    try std.testing.expectEqual(@as(?WordBreak, .normal), (try sheet.compute(.{ .tag = "div" })).word_break);
+    const deferred = try sheet.computeResolved(.{ .tag = "span" }, &.{}, null, parent, a);
+    try std.testing.expectEqual(@as(?WordBreak, .break_word), deferred.style.word_break);
+    try std.testing.expectError(error.UnsupportedValue, parse("div{word-break:keep-all}"));
+}
+
+pub fn declaresInlineWordBreak(raw: []const u8) bool {
+    if (std.ascii.findIgnoreCase(raw, "word-break") == null) return false;
+    var entries: DeclarationEntries = .{ .rest = raw };
+    while ((entries.next() catch return true)) |declaration| {
+        const pair = DeclarationEntry.split(declaration) catch return true;
+        if (std.ascii.eqlIgnoreCase(pair.name, "word-break")) return true;
+    }
+    return false;
 }

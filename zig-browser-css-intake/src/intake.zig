@@ -2346,6 +2346,7 @@ fn requirePlanMaterialization(count: usize) !void {
 fn addPlan(plans: []Plan, count: *usize, index: usize, state: State, button: bool, authored_style: cascade.Style) !usize {
     var style = authored_style;
     style.overflow_wrap = state.computed.style.overflow_wrap;
+    style.word_break = state.computed.style.word_break;
     style.text_wrap_style = state.computed.style.text_wrap_style;
     if (count.* == plans.len) return error.InputLimit;
     const slot = count.*;
@@ -10373,7 +10374,32 @@ noinline fn transferRenderFrame(out: *Frame, next: *const Frame) void {
     @memcpy(std.mem.asBytes(out), std.mem.asBytes(next));
 }
 
+// Return null outside the authored word-break scope, and false if a
+// renderer other than ordinary bounded body flow would be required.
+noinline fn ordinaryWordBreakDocument(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program) ?bool {
+    var used = sheet.hasActiveOrdinaryWordBreak();
+    if (!used) for (indexes) |*entry| {
+        if (entry.attrs.style) |style| if (cascade.declaresInlineWordBreak(style)) {
+            used = true;
+            break;
+        };
+    };
+    if (!used) return null;
+    for (doc.nodes) |*node| {
+        if (node.kind != .element) continue;
+        if (dom.eq(node.value, "html") or dom.eq(node.value, "head") or dom.eq(node.value, "body") or
+            dom.eq(node.value, "meta") or dom.eq(node.value, "title") or dom.eq(node.value, "link") or
+            dom.eq(node.value, "style")) continue;
+        const parent = node.parent orelse return false;
+        if (!dom.eq(doc.nodes[parent].value, "body") or
+            !(dom.eq(node.value, "p") or dom.eq(node.value, "div") or dom.eq(node.value, "main") or
+                dom.eq(node.value, "article") or dom.eq(node.value, "section"))) return false;
+    }
+    return true;
+}
+
 fn transferSpecializedFrame(out: *Frame, next: *const Frame, sheet: *const cascade.Program) !void {
+    if (sheet.hasActiveOrdinaryWordBreak()) return error.UnsupportedOrdinaryWordBreak;
     // Specialized emitters do not own transform/touch policy state.
     if (sheet.has_author_scale) return error.UnprovedScaleSourcePaint;
     if (sheet.has_touch_action) return error.UnsupportedActiveGesture;
@@ -10406,6 +10432,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     const authenticated_archive = prepared.authenticated_archive;
     const fixed_stock_interaction = prepared.fixed_stock_interaction;
     const loaded_ahem = prepared.loaded_ahem;
+    const ordinary_word_break = ordinaryWordBreakDocument(doc, indexes, sheet);
+    if (ordinary_word_break) |supported| {
+        if (!supported or !loaded_ahem or authenticated_archive or prefs.recovered_parser_live_dom or
+            (attrs != null and !prefs.recovered_static_html and !prefs.recovered_static_xhtml) or receipt == null or
+            prefs.body_geometry != .standards_block_fixture or prefs.navigation_links or
+            options.scroll_y != 0 or candidate != null or linked_plan != null or sheet.has_generated or
+            sheet.has_first_letter or sheet.has_placeholder) return error.UnsupportedOrdinaryWordBreak;
+    }
 
     var variable_storage: std.heap.ArenaAllocator = .init(allocator);
     defer variable_storage.deinit();
@@ -10431,7 +10465,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         break :linked stage;
     } else null;
     defer if (container_stage) |stage| allocator.destroy(stage);
-    if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
+    if (ordinary_word_break == null and inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
         prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         (prepared.mask_cascade_owned or prepared.owned_inline_mask != null or std.ascii.findIgnoreCase(source, "maskUnits") != null) and
         try bindIntegralSvgMask(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next, prepared.owned_inline_mask, prepared.mask_cascade_owned))
@@ -10441,7 +10475,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         return;
     }
     if (prepared.mask_cascade_owned or prepared.owned_inline_mask != null) return error.UnprovedIntegralSvgMask;
-    if (inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
+    if (ordinary_word_break == null and inline_blend_pending == 0 and container_stage == null and receipt != null and fixed_stock_interaction and
         prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         (std.ascii.findIgnoreCase(compiler_source, "drop-shadow(") != null or std.ascii.findIgnoreCase(source, "drop-shadow(") != null) and
         (try bindSvgRectShadow(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next) or
@@ -10451,14 +10485,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
-    if (inline_blend_pending == 0 and container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
+    if (ordinary_word_break == null and inline_blend_pending == 0 and container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
         try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
     {
         if (prefs.pending_literal_figure != null) return error.UnprovedPendingLiteralFigureSource;
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
-    if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
+    if (ordinary_word_break == null and inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
         fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         !prefs.navigation_links and prefs.text_metrics != null and
         try standaloneInterruptedBadge(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
@@ -10467,7 +10501,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
-    if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
+    if (ordinary_word_break == null and inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
         fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         !prefs.navigation_links and prefs.text_metrics != null and
         try standalonePassiveClipboard(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
@@ -10476,7 +10510,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
-    if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
+    if (ordinary_word_break == null and inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
         fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         !prefs.navigation_links and prefs.text_metrics != null and
         try standaloneStepTriplet(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
@@ -10485,7 +10519,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         try transferSpecializedFrame(out, next, sheet);
         return;
     }
-    if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
+    if (ordinary_word_break == null and inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
         fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and implied_shell == .none and attrs == null and
         !prefs.navigation_links and prefs.text_metrics != null and prefs.text_metrics.?.position_local_ascii != null and
         try standaloneDesktopLocalLinks(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
@@ -16151,6 +16185,35 @@ noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: do
     }
 }
 
+/// Do not split a captured multi-byte/ligature run using ASCII byte cuts.
+/// Normal and nowrap preserve their already supported behavior; only an
+/// actual registered independent Ahem run reaches the new line policy.
+noinline fn ordinaryWordBreakPolicy(plan: *const Plan, label: []const u8, span: Span, measured: ?*const layout.TextMetrics, has_ahem: bool, advance: []const u32, runs: []const layout.InlineMetricRun) !layout.OverflowWrap {
+    const ordinary: layout.OverflowWrap = switch (plan.style.overflow_wrap orelse .normal) {
+        .normal => .normal,
+        .anywhere => .anywhere,
+        .break_word => .break_word,
+    };
+    const mode = plan.style.word_break orelse .normal;
+    if (mode == .normal or label.len == 0 or plan.white_space == .nowrap or plan.white_space == .pre) return ordinary;
+    const font = measured orelse return error.UnsupportedOrdinaryWordBreak;
+    if (!has_ahem or font.face.face_id != 3 or plan.block or plan.disabled or plan.navigation_href != null or
+        plan.generated or plan.first_letter != null or plan.grid_item != null or plan.flex_item or plan.columns != null or
+        (plan.style.direction orelse .ltr) != .ltr or (plan.style.position orelse .static) != .static or
+        (plan.style.text_transform orelse .none) != .none or (plan.style.letter_spacing orelse 0) != 0 or
+        font.trim != null or span.forced_break or advance.len != 0 or runs.len != 0 or
+        !(switch (plan.white_space) {
+            .normal => layout.AsciiWordBreak.independent(label),
+            .pre_wrap, .break_spaces => mode == .break_all and layout.AsciiWordBreak.independentPreserved(label),
+            else => false,
+        }))
+        return error.UnsupportedOrdinaryWordBreak;
+    // CSS Text's compatibility keyword word-break:break-word has the
+    // effective behavior of overflow-wrap:anywhere, including min-content,
+    // independently of an authored overflow-wrap value.
+    return if (mode == .break_all) .break_all else .anywhere;
+}
+
 const PlanGeometryOrigins = struct {
     plans: []const Plan,
     source_count: usize,
@@ -17384,11 +17447,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .white_space = plan.white_space,
             .rtl_containing = containing_rtl[plan_index],
             .forced_break = span.forced_break,
-            .overflow_wrap = switch (plan.style.overflow_wrap orelse .normal) {
-                .normal => .normal,
-                .anywhere => .anywhere,
-                .break_word => .break_word,
-            },
+            .overflow_wrap = try ordinaryWordBreakPolicy(&plan, text, span, metrics, loaded_ahem, advances, typed_runs),
         };
     }
     if (staged_affine_count != frontier.ordinary_affine_count) return error.UnsupportedFractionalWidthScope;
