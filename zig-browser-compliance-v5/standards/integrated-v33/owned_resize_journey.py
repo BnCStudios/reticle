@@ -35,14 +35,14 @@ PAINT = {"#416283", "#527394", "#223344"}
 
 
 @contextmanager
-def serve():
+def serve(routes=ROUTES):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             requests.append(self.path)
-            mime, data = ROUTES.get(self.path, ("text/plain", b"unlisted"))
-            self.send_response(200 if self.path in ROUTES else 404)
+            mime, data = routes.get(self.path, ("text/plain", b"unlisted"))
+            self.send_response(200 if self.path in routes else 404)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", len(data))
             self.send_header("Cache-Control", "no-store")

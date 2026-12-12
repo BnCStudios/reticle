@@ -185,6 +185,24 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
 }
 
 pub fn projectLayeredWithOwnedInline(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, owned_mask: ?svg_mask_inline.Witness) ![]const u8 {
+    return projectLayeredWithMaskOwner(allocator, scratch_backing, source, style_attributes, proof_index, receipt, layers, selector_profile, offsets, css_profile, if (owned_mask) |owner| .{ .standalone = owner } else null);
+}
+
+pub const MaskOwner = union(enum) {
+    standalone: svg_mask_inline.Witness,
+    linked_definition: @import("joint_linked_images.zig").GroupedDefinition,
+};
+
+pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner) ![]const u8 {
+    const owned_mask: ?svg_mask_inline.Witness = if (binding) |w| switch (w) {
+        .standalone => |owner| owner,
+        .linked_definition => |definition| def: {
+            if (css_profile != .container_certified_linked or offsets == null or
+                definition.epoch.generation == 0 or std.mem.allEqual(u8, &definition.source_transcript, 0))
+                return error.UncertifiedStylesheet;
+            break :def definition.owner;
+        },
+    } else null;
     var index = proof_index;
     if (selector_profile != .chromium_158_linux_headless_stock) {
         index.stock_chromium_datetime_hosts_absent = false;
@@ -206,7 +224,7 @@ pub fn projectLayeredWithOwnedInline(allocator: std.mem.Allocator, scratch_backi
     receipt.programmatic_positive_terminal_hover_absent = index.programmatic_positive_terminal_hover_absent;
     receipt.initial_focus_absent = index.initial_focus_absent;
 
-    if (owned_mask != null and svg_mask_inline.stylesheetCompetitionPossible(source)) {
+    if (binding != null and binding.? == .standalone and svg_mask_inline.stylesheetCompetitionPossible(source)) {
         receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "UnprovedInlineMaskStylesheetCompetition" };
         return error.UncertifiedStylesheet;
     }

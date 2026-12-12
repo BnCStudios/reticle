@@ -32,12 +32,12 @@ def entries():
     yield "windows-1252", "café", b"/* \xe9 */" + CSS, DECLARATIONS[0], "malformed-utf8", CLEAR
 
 
-def main():
+def main(source_cases=entries, argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("native", "chromium", "font", "out"):
         p.add_argument("--" + name, required=True, type=Path)
     p.add_argument("--reference-only", action="store_true")
-    a = p.parse_args()
+    a = p.parse_args(argv)
     assert sha(a.chromium.read_bytes()) == PIN and sha(a.font.read_bytes()) == FONT
     seen, html, style, style_mime = [], b"", b"", ""
 
@@ -68,6 +68,7 @@ def main():
     failures = {
         "fallback": "UnsupportedStylesheetEncoding",
         "bad-integrity": "StylesheetIntegrityMismatch",
+        "bad-integrity-projected": "StylesheetIntegrityMismatch",
         "unsupported-authority": "UnsupportedStylesheetEncoding",
         "malformed-utf8": "InvalidStylesheetEncoding",
     }
@@ -79,10 +80,12 @@ def main():
                                     java_script_enabled=False, service_workers="block")
             base = f"http://127.0.0.1:{server.server_port}"
             page.route("**/*", lambda r: r.continue_() if r.request.url in (base+DOCUMENT, base+STYLESHEET) else r.abort())
-            for encoding, word, style, declaration, kind, expected in entries():
+            for encoding, word, style, declaration, kind, expected in source_cases():
                 key = f"{encoding}/{word}/{kind}/{declaration or 'bare'}"
                 style_mime = "text/css" + (f"; {declaration}" if declaration else "")
                 material = style + b" " if kind == "bad-integrity" else style
+                if kind == "bad-integrity-projected":
+                    material = style.split(b'";', 1)[1]
                 sri = base64.b64encode(hashlib.sha384(material).digest()).decode()
                 html = (f"<!doctype html><html><head><meta charset={encoding}>"
                         f'<link rel=stylesheet href="{STYLESHEET}" integrity="sha384-{sri}">'
@@ -104,10 +107,10 @@ def main():
                 native = zig(a.native, server.server_port, a)
                 assert seen == [DOCUMENT, STYLESHEET], (key, seen)
                 refusal = native.get("refusal")
-                if a.reference_only and kind == "supports":
+                if a.reference_only and kind.startswith("supports"):
                     assert refusal and refusal.endswith("UnsupportedStylesheetEncoding"), (key, refusal)
-                elif kind in failures:
-                    assert refusal and refusal.endswith(failures[kind]), (key, refusal)
+                elif kind in failures or kind.startswith("fallback-"):
+                    assert refusal and refusal.endswith(failures.get(kind, "UnsupportedStylesheetEncoding")), (key, refusal)
                 else:
                     assert not refusal, (key, refusal)
                     frame = json.loads(native["raw"])

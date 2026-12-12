@@ -3,13 +3,16 @@ const std = @import("std");
 
 pub const ByteInput = enum { legacy, utf8_document, other_document_encoding };
 
-pub fn forTransport(profile: ByteInput, explicit_utf8: bool) ByteInput {
-    // An explicit transport label establishes UTF-8 independent of the
-    // HTML fallback. It does not change the historical raw-input mode.
-    return if (explicit_utf8 and profile == .other_document_encoding) .utf8_document else profile;
+const EncodingError = error{UnsupportedStylesheetEncoding};
+
+pub fn preamble(raw: []const u8, profile: ByteInput) EncodingError!usize {
+    return preambleWithTransport(raw, profile, false);
 }
 
-pub fn preamble(raw: []const u8, profile: ByteInput) error{UnsupportedStylesheetEncoding}!usize {
+/// Called after the raw response has passed integrity, length and UTF-8
+/// validation. A proved UTF-8 transport takes precedence over in-body hints.
+/// Keep the selected range as an offset into the original response.
+pub fn preambleWithTransport(raw: []const u8, profile: ByteInput, explicit_utf8: bool) EncodingError!usize {
     const legacy = "@charset \"UTF-8\";";
     if (profile == .legacy) return if (std.mem.startsWith(u8, raw, legacy)) legacy.len else 0;
     // A recognized UTF-8 BOM is its own byte encoding proof. Keep the
@@ -22,20 +25,35 @@ pub fn preamble(raw: []const u8, profile: ByteInput) error{UnsupportedStylesheet
         return error.UnsupportedStylesheetEncoding;
     const prefix = "@charset \"";
     if (std.mem.startsWith(u8, body, prefix)) {
-        // Preserve the exact zero-offset CSS preamble grammar. Only the
-        // canonical UTF-8 label may differ in ASCII letter case.
-        if (body.len < legacy.len or
-            !std.ascii.eqlIgnoreCase(body[prefix.len..][0.."UTF-8".len], "UTF-8") or
-            !std.mem.eql(u8, body[prefix.len + "UTF-8".len ..][0..2], "\";"))
+        // An exact preamble may be skipped without decoding its label if
+        // a stronger transport declaration already proved UTF-8. In the
+        // historical paths retain the canonical UTF-8-only boundary.
+        const label, const bytes = try boundedLabel(body, prefix.len);
+        if (!explicit_utf8 and !std.ascii.eqlIgnoreCase(label, "UTF-8"))
             return error.UnsupportedStylesheetEncoding;
-        return start + legacy.len;
+        return start + bytes;
     }
-    if (start == 0 and profile == .other_document_encoding) for (body) |byte| {
+    if (start == 0 and !explicit_utf8 and profile == .other_document_encoding) for (body) |byte| {
         // Without a separate UTF-8 proof, a non-ASCII CSS byte can differ
         // under the parent’s fallback code page. Refuse rather than guess.
         if (byte >= 0x80) return error.UnsupportedStylesheetEncoding;
     };
     return start;
+}
+
+fn boundedLabel(body: []const u8, label_start: usize) EncodingError!struct { []const u8, usize } {
+    const bytes = body[label_start..];
+    const max_label_bytes: usize = 64;
+    const quote = std.mem.indexOfScalar(u8, bytes[0..@min(bytes.len, max_label_bytes + 1)], '"') orelse
+        return error.UnsupportedStylesheetEncoding;
+    const label = bytes[0..quote];
+    if (label.len == 0 or bytes.len - quote < 2 or bytes[quote + 1] != ';')
+        return error.UnsupportedStylesheetEncoding;
+    for (label) |byte| {
+        if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_')
+            return error.UnsupportedStylesheetEncoding;
+    }
+    return .{ label, label_start + quote + 2 };
 }
 
 test "only the exact linked UTF-8 preamble is admitted for encoded HTTP documents" {
@@ -62,10 +80,23 @@ test "one checked UTF-8 BOM takes precedence over document encoding" {
     try std.testing.expectEqual(@as(usize, 0), try preamble(prefix ++ utf8, .legacy));
 }
 
-test "positive HTTP proof is independent of the HTML encoding, not a relaxation" {
+test "positive UTF-8 HTTP proof is independent of the HTML document encoding" {
     const body = "/* Café */ div { color: red }";
-    try std.testing.expectError(error.UnsupportedStylesheetEncoding, preamble(body, forTransport(.other_document_encoding, false)));
-    try std.testing.expectEqual(@as(usize, 0), try preamble(body, forTransport(.other_document_encoding, true)));
-    try std.testing.expectError(error.UnsupportedStylesheetEncoding, preamble("@charset \"windows-1252\";" ++ body, forTransport(.other_document_encoding, true)));
-    try std.testing.expectEqual(ByteInput.legacy, forTransport(.legacy, true));
+    const stale = "@charset \"windows-1252\";";
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, preamble(body, .other_document_encoding));
+    try std.testing.expectEqual(@as(usize, 0), try preambleWithTransport(body, .other_document_encoding, true));
+    try std.testing.expectEqual(@as(usize, stale.len), try preambleWithTransport(stale ++ body, .other_document_encoding, true));
+    try std.testing.expectEqual(@as(usize, stale.len), try preambleWithTransport(stale ++ body, .utf8_document, true));
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, preamble(stale ++ body, .other_document_encoding));
+    try std.testing.expectEqual(@as(usize, 0), try preambleWithTransport(stale ++ body, .legacy, true));
+}
+
+test "transport proof does not recognize a malformed or excessive CSS preamble" {
+    const malformed = [_][]const u8{
+        "@charset \"\";p{}",
+        "@charset \"windows/1252\";p{}",
+        "@charset \"windows-1252\" ;p{}",
+        "@charset \"" ++ @as([65]u8, @splat('x')) ++ "\";p{}",
+    };
+    for (malformed) |raw| try std.testing.expectError(error.UnsupportedStylesheetEncoding, preambleWithTransport(raw, .other_document_encoding, true));
 }

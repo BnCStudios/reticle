@@ -507,6 +507,19 @@ pub fn build(b: *std.Build) void {
     resize_trace.has_side_effects = true;
     b.step("trace-owned-resize-journey", "Compare authenticated viewport resize, scroll clamp, paint and action-map reflow against Chromium").dependOn(&b.addInstallFileWithDir(resize_report, .prefix, "upstream/owned-resize-journey.json").step);
 
+    const history_trace = b.addSystemCommand(&.{ python, "-B" });
+    history_trace.addFileArg(b.path(integrated_dir ++ "owned_resized_history.py"));
+    history_trace.addArg("--native");
+    history_trace.addFileArg(.{ .cwd_relative = styled_candidate });
+    history_trace.addArg("--chromium");
+    history_trace.addFileArg(.{ .cwd_relative = browser });
+    history_trace.addArg("--font-regular");
+    history_trace.addFileArg(.{ .cwd_relative = regular_face });
+    history_trace.addArg("--output");
+    const history_report = history_trace.addOutputFileArg("owned-resized-history.json");
+    history_trace.has_side_effects = true;
+    b.step("trace-owned-resized-history", "Compare automatic history scroll restoration in a resized viewport against Chromium").dependOn(&b.addInstallFileWithDir(history_report, .prefix, "upstream/owned-resized-history.json").step);
+
     const intrinsic_trace = b.addSystemCommand(&.{ python, "-B" });
     intrinsic_trace.addFileArg(b.path(integrated_dir ++ "owned_intrinsic_journey.py"));
     intrinsic_trace.addArg("--native");

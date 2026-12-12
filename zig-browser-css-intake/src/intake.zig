@@ -3055,7 +3055,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             var start: usize = 0;
             if (link) {
                 const encoding = @import("stylesheet_encoding.zig");
-                start = try encoding.preamble(body, encoding.forTransport(prefs.linked_css_byte_input, explicit_utf8));
+                start = try encoding.preambleWithTransport(body, prefs.linked_css_byte_input, explicit_utf8);
             }
             if (loader != null and loader.?.load_recovered_import != null) {
                 if (has_base) return error.UnsupportedStylesheetPolicy;
@@ -5973,6 +5973,7 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
 // stylesheet buffers and proof allocator stay owned by its live transaction.
 const PreparedDocument = struct {
     joint_group: ?joint_linked_images.Source,
+    joint_definition: ?joint_linked_images.GroupedDefinition,
     indexes: []NodeInfo,
     sheet: *cascade.Program,
     proof_storage: *std.heap.ArenaAllocator,
@@ -6318,6 +6319,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         maskInlineOwner(doc, indexes)
     else
         null;
+    const joint_definition = if (joint_group) |group|
+        joint_linked_images.definition(group, doc, indexes[group.group.mask].attrs.style)
+    else
+        null;
+    const mask_binding: ?certified.MaskOwner = if (joint_definition) |definition| .{ .linked_definition = definition } else if (owned_inline_mask) |owner| .{ .standalone = owner } else null;
     const compiler_source = if (candidate) |compiled| compiled.compiler_input else if (receipt) |trace| proof: {
         const original_digest = trace.source_sha256;
         defer {
@@ -6375,7 +6381,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const bound_html_state = fixed_stock_interaction and fixed_capture_attributes and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml and source.len <= 128 * 1024 and
             std.unicode.utf8ValidateSlice(source) and std.mem.indexOfScalar(u8, source, 0) == null;
-        break :proof try certified.projectLayeredWithOwnedInline(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
+        break :proof try certified.projectLayeredWithMaskOwner(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
             .ctx = &selector_index,
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
@@ -6448,7 +6454,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
             .chromium_158_linux_headless_stock => .chromium_158_linux_headless_stock,
             .unspecified => .portable,
-        }, linked_offsets, if (mask_cascade_owned) .integral_svg_mask else if (wide_capture_lists) certified_capture_profile else .linked, owned_inline_mask);
+        }, linked_offsets, if (mask_cascade_owned) .integral_svg_mask else if (wide_capture_lists) certified_capture_profile else .linked, mask_binding);
     } else css[0..css_len];
     // This envelope certifies inline effects on individual elements only.
     // Reject stylesheet effects until equivalent paint ownership is tracked.
@@ -6655,6 +6661,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // All allocations and cleanup still belong to this live transaction.
     return renderPreparedDocument(allocator, source, doc, attrs, options, prefs, loader, receipt, out, .{
         .joint_group = joint_group,
+        .joint_definition = joint_definition,
         .indexes = indexes,
         .sheet = sheet,
         .proof_storage = &proof_storage,
@@ -7586,7 +7593,10 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     // Joint input concordance cannot settle any of the computed SVG, image
     // or layout paint debts. Preserve zero publication until every owner
     // is emitted by the actual same-generation painter.
-    if (prepared.joint_group != null) return error.UnprovedGroupedMaskPaint;
+    if (prepared.joint_group != null) {
+        if (prepared.joint_definition != null) return error.UnprovedGroupedMaskLayout;
+        return error.UnprovedGroupedMaskPaint;
+    }
     const indexes = prepared.indexes;
     const sheet = prepared.sheet;
     const candidate = prepared.candidate;

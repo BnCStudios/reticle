@@ -223,6 +223,7 @@ pub const View = struct {
 const Entry = struct { path: Path, page: Prepared };
 
 pub const Direction = enum { back, forward };
+pub const HistoryRestoration = enum { manual, auto_scroll };
 
 pub const Session = struct {
     allocator: std.mem.Allocator,
@@ -396,7 +397,7 @@ pub const Session = struct {
 
     /// Owned fixture history observes document reacquisition, not a BFCache.
     /// Prepare first; a failed reload does not advance index or revision.
-    pub fn travelReload(self: *Session, direction: Direction, host: anytype, comptime prepare: anytype) !View {
+    pub fn travelReload(self: *Session, direction: Direction, restoration: HistoryRestoration, host: anytype, comptime prepare: anytype) !View {
         if (self.count == 0) return error.NotOpen;
         const next = switch (direction) {
             .back => if (self.index > 0) self.index - 1 else return error.NoBackEntry,
@@ -404,15 +405,44 @@ pub const Session = struct {
         };
         const revision = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
         const entry = &self.history[next];
-        const candidate: Prepared = try prepare(host, entry.path.slice(), self.port);
+        const previous_y: u32 = switch (restoration) {
+            .manual => 0,
+            .auto_scroll => switch (entry.page.authority) {
+                .scroll => |saved| saved.offset_y,
+                .none, .script => return error.UnsupportedOwnedScrollRestoration,
+            },
+        };
+        var candidate: Prepared = try prepare(host, entry.path.slice(), self.port);
         errdefer candidate.deinit(self.allocator);
         if (candidate.frame_json.len == 0 or candidate.frame_json.len > max_frame_bytes)
             return error.NavigationFrameLimit;
+        if (restoration == .auto_scroll) try self.restorePrepared(&candidate, previous_y);
         entry.page.deinit(self.allocator);
         entry.page = candidate;
         self.index = next;
         self.revision = revision;
         return self.view().?;
+    }
+
+    fn restorePrepared(self: *const Session, candidate: *Prepared, previous_y: u32) !void {
+        const scroll = switch (candidate.authority) {
+            .scroll => |*value| value,
+            .none, .script => return error.UnsupportedOwnedScrollRestoration,
+        };
+        // The reauthenticated projection at zero supplies the current
+        // viewport's range. The stored offset is entry-local, not a frame
+        // cache and not an authorization to restore script state.
+        if (scroll.offset_y != 0) return error.UnstableScrollGeometry;
+        const offset = @min(previous_y, scroll.max_y);
+        if (offset == 0) return;
+        const visual = try scroll.project(scroll.ctx, scroll.viewport, offset, scroll.max_y);
+        errdefer self.allocator.free(visual.frame_json);
+        if (visual.frame_json.len == 0 or visual.frame_json.len > max_frame_bytes)
+            return error.NavigationFrameLimit;
+        self.allocator.free(candidate.frame_json);
+        candidate.frame_json = visual.frame_json;
+        candidate.links = visual.links;
+        scroll.offset_y = offset;
     }
 
     fn navigate(self: *Session, path: Path, host: anytype, comptime prepare: anytype) !View {
@@ -722,4 +752,70 @@ test "held viewport transaction clamps, preserves old state on refusal, and repl
     const landed = try session.click(changed.revision, 125, 5, &host, AuthorityFixture.prepare);
     try std.testing.expectEqualStrings("/after-resize", landed.path);
     try std.testing.expectError(error.UnsupportedOwnedViewportScope, session.resizeViewport(landed.revision, next_size));
+}
+
+const RestorationFixture = struct {
+    active_viewport: ScrollViewport = .{ .width = 120, .height = 50 },
+    limit: u32 = 100,
+    bad_projection: bool = false,
+    recently_projected: u32 = 0,
+    reloads: u32 = 0,
+
+    fn destroy(_: *anyopaque) void {}
+
+    fn project(ctx: *anyopaque, viewport: ScrollViewport, y: u32, _: u32) !VisualRevision {
+        const self: *RestorationFixture = @ptrCast(@alignCast(ctx));
+        try std.testing.expectEqual(self.active_viewport, viewport);
+        if (self.bad_projection) return error.BadRestoration;
+        self.recently_projected = y;
+        var links: LinkSet = .{};
+        try links.add(1, "/destination");
+        return .{ .frame_json = try std.testing.allocator.dupe(u8, "restored"), .links = links };
+    }
+
+    fn prepare(self: *RestorationFixture, path: []const u8, _: u16) !Prepared {
+        self.reloads += 1;
+        var links: LinkSet = .{};
+        try links.add(1, "/destination");
+        return .{
+            .frame_json = try std.testing.allocator.dupe(u8, path),
+            .links = links,
+            .authority = .{ .scroll = .{
+                .ctx = self,
+                .destroy = destroy,
+                .project = project,
+                .max_y = self.limit,
+                .viewport = self.active_viewport,
+            } },
+        };
+    }
+};
+
+test "reauthenticated back restores a clamped entry offset in the current viewport without partial publication" {
+    var host: RestorationFixture = .{};
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    const first = try session.open("/initial", &host, RestorationFixture.prepare);
+    const scrolled = try session.scrollTo(first.revision, 60);
+    const next = try session.activate(scrolled.revision, 1, &host, RestorationFixture.prepare);
+    try std.testing.expectEqual(@as(u32, 2), host.reloads);
+    host.active_viewport.height = 90;
+    host.limit = 40;
+    host.bad_projection = true;
+    try std.testing.expectError(error.BadRestoration, session.travelReload(.back, .auto_scroll, &host, RestorationFixture.prepare));
+    try std.testing.expectEqual(next.revision, session.view().?.revision);
+    try std.testing.expectEqualStrings("/destination", session.view().?.path);
+    try std.testing.expectEqualStrings("/destination", session.view().?.frame_json);
+    try std.testing.expectEqual(@as(?u32, 0), session.view().?.offset_y);
+    host.bad_projection = false;
+    const restored = try session.travelReload(.back, .auto_scroll, &host, RestorationFixture.prepare);
+    try std.testing.expectEqual(scrolled.revision + 2, restored.revision);
+    try std.testing.expectEqual(@as(?u32, 40), restored.offset_y);
+    try std.testing.expectEqual(@as(u32, 40), host.recently_projected);
+    try std.testing.expectEqualStrings("restored", restored.frame_json);
+    try std.testing.expect(restored.forward and !restored.back);
+    try std.testing.expectError(error.StaleRevision, session.activate(scrolled.revision, 1, &host, RestorationFixture.prepare));
+    try std.testing.expectEqual(@as(?u32, 0), (try session.travelReload(.forward, .auto_scroll, &host, RestorationFixture.prepare)).offset_y);
+    try std.testing.expectEqual(@as(?u32, 0), (try session.travelReload(.back, .manual, &host, RestorationFixture.prepare)).offset_y);
+    try std.testing.expectEqual(@as(u32, 6), host.reloads);
 }

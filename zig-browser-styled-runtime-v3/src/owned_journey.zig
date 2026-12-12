@@ -25,6 +25,7 @@ pub const Routes = struct {
     classic: ?inline_doc.Classic = null,
     click_events: bool = false,
     scroll_profile: bool = false,
+    history_restoration: journey.HistoryRestoration = .manual,
 
     pub fn classicScript(self: *Routes, fields: []const []const u8) !void {
         if (self.classic != null or fields.len != 3) return error.InvalidOwnedScriptRoute;
@@ -58,6 +59,8 @@ pub const Routes = struct {
     }
 
     pub fn validateStart(self: Routes, path: []const u8) !void {
+        if (self.history_restoration == .auto_scroll and !self.scroll_profile)
+            return error.UnsupportedOwnedScrollRestoration;
         if (self.count < 2 or !equal(self.entries[0].document, path)) return error.InvalidOwnedJourneyRoster;
         if (self.scroll_profile) {
             if (self.entries[0].inline_script or self.parent != null or self.classic != null or self.click_events)

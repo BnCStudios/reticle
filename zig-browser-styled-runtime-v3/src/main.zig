@@ -286,6 +286,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (i + 4 < args.len and (std.mem.eql(u8, args[i], "--owned-inline-route") or std.mem.eql(u8, args[i], "--owned-static-route"))) {
             try owned_routes.add(std.mem.eql(u8, args[i], "--owned-inline-route"), args[i + 1 .. i + 5]);
             i += 5;
+        } else if (std.mem.eql(u8, args[i], "--owned-auto-restore") and owned_routes.history_restoration == .manual) {
+            owned_routes.history_restoration = .auto_scroll;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--owned-scroll") and !owned_routes.scroll_profile) {
             owned_routes.scroll_profile = true;
             i += 1;
@@ -307,6 +310,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 3;
         } else return error.InvalidViewportArgument;
     }
+    if (owned_routes.history_restoration == .auto_scroll and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
+        return error.UnsupportedOwnedScrollRestoration;
     if ((owned_routes.count != 0 or owned_routes.parent != null) and !local_journey) return error.InvalidViewportArgument;
     if ((owned_routes.parent != null or owned_routes.classic != null or owned_routes.click_events or owned_routes.scroll_profile) and owned_routes.count == 0) return error.InvalidViewportArgument;
     if (local_journey) {
@@ -716,7 +721,7 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
         .back, .forward => if (cmd.id != null or cmd.x != null or cmd.y != null)
             error.InvalidJourneyCommand
         else if (host.owned_routes.count != 0)
-            session.travelReload(if (cmd.command == .back) .back else .forward, host, JourneyHost.prepare)
+            session.travelReload(if (cmd.command == .back) .back else .forward, host.owned_routes.history_restoration, host, JourneyHost.prepare)
         else
             session.travel(if (cmd.command == .back) .back else .forward),
         .current => unreachable,
