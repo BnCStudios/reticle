@@ -1333,6 +1333,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
             if (generated.style.content) |content| switch (content) {
                 .suppressed => {},
                 .empty => {
+                    if (cascade.isFitHeight(generated.style.height)) return error.UnsupportedUsedIntrinsicBlockSize;
                     if (generated.style.appearance != null) return error.UnsupportedAuthorAppearanceScope;
                     if (generated.style.text_overflow == .ellipsis) return error.UnsupportedTextOverflowScope;
                     if (sizeContainer(generated.style)) return error.UnprovenContainerFrame;
@@ -2798,7 +2799,7 @@ fn hasBackgroundImage(style: cascade.Style) bool {
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return clipTag(style.clip_path) == .empty_border_box or (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or stretchFor(style).blockAxis() or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
+    return clipTag(style.clip_path) == .empty_border_box or (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or stretchFor(style).blockAxis() or cascade.isFitHeight(style.height) or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasBackgroundImage(style) or (style.box_shadow != null and style.box_shadow.? != .none) or
@@ -3630,6 +3631,7 @@ const BodyFlow = struct {
         // The unadorned HTML root is auto-height in this profile. The body
         // therefore has no definite root height basis for percentage sizing.
         const bounds = try layout.HeightBounds.resolve(heightBound(style.min_height), heightBound(style.max_height), null, sizing, extra_height);
+        if (cascade.isFitHeight(style.height)) return error.UnsupportedUsedIntrinsicBlockSize;
         const specified_height = try layout.resolveHeightBound(heightBound(style.height), null, sizing, extra_height);
         return .{
             .margin = margin,
@@ -6398,7 +6400,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         break :owners inventory;
     } else null;
     const certified_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
-        .container_certified_linked_input_parts
+        .container_certified_linked_passive_block_fit
     else if (passive_file_pseudo)
         .container_certified_linked_file_pseudo
     else if (passive_highlights)
@@ -7908,6 +7910,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
             try sheet.computeResolvedWithScratch(fragment_body, &.{fragment_html}, null, html_style, variable_storage.allocator(), allocator)
         else
             html_style;
+        try sheet.proveIntrinsicHeightUse(fragment_html, html_style);
+        if (implied_shell == .html_and_body and html_style.style.display != .none)
+            try sheet.proveIntrinsicHeightUse(fragment_body, frontier.fragment_state.computed);
         if (container_stage != null and (sizeContainer(html_style.style) or sizeContainer(frontier.fragment_state.computed.style) or
             unresolvedContainerHeight(html_style.style) or unresolvedContainerHeight(frontier.fragment_state.computed.style))) return error.UnprovenContainerFrame;
         if (html_style.style.display != .none) {

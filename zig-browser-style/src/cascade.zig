@@ -64,6 +64,8 @@ pub const ParseError = error{
     UnsupportedProperty,
     UnprovenConditionalRule,
     UnsupportedValue,
+    UnsupportedUsedIntrinsicBlockSize,
+    UnprovedIntrinsicBlockSuppression,
     UnprovedBackgroundImageRoute,
     UnsupportedPropertyRegistration,
     UnsupportedAlphaColor,
@@ -243,7 +245,11 @@ pub const Width = union(enum) { px: u32, percent: u32, fractional_px: DecimalWid
 pub const PaddingLength = union(enum) { px: u32, percent: f64 };
 pub const ContainerAxis = enum { inline_axis, block_axis, min_axis, max_axis };
 pub const ContainerLength = struct { axis: ContainerAxis, units: f64 };
-pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, container_length: ContainerLength, auto, none, stretch };
+pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, container_length: ContainerLength, auto, none, stretch, fit_content };
+
+pub fn isFitHeight(value: ?Height) bool {
+    return value != null and value.? == .fit_content;
+}
 
 pub const TabSize = struct { space_multiple: f64 };
 
@@ -1125,6 +1131,7 @@ pub const Computed = struct {
     margin_bottom_authored: bool = false,
     width_authored: bool = false,
     height_authored: bool = false,
+    display_authored: bool = false,
     custom: []const vars.Property = &.{},
     custom_storage: []const u8 = &.{},
 };
@@ -1357,6 +1364,7 @@ pub const Program = struct {
     has_selection: bool = false,
     has_file_selector_button: bool = false,
     native_input_required: NativeInputParts.Mask = 0,
+    has_passive_intrinsic_height: bool = false,
     font_viewport: ?FontViewport = null,
     font_zero: ?FontZeroMeasure = null,
     ahem_x_height: ?AhemXHeight = null,
@@ -1464,7 +1472,22 @@ pub const Program = struct {
     }
 
     pub fn vectorHintsEnabled(self: *const Program) bool {
-        return self.declaration_policy == .capture_vectors;
+        return self.declaration_policy.hasVectorHints();
+    }
+
+    /// A true computed display:none suppresses the formatting box.
+    /// Otherwise accept the HTML hidden UA default only with no winning
+    /// author display, ordinary hidden state, and known HTML semantics.
+    /// Feature guards cannot rely on the old raw [hidden] skip.
+    pub fn proveIntrinsicHeightUse(self: *const Program, element: Element, result: Computed) ParseError!void {
+        if (result.style.display == .none or (!self.has_passive_intrinsic_height and !isFitHeight(result.style.height))) return;
+        if (element.attr("hidden")) |hidden| {
+            if (!result.display_authored and result.style.display == null and !element.xml_names and
+                element.html_dir_values == .folded and !std.ascii.eqlIgnoreCase(hidden, "until-found"))
+                return;
+            return error.UnprovedIntrinsicBlockSuppression;
+        }
+        if (isFitHeight(result.style.height)) return error.UnsupportedUsedIntrinsicBlockSize;
     }
 
     pub fn ruleOwnsVectorHint(self: *const Program, ordinal: usize) bool {
@@ -1736,9 +1759,13 @@ pub const Program = struct {
             defer scratch_allocator.destroy(work);
             const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
             try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy);
-            return self.computeTargetWithScratch(null, element, ancestors, &work.declarations, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
+            const resolved = try self.computeTargetWithScratch(null, element, ancestors, &work.declarations, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
+            if (!only_display) try self.proveIntrinsicHeightUse(element, resolved);
+            return resolved;
         }
-        return self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
+        const resolved = try self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
+        if (!only_display) try self.proveIntrinsicHeightUse(element, resolved);
+        return resolved;
     }
 
     // Prepare inline declarations before entering the heavy computation
@@ -2136,10 +2163,10 @@ pub const Program = struct {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
             const custom_storage = try resolver.finish(properties, allocator);
-            result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+            result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .display_authored = priorities[fieldIndex("display")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
             return;
         }
-        result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
+        result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .display_authored = priorities[fieldIndex("display")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
     }
 };
 
@@ -5376,10 +5403,33 @@ fn computedSpacingMath(comptime field: []const u8, raw: []const u8, bases: FontB
     }, bases);
 }
 
+// Open only the verified literal viewport-height path here. In particular,
+// an archive's ordinary width/pseudo-element compiler retains its established
+// admission rules until sizing and painting on those owners are certified.
+fn boxLiteralViewportMagnitude(comptime field: []const u8, raw: []const u8) ?f64 {
+    if (comptime !std.mem.eql(u8, field, "height")) return null;
+    return font.defaultViewportMagnitude(raw);
+}
+
 /// Box sizing uses the actual viewport and font metrics. Keep any
 /// unresolved containing-block percentage apart from absolute CSS pixels.
 fn computedBoxSizeMath(comptime field: []const u8, raw: []const u8, bases: FontBases) ParseError!?@typeInfo(@FieldType(Style, field)).optional.child {
-    const parts = (try computedLinearLengthPercentage(raw, bases)) orelse return null;
+    if (boxLiteralViewportMagnitude(field, raw)) |units| {
+        // A literal box size needs the capture/document's measured large
+        // viewport, not the containing block or current visual viewport.
+        // Negative substituted dimensions become invalid at computed time.
+        if (units < 0) return initialLonghand(field);
+        if (units != 0 and (bases.viewport == null or bases.viewport.?.large == null))
+            return error.MissingFontViewport;
+    }
+    var box_bases = bases;
+    if (box_bases.viewport) |*viewport| if (viewport.large) |large| {
+        // This is a box viewport policy, not a rewrite of the caller's
+        // advance, spacing, font, coordinate or containing-block bases.
+        viewport.width = large.width;
+        viewport.height = large.height;
+    };
+    const parts = (try computedLinearLengthPercentage(raw, box_bases)) orelse return null;
     const percent_syntax = std.mem.indexOfScalar(u8, raw, '%') != null;
     if (percent_syntax and std.mem.indexOf(u8, raw, "/*") != null) return error.UncertifiedComputedValue;
     if (percent_syntax) {
@@ -5838,7 +5888,8 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             if (std.ascii.startsWithIgnoreCase(value, "calc(")) return computedSpacingMath(field, value, bases);
         }
         if (comptime T == Width or T == Height) {
-            if (std.ascii.startsWithIgnoreCase(value, "calc(")) return computedBoxSizeMath(field, value, bases);
+            if (std.ascii.startsWithIgnoreCase(value, "calc(") or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value))
+                return computedBoxSizeMath(field, value, bases);
         }
         if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
     }
@@ -6180,7 +6231,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
             return declarations.put(field, index, .visible, important);
     }
     if (comptime @FieldType(Style, field) == ?Width or @FieldType(Style, field) == ?Height) {
-        if ((std.ascii.startsWithIgnoreCase(value, "calc(") or font.advancedViewportSuffix(value))) {
+        if (std.ascii.startsWithIgnoreCase(value, "calc(") or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value)) {
             _ = font.parseFontSize(value) catch |err| return switch (err) {
                 error.ExpressionLimit => error.ComputedLengthLimit,
                 else => error.UnsupportedValue,
@@ -6744,13 +6795,18 @@ const DeclarationPolicy = enum {
     capture,
     capture_synthesis,
     capture_vectors,
+    capture_passive_block_fit,
     integral_svg_mask,
     neutral_grayscale_probe,
     fn checkedCapture(self: DeclarationPolicy) bool {
         return self == .capture or self.acceptsSynthesis();
     }
     fn acceptsSynthesis(self: DeclarationPolicy) bool {
-        return self == .capture_synthesis or self == .capture_vectors;
+        return self == .capture_synthesis or self.hasVectorHints();
+    }
+
+    fn hasVectorHints(self: DeclarationPolicy) bool {
+        return self == .capture_vectors or self == .capture_passive_block_fit;
     }
 };
 
@@ -7494,12 +7550,12 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         // Keep it distinct through cascade so later display (such as flex)
         // can override it, and the flow consumer must prove marker policy.
         if (std.ascii.eqlIgnoreCase(name, "display") and std.ascii.eqlIgnoreCase(value, "list-item")) {
-            if (policy != .capture_vectors) return error.UnsupportedValue;
+            if (!policy.hasVectorHints()) return error.UnsupportedValue;
             declarations.put("display", comptime fieldIndex("display"), Display.list_item, important);
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "shape-rendering")) {
-            if (policy != .capture_vectors or contains_var) return error.UnsupportedProperty;
+            if (!policy.hasVectorHints() or contains_var) return error.UnsupportedProperty;
             const hint = "svg_shape_hint";
             const slot = comptime fieldIndex(hint);
             if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
@@ -7539,6 +7595,12 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         // The compact standalone scope does not certify CSS-wide rollback
         // or all across otherwise unimplemented SVG properties.
         if (policy == .integral_svg_mask and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
+        if (policy == .capture_passive_block_fit and !contains_var and std.ascii.eqlIgnoreCase(name, "height") and
+            std.ascii.eqlIgnoreCase(value, "fit-content"))
+        {
+            declarations.put("height", comptime fieldIndex("height"), @as(Height, .fit_content), important);
+            continue;
+        }
         if (try parseOrdinaryFront(declarations, name, value, deferred, important, containers, standard_adjust, first_frame_transitions, policy.checkedCapture())) continue;
         if (try parseOrdinaryLayout(declarations, name, value, deferred, important)) continue;
         if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, policy.checkedCapture())) continue;
@@ -7759,6 +7821,7 @@ pub const SourceProfile = enum {
     container_certified_linked_vectors,
     container_certified_linked_file_pseudo,
     container_certified_linked_input_parts,
+    container_certified_linked_passive_block_fit,
     certified_linked,
     history_free_certified_linked,
     archive_certified_linked,
@@ -7790,7 +7853,7 @@ pub const SourceProfile = enum {
         return profile == .container_certified_linked_file_pseudo or profile.nativeInputParts();
     }
     pub fn nativeInputParts(profile: SourceProfile) bool {
-        return profile == .container_certified_linked_input_parts;
+        return profile == .container_certified_linked_input_parts or profile == .container_certified_linked_passive_block_fit;
     }
     pub fn archiveEscapes(profile: SourceProfile) bool {
         return profile.linkedContainers() or profile == .archive_certified_linked or profile == .archive_history_free_certified_linked or profile.isTimelineFreeArchive();
@@ -7906,7 +7969,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile.vectorHints()) .capture_vectors else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -7919,6 +7982,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_selection = false;
     program.has_file_selector_button = false;
     program.native_input_required = 0;
+    program.has_passive_intrinsic_height = false;
     program.font_viewport = null;
     program.font_zero = null;
     program.ahem_x_height = null;
@@ -7962,6 +8026,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
             error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) else return err,
             else => return err,
         };
+        if (isFitHeight(declarations.style.height)) program.has_passive_intrinsic_height = true;
         var selected_layer: ?u5 = null;
         if (marks) |layers| {
             for (program.selectorView()[selectors.start..selectors.end]) |sel| {

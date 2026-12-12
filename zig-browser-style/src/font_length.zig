@@ -135,6 +135,15 @@ const Coefficient = enum {
 };
 const advanced_viewport_units = [_]Coefficient{ .svw, .svh, .lvw, .lvh, .dvw, .dvh };
 
+/// Recognize one CSS dimension, not a calc/variable expression or suffix
+/// resemblance. Default viewport units use the large viewport when known.
+pub fn defaultViewportMagnitude(source: []const u8) ?f64 {
+    if (source.len <= 2) return null;
+    const suffix = source[source.len - 2 ..];
+    if (!std.ascii.eqlIgnoreCase(suffix, "vw") and !std.ascii.eqlIgnoreCase(suffix, "vh")) return null;
+    return number(source[0 .. source.len - 2]);
+}
+
 pub fn advancedViewportSuffix(source: []const u8) bool {
     inline for (advanced_viewport_units) |unit| {
         if (std.ascii.endsWithIgnoreCase(source, @tagName(unit))) return true;
@@ -194,8 +203,8 @@ pub const Expression = struct {
         }
         if (c[@backingInt(Coefficient.vw)] != 0 or c[@backingInt(Coefficient.vh)] != 0) {
             const viewport = basis.viewport orelse return error.NoViewportBasis;
-            value += c[@backingInt(Coefficient.vw)] * (@as(f64, @floatFromInt(viewport.width)) / 100);
-            value += c[@backingInt(Coefficient.vh)] * (@as(f64, @floatFromInt(viewport.height)) / 100);
+            value += c[@backingInt(Coefficient.vw)] * @as(f64, @floatFromInt(viewport.width)) / 100;
+            value += c[@backingInt(Coefficient.vh)] * @as(f64, @floatFromInt(viewport.height)) / 100;
         }
         inline for (advanced_viewport_units) |unit| {
             const coefficient = c[@backingInt(unit)];
@@ -212,7 +221,7 @@ pub const Expression = struct {
                     .svh, .lvh, .dvh => size.height,
                     else => unreachable,
                 };
-                value += coefficient * (@as(f64, @floatFromInt(axis)) / 100);
+                value += coefficient * @as(f64, @floatFromInt(axis)) / 100;
             }
         }
         if (!std.math.isFinite(value)) return error.ExpressionLimit;

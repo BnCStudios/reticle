@@ -73,11 +73,13 @@ pub fn stretchFor(style: cascade.Style) layout.StretchSizing {
     };
 }
 
+// Report only a definite/percentage layout bound, never the used value
+// of an intrinsic preferred height. Consumers must resolve or hold it.
 pub fn heightBound(height: ?cascade.Height) ?layout.Width {
     return switch (height orelse return null) {
         .px => |n| .{ .px = n },
         .percent => |n| .{ .percent = n },
-        .auto, .none, .fractional_px, .stretch, .container_length => null,
+        .auto, .none, .fractional_px, .stretch, .container_length, .fit_content => null,
     };
 }
 
