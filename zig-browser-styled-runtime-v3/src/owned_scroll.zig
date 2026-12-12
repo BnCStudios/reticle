@@ -63,5 +63,5 @@ pub fn prepare(a: std.mem.Allocator, path: journey.Path, html: []const u8, css_p
     var measured: u32 = undefined;
     const visual = try state.render(0, &measured);
     state.max_y = measured;
-    return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .scroll = .{ .ctx = state, .destroy = State.cleanup, .project = State.project, .max_y = measured } } };
+    return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .scroll = .{ .ctx = state, .destroy = State.cleanup, .project = State.project, .max_y = measured, .viewport = .{ .width = options.width, .height = options.height } } } };
 }

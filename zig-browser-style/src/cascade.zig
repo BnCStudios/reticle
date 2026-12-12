@@ -325,6 +325,19 @@ pub const Stack = union(enum) { auto, level: i32 };
 pub const Isolation = enum { auto, isolate };
 pub const MixBlendMode = enum { normal, multiply, luminosity };
 pub const SvgMaskType = enum { luminance, alpha };
+pub const SvgMaskMode = enum {
+    match_source,
+    luminance,
+    alpha,
+
+    pub fn effective(self: SvgMaskMode, source: SvgMaskType) SvgMaskType {
+        return switch (self) {
+            .match_source => source,
+            .luminance => .luminance,
+            .alpha => .alpha,
+        };
+    }
+};
 pub const Overflow = enum {
     visible,
     clip,
@@ -436,6 +449,7 @@ pub const Style = struct {
     isolation: ?Isolation = null,
     mix_blend_mode: ?MixBlendMode = null,
     svg_mask_type: ?SvgMaskType = null,
+    svg_mask_mode: ?SvgMaskMode = null,
     content: ?GeneratedContent = null,
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
     color_scheme: ?ColorScheme.Scheme = null,
@@ -1019,6 +1033,10 @@ pub const BorderImageSlice = union(enum) { percent100, number: u32 };
 const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, outline_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
+    /// A qualified owner's separately held pigment cannot be inherited
+    /// implicitly from its legacy projection. Refuse explicit inheritance
+    /// of an omitted color; ordinary text and box inheritance stay intact.
+    wide_color_omissions: u5 = 0,
     /// Winning direct literal transparent, not an inherited/default reset,
     /// var() substitution, or a color sample rounded down to 8-bit zero.
     background_color_literal_transparent: bool = false,
@@ -1502,20 +1520,24 @@ pub const Program = struct {
 
     /// Explicit optical qualification for the closed native wide block
     /// consumer. The ordinary style API remains held; this result cannot
-    /// be passed to ordinary paint or used as a child inheritance source.
+    /// be passed to ordinary paint. Explicit child inheritance of any
+    /// omitted pigment is rejected until that child has a typed consumer.
     /// Resolve all original selectors and declarations with normal order.
     pub fn computeWideBlock(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, inherited: Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!QualifiedWideBlock {
         if (element.root or inline_style != null or !element.nameEqual(element.tag, "span")) return error.UnsupportedValue;
         var palette: WideBlockInk = .{};
         var bridge: NativePlateInk = .{ .wide = &palette };
-        const geometry = try self.computeTargetWithScratch(null, element, ancestors, null, inherited, allocator, scratch, null, false, .wide_block, &bridge);
+        var geometry = try self.computeTargetWithScratch(null, element, ancestors, null, inherited, allocator, scratch, null, false, .wide_block, &bridge);
         if (geometry.style.display != .block or (geometry.style.position orelse .static) != .static or
             (geometry.style.opacity orelse 1) != 1 or geometry.style.background_image != null or
             geometry.style.background_color != null or palette.background == null)
             return error.UnsupportedValue;
         const edges = geometry.style.borders orelse return error.UnsupportedValue;
         var seen = false;
-        for (edges.edges, palette.borders) |edge, typed| {
+        geometry.wide_color_omissions = 16;
+        for (edges.edges, palette.borders, 0..) |edge, typed, i| {
+            // Even a border:none edge's computed color can be inherited.
+            if (typed != null) geometry.wide_color_omissions |= @as(u5, 1) << @as(u3, @intCast(i));
             if (edge.width == 0 or edge.style == .none or edge.style == .hidden) continue;
             if (edge.style != .solid or typed == null or typed.?.alpha != 1 or edge.color != .transparent) {
                 return error.UnsupportedValue;
@@ -1757,7 +1779,7 @@ pub const Program = struct {
                 @as(?Borders, .{ .edges = @splat(.{ .color = .{ .rgb = color } }) })
             else
                 null;
-            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl, native_plate, css_border_widths);
+            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, @truncate(parent.wide_color_omissions), &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl, native_plate, css_border_widths);
             // New consumers get one consistent edge model, not stale symmetric fallback.
             out.border_width = null;
             out.border_color = null;
@@ -1819,7 +1841,10 @@ pub const Program = struct {
         var retained_background_paint: ?ColorPaint = null;
         var background_color_literal_transparent = false;
         const palette = out.color_scheme orelse self.color_scheme_options.browser_default;
-        if (pending[comptime fieldIndex("background_color")]) |specified| {
+        const background_index = comptime fieldIndex("background_color");
+        if (parent.wide_color_omissions & 16 != 0 and priorities[background_index].present and
+            pending[background_index] == null and out.background_color == null) return error.UncertifiedComputedValue;
+        if (pending[background_index]) |specified| {
             const ink = out.color orelse parent.style.color orelse systemRgb(.canvas_text, palette);
             switch (specified) {
                 .paint_color => |raw| {
@@ -1833,6 +1858,7 @@ pub const Program = struct {
                     }
                 },
                 .inherited_paint_color => |paint| {
+                    if (parent.wide_color_omissions & 16 != 0) return error.UncertifiedComputedValue;
                     out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
                     retained_background_paint = paint;
                 },
@@ -1840,6 +1866,7 @@ pub const Program = struct {
                     var scratch: [vars.max_tokens]u8 = undefined;
                     const expansion = (try resolver.resolve(raw, 0, &scratch)) orelse break :blk;
                     if (std.ascii.eqlIgnoreCase(expansion, "inherit")) {
+                        if (parent.wide_color_omissions & 16 != 0) return error.UncertifiedComputedValue;
                         if (parent.background_color_paint) |paint| {
                             out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
                             retained_background_paint = paint;
@@ -3872,6 +3899,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?BackdropFilter) return .none;
     if (comptime @FieldType(Style, field) == ?TransformOrigin.Value) return TransformOrigin.Value.center;
     if (comptime @FieldType(Style, field) == ?SvgMaskType) return .luminance;
+    if (comptime @FieldType(Style, field) == ?SvgMaskMode) return .match_source;
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
     if (comptime @FieldType(Style, field) == ?ClipPath) return .none;
     if (comptime @FieldType(Style, field) == ?Isolation) return .auto;
@@ -4010,6 +4038,8 @@ fn renderDisplay(value: []const u8) ParseError!Display {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime @FieldType(Style, field) == ?SvgMaskMode)
+        return keyword(value, SvgMaskMode, &.{ .{ "match-source", .match_source }, .{ "luminance", .luminance }, .{ "alpha", .alpha } });
     if (comptime @FieldType(Style, field) == ?SvgMaskType)
         return keyword(value, SvgMaskType, &.{ .{ "luminance", .luminance }, .{ "alpha", .alpha } });
     if (comptime @FieldType(Style, field) == ?BorderImageSource) {
@@ -4882,7 +4912,7 @@ const BorderCascade = struct {
         return result;
     }
 
-    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme, rtl: bool, native_plate: ?*Program.NativePlateInk, css_computed_widths: bool) ParseError!Borders {
+    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, parent_omitted: u4, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme, rtl: bool, native_plate: ?*Program.NativePlateInk, css_computed_widths: bool) ParseError!Borders {
         var result: Borders = .{};
         var widths: [4]u32 = undefined;
         const parent_box = parent orelse Borders{};
@@ -4908,6 +4938,7 @@ const BorderCascade = struct {
             const native_color = if (native_plate) |plate| if (plate.wide == null) &plate.borders[i] else null else null;
             const wide_color = if (native_plate) |plate| if (plate.wide) |wide| &wide.borders[i] else null else null;
             const color = try borderWinnerWide(values[@backingInt(BorderPart.color)], earlier[@backingInt(BorderPart.color)], resolver, native_color, wide_color);
+            if (color == .inherit and parent_omitted & bit != 0) return error.UncertifiedComputedValue;
             edge.color = switch (color) {
                 .initial, .revert, .revert_layer => .current_color,
                 .inherit => inherited.color,
@@ -7117,7 +7148,7 @@ noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8,
     var matched = false;
     inline for (style_fields, 0..) |field, index| {
         const css_name = comptime cssName(field);
-        if (comptime std.mem.eql(u8, field, "svg_mask_type")) continue;
+        if (comptime std.mem.eql(u8, field, "svg_mask_type") or std.mem.eql(u8, field, "svg_mask_mode")) continue;
         if (std.ascii.eqlIgnoreCase(name, css_name)) {
             try putLonghand(declarations, field, index, value, deferred, important);
             matched = true;
@@ -7206,6 +7237,19 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
                 declarations.putInherit(field, slot, important)
             else if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
                 declarations.put(field, slot, SvgMaskType.luminance, important)
+            else
+                declarations.put(field, slot, try parseLonghand(field, value), important);
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "mask-mode")) {
+            if (policy != .integral_svg_mask) return error.UnsupportedProperty;
+            if (contains_var or std.ascii.eqlIgnoreCase(value, "revert") or std.ascii.eqlIgnoreCase(value, "revert-layer")) return error.UnsupportedValue;
+            const field = "svg_mask_mode";
+            const slot = comptime fieldIndex(field);
+            if (std.ascii.eqlIgnoreCase(value, "inherit"))
+                declarations.putInherit(field, slot, important)
+            else if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+                declarations.put(field, slot, SvgMaskMode.match_source, important)
             else
                 declarations.put(field, slot, try parseLonghand(field, value), important);
             continue;
@@ -11036,6 +11080,16 @@ test "deferred wide block preserves actual resolved pigment without exposing pla
     try std.testing.expectEqual(ColorCSSOM.WideInk.ColorSpace.lab, result.ink.borders[3].?.space);
     try std.testing.expectApproxEqAbs(@as(f64, 0.15), result.ink.background.?.alpha, 1e-15);
     try std.testing.expectEqual(ColorCSSOM.WideInk.ColorSpace.oklab, result.ink.background.?.space);
+    const token: Element = .{ .tag = "span" };
+    const child = try program.computeResolved(token, &.{target}, "color:blue", result.geometry, a);
+    try std.testing.expectEqual(@as(u5, 0), child.wide_color_omissions);
+    try std.testing.expect(child.style.background_color == null);
+    for ([_][]const u8{
+        "background-color:inherit",
+        "background-color:var(--missing, inherit)",
+        "border-left:2px solid red; border-left-color:inherit",
+        "border:inherit",
+    }) |bad| try std.testing.expectError(error.UncertifiedComputedValue, program.computeResolved(token, &.{target}, bad, result.geometry, a));
     try std.testing.expectError(error.UnsupportedValue, program.computeWideBlock(target, &.{.{ .tag = "div", .classes = &.{"base"} }}, "border-color:red", base, a, a));
     const override_css = css ++ ".row { border-left-color: red!important }";
     const override = try parse(override_css);

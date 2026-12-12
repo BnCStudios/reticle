@@ -1,0 +1,70 @@
+{
+  "evidence_sha256": {
+    "after-body.json": "56a3953d0e0b259f5b81b47e96767501c9c908a199e518e91adb6d7928198bbf",
+    "font-site.json": "413750517f898fa977d25a32b08dcc506c0b3e360c1f31c54567e1553f6056d9",
+    "form-owner-regate.json": "a741e0cf6a826f1e337a9c1381d2a5951423fab4b746ef846cd7bb64b97f8ef3",
+    "html-retention.json": "bdfa09dc9fef8a6747cc1ae887bdfdc1c64ef881aa40a56d7fd578c2141e5a66",
+    "mask-mode-native.json": "3252fbffafe0786dd77b6545aa0cf2d39533afb49b85449622739cd03e6893d8",
+    "owned-cancel-journey.json": "ed41641e521786fee7e9ed2f9de982959036eb6f89cb27bd5c7beb045f1a803f",
+    "owned-click-phases.json": "9055f332b457055a7bcf781eedc7e4b32f207246bf6f46793b7443a46a7184e4",
+    "owned-inline-journey.json": "dc9e26cdccb357d957d0d96936f7ab65a6645cfe3af69481c2d17258e9950e2b",
+    "owned-parent-journey.json": "55a3388776ad4a27f5b2a33652dc2aaa1fd7046259edc5eff07e240dac6e9f9e",
+    "owned-scroll-journey.json": "b8b98720b2b7ac0f95c648ae3afeebc6e9860005c43d16915cc459f7805a787c",
+    "product-journey.json": "79b733ad21dd6f72e0ed19016c1e5ca017cecb21235b582f49dc2662f8241766",
+    "retention.json": "9cf59984c22f0594d02c8f03f1775d315d9965b7b6921f3a52b637108213737b",
+    "tailwind-panels.json": "2e2332dc1d57ee94bef8c5c570075c49a10fd4857050363975718e78f60fe651",
+    "ten.json": "046d448426cda3e249eb55e7cfdbabe1a5aac3dbb4c1f94eeccbb7fd5a040584",
+    "visual.json": "74a590693294e672ce5d7ec102acae7de791571e8c901d1be44b16d7dd8333df"
+  },
+  "html": {
+    "after_body_improved": 108,
+    "after_body_matches": 264,
+    "candidate_sha256": "43c8c11e455197f02518aa378775bfdc97d1e13f0b368fc99145d4d6549d37dd",
+    "new_credited_tests": 0,
+    "protected_outputs": 1956
+  },
+  "mask_mode": {
+    "authored_shipping_snapshot_rgb_matches": 14,
+    "original_linked_site_admission_claimed": false,
+    "refusals": 7
+  },
+  "owned_wheel": {
+    "fixed_and_flow_states_per_mode": 6,
+    "manual_history_reloads_per_mode": 2,
+    "native_default_restoration_supported": false,
+    "ordinary_chromium_restores_y": 340,
+    "original_site_support_claimed": false,
+    "requests_during_wheel": 0,
+    "requests_with_navigation_and_history_per_mode": 8
+  },
+  "parent_revision": "70950316e6963f991cc1ec597db6cb2c49c2fa4c",
+  "pinned_suite_counts": {
+    "css": [
+      3018,
+      40514
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js_Test262": [
+      10373,
+      53832
+    ]
+  },
+  "product": {
+    "bootstrap_native_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+    "changed_retained_outputs": 0,
+    "original_first_frames": 1,
+    "original_total": 10,
+    "renderer_sha256": "f6cf6ead722a8d1a69016f3ae20a4b5fb61411605dfe502095e2df7b5bf4b6f5",
+    "retained_outputs": 2067
+  },
+  "tailwind": {
+    "highlight_rows_qualified": 6,
+    "original_panels_measured": 6,
+    "production_frame": false,
+    "rows_measured": 26
+  },
+  "verified_build_projection_tree": "67b7316449244133acb09456515b7f85d2152087"
+}

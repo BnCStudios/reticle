@@ -6156,7 +6156,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         options.scroll_y == 0 and @as(u64, options.width) * options.height <= 100_000 and
         prefs.body_geometry == .standards_block_fixture and source.len <= 16 * 1024;
     const mask_cascade_owned = mask_base and loader == null and
-        (std.ascii.findIgnoreCase(source, "mask-type") != null or std.ascii.findIgnoreCase(css[0..css_len], "mask-type") != null) and
+        (std.ascii.findIgnoreCase(source, "mask-type") != null or std.ascii.findIgnoreCase(css[0..css_len], "mask-type") != null or
+            std.ascii.findIgnoreCase(source, "mask-mode") != null or std.ascii.findIgnoreCase(css[0..css_len], "mask-mode") != null) and
         if (integralMaskTopology(doc)) |topology|
             integralMaskHeadIsInert(doc, indexes, topology.head)
         else
@@ -14588,6 +14589,7 @@ const MaskAttrs = struct {
     link: ?[]const u8 = null,
     id: ?[]const u8 = null,
     mode: ?SvgIntegralMask.Mode = null,
+    consumer_mode: cascade.SvgMaskMode = .match_source,
     user_mask: bool = false,
     user_contents: bool = false,
 
@@ -14613,7 +14615,7 @@ fn maskAttrs(attrs: []const cascade.Attribute, is_mask: bool, is_target: bool, o
             out.id = attribute.value;
         } else if (is_mask and dom.eq(attribute.name, "mask-type") and out.mode == null) {
             out.mode = std.meta.stringToEnum(SvgIntegralMask.Mode, attribute.value) orelse return error.UnprovedIntegralSvgMask;
-        } else if (is_mask and dom.eq(attribute.name, "style")) {
+        } else if ((is_mask or (is_target and cascade_owned_style)) and dom.eq(attribute.name, "style")) {
             if (saw_owned_style) return error.UnprovedIntegralSvgMask;
             if (!cascade_owned_style and !std.mem.eql(u8, attribute.value, owned_style orelse return error.UnprovedIntegralSvgMask)) return error.UnprovedIntegralSvgMask;
             saw_owned_style = true;
@@ -14766,19 +14768,24 @@ noinline fn bindIntegralSvgMask(alloc: std.mem.Allocator, arena: std.mem.Allocat
     const dst_node = topology.target;
     const dest = try rectMaskSubject(alloc, arena, sheet, indexes, dst_node, dst_parent, states[2], true);
     if (!std.mem.eql(u8, dest.link orelse return false, id) or (dest.ink orelse return false).r != 255) return false;
+    const source_mode: SvgIntegralMask.Mode = if (mode_is_cascaded)
+        switch (states[4].style.svg_mask_type orelse .luminance) {
+            .alpha => .alpha,
+            .luminance => .luminance,
+        }
+    else if (owned_inline) |w|
+        w.mode
+    else
+        resource.mode orelse .luminance;
+    const mode: SvgIntegralMask.Mode = switch (dest.consumer_mode.effective(if (source_mode == .alpha) .alpha else .luminance)) {
+        .luminance => .luminance,
+        .alpha => .alpha,
+    };
     var paint: SvgIntegralMaskPaint = .{
         .host_node = tree[2],
         .resource_node = tree[4],
         .consumer_node = dst_node,
-        .mode = if (mode_is_cascaded)
-            switch (states[4].style.svg_mask_type orelse .luminance) {
-                .alpha => .alpha,
-                .luminance => .luminance,
-            }
-        else if (owned_inline) |w|
-            w.mode
-        else
-            resource.mode orelse .luminance,
+        .mode = mode,
         .host_origin = .{ .x = std.math.cast(u16, @divExact(host.x, 64)) orelse return false, .y = std.math.cast(u16, @divExact(host.y, 64)) orelse return false },
         .mask_region = try view.local(try resource.boxValue()),
         .target = try view.local(try dest.boxValue()),
@@ -14824,9 +14831,13 @@ noinline fn rectMaskSubject(alloc: std.mem.Allocator, arena: std.mem.Allocator, 
     const computed = try proveMaskComputed(alloc, arena, sheet, indexes, idx, parents, state, false);
     var clean = computed.style;
     clean.svg_mask_type = null; // Source/target rectangles do not consume mask-type.
+    const consumer_mode: cascade.SvgMaskMode = if (target) clean.svg_mask_mode orelse .match_source else .match_source;
+    if (target) clean.svg_mask_mode = null;
     try checkTableTypography(&clean);
     if (!std.meta.eql(clean, cascade.Style{})) return error.UnprovedIntegralSvgMask;
-    return maskAttrs(e.attributes, false, target, null, false);
+    var result = try maskAttrs(e.attributes, false, target, null, target and computed.style.svg_mask_mode != null);
+    result.consumer_mode = consumer_mode;
+    return result;
 }
 
 noinline fn proveMaskComputed(alloc: std.mem.Allocator, arena: std.mem.Allocator, sheet: *const cascade.Program, indexes: []const NodeInfo, idx: u16, parents: []const cascade.Element, state: cascade.Computed, entire_inline_is_owned: bool) !cascade.Computed {

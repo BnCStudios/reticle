@@ -1242,11 +1242,29 @@ const Builder = struct {
             },
             .after_body => {
                 if (t.kind == .end_tag and eq(t.value, "html")) {
-                    self.document_after_html = true;
+                    if (!self.fragment) self.document_after_html = true;
                     return;
                 }
                 if (t.kind == .comment or t.kind == .doctype) return;
-                if (self.retain_comments and t.kind == .text and whitespace(t.value)) return self.addText(t);
+                // The start tag is handled by the in-body rules without
+                // leaving this phase or relocating trailing metadata.
+                if (t.kind == .start_tag and eq(t.value, "html")) return self.setAuthored(self.html, t, false);
+                if (t.kind == .text and t.mode == .data) {
+                    const prefix = refs.dataWhitespacePrefix(t.value);
+                    if (prefix != 0) {
+                        var space = t;
+                        space.value = t.value[0..prefix];
+                        // These emitted whitespace characters use in-body
+                        // reconstruction, but do not reset insertion mode.
+                        {
+                            self.phase = .body;
+                            defer self.phase = .after_body;
+                            try self.addText(space);
+                        }
+                        t.value = t.value[prefix..];
+                        if (t.value.len == 0) return;
+                    }
+                }
                 self.document_after_html = false;
                 self.phase = .body;
                 return self.consume(t);
@@ -3294,4 +3312,18 @@ test "pre and listing suppress one initial LF unless a real token intervenes" {
             try std.testing.expectEqualStrings(probe.expected, rows[4].value);
         }
     }
+}
+
+test "emitted whitespace and html start preserve the after-body document location" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "<!doctype html><body>text</body>&Tab;<html id=merged><!--html--></html>&#32;<!--doc-->";
+    const result = try observeDocument(a, source, .{});
+    try std.testing.expectEqualStrings("merged", result.rows[0].attributes[0].value);
+    try std.testing.expectEqualStrings("text\t ", result.rows[3].value);
+    try std.testing.expectEqualStrings("html", result.rows[4].value);
+    try std.testing.expectEqual(@as(?Id, 0), result.rows[4].parent);
+    try std.testing.expectEqualStrings("doc", result.rows[5].value);
+    try std.testing.expectEqual(@as(?Id, null), result.rows[5].parent);
 }

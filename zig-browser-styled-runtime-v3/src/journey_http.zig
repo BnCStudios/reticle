@@ -143,12 +143,27 @@ pub const Owner = struct {
     dispatch: *const fn (*anyopaque) anyerror!OwnedActivation,
 };
 
+pub const ScrollViewport = struct {
+    width: u32,
+    height: u32,
+
+    fn target(self: ScrollViewport, x: u32, y: u32) bool {
+        // The pinned static profile admits only one root scrollport. An
+        // in-viewport hit therefore resolves to the root, not to link IDs
+        // or to a separately scrollable descendant.
+        return x < self.width and y < self.height;
+    }
+};
+
+const ScrollRequest = union(enum) { absolute_y: i32, wheel: struct { x: u32, y: u32, delta_y: i32 } };
+
 pub const Scroll = struct {
     ctx: *anyopaque,
     destroy: *const fn (*anyopaque) void,
     project: *const fn (*anyopaque, u32) anyerror!VisualRevision,
     offset_y: u32 = 0,
     max_y: u32,
+    viewport: ScrollViewport,
 };
 
 /// Exactly one authority can retain state behind a committed frame.
@@ -285,6 +300,14 @@ pub const Session = struct {
     }
 
     pub fn scrollTo(self: *Session, revision: u64, y: i32) !View {
+        return self.commitScroll(revision, .{ .absolute_y = y });
+    }
+
+    pub fn scrollWheel(self: *Session, revision: u64, x: u32, y: u32, delta_y: i32) !View {
+        return self.commitScroll(revision, .{ .wheel = .{ .x = x, .y = y, .delta_y = delta_y } });
+    }
+
+    fn commitScroll(self: *Session, revision: u64, request: ScrollRequest) !View {
         if (revision == 0 or revision != self.revision) return error.StaleRevision;
         if (self.count == 0) return error.NotOpen;
         const entry = &self.history[self.index];
@@ -292,7 +315,14 @@ pub const Session = struct {
             .scroll => |*value| value,
             .none, .script => return error.UnsupportedOwnedScrollScope,
         };
-        const offset: u32 = @intCast(std.math.clamp(@as(i64, y), 0, @as(i64, scroll.max_y)));
+        const wanted: i64 = switch (request) {
+            .absolute_y => |y| y,
+            .wheel => |event| wheel: {
+                if (!scroll.viewport.target(event.x, event.y)) return error.InvalidScrollPointer;
+                break :wheel @as(i64, scroll.offset_y) + event.delta_y;
+            },
+        };
+        const offset: u32 = @intCast(std.math.clamp(wanted, 0, @as(i64, scroll.max_y)));
         if (offset == scroll.offset_y) return self.view().?;
         const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
         const frame = try scroll.project(scroll.ctx, offset);
@@ -536,7 +566,7 @@ const AuthorityFixture = struct {
         const authority: Authority = if (std.mem.eql(u8, path, "/script"))
             .{ .script = .{ .ctx = self, .destroy = destroy, .dispatch = dispatch } }
         else if (std.mem.eql(u8, path, "/scroll"))
-            .{ .scroll = .{ .ctx = self, .destroy = destroy, .project = project, .max_y = 20 } }
+            .{ .scroll = .{ .ctx = self, .destroy = destroy, .project = project, .max_y = 20, .viewport = .{ .width = 120, .height = 60 } } }
         else
             .none;
         var links: LinkSet = .{};
@@ -553,6 +583,7 @@ test "script and scroll authorities never borrow each other's dispatch path" {
         const first = try session.open("/script", &host, AuthorityFixture.prepare);
         try std.testing.expect(first.offset_y == null and first.max_y == null);
         try std.testing.expectError(error.UnsupportedOwnedScrollScope, session.scrollTo(first.revision, 1));
+        try std.testing.expectError(error.UnsupportedOwnedScrollScope, session.scrollWheel(first.revision, 0, 0, 5));
         const canceled = try session.activate(first.revision, 1, &host, AuthorityFixture.prepare);
         try std.testing.expectEqual(first.revision + 1, canceled.revision);
         try std.testing.expectEqualStrings("/script", canceled.frame_json);
@@ -565,12 +596,18 @@ test "script and scroll authorities never borrow each other's dispatch path" {
         const first = try session.open("/scroll", &host, AuthorityFixture.prepare);
         try std.testing.expectEqual(@as(?u32, 0), first.offset_y);
         try std.testing.expectEqual(@as(?u32, 20), first.max_y);
+        try std.testing.expectError(error.InvalidScrollPointer, session.scrollWheel(first.revision, 120, 0, 30));
+        try std.testing.expectError(error.InvalidScrollPointer, session.scrollWheel(first.revision, 0, 60, 30));
+        try std.testing.expectEqual(@as(usize, 0), host.scroll_calls);
         host.fail_projection = true;
-        try std.testing.expectError(error.UnstableScrollGeometry, session.scrollTo(first.revision, 30));
+        try std.testing.expectError(error.UnstableScrollGeometry, session.scrollWheel(first.revision, 119, 59, 30));
         try std.testing.expectEqual(first.revision, session.view().?.revision);
         try std.testing.expectEqualStrings("/scroll", session.view().?.frame_json);
         host.fail_projection = false;
-        const scrolled = try session.scrollTo(first.revision, 30);
+        const scrolled = try session.scrollWheel(first.revision, 119, 59, 30);
+        const clamped = try session.scrollWheel(scrolled.revision, 10, 10, std.math.maxInt(i32));
+        try std.testing.expectEqual(scrolled.revision, clamped.revision);
+        try std.testing.expectError(error.StaleRevision, session.scrollWheel(first.revision, 119, 59, -1));
         try std.testing.expectEqual(@as(?u32, 20), scrolled.offset_y);
         try std.testing.expectError(error.UnknownNavigationAction, session.activate(scrolled.revision, 1, &host, AuthorityFixture.prepare));
         const plain = try session.activate(scrolled.revision, 2, &host, AuthorityFixture.prepare);

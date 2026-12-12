@@ -7,11 +7,17 @@ const css = @import("cascade");
 const geom = @import("step_code_track.zig");
 const rows = @import("owned_code_rows.zig");
 
-pub const Winner = struct { node: u16, computed: css.Computed, generated: bool = false };
+pub const Winner = struct {
+    node: u16,
+    computed: css.Computed,
+    generated: bool = false,
+    wide: ?css.Program.WideBlockInk = null,
+};
 pub const MeasuredText = struct { width: u32, line_height: u32 };
 pub const Provider = struct {
     ctx: *const anyopaque,
     winner: *const fn (*const anyopaque, u16, css.Computed) anyerror!Winner,
+    row_winner: ?*const fn (*const anyopaque, u16, css.Computed) anyerror!Winner = null,
     /// Must accept only the normal stock mono preserving raw token boundaries
     /// for PRE text, without synthetic glyphs or fallback.
     shape: *const fn (*const anyopaque, css.Computed, []const u8) ?MeasuredText,
@@ -112,8 +118,12 @@ fn text(doc: dom.Document, node: u16) ![]const u8 {
     return doc.nodes[one[0]].value;
 }
 fn child(p: Provider, parent: Winner, node: u16) !Winner {
-    var v = try p.winner(p.ctx, node, parent.computed);
-    if (v.generated or v.node != node) return stop;
+    return childWith(p, parent, node, p.winner, false);
+}
+fn childWith(p: Provider, parent: Winner, node: u16, winner: @FieldType(Provider, "winner"), allow_wide: bool) !Winner {
+    var v = try winner(p.ctx, node, parent.computed);
+    if (!allow_wide and v.wide != null) return stop;
+    if (v.generated or v.node != node or (v.wide != null) != (v.computed.wide_color_omissions != 0)) return stop;
     // The shared cascade tracks source white-space separately from the
     // sparse computed record. Transport the existing proven inherited
     // value only if this child has no explicit author winner.
@@ -154,11 +164,12 @@ pub fn queryWithOverlayScrollbar(doc: dom.Document, owner: Winner, offer: u32, p
 const ScrollProfile = enum { fitted, stock_overlay };
 
 fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile: ScrollProfile) !Result {
-    if (owner.generated or offer == 0 or offer > 32768 * 64) return stop;
+    if (owner.generated or owner.wide != null or offer == 0 or offer > 32768 * 64) return stop;
     try neutral(owner.computed.style, .block, .normal);
     const decorated = try child(p, owner, try first(doc, owner.node, "div"));
     try neutral(decorated.computed.style, .block, .normal);
     const shell = try child(p, decorated, try first(doc, decorated.node, "div"));
+    if (decorated.wide != null or shell.wide != null) return stop;
     const ss = shell.computed.style;
     if (!ordinary(ss, .block, .normal) or ss.min_height != null or (ss.overflow_x orelse .visible) != .visible or (ss.overflow_y orelse .visible) != .visible) return stop;
     const shell_pad = try padding(ss);
@@ -225,9 +236,12 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
     var common_strut: ?u32 = null;
     for (lines[0..count], 0..) |node, i| {
         if (!element(doc, node, "span")) return stop;
-        const line = try child(p, code, node);
+        const line = if (profile == .stock_overlay and p.row_winner != null)
+            try childWith(p, code, node, p.row_winner.?, true)
+        else
+            try child(p, code, node);
         const ls = line.computed.style;
-        if (!coherent(code.computed, line.computed)) return stop;
+        if (!coherent(code.computed, line.computed) or (line.wide != null and profile == .fitted)) return stop;
         if (profile == .fitted and (!ordinary(ls, .block, .pre) or
             !std.meta.eql(try padding(ls), Edges{ .top = 0, .bottom = 0, .left = 0, .right = 0 }) or
             (ls.overflow_x orelse .visible) != .visible or (ls.overflow_y orelse .visible) != .visible))
@@ -241,6 +255,7 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
         for (tokens[0..nt], 0..) |part, k| {
             if (!element(doc, part, "span")) return stop;
             const token = try child(p, line, part);
+            if (token.wide != null) return stop;
             try neutral(token.computed.style, .inline_box, .pre);
             if (!coherent(line.computed, token.computed)) return stop;
             const raw = try text(doc, part);
@@ -278,7 +293,7 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
             out.rows[i] = .{ .node = node, .natural_width = segmented_advance, .block_size = natural_line };
             total = try std.math.add(u32, total, natural_line);
         } else {
-            contracts[i] = .{ .source = @as(u32, node) + 1, .parent = @as(u32, code.node) + 1, .style = ls, .tokens = token_rows[i][0..nt], .glyph_strut = if (nt == 0) null else natural_line };
+            contracts[i] = .{ .source = @as(u32, node) + 1, .parent = @as(u32, code.node) + 1, .style = ls, .wide = line.wide, .tokens = token_rows[i][0..nt], .glyph_strut = if (nt == 0) null else natural_line };
         }
     }
     if (profile == .stock_overlay) {

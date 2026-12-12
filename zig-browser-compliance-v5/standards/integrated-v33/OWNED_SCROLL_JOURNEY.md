@@ -19,18 +19,29 @@ HTML, sheet and fonts are reused, with no transport available during the
 scroll. Recalculated range must equal the original certified range.
 
 Send one command such as `{"command":"scroll","revision":1,"offset_y":340}`.
-Signed vertical offsets clamp to the certified range. A changed offset
+For a viewport-hit input, send a calibrated vertical pixel wheel delta:
+`{"command":"wheel","revision":1,"x":30,"y":10,"delta_y":160}`.
+The pointer must hit the current certified viewport. In this narrow profile
+the root is the sole scroll target; a point over a link, the noninteractive
+fixed decoration, or empty viewport all use that root. This host command
+does not dispatch a JavaScript WheelEvent or model OS wheel units,
+acceleration, momentum, horizontal input, pointer/hover state or chaining.
+Signed offsets and relative deltas clamp to the certified range. A changed offset
 publishes the new frame, hit map and offset with one new revision and without
 altering navigation history. A no-op retains the revision. An error leaves
 the old view intact; old revisions and offscreen actions cannot activate.
-History reload still starts a fresh page at offset zero. This is not wheel, scroll-event, scroll-restoration, general fixed-position
-or scrolling spec parity.
+History reload still starts a fresh page at offset zero. This is not DOM
+scroll-event, scroll-restoration, general fixed-position or scrolling spec
+parity.
 
 `trace-owned-scroll-journey` compares six Chromium viewports against the
 installed Zig CLI and then clicks the genuinely clipped visible Middle link.
 The three samples of that link keep one native action ID. The six offsets
 include both clamp edges, plus a fixed-banner case with the same measured
-actions. Native paint has the same 80×28 solid rectangle at x=240, y=0
+actions. The same pages also compare real Chromium mouse wheel at points
+over a link, the fixed banner and bare viewport; Zig clips its action map at
+the observed offsets with no additional GETs. Invalid wheel points, mixed
+fields and stale revisions leave the frame and map intact. Native paint has the same 80×28 solid rectangle at x=240, y=0
 across all six offsets, matching Chromium's viewport rectangle and crop
 color. This is not whole-frame pixel parity. The retained refusal controls
 prove an overlapping, out-of-viewport or nonempty fixed candidate produces

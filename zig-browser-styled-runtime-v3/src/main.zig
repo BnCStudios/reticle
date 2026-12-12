@@ -657,19 +657,21 @@ const JourneyHost = struct {
 };
 
 const JourneyCommand = struct {
-    command: enum { activate, click, back, forward, current, scroll },
+    command: enum { activate, click, back, forward, current, scroll, wheel },
     revision: ?u64 = null,
     id: ?u32 = null,
     x: ?u32 = null,
     y: ?u32 = null,
     offset_y: ?i32 = null,
+    delta_y: ?i32 = null,
 };
 
 fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []const u8) !journey.View {
     const parsed = std.json.parseFromSlice(JourneyCommand, host.allocator, line, .{}) catch return error.InvalidJourneyCommand;
     defer parsed.deinit();
     const cmd = parsed.value;
-    if (cmd.command != .scroll and cmd.offset_y != null) return error.InvalidJourneyCommand;
+    if ((cmd.command != .scroll and cmd.offset_y != null) or
+        (cmd.command != .wheel and cmd.delta_y != null)) return error.InvalidJourneyCommand;
     const view = session.view() orelse return error.NotOpen;
     if (cmd.command == .current) {
         if (cmd.id != null or cmd.revision != null or cmd.x != null or cmd.y != null) return error.InvalidJourneyCommand;
@@ -682,6 +684,10 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
             error.InvalidJourneyCommand
         else
             session.scrollTo(revision, cmd.offset_y orelse return error.InvalidJourneyCommand),
+        .wheel => if (cmd.id != null)
+            error.InvalidJourneyCommand
+        else
+            session.scrollWheel(revision, cmd.x orelse return error.InvalidJourneyCommand, cmd.y orelse return error.InvalidJourneyCommand, cmd.delta_y orelse return error.InvalidJourneyCommand),
         .activate => if (cmd.x != null or cmd.y != null)
             error.InvalidJourneyCommand
         else

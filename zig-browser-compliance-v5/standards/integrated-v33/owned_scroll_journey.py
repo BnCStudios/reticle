@@ -43,7 +43,25 @@ def native_row(view):
             "action": {k: action[k] for k in ("name", "href", "rect")}}
 
 
-def run_fixture(args, browser, fixed, refusal=None):
+def run_fixture(args, browser, fixed, refusal=None, wheel=False):
+    # Pixel-wheel deltas chosen independently of absolute scroll targets.
+    # The second pointer is on the fixed rectangle in the fixed variant.
+    steps = ((0, 0, 0, 0, 0), (160, 160, 30, 10, 160), (320, 160, 260, 10, 320),
+             (340, 20, 30, 10, 340), (999, 900, 440, 230, 440), (-10, -900, 10, 210, 0))
+
+    def move_view(page, requested, delta, x, y, want):
+        if wheel:
+            if delta:
+                page.mouse.move(x, y)
+                page.mouse.wheel(0, delta)
+            page.wait_for_function("(y)=>scrollY===y", arg=want)
+        else:
+            page.evaluate("(y)=>window.scrollTo(0,y)", requested)
+
+    def scroll_command(revision, requested, delta, x, y):
+        if wheel:
+            return {"command": "wheel", "revision": revision, "x": x, "y": y, "delta_y": delta}
+        return {"command": "scroll", "revision": revision, "offset_y": requested}
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
     source = (HEAD + (BANNER if fixed else "") + MARKUP + "</body></html>").encode()
@@ -94,8 +112,8 @@ def run_fixture(args, browser, fixed, refusal=None):
                 ctx.route("**/*", lambda route: route.continue_() if route.request.method == "GET" and route.request.url in {origin + path for path in routes} else route.abort())
                 page = ctx.new_page()
                 check(page.goto(origin + PATH).ok, "navigation")
-                for target in (0, 160, 320, 340, 999, -10):
-                    page.evaluate("(y)=>window.scrollTo(0,y)", target)
+                for target, delta, x, y, want in steps:
+                    move_view(page, target, delta, x, y, want)
                     actual = page.evaluate("window.scrollY")
                     hits = page.evaluate("""() => [...document.querySelectorAll('a')].flatMap(a=>{
                         const r=a.getBoundingClientRect(), y0=Math.max(0,r.top),y1=Math.min(innerHeight,r.bottom);
@@ -111,7 +129,7 @@ def run_fixture(args, browser, fixed, refusal=None):
                             check(rgb.size == (80, 28) and rgb.getcolors() == [(2240, (34, 51, 68))], rgb.getcolors())
                     chrome.append({"requested_y": target, "offset_y": actual, "visible": hits, "fixed": held})
                 page.evaluate("history.scrollRestoration = 'manual'")
-                page.evaluate("window.scrollTo(0,340)")
+                move_view(page, 340, 340, 30, 10, 340)
                 with page.expect_navigation(wait_until="load"):
                     page.mouse.click(30, 10)
                 check(page.url == origin + DEST, page.url)
@@ -151,8 +169,8 @@ def run_fixture(args, browser, fixed, refusal=None):
                 for index, expected in enumerate(chrome):
                     if index:
                         previous = state
-                        state = receive(child, {"command": "scroll", "revision": previous["revision"],
-                                                  "offset_y": expected["requested_y"]})
+                        target, delta, x, y, _ = steps[index]
+                        state = receive(child, scroll_command(previous["revision"], target, delta, x, y))
                         check("error" not in state and state["revision"] == previous["revision"] + 1
                               and not state["back"] and not state["forward"], state)
                     check(state["offset_y"] == expected["offset_y"] and state["max_y"] == 440, state)
@@ -174,12 +192,21 @@ def run_fixture(args, browser, fixed, refusal=None):
                             ({"command": "scroll", "revision": first["revision"], "offset_y": 0}, "StaleRevision"),
                         ]:
                             check(receive(child, command_).get("error") == error, command_)
+                        if wheel:
+                            for cmd, error in [
+                                (scroll_command(first["revision"], 0, -160, 10, 10), "StaleRevision"),
+                                (scroll_command(state["revision"], 0, -160, 450, 0), "InvalidScrollPointer"),
+                                (scroll_command(state["revision"], 0, -160, 0, 240), "InvalidScrollPointer"),
+                                ({**scroll_command(state["revision"], 0, -160, 10, 10), "offset_y": 0}, "InvalidJourneyCommand"),
+                                ({"command": "wheel", "revision": state["revision"], "y": 0, "delta_y": -160}, "InvalidJourneyCommand"),
+                            ]:
+                                check(receive(child, cmd).get("error") == error, cmd)
                         check(receive(child, {"command": "current"}) == state and requests == [PATH, CSS], "rejected command changed publication")
                         stale_checked = True
                 check(native[1]["id"] == native[2]["id"] == native[3]["id"], "middle link identity changed with clipping")
-                unchanged = receive(child, {"command": "scroll", "revision": state["revision"], "offset_y": -700})
+                unchanged = receive(child, scroll_command(state["revision"], -700, -2147483648, 1, 1))
                 check(unchanged == state, "no-op did not retain revision")
-                state = receive(child, {"command": "scroll", "revision": state["revision"], "offset_y": 340})
+                state = receive(child, scroll_command(state["revision"], 340, 340, 30, 10))
                 landed = receive(child, {"command": "click", "revision": state["revision"], "x": 30, "y": 10})
                 check(landed.get("path") == DEST and landed["back"] and requests == chrome_requests[:4], landed)
                 native_history = [native_row(landed)]
@@ -199,7 +226,8 @@ def run_fixture(args, browser, fixed, refusal=None):
             return {"source_sha256": digest(source), "css_sha256": digest(css), "chrome": chrome,
                     "native": native, "requests": requests.copy(), "stale_checked": stale_checked,
                     "manual_history": {"chrome": chrome_history, "native": native_history, "requests": chrome_requests},
-                    "chromium_default_history": default_history}
+                    "chromium_default_history": default_history,
+                    "wheel": [dict(delta_y=d, x=x, y=y) for _, d, x, y, _ in steps] if wheel else None}
         finally:
             server.shutdown()
             thread.join()
@@ -217,6 +245,7 @@ def main():
         check(browser.new_browser_cdp_session().send("Browser.getVersion")["revision"] == REVISION, "Chromium revision")
         report = {name: run_fixture(args, browser, fixed) for name, fixed in (("flow", False), ("fixed", True))}
         report["fixed_controls"] = {name: run_fixture(args, browser, True, refusal=name) for name in ("overlap", "off_viewport", "fixed_text")}
+        report["wheel"] = {name: run_fixture(args, browser, fixed, wheel=True) for name, fixed in (("flow", False), ("fixed", True))}
         report["native_sha256"] = digest(Path(args.native).read_bytes())
         report["chromium_sha256"] = CHROME
         report["font_sha256"] = FONT

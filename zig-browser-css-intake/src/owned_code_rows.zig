@@ -7,12 +7,18 @@ pub const Line = struct {
     source: u32,
     parent: u32,
     style: css.Style,
+    wide: ?css.Program.WideBlockInk = null,
     tokens: []const code.Token,
     /// Independently measured natural strut except for a genuinely empty
     /// source line where the explicit min-height establishes its box.
     glyph_strut: ?u32,
 };
-pub const Ink = union(enum) { ordinary, blank, highlighted: css.Style };
+pub const Highlight = struct {
+    /// The winning source style, not a new color derived from geometry.
+    style: css.Style,
+    wide: ?css.Program.WideBlockInk = null,
+};
+pub const Ink = union(enum) { ordinary, blank, highlighted: Highlight };
 pub const Row = struct { source: u32, placement: code.Placed, clip: code.Rect, ink: Ink };
 pub const Result = struct { scroll: code.Result, count: usize };
 pub const Authority = enum { fitted_only, exact_overlay_scrollbar };
@@ -80,8 +86,19 @@ pub fn format(shell: code.Source, lines: []const Line, shape: code.Measure, auth
             if (empty or ml >= 0 or mr >= 0 or @abs(ml) != shell.port_inline_pad or @abs(mr) != shell.port_inline_pad or
                 pl + bl != shell.port_inline_pad or pr != shell.port_inline_pad or bl == 0)
                 return stop;
-            inks[i] = .{ .highlighted = s };
-        } else inks[i] = if (empty) .blank else .ordinary;
+            if (l.wide) |ink| {
+                // Untyped legacy colors may not silently replace the
+                // qualified source colors. Inactive border edges retain
+                // their value for source provenance but do not paint.
+                if (ink.background == null or ink.borders[3] == null or
+                    s.background_color != null or s.borders.?.edges[3].color != .transparent)
+                    return stop;
+            }
+            inks[i] = .{ .highlighted = .{ .style = s, .wide = l.wide } };
+        } else {
+            if (l.wide != null) return stop;
+            inks[i] = if (empty) .blank else .ordinary;
+        }
         requirements[i] = .{ .id = l.source, .parent = l.parent, .tokens = l.tokens, .min_block_64 = shell.line_strut, .margin_l = ml, .margin_r = mr, .pad_l = pl, .pad_r = pr, .border_l = bl };
     }
     var placements: [limit]code.Placed = undefined;
@@ -144,7 +161,7 @@ test "explicit zero-ink strut and highlighted source retain distinct geometry an
     try std.testing.expectEqual(@as(u32, 1280), rows[0].placement.box.h);
     try std.testing.expectEqual(@as(u32, 0), rows[0].placement.text_width);
     try std.testing.expect(rows[0].ink == .blank and rows[1].ink == .highlighted and rows[2].ink == .ordinary);
-    try std.testing.expectEqualDeep(highlighted(), rows[1].ink.highlighted);
+    try std.testing.expectEqualDeep(highlighted(), rows[1].ink.highlighted.style);
     try std.testing.expectEqual(run.scroll.scrollport.w, rows[1].clip.w);
     try std.testing.expect(rows[1].placement.box.w > rows[1].clip.w);
     try std.testing.expectEqual(@as(u32, 256), rows[1].placement.box.x);
@@ -161,4 +178,32 @@ test "explicit zero-ink strut and highlighted source retain distinct geometry an
     wrong[0].style.background_color = .{ .r = 12, .g = 12, .b = 12 };
     try std.testing.expectError(stop, format(sample, &wrong, measure, .exact_overlay_scrollbar, &rows));
     try std.testing.expectEqualDeep(saved, rows);
+}
+
+test "wide ink maps atomically to precisely its proved clipped row" {
+    var context: u8 = 0;
+    var out: [2]Row = undefined;
+    const ink: css.Program.WideBlockInk = .{
+        .background = css.ColorCSSOM.resolveWideInk("oklab(0.5 0.01 0.02 / 15%)", .{}),
+        .borders = .{ null, null, null, css.ColorCSSOM.resolveWideInk("lab(60 -25 10)", .{}) },
+    };
+    var special = highlighted();
+    special.borders.?.edges[3].color = .transparent;
+    special.background_color = null;
+    var lines = [_]Line{
+        .{ .source = 7, .parent = 5, .style = special, .wide = ink, .tokens = &.{.{ .id = 8, .text = "WIDE ROW FILLS AND CLIPS" }}, .glyph_strut = 1280 },
+        .{ .source = 9, .parent = 5, .style = .{ .display = .block, .white_space = .pre }, .tokens = &.{.{ .id = 10, .text = "NEXT" }}, .glyph_strut = 1280 },
+    };
+    const m: code.Measure = .{ .ctx = &context, .advance = measured };
+    const result = try format(sample, &lines, m, .exact_overlay_scrollbar, &out);
+    try std.testing.expectEqualDeep(ink, out[0].ink.highlighted.wide.?);
+    try std.testing.expectEqual(@as(u32, 7), out[0].source);
+    try std.testing.expectEqual(result.scroll.scrollport.x, out[0].clip.x);
+    try std.testing.expectEqual(result.scroll.scrollport.w, out[0].clip.w);
+    try std.testing.expect(out[0].placement.box.w > out[0].clip.w);
+    try std.testing.expect(out[1].ink == .ordinary);
+    const preserved = out;
+    lines[1].wide = ink;
+    try std.testing.expectError(stop, format(sample, &lines, m, .exact_overlay_scrollbar, &out));
+    try std.testing.expectEqualDeep(preserved, out);
 }
