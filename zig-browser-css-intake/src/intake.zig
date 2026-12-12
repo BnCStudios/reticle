@@ -519,7 +519,24 @@ pub const CardRaster = struct { owner: u16, start: u16, width: u16, height: u16,
 pub const BadgeSourcePaint = struct { sources: [5]struct { node: u32, parent: u32, slot: usize } };
 
 /// Owns normalized text and geometry. No allocation or source slice survives build.
+pub const TouchPolicyCapture = struct {
+    frame: cascade.TouchAction.Initial,
+    sources: [128]Source = undefined,
+    count: u8 = 0,
+    pub const Source = struct { node: u32, authored: cascade.TouchAction.Value };
+
+    /// The snapshot preserves authored policy but cannot dispatch a
+    /// gesture or be used to continue an existing touch pointer.
+    pub fn authorize(self: *const TouchPolicyCapture, generation: u64, demand: cascade.TouchAction.Initial.Demand) !void {
+        try self.frame.admit(generation, demand);
+    }
+};
+
 pub const Frame = struct {
+    // Same-frame source-owned signed geometry and complete stack intervals
+    // are separate from viewport-clipped ordinary layout action boxes.
+    scale_paint: cascade.ScalePaint.Store = .{},
+    touch_policy: ?TouchPolicyCapture = null,
     backdrops: BackdropLedger = .{},
     badge_source_paint: ?BadgeSourcePaint = null,
     result: layout.Result = .{ .boxes_written = 0, .lines_written = 0, .document_height = 0 },
@@ -1334,6 +1351,8 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
                 .suppressed => {},
                 .empty => {
                     if (cascade.isFitHeight(generated.style.height)) return error.UnsupportedUsedIntrinsicBlockSize;
+                    if (generated.style.scale) |scale| if (scale == .ratios) return error.UnprovedScaleSourcePaint;
+                    if (generated.style.touch_action != null) return error.UnsupportedActiveGesture;
                     if (generated.style.appearance != null) return error.UnsupportedAuthorAppearanceScope;
                     if (generated.style.text_overflow == .ellipsis) return error.UnsupportedTextOverflowScope;
                     if (sizeContainer(generated.style)) return error.UnprovenContainerFrame;
@@ -6638,6 +6657,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         try cascade.parseCompactInto(compiler_source, source_profile, sheet, proof_storage.allocator())
     else
         try cascade.parseInto(compiler_source, source_profile, sheet);
+    if (sheet.has_touch_action) {
+        _ = try cascade.TouchAction.Initial.seal(
+            prefs.linked_container_generation orelse 0,
+            fixed_stock_interaction and prefs.initial_focus == .fresh_scripts_off and attrs == null,
+            prefs.initial_pointer_outside,
+            options.scroll_y == 0 and candidate == null,
+            prefs.navigation_links or prefs.owned_link_revision != null or prefs.plain_root_programmatic or
+                prefs.plain_root_wheel or prefs.owned_root_scroll or prefs.owned_keyboard_focus != null,
+        );
+    }
     if (timeline_free_archive) if (receipt) |trace| {
         trace.initial_transition_declarations += sheet.initialTransitionDeclarations();
     };
@@ -7719,6 +7748,13 @@ noinline fn transferRenderFrame(out: *Frame, next: *const Frame) void {
     @memcpy(std.mem.asBytes(out), std.mem.asBytes(next));
 }
 
+fn transferSpecializedFrame(out: *Frame, next: *const Frame, sheet: *const cascade.Program) !void {
+    // Specialized emitters do not own transform/touch policy state.
+    if (sheet.has_author_scale) return error.UnprovedScaleSourcePaint;
+    if (sheet.has_touch_action) return error.UnsupportedActiveGesture;
+    transferRenderFrame(out, next);
+}
+
 noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame, prepared: PreparedDocument) !void {
     // Joint input concordance cannot settle any of the computed SVG, image
     // or layout paint debts. Preserve zero publication until every owner
@@ -7768,7 +7804,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         (prepared.mask_cascade_owned or prepared.owned_inline_mask != null or std.ascii.findIgnoreCase(source, "maskUnits") != null) and
         try bindIntegralSvgMask(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next, prepared.owned_inline_mask, prepared.mask_cascade_owned))
     {
-        transferRenderFrame(out, next);
+        try transferSpecializedFrame(out, next, sheet);
         return;
     }
     if (prepared.mask_cascade_owned or prepared.owned_inline_mask != null) return error.UnprovedIntegralSvgMask;
@@ -7778,13 +7814,13 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         (try bindSvgRectShadow(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next) or
             try bindCalibratedPeel(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next)))
     {
-        transferRenderFrame(out, next);
+        try transferSpecializedFrame(out, next, sheet);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
         try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
     {
-        transferRenderFrame(out, next);
+        try transferSpecializedFrame(out, next, sheet);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
@@ -7792,7 +7828,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and
         try standaloneInterruptedBadge(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
-        transferRenderFrame(out, next);
+        try transferSpecializedFrame(out, next, sheet);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
@@ -7800,7 +7836,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and
         try standalonePassiveClipboard(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
-        transferRenderFrame(out, next);
+        try transferSpecializedFrame(out, next, sheet);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
@@ -7808,7 +7844,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and
         try standaloneStepTriplet(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
-        transferRenderFrame(out, next);
+        try transferSpecializedFrame(out, next, sheet);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and !authenticated_archive and loader == null and
@@ -7816,7 +7852,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.navigation_links and prefs.text_metrics != null and prefs.text_metrics.?.position_local_ascii != null and
         try standaloneDesktopLocalLinks(allocator, variable_storage.allocator(), doc, indexes, sheet, options, prefs.text_metrics.?, next))
     {
-        transferRenderFrame(out, next);
+        try transferSpecializedFrame(out, next, sheet);
         return;
     }
     // Document-owned bounded storage avoids scaling the process stack with the style record.
@@ -14997,6 +15033,25 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         try bindLocalPolygon(doc, states, next, plans[0..frontier.count], host, options);
     if (prefs.owned_keyboard_focus) |scope|
         try owned_keyboard.certify(scope, prepared.owned_keyboard_count, next, options);
+    try @import("owned_scale_capture.zig").publish(doc, states, plans[0..frontier.count], placements[0..frontier.count], next, options, fixed_stock_interaction);
+    if (prepared.sheet.has_touch_action) {
+        var capture: TouchPolicyCapture = .{ .frame = try cascade.TouchAction.Initial.seal(
+            prefs.linked_container_generation orelse 0,
+            fixed_stock_interaction and prefs.initial_focus == .fresh_scripts_off,
+            prefs.initial_pointer_outside,
+            options.scroll_y == 0,
+            prefs.navigation_links or prefs.owned_link_revision != null or prefs.plain_root_programmatic or
+                prefs.plain_root_wheel or prefs.owned_root_scroll or prefs.owned_keyboard_focus != null,
+        ) };
+        for (doc.nodes, 0..) |node, i| {
+            if (node.kind != .element or states[i].hidden) continue;
+            const authored = states[i].computed.style.touch_action orelse continue;
+            if (capture.count == capture.sources.len) return error.UnsupportedActiveGesture;
+            capture.sources[capture.count] = .{ .node = @intCast(i + 1), .authored = authored };
+            capture.count += 1;
+        }
+        next.touch_policy = capture;
+    }
 }
 
 // The filter enum carries no implicit paint permission. This explicit

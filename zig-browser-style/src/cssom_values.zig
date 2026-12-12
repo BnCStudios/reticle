@@ -3259,31 +3259,65 @@ fn rotateValue(tokens: []const []const u8, computed_angle: bool) Fault!Serial {
     return out;
 }
 
+const ScaleCalculation = struct { expression: Expr, percent: bool };
+
+fn scaleCalculation(raw: []const u8) Fault!?ScaleCalculation {
+    const e = (try calc(raw)) orelse return null;
+    var percent = e.tag == .length_percent and
+        (e.used_units & ~(@as(u64, 1) << @backingInt(Unit.percent))) == 0 and
+        (e.had_percent or e.symbol_count != 0);
+    for (e.symbols[0..e.symbol_count]) |part| if (part.unit != .percent) {
+        percent = false;
+    };
+    if (e.tag != .number and !percent) return error.Invalid;
+    return .{ .expression = e, .percent = percent };
+}
+
+fn literalScaleRatio(raw: []const u8) Fault!f64 {
+    const percent = std.mem.endsWith(u8, raw, "%");
+    const n = number(if (percent) raw[0 .. raw.len - 1] else raw) orelse
+        return if (deferred(raw)) error.Unsupported else error.Invalid;
+    return if (percent) n / 100 else n;
+}
+
+fn resolveScaleCalculation(parsed: ScaleCalculation, ctx: LengthContext) Fault!f64 {
+    return if (parsed.percent)
+        (try resolveExpr(parsed.expression, ctx, 1, 0)).px
+    else
+        try resolveNumber(parsed.expression, ctx, null, 0);
+}
+
+pub const ScaleFactors = union(enum) { none, ratios: [3]f64 };
+
+/// Typed counterpart to computedTransform(scale). Never reparse rounded
+/// CSSOM serialization for geometry, nor conflate an explicit 1 with none.
+/// The cascade supplies substituted values and real layout-dependent inputs.
+pub fn computedScaleFactors(raw: []const u8, ctx: LengthContext) Fault!ScaleFactors {
+    const closed = try finishTransformMath(raw);
+    var storage: [8][]const u8 = undefined;
+    const tokens = storage[0..try tokenList(closed.slice(), &storage)];
+    if (tokens.len == 1 and same(tokens[0], "none")) return .none;
+    if (tokens.len == 0 or tokens.len > 3) return error.Invalid;
+    var result: [3]f64 = @splat(1);
+    for (tokens, 0..) |token, i| {
+        result[i] = if (try scaleCalculation(token)) |recipe|
+            try resolveScaleCalculation(recipe, ctx)
+        else
+            try literalScaleRatio(token);
+    }
+    if (tokens.len == 1) result[1] = result[0];
+    return .{ .ratios = result };
+}
+
 fn scaleValue(tokens: []const []const u8, context: ?LengthContext) Fault!Serial {
     if (tokens.len == 1 and same(tokens[0], "none")) return one("none");
     if (tokens.len > 3) return error.Invalid;
     var values: [3]Serial = undefined;
     for (tokens, 0..) |tok, i| {
         var component: Serial = .{};
-        if (try calc(tok)) |e| {
-            var is_percent = e.tag == .length_percent and
-                (e.used_units & ~(@as(u64, 1) << @backingInt(Unit.percent))) == 0 and
-                (e.had_percent or e.symbol_count != 0);
-            for (e.symbols[0..e.symbol_count]) |part| if (part.unit != .percent) {
-                is_percent = false;
-            };
-            if (e.tag != .number and !is_percent) return error.Invalid;
-            if (context) |ctx| {
-                if (is_percent) {
-                    const n = try resolveExpr(e, ctx, 1, 0);
-                    try component.num(n.px);
-                } else try component.num(try resolveNumber(e, ctx, null, 0));
-            } else try e.emit(&component, true);
-        } else {
-            const percent = std.mem.endsWith(u8, tok, "%");
-            const n = number(if (percent) tok[0 .. tok.len - 1] else tok) orelse return if (deferred(tok)) error.Unsupported else error.Invalid;
-            try component.num(if (percent) n / 100 else n);
-        }
+        if (try scaleCalculation(tok)) |recipe| {
+            if (context) |ctx| try component.num(try resolveScaleCalculation(recipe, ctx)) else try recipe.expression.emit(&component, true);
+        } else try component.num(try literalScaleRatio(tok));
         values[i] = component;
     }
     var n = tokens.len;

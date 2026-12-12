@@ -503,9 +503,22 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         }
         painted[at] = index;
     }
+    const scale_groups = try page.scale_paint.paintGroups();
+    var scale_plan: ScalePaintPlan = .{};
+    if (scale_groups.len != 0 or page.scale_paint.ink_count != 0) {
+        if (capsule_replay != null or svg_replay != null) return error.UnprovedScalePaintObservation;
+        try scale_plan.prepare(page, painted, scale_groups, options.scroll_y);
+        decorated = true;
+    }
     var barriers: intake.BackdropLedger.Cursor = .{ .source = &page.backdrops };
     var pending_rounded_label: ?usize = null;
-    for (painted) |box_index| {
+    for (painted, 0..) |box_index, rank| {
+        try scale_plan.step(&events, allocator, instances.count, scale_groups, rank);
+        if (try page.scale_paint.inkAt(box_index)) |owned| {
+            if (pending_rounded_label != null) return error.UnprovedScalePaintMaterial;
+            try enqueueScaleInk(&events, allocator, instances.count, page, box_index, owned, scale_groups, options.scroll_y);
+            continue;
+        }
         const item = input.boxes[box_index];
         const box = item.geometry;
         const owned_inset = if (item.same_owner_rounded_inset) |expected|
@@ -996,6 +1009,8 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             pending_rounded_label = null;
         }
     }
+    try scale_plan.step(&events, allocator, instances.count, scale_groups, painted.len);
+    if (scale_plan.depth != 0 or scale_plan.next != scale_groups.len) return error.UnprovedScalePaintInterval;
     if (pending_rounded_label != null) return error.UnsupportedRoundedSvgOwner;
     barriers.finish() catch return error.UnsupportedBackdropFilterPaint;
     var svg: std.Io.Writer.Allocating = .init(allocator);
@@ -1184,7 +1199,17 @@ const SvgPaint = struct {
 };
 const OrderedPlate = struct { bounds: backdrop_witness.Rect, ink: intake.NativeOrderedPlate };
 const ScrollGlyphClip = struct { box: [4]u32, radius: f64 = 0 };
+const SignedScaleSvg = struct {
+    page: *const intake.Frame,
+    graphic: intake.SvgGraphic,
+    rect: cascade.ScalePaint.Rect,
+    overflow: cascade.ScalePaint.VectorOverflow,
+};
 const PaintMaterial = union(enum) {
+    open_scale_group: *const cascade.ScalePaint.Group,
+    close_scale_group: *const cascade.ScalePaint.Group,
+    signed_scale_solid: struct { rect: cascade.ScalePaint.Rect, rgba: [4]u8 },
+    signed_scale_svg: SignedScaleSvg,
     root_uniform_backdrop: RootUniformBackdrop,
     card_raster: struct { pixels: []const [4]u8, width: u16, height: u16, dest: layout.OwnedGridCard.Rect, scroll: u32 },
     ordered_plate: OrderedPlate,
@@ -1238,6 +1263,78 @@ fn addScopeEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocato
     const slot = events.items.len;
     try addEvent(events, allocator, before_rect, material);
     events.items[slot].owner = owner;
+}
+
+// Complete rank/member verification is intentionally outside the hot
+// primitive queue. Source-owned local ink cannot transit the old
+// pre-transform viewport-clipping path.
+const ScalePaintPlan = struct {
+    active: [cascade.ScalePaint.max_depth]u8 = undefined,
+    depth: usize = 0,
+    next: usize = 0,
+
+    fn prepare(_: *ScalePaintPlan, page: *const intake.Frame, painted: []const usize, groups: []const cascade.ScalePaint.Group, scroll: u32) !void {
+        var roster: [layout.max_blocks]cascade.ScalePaint.Owner = undefined;
+        var claims: [layout.max_blocks]?u8 = @splat(null);
+        for (page.boxes[0..painted.len], 0..) |box, i|
+            roster[i] = .{ .box_slot = @intCast(i), .source_node = box.source_node, .geometry_id = box.geometry.id };
+        for (groups) |group| if (!group.passive_action_scope) return error.UnprovedScalePaintAction;
+        for (page.scale_paint.inks[0..page.scale_paint.ink_count]) |record| {
+            const i = record.owner.box_slot;
+            if (i >= painted.len or claims[i] != null or record.innermost_group >= groups.len or
+                !std.meta.eql(roster[i], record.owner)) return error.UnprovedScalePaintOwner;
+            claims[i] = record.innermost_group;
+        }
+        try cascade.ScalePaint.validateMembership(groups, painted, .{ .owners = roster[0..painted.len], .innermost = claims[0..painted.len] }, scroll);
+    }
+
+    fn step(self: *ScalePaintPlan, events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, anchor: usize, groups: []const cascade.ScalePaint.Group, rank: usize) !void {
+        while (self.depth != 0 and groups[self.active[self.depth - 1]].end_rank == rank) {
+            self.depth -= 1;
+            try addEvent(events, allocator, anchor, .{ .close_scale_group = &groups[self.active[self.depth]] });
+        }
+        if (self.next < groups.len and groups[self.next].start_rank == rank) {
+            if (self.depth == self.active.len) return error.UnprovedScalePaintInterval;
+            try addEvent(events, allocator, anchor, .{ .open_scale_group = &groups[self.next] });
+            self.active[self.depth] = @intCast(self.next);
+            self.depth += 1;
+            self.next += 1;
+        }
+    }
+};
+
+fn enqueueScaleInk(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, anchor: usize, page: *const intake.Frame, slot: usize, owned: *const cascade.ScalePaint.OwnedInk, groups: []const cascade.ScalePaint.Group, scroll: u32) !void {
+    const item = page.boxes[slot];
+    const box = item.geometry;
+    // Each additional paint family needs its own coverage proof using
+    // untransformed retained ink. Existing approximated clips, masks,
+    // shadows, text atlases, and actions may not enter by omission.
+    if (box.actionable or item.control or item.owned_intrinsic_action or item.intrinsic_overlay or item.programmatic_viewport_fixed or box.line_count != 0 or box.continuations != null or
+        item.hidden_box_paint or item.same_owner_rounded_inset != null or item.rounded_svg_text_owner != null or item.line_scroll_clip != null or
+        item.native_plate != null or item.outline != null or item.inset_shadow != null or item.exterior_shadow != null or item.border_image != null or
+        item.inline_bands != null or item.orthogonal_overlay != null or item.inline_underline != null or item.underline or item.column_rule != null or item.inline_svg_line != null or
+        item.border_width != 0 or item.border_edges != null or !cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or
+        item.control_group != null or page.background_svgs[slot] != null) return error.UnprovedScalePaintMaterial;
+    for (page.card_rasters[0..page.card_raster_count]) |record| if (record.owner == slot) return error.UnprovedScalePaintMaterial;
+    for (page.card_decorations[0..page.card_decoration_count]) |record| if (record.owner == slot) return error.UnprovedScalePaintMaterial;
+    const group = groups[owned.innermost_group];
+    const expected_opacity = if (group.owner.box_slot == slot) group.opacity orelse 1 else 1;
+    if (item.opacity != expected_opacity) return error.UnprovedScalePaintMaterial;
+    const rgba: ?[4]u8 = if (item.background_color) |rgb| .{ rgb.r, rgb.g, rgb.b, rgb.a } else null;
+    if (!std.meta.eql(rgba, owned.ink.solid)) return error.UnprovedScalePaintMaterial;
+    const rect = try cascade.ScalePaint.validateInk(owned.ink, scroll);
+    if (rgba) |color| try addEvent(events, allocator, anchor, .{ .signed_scale_solid = .{ .rect = rect, .rgba = color } });
+    const svg = page.svg_graphics[slot];
+    if ((svg != null) != (owned.ink.vector != null)) return error.UnprovedScalePaintMaterial;
+    if (svg) |graphic| {
+        if (graphic.cover or graphic.rounded_clip_owner != null or graphic.rounded_followed_by_label != null or
+            graphic.owned_inline_root_clip or graphic.clipped_label_index != null or graphic.count == 0 or
+            @as(usize, graphic.start) + graphic.count > page.svg_path_count)
+            return error.UnprovedScalePaintMaterial;
+        for (page.svg_paths[graphic.start..][0..graphic.count]) |path|
+            if (path.vector_lab != null or path.shape_hint == .crisp_edges) return error.UnprovedScalePaintMaterial;
+        try addEvent(events, allocator, anchor, .{ .signed_scale_svg = .{ .page = page, .graphic = graphic, .rect = rect, .overflow = owned.ink.vector.? } });
+    }
 }
 
 const CapsuleWitness = struct {
@@ -2345,16 +2442,31 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
     }
     if (svg.graphic.cover) try w.writeAll("\" preserveAspectRatio=\"xMidYMid slice");
     try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"{s}\">\n", .{ v.x, v.y, v.width, v.height, if (host_clip != null) "visible" else "hidden" });
-    for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count], 0..) |path, path_index| {
+    try writeSourceSvgTape(w, svg.page, svg.graphic, native_wide_gamut_first, ink_layers, .{
+        .svg = svg,
+        .x = px,
+        .y = @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px,
+        .w = pw,
+        .h = ph,
+    });
+    try w.writeAll("</svg>\n");
+    if (svg.graphic.cover or single_round_clip != null or host_clip != null) try w.writeAll("</g>\n");
+}
+
+const CrispSourceSvg = struct { svg: SvgPaint, x: i64, y: i64, w: i64, h: i64 };
+fn writeSourceSvgTape(w: *std.Io.Writer, page: *const intake.Frame, graphic: intake.SvgGraphic, native_wide_gamut_first: bool, ink_layers: ?*SvgInkLayers, crisp: ?CrispSourceSvg) !void {
+    for (page.svg_paths[graphic.start..][0..graphic.count], 0..) |path, path_index| {
         if (path.vector_lab != null) {
             if (!native_wide_gamut_first or path_index != 0) return error.UnsupportedSvgFill;
             if (ink_layers) |layers| layers.complete = false;
             continue;
         }
         if (path.fill.a == 0 and path.stroke == null) continue;
-        if (ink_layers == null and try writeNativeCrispSvgRect(w, svg, path, px, @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px, pw, ph)) continue;
+        if (ink_layers == null) if (crisp) |p| {
+            if (try writeNativeCrispSvgRect(w, p.svg, path, p.x, p.y, p.w, p.h)) continue;
+        };
         if (path.oval_index) |slot| {
-            const oval = svg.page.svg_ovals[slot];
+            const oval = page.svg_ovals[slot];
             switch (oval.kind) {
                 .circle => try w.print("<circle cx=\"{d}\" cy=\"{d}\" r=\"{d}\"", .{ oval.cx, oval.cy, oval.rx }),
                 .ellipse => try w.print("<ellipse cx=\"{d}\" cy=\"{d}\" rx=\"{d}\" ry=\"{d}\"", .{ oval.cx, oval.cy, oval.rx, oval.ry }),
@@ -2386,14 +2498,24 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
             try w.writeAll(" d=\"");
             // Strict SVG command, punctuation and numeric grammar has already
             // validated the owned token stream. No markup enters this branch.
-            try w.writeAll(svg.page.svgPathData(path));
+            try w.writeAll(page.svgPathData(path));
             try w.writeAll("\"");
         }
         try w.writeAll("/>\n");
         if (ink_layers) |layers| layers.append(path, path_index);
     }
+}
+
+fn writeSignedScaleSvg(w: *std.Io.Writer, image: SignedScaleSvg) !void {
+    const view = image.graphic.view_box;
+    try cascade.ScalePaint.beginVector(w, image.rect, .{
+        .left = view.x,
+        .top = view.y,
+        .width = view.width,
+        .height = view.height,
+    }, image.overflow);
+    try writeSourceSvgTape(w, image.page, image.graphic, false, null, null);
     try w.writeAll("</svg>\n");
-    if (svg.graphic.cover or single_round_clip != null or host_clip != null) try w.writeAll("</g>\n");
 }
 
 fn toRgb8(fill: [4]f32) [3]u8 {
@@ -2772,6 +2894,8 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     var ink_duplicate = false;
     var in_group = false;
     var in_scroll_clip = false;
+    var scale_depth: usize = 0;
+    var scale_stack: [cascade.ScalePaint.max_depth]*const cascade.ScalePaint.Group = undefined;
     var conic_pixels: u32 = 0;
     var layered_pixels: u64 = 0;
     for (0..rects.len + 1) |i| {
@@ -2780,7 +2904,30 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
             _ = try scopes.visit(p, evt.before_rect, rects.len, evt.scopeStep(), evt.owner);
             if (in_scroll_clip and placed[p].material != .glyph and placed[p].material != .close_scroll_glyph_clip)
                 return error.UnsupportedOwnedScrollGlyphClip;
+            if (scale_depth != 0) switch (evt.material) {
+                .open_scale_group, .close_scale_group, .signed_scale_solid, .signed_scale_svg => {},
+                else => return error.UnprovedScalePaintMaterial,
+            };
             switch (placed[p].material) {
+                .open_scale_group => |group| {
+                    if (in_group or in_scroll_clip or scale_depth == scale_stack.len) return error.UnprovedScalePaintInterval;
+                    try cascade.ScalePaint.open(w, group.*, p);
+                    scale_stack[scale_depth] = group;
+                    scale_depth += 1;
+                },
+                .close_scale_group => |group| {
+                    if (scale_depth == 0 or scale_stack[scale_depth - 1] != group) return error.UnprovedScalePaintOwner;
+                    try cascade.ScalePaint.close(w, group.*);
+                    scale_depth -= 1;
+                },
+                .signed_scale_solid => |fill| {
+                    if (scale_depth == 0) return error.UnprovedScalePaintOwner;
+                    try cascade.ScalePaint.solid(w, fill.rect, fill.rgba);
+                },
+                .signed_scale_svg => |svg| {
+                    if (scale_depth == 0) return error.UnprovedScalePaintOwner;
+                    try writeSignedScaleSvg(w, svg);
+                },
                 .glyph => |g| {
                     if (g.glyph_id != null) {
                         if (!(unicode_defined.get(outlinedKey(g)) orelse return error.InvalidTrustedGlyph)) continue;
@@ -3091,6 +3238,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
         }
         if (in_scroll_clip) return error.UnsupportedOwnedScrollGlyphClip;
         if (i == rects.len) break;
+        if (scale_depth != 0) return error.UnprovedScalePaintMaterial;
         const r = rects[i];
         if (r.kind == @backingInt(Kind.glyph)) {
             if (in_group or !r.clipEnabled() or r.fill_rgba[3] != 1) return error.UnsupportedTrustedPaint;
@@ -3110,7 +3258,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
         try writeFillAlpha(w, r.fill_rgba[3]);
         try w.writeAll("/>\n");
     }
-    if (p != placed.len or in_group) return error.InconsistentTrustedPaintOrder;
+    if (p != placed.len or in_group or scale_depth != 0) return error.InconsistentTrustedPaintOrder;
     try scopes.finish(placed.len);
     try w.writeAll("</g></svg>\n");
     if (replay) |query| query.result = if (ink_duplicate) null else observed_ink;

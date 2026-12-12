@@ -338,6 +338,9 @@ pub const BackdropFilter = union(enum) {
 
 pub const Translate = @import("translate_values.zig");
 pub const TransformOrigin = @import("transform_origin.zig");
+pub const IndependentScale = @import("independent_scale.zig");
+pub const ScalePaint = @import("scaled_paint_group.zig");
+pub const TouchAction = @import("touch_action.zig");
 pub const AxisExchange = @import("axis_exchange.zig");
 pub const SvgLab = @import("svg_vector_lab.zig").Lab;
 pub const SvgFill = union(enum) { none, current_color, rgb: Color, vector_lab: SvgLab };
@@ -484,6 +487,8 @@ pub const Style = struct {
     transform: ?Translate.Value = null,
     transform_origin: ?TransformOrigin.Value = null,
     translate: ?Translate.Value = null,
+    scale: ?cssom_values.ScaleFactors = null,
+    touch_action: ?TouchAction.Value = null,
     top: ?Offset = null,
     right: ?Offset = null,
     bottom: ?Offset = null,
@@ -1176,6 +1181,8 @@ fn initialLogicalEdge(comptime field: []const u8) @typeInfo(@FieldType(Style, fi
 
 const Declarations = struct {
     author_font_reset: bool = false,
+    has_touch_action: bool = false,
+    has_author_scale: bool = false,
     edge_sequence: [edge_fields.len]u16 = @splat(0),
     source_declaration: u16 = 0,
     initial_transition_count: u8 = 0,
@@ -1365,6 +1372,8 @@ pub const Program = struct {
     has_file_selector_button: bool = false,
     native_input_required: NativeInputParts.Mask = 0,
     has_passive_intrinsic_height: bool = false,
+    has_touch_action: bool = false,
+    has_author_scale: bool = false,
     font_viewport: ?FontViewport = null,
     font_zero: ?FontZeroMeasure = null,
     ahem_x_height: ?AhemXHeight = null,
@@ -4170,6 +4179,8 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
     if (comptime std.mem.eql(u8, field, "background_attachment")) return .scroll;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
+    if (comptime std.mem.eql(u8, field, "scale")) return .none;
+    if (comptime std.mem.eql(u8, field, "touch_action")) return .auto;
     return null;
 }
 
@@ -4361,6 +4372,8 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         BorderStyle => Visual.borderStyle(value) orelse error.UnsupportedValue,
         ColumnRuleColor => try parseBorderColor(value),
         TransformOrigin.Value => try TransformOrigin.Value.parse(value),
+        cssom_values.ScaleFactors => cssom_values.computedScaleFactors(value, .{}) catch return error.UnsupportedValue,
+        TouchAction.Value => TouchAction.Value.parse(value) catch return error.UnsupportedValue,
         Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) Translate.list(value) catch (AxisExchange.Transform.parse(value) catch return error.UnsupportedValue).typed() else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
@@ -5403,11 +5416,12 @@ fn computedSpacingMath(comptime field: []const u8, raw: []const u8, bases: FontB
     }, bases);
 }
 
-// Open only the verified literal viewport-height path here. In particular,
+// Open only verified literal viewport preferred-height/maximum-width here. In particular,
 // an archive's ordinary width/pseudo-element compiler retains its established
 // admission rules until sizing and painting on those owners are certified.
 fn boxLiteralViewportMagnitude(comptime field: []const u8, raw: []const u8) ?f64 {
-    if (comptime !std.mem.eql(u8, field, "height")) return null;
+    const viewport_bound = comptime std.mem.eql(u8, field, "height") or std.mem.eql(u8, field, "max_width");
+    if (!viewport_bound) return null;
     return font.defaultViewportMagnitude(raw);
 }
 
@@ -5683,7 +5697,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime std.mem.eql(u8, field, "appearance")) return .none;
         if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
         if (color_inherits) |flag| flag.* = true;
-        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
+        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate") or std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action")) return initialLonghand(field);
         return invalid;
     };
     if (comptime @FieldType(Style, field) == ?ClipPath) {
@@ -5732,7 +5746,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime std.mem.eql(u8, field, "appearance")) return .none;
         if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
         if (color_inherits) |flag| flag.* = true;
-        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
+        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate") or std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action")) return initialLonghand(field);
         return invalid;
     }
     if (deferred == .list_shorthand) {
@@ -5947,6 +5961,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (comptime std.mem.eql(u8, field, "grid_template_columns") or std.mem.eql(u8, field, "grid_template_rows")) {
         if (certify_values)
             return parseLonghand(field, value) catch (Grid.List.parseComputed(value, bases.rem) catch return error.UncertifiedComputedValue);
+    }
+    if (comptime std.mem.eql(u8, field, "touch_action")) return TouchAction.Value.parse(value) catch .auto;
+    if (comptime std.mem.eql(u8, field, "scale")) {
+        return cssom_values.computedScaleFactors(value, .{}) catch |err| return switch (err) {
+            error.Invalid => .none,
+            else => error.UncertifiedComputedValue,
+        };
     }
     if (comptime std.mem.eql(u8, field, "fill")) {
         if (bases.direct_vector_fill) {
@@ -6263,6 +6284,10 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         }
     }
     if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?BackdropFilter or @FieldType(Style, field) == ?TextDecorationColor or @FieldType(Style, field) == ?Height or @FieldType(Style, field) == ?MarginLength or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, initialLonghand(field), important);
+    }
+    if (comptime std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
@@ -7595,6 +7620,11 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         // The compact standalone scope does not certify CSS-wide rollback
         // or all across otherwise unimplemented SVG properties.
         if (policy == .integral_svg_mask and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
+        if ((std.ascii.eqlIgnoreCase(name, "scale") or std.ascii.eqlIgnoreCase(name, "touch-action")) and
+            policy != .capture_passive_block_fit)
+            return error.UnsupportedProperty;
+        if (std.ascii.eqlIgnoreCase(name, "touch-action")) declarations.has_touch_action = true;
+        if (std.ascii.eqlIgnoreCase(name, "scale")) declarations.has_author_scale = true;
         if (policy == .capture_passive_block_fit and !contains_var and std.ascii.eqlIgnoreCase(name, "height") and
             std.ascii.eqlIgnoreCase(value, "fit-content"))
         {
@@ -7983,6 +8013,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_file_selector_button = false;
     program.native_input_required = 0;
     program.has_passive_intrinsic_height = false;
+    program.has_touch_action = false;
+    program.has_author_scale = false;
     program.font_viewport = null;
     program.font_zero = null;
     program.ahem_x_height = null;
@@ -8027,6 +8059,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
             else => return err,
         };
         if (isFitHeight(declarations.style.height)) program.has_passive_intrinsic_height = true;
+        program.has_touch_action = program.has_touch_action or declarations.has_touch_action;
+        program.has_author_scale = program.has_author_scale or declarations.has_author_scale;
         var selected_layer: ?u5 = null;
         if (marks) |layers| {
             for (program.selectorView()[selectors.start..selectors.end]) |sel| {
