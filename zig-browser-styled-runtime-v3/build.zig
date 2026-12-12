@@ -153,6 +153,19 @@ pub fn build(b: *std.Build) void {
     journey_step.dependOn(&conditional_scroll_io.step);
     const self_hosted_tests = b.option(bool, "self-hosted-tests", "Use the Zig self-hosted backend for native package tests") orelse false;
     const test_backend: ?bool = if (self_hosted_tests) false else null;
+    const ordinary_hidden_hint = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/html_hidden_presentation.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    ordinary_hidden_hint.addImport("cascade", intake.import_table.get("cascade").?);
+    const hidden_proof = b.addTest(.{
+        .root_module = ordinary_hidden_hint,
+        .filters = &.{ "first hidden value wins", "only an admitted computed display" },
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    b.step("test-ordinary-html-hidden-hint", "Verify closed ordinary HTML hint and computed winner boundary").dependOn(&b.addRunArtifact(hidden_proof).step);
     const verify_font_backend = b.addRunArtifact(b.addTest(.{ .root_module = font_backend, .use_llvm = test_backend, .use_lld = test_backend }));
     b.step("test-font-backend", "Check font backend without the painter or browser intake").dependOn(&verify_font_backend.step);
     const shapes = b.step("test-linked-authored-shape-modes", "Check property-only ownership and actual native SVG used coverage");

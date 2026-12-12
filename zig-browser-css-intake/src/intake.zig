@@ -14,6 +14,7 @@ const dom = @import("dom");
 const cascade = @import("cascade");
 const layout = @import("layout");
 const geometry_records = @import("geometry_records.zig");
+const html_hidden_presentation = @import("html_hidden_presentation.zig");
 const font_contract = @import("browser_font_contract");
 const viewport_media = @import("media.zig");
 const integrity = @import("integrity.zig");
@@ -1310,7 +1311,12 @@ fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, inde
     return computeScopedSubjectAffine(program, doc, indexes, index, inherited, allocator, scratch_allocator, implied_shell, boxes, stage, native_ink, native_plate, positively_owned_picture_subject, .{});
 }
 
+test {
+    _ = html_hidden_presentation;
+}
+
 const ArchiveStyleInspection = struct {
+    ordinary_html_hidden_hint: bool = false,
     inspect_ordinary_inline_math: bool = false,
     inspect_archive_local_translation: bool = false,
     inspect_archive_sparse_ring: bool = false,
@@ -1362,7 +1368,7 @@ fn computeScopedSubjectAffine(program: *const cascade.Program, doc: dom.Document
             element.authenticated_responsive_img = true;
     }
     const parents = ancestors[0..count];
-    const resolved = if (native_ink != .ordinary) native: {
+    var resolved = if (native_ink != .ordinary) native: {
         if (stage != null or inline_source != null) return error.UnprovedNativePlate;
         break :native try program.computeNativeChild(native_ink, element, parents, inherited, allocator, scratch_allocator, native_plate);
     } else if (stage) |current| computed: {
@@ -1405,13 +1411,14 @@ fn computeScopedSubjectAffine(program: *const cascade.Program, doc: dom.Document
         };
         break :computed computed;
     } else try program.computeResolvedWithScratchForRender(element, parents, inline_source, inherited, allocator, scratch_allocator);
+    if (archive.ordinary_html_hidden_hint) try html_hidden_presentation.apply(&resolved);
     // Generated targets do not inherit this diagnostic authority.
     element.inspect_archive_sparse_ring = false;
     element.inspect_owned_identity_context = false;
     element.inspect_owned_ordered_filter = false;
     element.inspect_owned_planar_affine = false;
     element.inspect_owned_contained_paint_geometry = archive.inspect_owned_contained_paint_geometry;
-    if (!indexes[index].attrs.hidden and resolved.style.display != .none) {
+    if ((!indexes[index].attrs.hidden or archive.ordinary_html_hidden_hint) and resolved.style.display != .none) {
         if ((resolved.style.filter orelse .none) == .calibrated_peel10 or (resolved.style.filter orelse .none) == .calibrated_svg_rect2) return error.UnprovedCalibratedPeelScope;
         if (resolved.style.text_overflow == .ellipsis and !dom.eq(element.tag, "select"))
             return error.UnsupportedTextOverflowScope;
@@ -11206,7 +11213,25 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 var generated: GeneratedBoxes = .{ .generated_backgrounds = ctx.pending_backgrounds };
                 const math_store = if (!unproved_direction and !state.within_flex_item and !flex_item and !grid_item and
                     (normalBlockTag(tag) or dom.eq(tag, "p"))) ctx.ordinary_inline_math_store else null;
-                var computed = try computeScopedSubjectAffine(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, container_stage, .ordinary, null, false, .{ .inspect_ordinary_inline_math = math_store != null });
+                // Attribute presence remains authored metadata. Only the
+                // ordinary immutable HTML block consumer may recognize the
+                // already computed display winner over this source hint.
+                const ordinary_html_hidden_hint = node_attrs.hidden and receipt != null and standards_body and
+                    prefs.reference_runtime == .chromium_158_linux_headless_stock and options.scroll_y == 0 and
+                    !prefs.recovered_parser_live_dom and !prefs.recovered_static_xhtml and !prefs.navigation_links and
+                    !prefs.plain_root_programmatic and !prefs.plain_root_wheel and !prefs.owned_root_scroll and
+                    !authenticated_archive and container_stage == null and !unproved_direction and
+                    !state.within_flex_item and !flex_item and !grid_item and !state.flex_parent and
+                    element.html_dir_values == .folded and
+                    (normalBlockTag(tag) or dom.eq(tag, "p") or dom.eq(tag, "button")) and
+                    html_hidden_presentation.Source.firstAttribute(element.attributes) == .ordinary;
+                var computed = try computeScopedSubjectAffine(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, container_stage, .ordinary, null, false, .{
+                    .inspect_ordinary_inline_math = math_store != null,
+                    .ordinary_html_hidden_hint = ordinary_html_hidden_hint,
+                });
+                if (ordinary_html_hidden_hint and computed.style.display == .block and
+                    ((computed.style.position orelse .static) != .static or generated.active() or generated.first_letter != null))
+                    return error.UnprovedHtmlHiddenDisplay;
                 if (flex_item and !grid_item and computed.style.position == .absolute and computed.style.display != .none and !node_attrs.hidden) if (admitted_flex_owner) |owner| {
                     if (plans[owner].owned_relative_auto_flex) {
                         // An out-of-flow direct child is never a flex item.
@@ -11498,7 +11523,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     frontier.isolation_host_count += 1;
                 }
                 const contain_active = if (style.contain) |c| c.active() else false;
-                const live_box = style.display != .none and !node_attrs.hidden;
+                const live_box = style.display != .none and (!node_attrs.hidden or ordinary_html_hidden_hint);
                 // The computed list is an identity matrix, but the flat
                 // paint path has no general proof of its containing and
                 // stacking context. Never lower it to a zero shift here.
@@ -11730,7 +11755,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 if (select and node_attrs.hidden and style.display != .none and style.display != null)
                     return error.UnsupportedClosedSelectHiddenOverride;
                 const horizontal_rule = standards_body and dom.eq(tag, "hr");
-                state.hidden = node_attrs.hidden or style.display == .none;
+                state.hidden = (node_attrs.hidden and !ordinary_html_hidden_hint) or style.display == .none;
                 const empty_element = i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i));
                 // Only an empty, completely styled button under the same
                 // measured query owner can join this block path.
