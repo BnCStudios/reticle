@@ -112,7 +112,7 @@ pub const FontShorthand = struct {
             tok = (try parser.next()) orelse return error.InvalidSyntax;
         }
         const size = tok;
-        if (!exactWord(size, "medium")) _ = font.parseFontSize(size) catch |err| switch (err) {
+        if (!exactWord(size, "medium")) _ = font.parseFontSizeWithLineUnits(size, .syntax) catch |err| switch (err) {
             error.InvalidSyntax => return error.InvalidSyntax,
             error.ExpressionLimit => return error.ComputedLengthLimit,
             else => return error.UnsupportedValue,

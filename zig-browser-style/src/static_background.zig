@@ -40,6 +40,8 @@ pub const Decl = struct {
         position: HorizontalBands.Position,
         diagonal_authored,
         diagonal_computed: *const DiagonalLinear.Gradient,
+        uniform_image: [4]u8,
+        uniform_tile_size: UniformTile.Size,
     } = .untyped,
     repeating_diagonal_315: ?DiagonalInk = null,
 };
@@ -406,12 +408,68 @@ pub fn ownedHorizontalDeclaration(name: []const u8, value: []const u8) Fault!Dec
     if (eq(name, "background-position")) return .{ .raw = "", .horizontal = .{ .position = HorizontalBands.parsePosition(value) catch return error.UnsupportedBackgroundImage } };
     return error.UnsupportedBackgroundImage;
 }
+/// One non-repeating opaque constant image. This is still a background
+/// image, not a background-color override. No alpha, currentColor, color
+/// environment, overlapping layers or stop interpolation escapes this proof.
+pub const UniformTile = struct {
+    pub const Size = struct { width: u32, height: u32 };
+
+    pub fn hasLineUnits(raw: []const u8) bool {
+        var tokens = std.mem.tokenizeAny(u8, raw, ws);
+        return while (tokens.next()) |token| {
+            if (F.lineUnitSuffix(token)) break true;
+        } else false;
+    }
+
+    pub fn size(raw: []const u8, em: f64, rem: f64, scope: F.LineUnits.Scope) F.ExpressionError!Size {
+        var tokens = std.mem.tokenizeAny(u8, raw, ws);
+        const w = tokens.next() orelse return error.InvalidSyntax;
+        const h = tokens.next() orelse return error.InvalidSyntax;
+        if (tokens.next() != null) return error.InvalidSyntax;
+        return .{ .width = try axis(w, em, rem, scope), .height = try axis(h, em, rem, scope) };
+    }
+
+    fn axis(raw: []const u8, em: f64, rem: f64, scope: F.LineUnits.Scope) F.ExpressionError!u32 {
+        // No percentages, ambiguous auto/cover or CSS math token splitting.
+        if (!F.lineUnitSuffix(raw) and
+            !(raw.len > 2 and std.ascii.endsWithIgnoreCase(raw, "px") and F.number(raw[0 .. raw.len - 2]) != null) and
+            !std.mem.eql(u8, raw, "0")) return error.UnsupportedSyntax;
+        const term = try F.parseFontSizeWithLineUnits(raw, scope);
+        const px = try term.evaluate(.{ .parent_font_px = em, .root_font_px = rem });
+        // Only exact whole-device-independent pixels chosen for this initial
+        // integer DPR1 paint path; layout and CSS never snap a fraction here.
+        if (px != @floor(px) or px > 8192) return error.UnsupportedSyntax;
+        return @intFromFloat(px);
+    }
+
+    fn ink(raw: []const u8) Fault!u24 {
+        // CSS named colors are resolved independently of the text's color
+        // and host scheme. The generic data-image path keeps its own rules.
+        return @import("named_colors.zig").lookup(trim(raw)) orelse error.UnsupportedBackgroundImage;
+    }
+
+    pub fn color(raw: []const u8) Fault![4]u8 {
+        var terms = try argument(trim(raw), "linear-gradient");
+        const a = try ink((try split(&terms)) orelse return error.UnsupportedBackgroundImage);
+        const b = try ink((try split(&terms)) orelse return error.UnsupportedBackgroundImage);
+        if (terms.len != 0 or a != b) return error.UnsupportedBackgroundImage;
+        return .{ @truncate(a >> 16), @truncate(a >> 8), @truncate(a), 255 };
+    }
+
+    /// The ordinary clip/positioning origins coincide when the actual
+    /// border is absent. Default position is 0% 0%; one explicit tile wins.
+    pub fn clip(tile: Size, area: Size) Size {
+        return .{ .width = @min(tile.width, area.width), .height = @min(tile.height, area.height) };
+    }
+};
+
 pub fn declaration(name: []const u8, raw: []const u8) Fault!Decl {
     if (eq(name, "background-size")) {
         if (Layered.sizes(raw)) |tiles| return .{ .raw = raw, .tiled_sizes = tiles } else |_| {}
     }
     if (eq(name, "background-image")) {
         if (raw.len > 4096) return error.UnsupportedBackgroundImage;
+        if (UniformTile.color(raw)) |rgb| return .{ .raw = raw, .horizontal = .{ .uniform_image = rgb } } else |_| {}
         if (Layered.candidate(raw)) return .{ .raw = raw, .layered = Layered.parse(raw) catch return error.UnsupportedBackgroundImage };
         if (rootImage(raw)) |path| return .{ .raw = raw, .external_root = path };
         if (Conic.candidate(raw))
@@ -469,4 +527,16 @@ test "repeating diagonal retains exact hard stops and computed tile ink" {
     try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "repeating-linear-gradient(45deg,red 0 1px,#0000 0 50%)"));
     try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "repeating-linear-gradient(315deg,red 0 2px,#0000 0 50%)"));
     try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "repeating-linear-gradient(315deg,red 2.5px,blue 2.5px,blue 3.5px,#0000 3.5px,#0000 6.5px)"));
+}
+
+test "one opaque named-gradient tile preserves actual color, size and clip" {
+    try std.testing.expectEqual([4]u8{ 0, 128, 0, 255 }, try UniformTile.color("linear-gradient(green,GREEN)"));
+    for ([_][]const u8{ "linear-gradient(green,red)", "linear-gradient(currentColor,currentColor)", "linear-gradient(transparent,transparent)", "linear-gradient(green,green),url(/a.svg)" }) |raw|
+        try std.testing.expectError(error.UnsupportedBackgroundImage, UniformTile.color(raw));
+    const selected: F.LineUnits = .{ .local_px = 20, .root_px = 30 };
+    const known: F.LineUnits.Scope = .{ .winning = &selected };
+    try std.testing.expectEqual(UniformTile.Size{ .width = 15, .height = 40 }, try UniformTile.size(".5rlh 2lh", 16, 16, known));
+    try std.testing.expectEqual(UniformTile.Size{ .width = 15, .height = 30 }, UniformTile.clip(.{ .width = 15, .height = 40 }, .{ .width = 38, .height = 30 }));
+    try std.testing.expectError(error.UnsupportedSyntax, UniformTile.size("15px .125lh", 16, 16, known));
+    try std.testing.expectError(error.UnsupportedSyntax, UniformTile.size("15% 10px", 16, 16, known));
 }

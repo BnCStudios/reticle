@@ -720,6 +720,40 @@ pub fn realizeHostedVertical64(style: cascade.Style, box: layout.Box, em: f64, r
     return realizeIntrinsicScoped(style, box, .{}, em, rem, verified, null, true);
 }
 
+/// A source-owned constant gradient, realized in the existing ordered
+/// background graphic slot. It is not an independent hit-test or SVG node.
+pub noinline fn uniformOrdinaryTile(style: *const cascade.Style, box: *const layout.Box, ink: [4]u8, scratch: []u8) !?Result {
+    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    if (ink[3] != 255 or box.continuations != null or box.actionable or
+        box.visible == null or !std.meta.eql(box.visible.?, box.rect) or
+        v.y_64 != @as(u64, box.rect.y) * 64 or v.height_64 != @as(u64, box.rect.height) * 64 or
+        (style.background_clip orelse .border_box) != .border_box or style.background_position != null or
+        (style.background_attachment orelse .scroll) != .scroll or style.hasCornerPaint() or
+        (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible)
+        return error.UnsupportedBackgroundSvg;
+    if (box.horizontal) |h| {
+        if (h.x_px64 != @as(u64, box.rect.x) * 64 or h.width_px64 != @as(u64, box.rect.width) * 64)
+            return error.UnsupportedBackgroundSvg;
+    }
+    const repeat = style.background_repeat orelse return error.UnsupportedBackgroundSvg;
+    if (!std.ascii.eqlIgnoreCase(B.trim(repeat.raw), "no-repeat")) return error.UnsupportedBackgroundSvg;
+    const authored = style.background_size orelse return error.UnsupportedBackgroundSvg;
+    const size = if (authored.horizontal == .uniform_tile_size)
+        authored.horizontal.uniform_tile_size
+    else
+        B.UniformTile.size(authored.raw, 16, 16, .legacy) catch return error.UnsupportedBackgroundSvg;
+    const clipped = B.UniformTile.clip(size, .{ .width = box.rect.width, .height = box.rect.height });
+    if (clipped.width == 0 or clipped.height == 0) return null;
+    const path = try std.fmt.bufPrint(scratch, "M0 0H{d}V{d}H0Z", .{ clipped.width, clipped.height });
+    try svg.validatePath(path);
+    var picture: svg.Picture = .{
+        .view_box = .{ .x = 0, .y = 0, .width = @floatFromInt(clipped.width), .height = @floatFromInt(clipped.height) },
+        .count = 1,
+    };
+    picture.paths[0] = .{ .data = path, .rule = .nonzero, .paint = .{ .r = ink[0], .g = ink[1], .b = ink[2], .a = ink[3] } };
+    return .{ .picture = picture, .rect = .{ .x = box.rect.x, .y = box.rect.y, .width = clipped.width, .height = clipped.height }, .bottom = null };
+}
+
 fn realizeIntrinsic(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, art: Intrinsic, bottom: ?[4]u8) !Result {
     return realizeIntrinsicScoped(style, box, border, em, rem, art, bottom, false);
 }

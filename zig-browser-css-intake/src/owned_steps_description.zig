@@ -7,6 +7,32 @@ const dom = @import("dom");
 const layout = @import("layout");
 const desc = @import("step_inline_description.zig");
 
+
+/// Immutable normal-flow roles from the same successful native measured
+/// description. Does not carry text, paint, or a substitute author node.
+pub const Sources = struct {
+    item: u16,
+    heading: u16,
+    wrapper: u16,
+    paragraph: u16,
+
+    pub const Role = enum { heading, wrapper, paragraph };
+
+    pub fn role(self: Sources, doc: dom.Document, parent: u16, child: u16) ?Role {
+        if (self.item >= self.heading or self.heading >= self.wrapper or self.wrapper >= self.paragraph or
+            self.paragraph >= doc.nodes.len or child >= doc.nodes.len or
+            doc.nodes[self.item].kind != .element or !element(doc, self.heading, "h4") or
+            !element(doc, self.wrapper, "div") or !element(doc, self.paragraph, "p") or
+            doc.nodes[self.heading].parent != self.item or doc.nodes[self.wrapper].parent != self.item or
+            doc.nodes[self.paragraph].parent != self.wrapper or doc.nodes[child].parent != parent)
+            return null;
+        if (self.item == parent and self.heading == child) return .heading;
+        if (self.item == parent and self.wrapper == child) return .wrapper;
+        if (self.wrapper == parent and self.paragraph == child) return .paragraph;
+        return null;
+    }
+};
+
 pub const Winner = struct {
     node: u16,
     computed: css.Computed,
@@ -24,6 +50,7 @@ pub const Proof = struct {
     link_fragments: [8]Link = undefined,
     link_count: usize = 0,
     result: desc.Result,
+    sources: Sources,
     heading_advance: u32,
     quote_glyph: u16,
 };
@@ -108,7 +135,11 @@ const Measures = struct {
         return result.width;
     }
 };
-pub const Scope = struct { heading: Winner, paragraph: Winner, heading_text: []const u8, margin_after: u32 };
+pub const Scope = struct { heading: Winner, paragraph: Winner, wrapper: u16, heading_text: []const u8, margin_after: u32 };
+
+pub fn sources(item: u16, scope: *const Scope) Sources {
+    return .{ .item = item, .heading = scope.heading.node, .wrapper = scope.wrapper, .paragraph = scope.paragraph.node };
+}
 
 // Shared across the anchor-bearing and ordinary mixed-inline branches.
 pub fn requireScope(doc: dom.Document, owner: Winner, resolve: Resolve) !Scope {
@@ -130,7 +161,7 @@ pub fn requireScope(doc: dom.Document, owner: Winner, resolve: Resolve) !Scope {
 
     const title = doc.nodes[try leaf(doc, h.node)].value;
     if (title.len == 0 or title.len > 256 or !ascii(title) or std.mem.indexOfScalar(u8, title, '&') != null) return stop;
-    return .{ .heading = h, .paragraph = p, .heading_text = title, .margin_after = @as(u32, @intCast(margin.px)) * 64 };
+    return .{ .heading = h, .paragraph = p, .wrapper = pwrap.node, .heading_text = title, .margin_after = @as(u32, @intCast(margin.px)) * 64 };
 }
 
 pub fn query(doc: dom.Document, owner: Winner, offer: u32, resolve: Resolve, provider: Shaper) !Proof {
@@ -188,7 +219,7 @@ pub fn query(doc: dom.Document, owner: Winner, offer: u32, resolve: Resolve, pro
     const with_quote = provider.at(provider.ctx, p.computed, run[0].text) orelse return stop;
     const glyph = with_quote.genuine_quote orelse return stop;
     if (with_quote.face.face_id != body.face.face_id or glyph == 0) return stop;
-    var result: Proof = .{ .result = undefined, .heading_advance = heading_width, .quote_glyph = glyph };
+    var result: Proof = .{ .result = undefined, .sources = sources(owner.node, &scope), .heading_advance = heading_width, .quote_glyph = glyph };
     const thickness = a.computed.style.text_decoration_thickness orelse return stop;
     const offset = a.computed.style.text_underline_offset orelse return stop;
     if (thickness != .px or offset != .px or offset.px < 0 or thickness.px <= 0) return stop;
@@ -262,4 +293,25 @@ test "measured link stays independently shaped and missing quote never sizes" {
     try std.testing.expectEqualDeep(Link{ .x = 144, .y = 0, .width = 112 }, got.link_fragments[0]);
     fixture.hold_quote = true;
     try std.testing.expectError(stop, query(doc, origin, 1024, resolver, shaper));
+}
+
+test "retained ordinary Grid description rejects a lookalike branch and reuses only direct measured roles" {
+    const a = std.testing.allocator;
+    const html = "<main><div><h4>title</h4><div><p>ordinary <code>source</code></p></div></div>" ++
+        "<div><h4>title</h4><div><p>ordinary <code>source</code></p></div></div></main>";
+    const doc = try dom.parse(a, html, .{});
+    defer doc.deinit(a);
+    const wanted: Sources = .{ .item = 1, .heading = 2, .wrapper = 4, .paragraph = 5 };
+    try std.testing.expect(wanted.role(doc, 1, 2) == .heading);
+    try std.testing.expect(wanted.role(doc, 1, 4) == .wrapper);
+    try std.testing.expect(wanted.role(doc, 4, 5) == .paragraph);
+    try std.testing.expect(wanted.role(doc, 1, 5) == null);
+    try std.testing.expect(wanted.role(doc, 5, 7) == null);
+    try std.testing.expect(wanted.role(doc, 9, 10) == null);
+    var escaped = wanted;
+    escaped.paragraph = 13;
+    try std.testing.expect(escaped.role(doc, 1, 2) == null);
+    var wrong = wanted;
+    wrong.heading = 5;
+    try std.testing.expect(wrong.role(doc, 1, 4) == null);
 }

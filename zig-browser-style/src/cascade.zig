@@ -250,6 +250,25 @@ pub const InlineMathStore = struct {
     const limit = 1024;
     allocator: std.mem.Allocator,
     entries: std.ArrayList(font.LengthPercentage) = .empty,
+    /// Same owning document/revision as the existing ordinary style lease.
+    /// Unknown is different from known zero. Never derive this from a descendant.
+    line_root: RootLine = .unseen,
+    /// Recovered static HTML may observe its already computed document
+    /// root, but this is not a lease to solve mixed containing geometry.
+    role: enum { geometry_and_line_root, line_root_only } = .geometry_and_line_root,
+
+    const RootLine = union(enum) { unseen, unknown, definite: f64 };
+
+    fn rootLinePx(self: *const InlineMathStore) ?f64 {
+        return switch (self.line_root) { .definite => |px| px, else => null };
+    }
+
+    noinline fn observeRootLine(self: *InlineMathStore, px: ?f64) ParseError!void {
+        const selected: RootLine = if (px) |definite| .{ .definite = definite } else .unknown;
+        if (self.line_root == .unseen) {
+            self.line_root = selected;
+        } else if (!std.meta.eql(self.line_root, selected)) return error.UncertifiedComputedValue;
+    }
 
     pub fn value(self: *const InlineMathStore, key: Key) ?font.LengthPercentage {
         const k = @backingInt(key);
@@ -257,6 +276,7 @@ pub const InlineMathStore = struct {
     }
 
     noinline fn append(self: *InlineMathStore, parts: font.LengthPercentage) ParseError!Key {
+        if (self.role == .line_root_only) return error.UncertifiedComputedValue;
         if (self.entries.items.len == limit) return error.ComputedLengthLimit;
         const key: Key = @fromBackingInt(@intCast(self.entries.items.len));
         self.entries.append(self.allocator, parts) catch return error.ComputedLengthLimit;
@@ -1193,7 +1213,7 @@ fn backgroundOrNativeLayer(paint: ColorPaint, current: ?Color, native: ?*Program
 pub const BorderImageBands = @import("border_image_bands.zig");
 pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
 pub const BorderImageSlice = union(enum) { percent100, number: u32 };
-const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, outline_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, gap_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, uniform_tile_size: []const u8, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, outline_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, gap_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     /// A qualified owner's separately held pigment cannot be inherited
@@ -2135,6 +2155,14 @@ pub const Program = struct {
         // Font size computes before every ordinary font-relative longhand.
         // Size em/% read the parent; root font-size rem reads the initial size.
         const root_base = parent.root_font_px orelse font.initial_px;
+        const establishes_line_root = target == null and element.root and ancestors.len == 0 and parent.root_font_px == null;
+        const root_line_lease = if (establishes_line_root or lineRootInAncestry(element, ancestors, target != null)) self.ordinary_inline_math_store else null;
+        const parent_line_units: LineOwner = .{
+            .basis = .{
+                .local_px = if (establishes_line_root) null else LineHeight.definitePx(parent.style.line_height, parent.font_px),
+                .root_px = if (!establishes_line_root) if (root_line_lease) |lease| lease.rootLinePx() else null else null,
+            },
+        };
         if (pending[font_index] != null and pending[font_index].? == .font_size_revert_layer) {
             const from_inline = priorities[font_index].order & inline_bit != 0;
             const prior_rolls_back = stylesheet_font_size != null and stylesheet_font_size.? == .font_size_revert_layer;
@@ -2147,7 +2175,7 @@ pub const Program = struct {
             }
         }
         if (pending[font_index]) |specified| {
-            const bases: FontBases = .{ .em = parent.font_px, .rem = root_base, .viewport = self.font_viewport };
+            const bases: FontBases = .{ .em = parent.font_px, .rem = root_base, .viewport = self.font_viewport, .lines = &parent_line_units };
             out.font_size = try resolveDeferred("font_size", specified, parent, &resolver, bases, self.certify_values, self.color_scheme_options, null, null);
         }
         const font_px = out.font_size orelse parent.font_px;
@@ -2182,7 +2210,16 @@ pub const Program = struct {
         }, inherited_line_height, if (priorities[line_height_index].order & inline_bit != 0) stylesheet_line_height else null, &resolver, .{
             .element_font_px = font_px,
             .root_font_px = root_font_px,
+            .line_units = &parent_line_units.basis,
         });
+        const current_line_px = LineHeight.definitePx(out.line_height, font_px);
+        const local_line_owner: LineOwner = .{
+            .computed = out.line_height,
+            .basis = .{
+                .local_px = current_line_px,
+                .root_px = if (establishes_line_root) current_line_px else parent_line_units.basis.root_px,
+            },
+        };
         if (pending[opacity_index]) |specified| {
             out.opacity = try resolveOpacity(specified, parent.style.opacity, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity else null, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity_value else null, &resolver);
         }
@@ -2261,7 +2298,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .archive_local_translation = (element.inspect_archive_local_translation and target == null) or (element.inspect_owned_contained_paint_geometry and (target == .before or target == .after)), .ordinary_inline_math = if (element.inspect_ordinary_inline_math and target == null and native_ink == .ordinary) self.ordinary_inline_math_store else null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .foreground_only = if (comptime std.mem.eql(u8, field, "color")) if (native_ink == .explicit_wide_foreground) if (native_plate) |bridge| bridge.foreground_only else null else null else null, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .archive_local_translation = (element.inspect_archive_local_translation and target == null) or (element.inspect_owned_contained_paint_geometry and (target == .before or target == .after)), .ordinary_inline_math = if (element.inspect_ordinary_inline_math and target == null and native_ink == .ordinary) self.ordinary_inline_math_store else null, .lines = &local_line_owner, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .foreground_only = if (comptime std.mem.eql(u8, field, "color")) if (native_ink == .explicit_wide_foreground) if (native_plate) |bridge| bridge.foreground_only else null else null else null, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -2441,9 +2478,11 @@ pub const Program = struct {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
             const custom_storage = try resolver.finish(properties, allocator);
+            if (establishes_line_root) if (root_line_lease) |lease| try lease.observeRootLine(current_line_px);
             result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .display_authored = priorities[fieldIndex("display")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
             return;
         }
+        if (establishes_line_root) if (root_line_lease) |lease| try lease.observeRootLine(current_line_px);
         result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .display_authored = priorities[fieldIndex("display")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
     }
 };
@@ -4379,7 +4418,7 @@ pub fn supportsDeclaration(raw: []const u8) bool {
         const value = trim(raw[sep + 1 ..]);
         if (std.ascii.eqlIgnoreCase(value, "medium") or std.ascii.eqlIgnoreCase(value, "inherit") or
             std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return true;
-        _ = font.parseFontSize(value) catch return false;
+        _ = font.parseFontSizeWithLineUnits(value, .syntax) catch return false;
         return true;
     }
     if (std.ascii.eqlIgnoreCase(name, "font-weight")) {
@@ -4877,7 +4916,23 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, archive_local_translation: bool = false, ordinary_inline_math: ?*InlineMathStore = null, stock_legacy_rgba_foreground: bool = false, foreground_only: ?*?ColorCSSOM.WideInk = null, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
+const LineOwner = struct {
+    computed: ?LineHeight.Computed = null,
+    basis: font.LineUnits = .{},
+};
+
+fn lineRootInAncestry(element: Element, ancestors: []const Element, generated: bool) bool {
+    if (generated and element.root and ancestors.len == 0) return true;
+    if (ancestors.len == 0) return false;
+    return ancestors[ancestors.len - 1].root;
+}
+
+const missing_line_units: font.LineUnits = .{};
+fn winningLineScope(owner: ?*const LineOwner) font.LineUnits.Scope {
+    return .{ .winning = if (owner) |o| &o.basis else &missing_line_units };
+}
+
+const FontBases = struct { em: f64, rem: f64, lines: ?*const LineOwner = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, archive_local_translation: bool = false, ordinary_inline_math: ?*InlineMathStore = null, stock_legacy_rgba_foreground: bool = false, foreground_only: ?*?ColorCSSOM.WideInk = null, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -5167,7 +5222,10 @@ fn resolveLineHeight(winner: LineHeightWinner, inherited: ?LineHeight.Computed, 
         error.LineHeightLimit => return error.ComputedLineHeightLimit,
         else => return error.UncertifiedComputedValue,
     };
-    return parsed.compute(bases) catch error.ComputedLineHeightLimit;
+    return parsed.compute(bases) catch |err| return switch (err) {
+        error.UnsupportedUnit => error.UncertifiedComputedValue,
+        else => error.ComputedLineHeightLimit,
+    };
 }
 
 const BorderPart = enum { width, style, color };
@@ -5682,6 +5740,7 @@ fn evaluateFontSize(value: font.Expression, bases: FontBases) ParseError!f64 {
         .viewport = bases.viewport,
     }) catch |err| switch (err) {
         error.NoViewportBasis => error.MissingFontViewport,
+        error.NoLineHeightBasis => error.UncertifiedComputedValue,
         else => error.ComputedLengthLimit,
     };
 }
@@ -5717,8 +5776,13 @@ fn computedLinearLengthPercentage(raw: []const u8, bases: FontBases) ParseError!
 }
 
 fn parseLinearLengthPercentage(raw: []const u8) ParseError!?font.Expression {
-    return font.parsePosition(raw) catch |err| return switch (err) {
-        error.InvalidSyntax => null, // Substituted invalid winner resets; do not recascade.
+    return parseLinearLengthPercentageScoped(raw, .legacy);
+}
+
+fn parseLinearLengthPercentageScoped(raw: []const u8, line_scope: font.LineUnits.Scope) ParseError!?font.Expression {
+    return (if (line_scope == .legacy) font.parsePosition(raw) else font.parseBoxSizeWithLineUnits(raw, line_scope)) catch |err| return switch (err) {
+        error.InvalidSyntax => null,
+        error.NoLineHeightBasis => error.UncertifiedComputedValue, // Substituted invalid winner resets; do not recascade.
         error.ExpressionLimit => error.ComputedLengthLimit,
         else => error.UncertifiedComputedValue,
     };
@@ -5731,6 +5795,7 @@ fn evaluateLinearLengthPercentage(expression: font.Expression, bases: FontBases)
         .viewport = bases.viewport,
     }) catch |err| return switch (err) {
         error.NoViewportBasis => error.MissingFontViewport,
+        error.NoLineHeightBasis => error.UncertifiedComputedValue,
         else => error.ComputedLengthLimit,
     };
 }
@@ -5774,6 +5839,13 @@ fn computedBoxSizeMath(comptime field: []const u8, raw: []const u8, bases: FontB
         if (units != 0 and (bases.viewport == null or bases.viewport.?.large == null))
             return error.MissingFontViewport;
     }
+    if (font.lineUnitSuffix(raw) and !font.startsMath(raw)) {
+        _ = font.parseFontSizeWithLineUnits(raw, .syntax) catch |err| switch (err) {
+            error.InvalidSyntax => return initialLonghand(field),
+            error.ExpressionLimit => return error.ComputedLengthLimit,
+            else => return error.UncertifiedComputedValue,
+        };
+    }
     var box_bases = bases;
     if (box_bases.viewport) |*viewport| if (viewport.large) |large| {
         // This is a box viewport policy, not a rewrite of the caller's
@@ -5781,7 +5853,8 @@ fn computedBoxSizeMath(comptime field: []const u8, raw: []const u8, bases: FontB
         viewport.width = large.width;
         viewport.height = large.height;
     };
-    const parts = (try computedLinearLengthPercentage(raw, box_bases)) orelse return null;
+    const box_expression = (try parseLinearLengthPercentageScoped(raw, winningLineScope(bases.lines))) orelse return null;
+    const parts = try evaluateLinearLengthPercentage(box_expression, box_bases);
     const percent_syntax = std.mem.indexOfScalar(u8, raw, '%') != null;
     if (percent_syntax and std.mem.indexOf(u8, raw, "/*") != null) return error.UncertifiedComputedValue;
     if (percent_syntax) {
@@ -5956,6 +6029,12 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @FieldType(Style, field) != ?Width) unreachable;
         return null;
     }
+    if (deferred == .uniform_tile_size) {
+        if (comptime !std.mem.eql(u8, field, "background_size")) unreachable;
+        const size = StaticBackground.UniformTile.size(deferred.uniform_tile_size, bases.em, bases.rem, winningLineScope(bases.lines)) catch
+            return error.UncertifiedComputedValue;
+        return .{ .raw = "", .horizontal = .{ .uniform_tile_size = size } };
+    }
     if (deferred == .box_size_expression) {
         if (comptime @FieldType(Style, field) != ?Width and @FieldType(Style, field) != ?Height) unreachable;
         return try computedBoxSizeMath(field, deferred.box_size_expression, bases);
@@ -5998,7 +6077,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (deferred == .font_size_expression) {
         if (comptime !std.mem.eql(u8, field, "font_size")) unreachable;
-        const expression = font.parseFontSize(deferred.font_size_expression) catch return error.UnsupportedValue;
+        const expression = font.parseFontSizeWithLineUnits(deferred.font_size_expression, winningLineScope(bases.lines)) catch |err| return switch (err) {
+            error.NoLineHeightBasis => error.UncertifiedComputedValue,
+            error.ExpressionLimit => error.ComputedLengthLimit,
+            else => error.UnsupportedValue,
+        };
         return try evaluateFontSize(expression, bases);
     }
     if (deferred == .line_height_minimum) {
@@ -6248,8 +6331,9 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (comptime std.mem.eql(u8, field, "font_size")) {
         if (std.ascii.eqlIgnoreCase(value, "medium")) return font.initial_px;
-        const expression = font.parseFontSize(value) catch |err| switch (err) {
+        const expression = font.parseFontSizeWithLineUnits(value, winningLineScope(bases.lines)) catch |err| switch (err) {
             error.InvalidSyntax => return invalid,
+            error.NoLineHeightBasis => return error.UncertifiedComputedValue,
             error.ExpressionLimit => return error.ComputedLengthLimit,
             else => return error.UncertifiedComputedValue,
         };
@@ -6271,7 +6355,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             if (font.startsMath(value)) return computedSpacingMath(field, value, bases);
         }
         if (comptime T == Width or T == Height) {
-            if (font.startsMath(value) or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value))
+            if (font.startsMath(value) or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value) or font.lineUnitSuffix(value))
                 return computedBoxSizeMath(field, value, bases);
         }
         if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
@@ -6502,6 +6586,13 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putDeferred(field, index, .background_reset, important);
+        if (comptime std.mem.eql(u8, field, "background_size")) {
+            if (StaticBackground.UniformTile.hasLineUnits(value)) {
+                // Exact integral checks apply to the computed used size,
+                // not the fractional authored lh/rlh coefficient.
+                return declarations.putDeferred(field, index, .{ .uniform_tile_size = value }, important);
+            }
+        }
         const recipe = StaticBackground.declaration(comptime cssName(field), value) catch return error.UnsupportedValue;
         return declarations.put(field, index, recipe, important);
     }
@@ -6662,9 +6753,13 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, .visible, important);
     }
+    if (comptime std.mem.eql(u8, field, "min_height")) {
+        if (try lineHeightMinimumMagnitude(value)) |units| return declarations.putDeferred(field, index, .{ .line_height_minimum = units }, important);
+    }
     if (comptime @FieldType(Style, field) == ?Width or @FieldType(Style, field) == ?Height) {
-        if (font.startsMath(value) or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value)) {
-            _ = font.parseFontSize(value) catch |err| return switch (err) {
+        if (font.startsMath(value) or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value) or font.lineUnitSuffix(value)) {
+            _ = font.parseFontSizeWithLineUnits(value, .syntax) catch |err| return switch (err) {
+                error.InvalidSyntax => if (font.lineUnitSuffix(value)) return else return error.UnsupportedValue,
                 error.ExpressionLimit => error.ComputedLengthLimit,
                 else => error.UnsupportedValue,
             };
@@ -6832,7 +6927,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
     if (comptime std.mem.eql(u8, field, "font_size")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "medium"))
             return declarations.put(field, index, font.initial_px, important);
-        _ = font.parseFontSize(value) catch |err| switch (err) {
+        _ = font.parseFontSizeWithLineUnits(value, .syntax) catch |err| switch (err) {
             error.InvalidSyntax => return,
             error.ExpressionLimit => return error.ComputedLengthLimit,
             else => return error.UnsupportedValue,
@@ -6842,15 +6937,12 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
     if (comptime isLengthField(field)) {
         if (admitLength(field, value)) |length| return declarations.putDeferred(field, index, .{ .length = length }, important);
     }
-    if (comptime std.mem.eql(u8, field, "min_height")) {
-        if (try lineHeightMinimumMagnitude(value)) |units| return declarations.putDeferred(field, index, .{ .line_height_minimum = units }, important);
-    }
     declarations.put(field, index, try parseLonghand(field, value), important);
 }
 
 fn lineHeightMinimumMagnitude(raw: []const u8) ParseError!?f64 {
     const value = LineHeight.singleToken(raw) catch return null;
-    if (value.len <= 2 or !std.ascii.eqlIgnoreCase(value[value.len - 2 ..], "lh")) return null;
+    if (value.len <= 2 or !std.ascii.endsWithIgnoreCase(value, "lh") or std.ascii.endsWithIgnoreCase(value, "rlh")) return null;
     const magnitude = font.number(value[0 .. value.len - 2]) orelse return error.UnsupportedValue;
     if (magnitude < 0) return error.UnsupportedValue;
     return magnitude;
@@ -6858,7 +6950,7 @@ fn lineHeightMinimumMagnitude(raw: []const u8) ParseError!?f64 {
 
 fn computeLineHeightMinimum(units: f64, bases: FontBases) ParseError!Height {
     if (units == 0) return .{ .px = 0 };
-    const leading = (bases.computed_line_height orelse return error.UncertifiedComputedValue).used(bases.em) catch return error.ComputedLineHeightLimit;
+    const leading = ((bases.lines orelse return error.UncertifiedComputedValue).computed orelse return error.UncertifiedComputedValue).used(bases.em) catch return error.ComputedLineHeightLimit;
     if (leading == .font_metrics) return error.UncertifiedComputedValue;
     // Preserve the existing integral min-height layout boundary. Never let
     // unsupported fractional or font-metric-dependent minima disappear.
@@ -9305,7 +9397,8 @@ test "line-height malformed direct values do not replace a winner and supports s
     try std.testing.expect(!supportsDeclaration("line-height:-1"));
     try std.testing.expect(supportsDeclaration("line-height:/**/150%"));
     try std.testing.expect(supportsDeclaration("line-height:revert-layer"));
-    try std.testing.expectError(error.UnsupportedValue, parse("p{line-height:1lh}"));
+    const unavailable = try parse("p{line-height:1lh}");
+    try std.testing.expectError(error.UncertifiedComputedValue, unavailable.compute(.{ .tag = "p" }));
     try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeWithContext(.{ .tag = "p" }, &.{}, "line-height:var(--missing, 1lh)"));
 }
 
@@ -12739,4 +12832,125 @@ pub fn declaresInlineWordBreak(raw: []const u8) bool {
 test "hosted SVG object fit contains through the ordinary cascade value" {
     try std.testing.expectEqual(ObjectFit.contain, try parseLonghand("object_fit", "contain"));
     try std.testing.expectEqual(ObjectFit.cover, try parseLonghand("object_fit", "cover"));
+}
+
+test "definite lh rlh bind to their winning document, parent or current metrics" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    var sheet = try parse(
+        ":root{width:2rlh;font-size:20px;line-height:1.5}" ++
+        "section{font-size:50%;line-height:160%;height:2lh;max-width:2rlh}" ++
+        "article{height:2lh;width:2rlh;font-size:calc(50% + .5lh + .5rlh);line-height:calc(25% + .5lh + .25rlh)}" ++
+        "p{font:1lh/2rlh Ahem;width:1lh;height:2rlh}" ++
+        "aside{font-size:10px;line-height:125%;min-height:1rlh;width:99px;width:-1lh!important}",
+    );
+    const html: Element = .{ .tag = "html", .root = true };
+    const section: Element = .{ .tag = "section" };
+    const article: Element = .{ .tag = "article" };
+    var lease: InlineMathStore = .{ .allocator = memory };
+    sheet.ordinary_inline_math_store = &lease;
+    const doc_root = try sheet.computeResolved(html, &.{}, null, .{}, memory);
+    try std.testing.expectEqual(@as(?f64, 30), lease.rootLinePx());
+    try std.testing.expectEqual(@as(?Width, .{ .px = 60 }), doc_root.style.width);
+    const parent = try sheet.computeResolved(section, &.{html}, null, doc_root, memory);
+    try std.testing.expectEqual(@as(f64, 10), parent.font_px);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 16 }, parent.style.line_height.?);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 32 }), parent.style.height);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 60 }), parent.style.max_width);
+    const child = try sheet.computeResolved(article, &.{ section, html }, null, parent, memory);
+    try std.testing.expectEqual(@as(f64, 28), child.font_px); // 5 parent % + 8 parent lh + 15 root rlh
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 22.5 }, child.style.line_height.?); // 7 current % + 8 parent lh + 7.5 root rlh
+    try std.testing.expectEqual(@as(?Height, .{ .px = 45 }), child.style.height);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 60 }), child.style.width);
+    const shorthand = try sheet.computeResolved(.{ .tag = "p" }, &.{ article, section, html }, null, child, memory);
+    try std.testing.expectEqual(@as(f64, 22.5), shorthand.font_px);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 60 }, shorthand.style.line_height.?);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 60 }), shorthand.style.width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 60 }), shorthand.style.height);
+    const sibling = try sheet.computeResolved(.{ .tag = "aside" }, &.{html}, null, doc_root, memory);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 99 }), sibling.style.width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 30 }), sibling.style.min_height);
+}
+
+test "definite line units leave box percentages at the containing inline basis" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    var sheet = try parse(":root{line-height:40px}div{line-height:24px;--w:calc(25% + 1lh - .5rlh);width:var(--w)}");
+    const html: Element = .{ .tag = "html", .root = true };
+    const doc_root = try sheet.computeResolved(html, &.{}, null, .{}, memory);
+    var subject: Element = .{ .tag = "div", .inspect_ordinary_inline_math = true };
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(subject, &.{html}, null, doc_root, memory));
+    var lease: InlineMathStore = .{ .allocator = memory };
+    sheet.ordinary_inline_math_store = &lease;
+    _ = try sheet.computeResolved(html, &.{}, null, .{}, memory);
+    const computed = try sheet.computeResolved(subject, &.{html}, null, doc_root, memory);
+    try std.testing.expectEqual(font.LengthPercentage{ .px = 4, .percent = 25 }, lease.value(computed.style.width.?.ordinary_affine).?);
+    subject.inspect_ordinary_inline_math = false;
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(subject, &.{html}, null, doc_root, memory));
+    try std.testing.expectEqual(@as(usize, 1), lease.entries.items.len);
+}
+
+test "normal line metrics and root property cycles stay unproved, but definite zero is real" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    var sheet = try parse("");
+    var lease: InlineMathStore = .{ .allocator = memory };
+    sheet.ordinary_inline_math_store = &lease;
+    const html: Element = .{ .tag = "html", .root = true };
+    for ([_][]const u8{
+        "font-size:1lh;line-height:20px",
+        "font-size:1rlh;line-height:20px",
+        "line-height:1lh",
+        "line-height:calc(1rlh + 1px)",
+        "line-height:normal;width:1rlh",
+    }) |raw| try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(html, &.{}, raw, .{}, memory));
+    const unresolved = try sheet.computeResolved(html, &.{}, "line-height:normal", .{}, memory);
+    const child: Element = .{ .tag = "div" };
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(child, &.{html}, "line-height:16px;width:1rlh", unresolved, memory));
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(child, &.{html}, "font-size:1lh;line-height:16px", unresolved, memory));
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(html, &.{}, "line-height:0px;width:1rlh", .{}, memory));
+    try std.testing.expectEqual(@as(?f64, null), lease.rootLinePx());
+    var zero_lease: InlineMathStore = .{ .allocator = memory };
+    sheet.ordinary_inline_math_store = &zero_lease;
+    const zero = try sheet.computeResolved(html, &.{}, "line-height:0px;width:1rlh", .{}, memory);
+    try std.testing.expectEqual(@as(?f64, 0), zero_lease.rootLinePx());
+    const width_zero = try sheet.computeResolved(child, &.{html}, "line-height:normal;width:1rlh", zero, memory);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 0 }), width_zero.style.width);
+    const independent = try sheet.computeResolved(child, &.{html}, "height:calc(2rlh - 2rlh + 11px)", zero, memory);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 11 }), independent.style.height);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(html, &.{}, "height:calc(2rlh - 2rlh)", .{}, memory));
+    const foreign = try sheet.computeResolved(.{ .tag = "div" }, &.{}, "line-height:38px", .{}, memory);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(child, &.{}, "width:1rlh", foreign, memory));
+}
+
+test "constant background tile reads the winning current line after font size" {
+    const html: Element = .{ .tag = "html", .root = true };
+    const leaf: Element = .{ .tag = "div" };
+    const sheet = try parse("div{background-image:linear-gradient(green,green);background-size:100px 1lh;font-size:50px;line-height:2em}");
+    const wanted = try sheet.computeWithContext(leaf, &.{html}, null);
+    try std.testing.expectEqual(StaticBackground.UniformTile.Size{ .width = 100, .height = 100 }, wanted.background_size.?.horizontal.uniform_tile_size);
+    try std.testing.expectEqual([4]u8{ 0, 128, 0, 255 }, wanted.background_image.?.horizontal.uniform_image);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeWithContext(leaf, &.{html}, "line-height:normal"));
+    const overridden = try sheet.computeWithContext(leaf, &.{html}, "background-size:66px 44px");
+    try std.testing.expectEqualStrings("66px 44px", overridden.background_size.?.raw);
+}
+
+test "borrowed actual root-only line lease cannot authorize affine containing geometry" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    var lease: InlineMathStore = .{ .allocator = memory, .role = .line_root_only };
+    var sheet = try parse(":root{line-height:28px}div{line-height:20px;width:.5rlh;height:1lh}");
+    sheet.ordinary_inline_math_store = &lease;
+    const html: Element = .{ .tag = "html", .root = true };
+    const leaf: Element = .{ .tag = "div", .inspect_ordinary_inline_math = true };
+    const real_root = try sheet.computeResolved(html, &.{}, null, .{}, memory);
+    const actual = try sheet.computeResolved(leaf, &.{html}, null, real_root, memory);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 14 }), actual.style.width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 20 }), actual.style.height);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(leaf, &.{html}, "width:calc(25% + .5rlh)", real_root, memory));
+    try std.testing.expectEqual(@as(usize, 0), lease.entries.items.len);
 }

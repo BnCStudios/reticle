@@ -17,6 +17,7 @@ pub const Natural = struct {
     solve_tape: ?*const triplet.Replay = null,
     members: [roster_api.max_roster]triplet.Item,
     prose: [roster_api.max_roster / 3]u32,
+    prose_sources: [roster_api.max_roster / 3]?@import("owned_steps_description.zig").Sources = @splat(null),
     ordered_prose: [roster_api.max_roster / 3]?*const @import("steps_ordered_inline_plan.zig").Plan = @splat(null),
     panels: [roster_api.max_roster / 3]Panel,
 };

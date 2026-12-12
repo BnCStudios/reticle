@@ -182,7 +182,9 @@ pub fn WithHost(comptime Host: type) type {
                 };
             }
         };
-        noinline fn prose(self: *const Self, node: u16, width: u32, ordered: ?mixed.RecordInto) !u32 {
+        const ProseContribution = struct { block: u32, sources: desc.Sources };
+
+        noinline fn prose(self: *const Self, node: u16, width: u32, ordered: ?mixed.RecordInto) !ProseContribution {
             const initial = try descWinner(self, node, self.root.computed);
             const resolve: desc.Resolve = .{ .ctx = self, .at = descWinner, .line = lineHeight };
             const shape: desc.Shaper = .{ .ctx = self, .at = shapeDescription };
@@ -193,9 +195,9 @@ pub fn WithHost(comptime Host: type) type {
                 in.* = .{ .owner = self };
                 const found = try mixed.queryRetainingPlan(self.reader.arena, self.reader.doc, initial, width, resolve, shape, .{ .ctx = in, .at = Inline.prepare }, ordered);
                 if (found.source != node or found.inline_size != width) return failed;
-                return found.natural_block;
+                return .{ .block = found.natural_block, .sources = found.sources };
             };
-            return author.result.natural_block;
+            return .{ .block = author.result.natural_block, .sources = author.sources };
         }
         fn winner(raw: *const anyopaque, n: u16, p: css.Computed) !code.Winner {
             const self: *const Self = @ptrCast(@alignCast(raw));
@@ -308,9 +310,12 @@ pub fn WithHost(comptime Host: type) type {
                                 .{ .allocator = a, .storage = &out.ordered_prose[i / 3] }
                             else
                                 null;
-                            const size = try content.prose(member.node, w, order);
-                            out.prose[i / 3] = size;
-                            break :desc_height size;
+                            const measured = try content.prose(member.node, w, order);
+                            if (measured.sources.item != member.node or measured.sources.role(doc, member.node, measured.sources.heading) != .heading or
+                                measured.sources.role(doc, member.node, measured.sources.wrapper) != .wrapper) return failed;
+                            out.prose[i / 3] = measured.block;
+                            out.prose_sources[i / 3] = measured.sources;
+                            break :desc_height measured.block;
                         },
                         .code => pre: {
                             const win = try winner(&content, member.node, root.computed);

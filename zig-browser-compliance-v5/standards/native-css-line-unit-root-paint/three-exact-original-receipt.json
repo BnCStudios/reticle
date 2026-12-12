@@ -1,0 +1,89 @@
+{
+  "baseline_sha256": "84179f4db556e0a6622099c375359177489528f34e5222b6b391c7cd98b818a0",
+  "css_frozen_denominator": 40514,
+  "css_original_count": 3067,
+  "native_stack_hard_soft_bytes": [
+    8388608,
+    8388608
+  ],
+  "new_css_original_count": 3,
+  "originals": {
+    "/css/css-values/lh-unit-same-element-font-size-dependency.html": {
+      "candidate_rgb_sha256": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+      "new_original_observation": true,
+      "previous_normal_refusal": "UncertifiedStylesheet",
+      "same_engine_differing_pixels": {
+        "chromium": 0,
+        "zig": 0
+      },
+      "stock_rgb_sha256": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+      "test_source_sha256": "56bbaaac2cb43683b19eddd2a1b53b87bebf64e83cb16f42abdd8e5338630a80"
+    },
+    "/css/css-values/lh-unit-same-element-line-height-dependency.html": {
+      "candidate_rgb_sha256": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+      "new_original_observation": true,
+      "previous_normal_refusal": "UncertifiedStylesheet",
+      "same_engine_differing_pixels": {
+        "chromium": 0,
+        "zig": 0
+      },
+      "stock_rgb_sha256": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+      "test_source_sha256": "4733b8131933248825593027770b280e718663192c9a8b3b88f4709f5fa3b46b"
+    },
+    "/css/css-values/rlh-unit-001.html": {
+      "candidate_rgb_sha256": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+      "new_original_observation": true,
+      "previous_normal_refusal": "UncertifiedStylesheet",
+      "same_engine_differing_pixels": {
+        "chromium": 0,
+        "zig": 0
+      },
+      "stock_rgb_sha256": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+      "test_source_sha256": "0cd4637c5d52042217bc379aadc1ef194082cd321eb9b9b94b659571e63485a2"
+    }
+  },
+  "other_verified": {
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js_originals": [
+      12273,
+      53832
+    ],
+    "original_site_first_frames": [
+      2,
+      10
+    ]
+  },
+  "parent": "82b85795c91b17b0e7d2eab35b436524be75e817",
+  "parent_tree": "5b7ece40827f2181140c3dbc554068a9b92fe040",
+  "previous_css_original_count": 3064,
+  "receipts": {
+    "active_tailwind": "544e218e414584afc4e749f93361f15c18941d067d6e983bc3111157bd8803d3",
+    "build": "254e4a6af446f7f3476781a30377e8e614982914d8383a13c1a940c7f66fcc40",
+    "core_finish": "5198b459143c51193e654b69aa6e118f134d39106ca6bba48811d70cef47e4d5",
+    "css": "b26f82ad518ce3c668b0506f06b99eb789eea004cfe435bc5ba7f7ad46849c13",
+    "default_css": "6f21f9c421d9d37bf41164fe66827e9515073661563447321c95969f720d584c",
+    "extended": "2df22d5a9b3e6c7da52ea282596465fb4abc5c7277db4a48a6181ca15a8c7f59",
+    "frozen_ten": "a54371b462908dcff9333a831b104a293ae48a5110b8236d4228f94c85a21b88",
+    "legacy": "fac6612f63e20101d996f49fae3dbb1efd2fec0cddf3b5ca0667ec8fe8a282b2",
+    "strict_react": "1203384d9b1489d19ebd1b46666058381d3b34ba64fbddaaa2eadddb4467e2b6"
+  },
+  "renderer_sha256": "c411c680485bf5ce4cd2df6b85842fd6f29881f90b9ed3e28df2ea83840e6e9c",
+  "retention": {
+    "default_css_no_drift": 2067,
+    "extended_groups": 7,
+    "frozen_ten_outcomes": 10,
+    "legacy_tailwind_profiles": 2,
+    "strict_react_raw_outputs": 4,
+    "strict_runtime_checks": 17
+  },
+  "scope": "All three unchanged original reftests match each authentic reference pixel-for-pixel independently within Zig and Chromium, not cross-engine pixel identity; ordinary fixed local line-relative size and background tile. Preserves refusal for unproved normal metrics and mixed affine sizing.",
+  "tailwind": {
+    "exact_active_url": "https://tailwindcss.com/docs/installation/using-vite",
+    "exact_requests": 3,
+    "frame_emitted": false,
+    "ordinary_next_hold": "UnsupportedCornerPaintScope"
+  }
+}

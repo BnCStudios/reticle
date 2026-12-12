@@ -27,6 +27,7 @@ pub const Proof = struct {
     source: u16,
     paragraph: u16,
     heading: u16,
+    sources: common.Sources,
     inline_size: u32,
     natural_block: u32,
     lines: tape.Result,
@@ -66,6 +67,7 @@ pub noinline fn queryRetainingPlan(allocator: std.mem.Allocator, doc: dom.Docume
         .source = owner.node,
         .heading = scope.heading.node,
         .paragraph = scope.paragraph.node,
+        .sources = common.sources(owner.node, &scope),
         .inline_size = offer,
         .natural_block = try std.math.add(u32, lines.height, try std.math.add(u32, heading_block, scope.margin_after)),
         .lines = lines,
@@ -112,6 +114,10 @@ test "mixed block keeps heading gap and complete runs, or does not yield a contr
     const prepare: Prepared = .{ .ctx = &f, .at = Fixture.run };
     const found = try query(arena.allocator(), doc, own, 112 * 64, resolve, shaper, prepare);
     try std.testing.expectEqual(@as(u32, 56 * 64), found.natural_block);
+    try std.testing.expect(found.sources.role(doc, own.node, found.heading) == .heading);
+    try std.testing.expect(found.sources.role(doc, own.node, found.sources.wrapper) == .wrapper);
+    try std.testing.expect(found.sources.role(doc, found.sources.wrapper, found.paragraph) == .paragraph);
+    try std.testing.expect(found.sources.role(doc, own.node, found.paragraph) == null);
     try std.testing.expectEqual(@as(usize, 2), found.lines.line_count);
     f.missing_code = true;
     try std.testing.expectError(error.UnprovedCode, query(arena.allocator(), doc, own, 112 * 64, resolve, shaper, prepare));

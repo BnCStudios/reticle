@@ -9,27 +9,34 @@ pub const max_source_bytes = 128;
 pub const max_px: f64 = font.max_px;
 
 pub const Error = error{ InvalidSyntax, UnsupportedUnit, UnsupportedFunction, UnsupportedSyntax, LineHeightLimit, InvalidFontBasis };
-pub const Unit = enum { px, em, rem, percent, cm, mm, q, inch, pt, pc };
+pub const Unit = enum { px, em, rem, percent, cm, mm, q, inch, pt, pc, lh, rlh };
 pub const Dimension = struct { magnitude: f64, unit: Unit };
-pub const Basis = struct { element_font_px: f64, root_font_px: f64 };
+pub const Basis = struct { element_font_px: f64, root_font_px: f64, line_units: ?*const font.LineUnits = null };
+const unavailable_line_units: font.LineUnits = .{};
+
+fn basisLines(basis: Basis) *const font.LineUnits {
+    return basis.line_units orelse &unavailable_line_units;
+}
 
 pub const Specified = union(enum) {
     normal,
     number: f64,
     dimension: Dimension,
     calc: font.NonnegativeCalc,
+    pending_line_math: []const u8,
 
     pub fn compute(self: Specified, basis: Basis) Error!Computed {
         return switch (self) {
             .normal => .normal,
             .number => |factor| .{ .number = try nonnegativeFinite(factor) },
+            .pending_line_math => |raw| (try parseScoped(raw, .{ .winning = basisLines(basis) })).compute(basis),
             .calc => |value| switch (value) {
                 .number => |factor| .{ .number = try nonnegativeFinite(factor) },
                 .length => |expression| .{ .px = expression.evaluate(.{
                     .parent_font_px = try checkedBasis(basis.element_font_px),
                     .root_font_px = try checkedBasis(basis.root_font_px),
                 }) catch |err| return switch (err) {
-                    error.NoViewportBasis => error.UnsupportedUnit,
+                    error.NoViewportBasis, error.NoLineHeightBasis => error.UnsupportedUnit,
                     else => error.LineHeightLimit,
                 } },
             },
@@ -44,6 +51,8 @@ pub const Specified = union(enum) {
                 .inch => dimension.magnitude * 96,
                 .pt => dimension.magnitude * (96.0 / 72.0),
                 .pc => dimension.magnitude * 16,
+                .lh => try relative(dimension.magnitude, basisLines(basis).local_px),
+                .rlh => try relative(dimension.magnitude, basisLines(basis).root_px),
             }) },
         };
     }
@@ -64,6 +73,20 @@ pub const Computed = union(enum) {
         };
     }
 };
+
+fn relative(magnitude: f64, basis_px: ?f64) Error!f64 {
+    if (magnitude == 0) return 0;
+    return magnitude * (font.LineUnits.pixels(basis_px) catch |err| return switch (err) {
+        error.NoLineHeightBasis => error.UnsupportedUnit,
+        else => error.LineHeightLimit,
+    });
+}
+
+pub fn definitePx(computed: ?Computed, font_px: f64) ?f64 {
+    const line = computed orelse return null;
+    const selected_height = line.used(font_px) catch return null;
+    return switch (selected_height) { .px => |px| px, .font_metrics => null };
+}
 
 pub const Used = union(enum) {
     /// The font/layout subsystem must determine metrics; no guessed multiplier.
@@ -131,8 +154,13 @@ pub fn startsCalc(raw: []const u8) bool {
 }
 
 pub fn parse(raw: []const u8) Error!Specified {
+    return parseScoped(raw, .syntax);
+}
+
+pub fn parseScoped(raw: []const u8, scope: font.LineUnits.Scope) Error!Specified {
     if (raw.len > max_source_bytes) return error.LineHeightLimit;
-    if (startsCalc(raw)) return .{ .calc = font.parseNonnegativeCalc(raw) catch |err| return switch (err) {
+    if (startsCalc(raw)) {
+        const calc = font.parseLineHeightCalc(raw, scope) catch |err| return switch (err) {
         error.InvalidSyntax => error.InvalidSyntax,
         error.ExpressionLimit => error.LineHeightLimit,
         error.UnsupportedSyntax => if (std.ascii.startsWithIgnoreCase(raw[try skipSeparators(raw, 0)..], "calc("))
@@ -140,7 +168,14 @@ pub fn parse(raw: []const u8) Error!Specified {
         else
             error.UnsupportedFunction,
         error.NoViewportBasis => error.UnsupportedSyntax,
-    } };
+        error.NoLineHeightBasis => error.UnsupportedUnit,
+        };
+        if (scope == .syntax) {
+            if (font.parseNonnegativeCalc(raw)) |legacy| return .{ .calc = legacy } else |_| {}
+            return .{ .pending_line_math = raw };
+        }
+        return .{ .calc = calc };
+    }
     const value = try singleToken(raw);
     if (std.ascii.eqlIgnoreCase(value, "normal")) return .normal;
     if (value.len == 0) return error.InvalidSyntax;
@@ -168,7 +203,7 @@ pub fn parse(raw: []const u8) Error!Specified {
     for ([_]struct { []const u8, Unit }{
         .{ "px", .px }, .{ "em", .em }, .{ "rem", .rem }, .{ "%", .percent },
         .{ "cm", .cm }, .{ "mm", .mm }, .{ "q", .q },     .{ "in", .inch },
-        .{ "pt", .pt }, .{ "pc", .pc },
+        .{ "pt", .pt }, .{ "pc", .pc }, .{ "lh", .lh }, .{ "rlh", .rlh },
     }) |entry| {
         if (std.ascii.eqlIgnoreCase(suffix, entry[0]))
             return .{ .dimension = .{ .magnitude = magnitude, .unit = entry[1] } };
@@ -201,7 +236,7 @@ test "numeric grammar distinguishes exponent and em and accepts CSS signed zero"
     for ([_][]const u8{ "", "normal 2", "1.", "..1", "-1", "-10%", "1 px", "1_0", "10e+", "1%em", "100%25", "inherit", "initial", "NaN", "+inf", "0x1p0" }) |raw| {
         try std.testing.expectError(error.InvalidSyntax, parse(raw));
     }
-    try std.testing.expectError(error.UnsupportedUnit, parse("1lh"));
+    try std.testing.expectError(error.UnsupportedUnit, (try parse("1lh")).compute(.{ .element_font_px = 16, .root_font_px = 16 }));
     try std.testing.expectError(error.UnsupportedUnit, parse("4vh"));
     try std.testing.expectError(error.UnsupportedFunction, parse("min(1px, 1em)"));
 }

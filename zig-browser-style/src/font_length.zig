@@ -115,9 +115,37 @@ test "decimal CSS numbers, exponent, zero and rejected spellings" {
 // https://www.w3.org/TR/css-values-4/#calc-notation
 pub const Basis = struct { parent_font_px: f64, root_font_px: f64, viewport: ?Viewport = null, x_height_px: ?f64 = null };
 pub const max_expression_bytes = 512;
+/// The style caller provides the definite selected current/parent and root
+/// line metrics. A missing basis is not a font-size approximation.
+pub const LineUnits = struct {
+    local_px: ?f64 = null,
+    root_px: ?f64 = null,
+
+    pub const Scope = union(enum) {
+        legacy,
+        syntax,
+        winning: *const LineUnits,
+
+        fn lower(self: Scope, amount: f64, is_root: bool) ExpressionError!f64 {
+            return switch (self) {
+                .legacy => error.UnsupportedSyntax,
+                // Only validation may use this branch; never produce computed values.
+                .syntax => amount,
+                .winning => |basis| if (amount == 0) 0 else finite(amount * try LineUnits.pixels(if (is_root) basis.root_px else basis.local_px)),
+            };
+        }
+    };
+
+    pub fn pixels(value: ?f64) ExpressionError!f64 {
+        const px = value orelse return error.NoLineHeightBasis;
+        if (!std.math.isFinite(px) or px < 0 or px > max_px) return error.ExpressionLimit;
+        return px;
+    }
+};
+
 pub const max_expression_terms = 64;
 pub const max_expression_depth = 12;
-pub const ExpressionError = error{ InvalidSyntax, UnsupportedSyntax, ExpressionLimit, NoViewportBasis };
+pub const ExpressionError = error{ InvalidSyntax, UnsupportedSyntax, ExpressionLimit, NoViewportBasis, NoLineHeightBasis };
 
 const Coefficient = enum {
     px,
@@ -303,6 +331,7 @@ const Parser = struct {
     i: usize = 0,
     terms: usize = 0,
     allow_ex: bool = false,
+    line_scope: LineUnits.Scope = .legacy,
 
     fn peek(p: *const Parser) ?u8 {
         return if (p.i == p.bytes.len) null else p.bytes[p.i];
@@ -403,6 +432,14 @@ const Parser = struct {
             return .{ .length = result };
         }
         const unit = p.bytes[start_unit..p.i];
+        if (p.line_scope != .legacy) {
+            const is_root = std.ascii.eqlIgnoreCase(unit, "rlh");
+            if (is_root or std.ascii.eqlIgnoreCase(unit, "lh")) {
+                var result: Linear = @splat(0);
+                result[@backingInt(Coefficient.px)] = try p.line_scope.lower(scalar_value, is_root);
+                return .{ .length = result };
+            }
+        }
         return unitTerm(scalar_value, unit, p.allow_ex) orelse if (in_math) angleUnit(unit, scalar_value) orelse error.UnsupportedSyntax else error.UnsupportedSyntax;
     }
 
@@ -551,8 +588,16 @@ fn multiply(left: Term, right: Term, divide: bool) ExpressionError!Term {
 pub const NonnegativeCalc = union(enum) { number: f64, length: Expression };
 
 pub fn parseNonnegativeCalc(source: []const u8) ExpressionError!NonnegativeCalc {
+    return parseNonnegativeCalcScoped(source, .legacy);
+}
+
+pub fn parseLineHeightCalc(source: []const u8, scope: LineUnits.Scope) ExpressionError!NonnegativeCalc {
+    return parseNonnegativeCalcScoped(source, scope);
+}
+
+fn parseNonnegativeCalcScoped(source: []const u8, scope: LineUnits.Scope) ExpressionError!NonnegativeCalc {
     if (source.len > max_expression_bytes) return error.ExpressionLimit;
-    var parser: Parser = .{ .bytes = source };
+    var parser: Parser = .{ .bytes = source, .line_scope = scope };
     _ = try parser.trivia();
     if (!startsMath(source[parser.i..])) return error.InvalidSyntax;
     const token = try parser.atom(0, false);
@@ -587,20 +632,35 @@ pub fn parseAlphaMath(source: []const u8) ExpressionError!f64 {
 }
 
 pub fn parseFontSize(source: []const u8) ExpressionError!Expression {
-    return parseLinearLength(source, false, false);
+    return parseLinearLength(source, false, false, .legacy);
 }
 
 pub fn parsePosition(source: []const u8) ExpressionError!Expression {
-    return parseLinearLength(source, true, false);
+    return parseLinearLength(source, true, false, .legacy);
 }
 
 pub fn parseOutlineLength(source: []const u8) ExpressionError!Expression {
-    return parseLinearLength(source, true, true);
+    return parseLinearLength(source, true, true, .legacy);
 }
 
-fn parseLinearLength(source: []const u8, signed_length: bool, allow_ex: bool) ExpressionError!Expression {
+pub fn parseFontSizeWithLineUnits(source: []const u8, scope: LineUnits.Scope) ExpressionError!Expression {
+    return parseLinearLength(source, false, false, scope);
+}
+
+pub fn parseBoxSizeWithLineUnits(source: []const u8, scope: LineUnits.Scope) ExpressionError!Expression {
+    return parseLinearLength(source, true, false, scope);
+}
+
+/// Identify direct numeric declarations only. Math is parsed separately.
+pub fn lineUnitSuffix(source: []const u8) bool {
+    if (source.len <= 2 or !std.ascii.endsWithIgnoreCase(source, "lh")) return false;
+    const len: usize = if (std.ascii.endsWithIgnoreCase(source, "rlh")) 3 else 2;
+    return number(source[0 .. source.len - len]) != null;
+}
+
+fn parseLinearLength(source: []const u8, signed_length: bool, allow_ex: bool, scope: LineUnits.Scope) ExpressionError!Expression {
     if (source.len > max_expression_bytes) return error.ExpressionLimit;
-    var p: Parser = .{ .bytes = source, .allow_ex = allow_ex };
+    var p: Parser = .{ .bytes = source, .allow_ex = allow_ex, .line_scope = scope };
     _ = try p.trivia();
     const is_math = startsMath(source[p.i..]);
     const token = try p.atom(0, false);

@@ -10711,9 +10711,22 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.recovered_parser_live_dom and
         options.scroll_y == 0 and container_stage == null;
     const wants_inline_math = allow_ordinary_inline_math or allow_linked_flex_preferred;
+    // Parser-owned attributes and recovered source must not be admitted
+    // to the existing mixed-geometry lease. This narrower borrowing only
+    // observes the one actual root's already winning definite line metric.
+    const wants_recovered_line_root = receipt != null and attrs != null and loader == null and
+        prefs.body_geometry == .standards_block_fixture and prefs.recovered_static_html and
+        !prefs.recovered_static_xhtml and !prefs.recovered_parser_live_dom and !authenticated_archive and
+        !fixed_stock_interaction and !prefs.navigation_links and !prefs.owned_root_scroll and
+        !prefs.plain_root_programmatic and !prefs.plain_root_wheel and prefs.scroll_behavior == .reject and
+        options.scroll_y == 0 and container_stage == null and
+        prefs.reference_runtime == .chromium_158_linux_headless_stock;
     if (sheet.ordinary_inline_math_store != null) return error.UnsupportedFractionalWidthScope;
-    if (wants_inline_math) sheet.ordinary_inline_math_store = &ordinary_inline_math_store;
-    defer if (wants_inline_math) {
+    if (wants_inline_math or wants_recovered_line_root) {
+        if (wants_recovered_line_root) ordinary_inline_math_store.role = .line_root_only;
+        sheet.ordinary_inline_math_store = &ordinary_inline_math_store;
+    }
+    defer if (wants_inline_math or wants_recovered_line_root) {
         sheet.ordinary_inline_math_store = null;
     };
     const owner_context: RenderOwnerContext = .{
@@ -11429,6 +11442,88 @@ const StepsBadgeTape = struct {
     used: usize = 0,
     entries: [@import("nested_steps_owner.zig").max_roster / 3]Entry = undefined,
 };
+
+/// The direct article description is an ordinary block formatting context
+/// within a native Grid area. The shared collector membership flag for
+/// Grid items must not remove the genuine measured block children.
+/// Same-source typed qualification only; old default routes are unchanged.
+// Prove zero used geometry without changing any authored Style. Reuse the
+// existing fixed-anchor physical edges/box proof; logical declarations
+// may be preserved after selection and must also have known zero used
+// values. Percentage/variable with an unresolved basis is not zero ink.
+noinline fn passiveUnderlineResetHasNoBox(style: *const cascade.Style) bool {
+    if (hasFixedReplacedAnchorBox(style.*) or !neutralSummaryLabel(style) or
+        (style.position orelse .static) != .static or (style.display orelse .inline_box) != .inline_box or
+        (style.border_image_source != null and style.border_image_source.? != .none)) return false;
+    for ([_]?cascade.MarginLength{ style.margin_inline_start, style.margin_inline_end, style.margin_block_start, style.margin_block_end }) |edge| {
+        if (edge) |value| switch (value) {
+            .px, .px64 => |n| if (n != 0) return false,
+            else => return false,
+        };
+    }
+    for ([_]?cascade.PaddingLength{ style.padding_inline_start, style.padding_inline_end, style.padding_block_start, style.padding_block_end }) |edge| {
+        if (edge) |value| switch (value) {
+            .px => |n| if (n != 0) return false,
+            else => return false,
+        };
+    }
+    return true;
+}
+
+noinline fn retainedPassiveUnderlineReset(ctx: *const RenderOwnerContext, frontier: *const RenderOwnerFrontier, owner: ?usize, node: usize, style: *const cascade.Style) bool {
+    const p = owner orelse return false;
+    const doc = ctx.doc;
+    if (p >= frontier.count or node >= doc.nodes.len or doc.nodes[node].kind != .element or !dom.eq(doc.nodes[node].value, "a") or
+        !ctx.prefs.fragmentless_initial_snapshot or ctx.prefs.initial_selection != null or
+        ctx.prepared.indexes[node].attrs.href == null or ctx.prepared.indexes[node].attrs.duplicate_href)
+        return false;
+    const paragraph = &ctx.plans[p];
+    const wrapper = paragraph.flow_parent orelse return false;
+    if (wrapper >= p or paragraph.id == 0 or paragraph.id > doc.nodes.len or paragraph.generated or paragraph.block or
+        paragraph.flex_item or paragraph.navigation_href != null or !paragraph.owned_grid_flow_leaf)
+        return false;
+    const paragraph_source = std.math.cast(u16, paragraph.id - 1) orelse return false;
+    if (doc.nodes[node].parent != @as(?u16, paragraph_source) or !dom.eq(doc.nodes[paragraph_source].value, "p")) return false;
+    const wrapped = &ctx.plans[wrapper];
+    const principal = wrapped.flow_parent orelse return false;
+    if (principal >= wrapper or !wrapped.owned_grid_flow_leaf or wrapped.id == 0 or wrapped.id > doc.nodes.len)
+        return false;
+    const wrapper_source = std.math.cast(u16, wrapped.id - 1) orelse return false;
+    if (doc.nodes[paragraph_source].parent != @as(?u16, wrapper_source) or !dom.eq(doc.nodes[wrapper_source].value, "div")) return false;
+    const root = ctx.plans[principal].grid_owner orelse return false;
+    return retainedMeasuredStepsProseParent(ctx, frontier, wrapper_source, principal, root) and
+        passiveUnderlineResetHasNoBox(style);
+}
+
+noinline fn retainedMeasuredStepsProseParent(ctx: *const RenderOwnerContext, frontier: *const RenderOwnerFrontier, child: usize, host_slot: usize, grid_slot: usize) bool {
+    const execution = ctx.prefs.owner_execution orelse return false;
+    const steps = frontier.steps_pending orelse return false;
+    if (execution.phase != .collecting or !ctx.prepared.authenticated_archive or !ctx.prepared.fixed_stock_interaction or
+        ctx.prefs.navigation_links or ctx.options.scroll_y != 0 or ctx.container_stage != null or
+        grid_slot >= host_slot or host_slot >= frontier.count or steps.actual_slot != grid_slot or
+        child >= ctx.doc.nodes.len or child > std.math.maxInt(u16) or
+        ctx.plans[grid_slot].id != steps.mixed.source) return false;
+    const host = &ctx.plans[host_slot];
+    if (!host.flex_item or host.grid_item == null or host.grid_owner != grid_slot or host.generated or
+        host.id == 0 or host.id > ctx.doc.nodes.len or ctx.doc.nodes[host.id - 1].parent != steps.measure.owner)
+        return false;
+    const natural = if (steps.measure.natural) |*proof| switch (proof.*) {
+        .measured => |*value| value,
+        .held => return false,
+    } else return false;
+    if (steps.measure.count == 0 or steps.measure.count > natural.members.len or
+        steps.measure.count != steps.mixed.complete_member_count or steps.measure.count % 3 != 0) return false;
+    for (natural.members[0..steps.measure.count], steps.measure.members[0..steps.measure.count], 0..) |measured, previous, at| {
+        if (measured.source_id != host.id) continue;
+        if (at % 3 != 1 or previous.source_id != host.id or previous.used_width == 0 or
+            measured.used.width != previous.used_width or natural.prose[at / 3] == 0) return false;
+        const roles = natural.prose_sources[at / 3] orelse return false;
+        if (@as(u32, roles.item) + 1 != host.id) return false;
+        const role = roles.role(ctx.doc, roles.item, @intCast(child)) orelse return false;
+        return role == .heading or role == .wrapper;
+    }
+    return false;
+}
 
 noinline fn collectMeasuredStepsBadge(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, cursor: *RenderOwnerCursor, outer: usize, wrapper_slot: usize, state: *const State, computed: *const cascade.Computed, generated: *const GeneratedBoxes) !bool {
     const held = error.UnprovedMeasuredStepsBadgeSource;
@@ -13190,9 +13285,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         states[i] = state;
                         continue;
                     };
+                    const passive_measured_reset = style.text_decoration_line == .underline and
+                        hasBoxStyle(style) and retainedPassiveUnderlineReset(ctx, frontier, state.owner, i, &style);
                     const inline_underline_anchor = inline_underline: {
                         if (style.text_decoration_line != .underline or !trusted or !standards_body or receipt == null or
-                            prefs.navigation_links or !dom.eq(tag, "a") or hasBoxStyle(style) or generated.active() or
+                            prefs.navigation_links or !dom.eq(tag, "a") or (hasBoxStyle(style) and !passive_measured_reset) or generated.active() or
                             (style.display != null and style.display != .inline_box) or
                             (style.opacity orelse 1) != 1 or hiddenVisibility(style) or style.direction == .rtl)
                             break :inline_underline false;
@@ -15079,7 +15176,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :owned_grid null;
                         if (!host.owned_grid_flow_leaf) {
                             const grid = host.grid_owner orelse break :owned_grid null;
-                            if (host.grid_item == null or (!plans[grid].owned_zero_offset_grid and !plans[grid].centered_independent_subgrid_child))
+                            if (host.grid_item == null or (!plans[grid].owned_zero_offset_grid and !plans[grid].centered_independent_subgrid_child and
+                                !retainedMeasuredStepsProseParent(ctx, frontier, i, owner, grid)))
                                 break :owned_grid null;
                         }
                         break :owned_grid owner;
@@ -16496,7 +16594,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             plans[owner].owned_ordinary_inline_band = ordinary and !plans[owner].owned_grid_flow_leaf;
                             state.mixed_size = true;
                         } else if (grid_band_holder != null) return error.UnsupportedInlineBandScope;
-                    } else if (hasBoxStyle(style)) {
+                    } else if (hasBoxStyle(style) and !(inline_underline_anchor and passive_measured_reset)) {
                         return error.UnsupportedDimensionTarget;
                     } else if (state.owner) |owner_index| {
                         if (trusted) {
@@ -19476,6 +19574,26 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const census = ctx.pending_backgrounds orelse return error.UnprovedBackgroundImageRoute;
                 if (!census.certified) return error.UnprovedBackgroundImageRoute;
                 break :bg null;
+            }
+            if (plan.style.background_image.?.horizontal == .uniform_image) {
+                // The single opaque tile is owned by this actual ordinary
+                // body child. Never claim clipped paint from a hidden, split,
+                // transformed, mixed-blend, fixed or interactive owner.
+                if (receipt == null or !standards_body or prepared.authenticated_archive or prefs.navigation_links or
+                    prefs.reference_runtime != .chromium_158_linux_headless_stock or !frontier.root_viewport_overflow_visible or
+                    options.scroll_y != 0 or container_stage != null or plan.id == 0 or plan.id > doc.nodes.len or
+                    plan.id != box.id or !isDirectBodyChild(doc, plan.id - 1, frontier.body_index) or
+                    plan.generated or plan.block or plan.flex_item or plan.flex_row != null or plan.grid_item != null or
+                    plan.grid_template != null or plan.svg_picture != null or plan.columns != null or
+                    plan.first_letter != null or (plan.style.position orelse .static) != .static or
+                    (plan.style.float orelse .none) != .none or hasPhysicalBorder(plan.style) or
+                    (plan.style.border_width orelse 0) != 0 or
+                    (plan.style.opacity orelse 1) != 1 or hasTranslation(plan.style) or
+                    (plan.style.box_shadow orelse .none) != .none or
+                    (plan.style.filter orelse .none) != .none or (plan.style.backdrop_filter orelse .none) != .none or
+                    plan.style.mix_blend_mode != null)
+                    return error.UnsupportedBackgroundSvgScope;
+                break :bg try static_svg_background.uniformOrdinaryTile(&plan.style, &box, plan.style.background_image.?.horizontal.uniform_image, &bg_svg_bytes);
             }
             if (plan.style.background_image.?.hosted_png != null) return error.UnsupportedIndexedPngPaint;
             const hosted = plan.style.background_image.?.hosted_svg;
@@ -29083,6 +29201,33 @@ test "inert legacy flex leaf retains its real node and rejects interactive or pa
         try std.testing.expectError(error.UnsupportedDisplay, buildWithPreferences(a, modified, opt, prefs, null, &receipt, &frame));
         try std.testing.expectEqualDeep(prior.boxes[0..prior.result.boxes_written], frame.boxes[0..frame.result.boxes_written]);
     }
+}
+
+
+test "passive decorated inline recognizes real authored zero reset, not used nonzero or unresolved edges" {
+    const source = "*{box-sizing:border-box;border:0 solid;margin:0;padding:0}" ++
+        "p{font-weight:400}a{text-decoration:underline;font-weight:600;text-decoration-thickness:1px;text-underline-offset:3px}";
+    const neutral = try cascade.parse(source);
+    const element: cascade.Element = .{ .tag = "a" };
+    const ancestors: []const cascade.Element = &.{.{ .tag = "p" }};
+    const genuine = try neutral.computeWithContext(element, ancestors, null);
+    try std.testing.expect(genuine.padding_left != null and genuine.margin_right != null);
+    try std.testing.expect(genuine.borders != null and genuine.borders.?.edges[0].style == .solid);
+    try std.testing.expect(hasBoxStyle(genuine)); // conservative unrelated callers still do not broaden
+    try std.testing.expect(passiveUnderlineResetHasNoBox(&genuine));
+    try std.testing.expectEqual(@as(?f64, 600), genuine.font_weight);
+    try std.testing.expectEqual(@as(?cascade.TextDecorationLine, .underline), genuine.text_decoration_line);
+    for ([_][]const u8{ "padding-inline-start:1px", "margin-bottom:1px", "padding-left:1%", "margin-inline-start:2%", "border-left:1px solid red", "background-color:red", "position:relative" }) |override| {
+        const changed = try neutral.computeWithContext(element, ancestors, override);
+        try std.testing.expect(!passiveUnderlineResetHasNoBox(&changed));
+    }
+    var genuinely_late = genuine;
+    genuinely_late.padding_inline_end = .{ .percent = 0 };
+    try std.testing.expect(!passiveUnderlineResetHasNoBox(&genuinely_late));
+    const outer = try neutral.computeWithContext(.{ .tag = "p" }, &.{}, null);
+    try std.testing.expect(outer.font_weight != genuine.font_weight);
+    // This is not a font/shape or decoration-paint grant. The existing
+    // inline text range branch must still reject a mixed used weight here.
 }
 
 test "fixed replaced anchor box admits only absolute zero reset, not a typed percentage or paint" {
