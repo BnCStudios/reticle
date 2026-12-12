@@ -10,7 +10,7 @@ const certified = @import("certified.zig");
 
 pub const max_hosts = 8;
 
-pub const BlockMeasurement = struct { content_px: u32, border_box_px: u32 };
+pub const BlockMeasurement = @import("box_sizing_adapter.zig").BlockMeasurement;
 pub const Host = struct {
     source_node: usize,
     width: layout.InlineMeasurement,

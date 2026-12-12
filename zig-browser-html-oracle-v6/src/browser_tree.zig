@@ -1017,6 +1017,16 @@ const Builder = struct {
         // A following token must not accidentally inherit the head phase
         // once the raw-text or template subtree has closed.
         self.restoreAfterHead();
+        // In "in body", PRE/LISTING suppress only a linefeed in the next
+        // token. Real metadata is a token even when the projection omits it.
+        // Missing-name </> is an internal no-token marker; leave it pending.
+        switch (t.kind) {
+            .doctype, .processing_instruction => self.strip_initial_lf = null,
+            .comment => if (t.creates_node) {
+                self.strip_initial_lf = null;
+            },
+            else => {},
+        }
         if (t.kind == .processing_instruction) {
             if (self.retain_instructions) return self.retainMetadata(t.value, t.processing_target);
             // Omitted from other projections, but continues to delimit
@@ -3202,4 +3212,27 @@ test "inert Chromium text policy does not conflate decoded and literal less-than
     try std.testing.expectEqualStrings("frameset", frames.rows[2].value);
     const body = try parseDom(a, "&#65533;<frameset>", .{});
     try std.testing.expectEqualStrings("body", body[2].value);
+}
+
+test "pre and listing suppress one initial LF unless a real token intervenes" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const Probe = struct { body: []const u8, expected: []const u8 };
+    const probes: []const Probe = &.{
+        .{ .body = "\r\ntext", .expected = "text" },
+        .{ .body = "&#10;text", .expected = "text" },
+        .{ .body = "&NewLine;text", .expected = "text" },
+        .{ .body = "<!--x-->\ntext", .expected = "\ntext" },
+        .{ .body = "<!doctype html>\ntext", .expected = "\ntext" },
+        .{ .body = "<?example>\ntext", .expected = "\ntext" },
+        .{ .body = "</>\ntext", .expected = "text" },
+    };
+    for ([_][]const u8{ "pre", "listing" }) |tag| {
+        for (probes) |probe| {
+            const raw = try std.fmt.allocPrint(a, "<{s}>{s}</{s}>", .{ tag, probe.body, tag });
+            const rows = try parseDom(a, raw, .{});
+            try std.testing.expectEqualStrings(probe.expected, rows[4].value);
+        }
+    }
 }

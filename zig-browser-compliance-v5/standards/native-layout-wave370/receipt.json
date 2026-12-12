@@ -1,0 +1,47 @@
+{
+  "evidence_sha256": {
+    "box-sizing-differential.txt": "239365e756011eaa7fbf590e4f39d12c72a3f92ba1b70fbc3d41206a8fc43fa6",
+    "font-site.json": "096e70d81bb44121762f9a4abdcf3ae8a010e21572b55848494e40941481a6c6",
+    "initial-linefeed.json": "c4d163e31bed2201bc14c33fc257537c4787b9f444c62f1b7ae1c872f28a45a5",
+    "owned-cancel-journey.json": "1c346b30e0c1a8d4c3cd95fb5292bf1be1cad565cad8cdb8ac4e1612fcca59be",
+    "prose-font.log": "611f4c512eb8fb607459eb102aa25edb47e83c4f5eedb8ee2cae5dc4bbc9564e",
+    "retention.json": "a48f12e14cfcc6e1652ecd58fb9e776c1087089124db3b2348da13cb4b889148",
+    "source-scope-frame-differential.log": "bdf0aabdf0d463d718a29b366d77acdb0e3ffdfd45400d274fa01c8279a8b17e",
+    "tailwind-description-measurement.json": "1ffb28d3b6fa69013e628824a88c4ec37b3c898e542ace9636e272db6ba679d7",
+    "ten.json": "42ef14a5f7ff319a89f583c2ff8f5f5307ad7650a0c2208475ade43d014aa400",
+    "visual.json": "dcce3abbd3044bb578084de95640b1d41a232c954c41a24bea6f927e088c2e72"
+  },
+  "parent_revision": "8fea2d53399ed88c5e37b41c3181314d5b1944fc",
+  "pinned_suite_counts": {
+    "css": [
+      3018,
+      40514
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js_language": [
+      10373,
+      53832
+    ]
+  },
+  "product": {
+    "bootstrap_native_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+    "changed_retained_outputs": 0,
+    "original_first_frames": 1,
+    "original_total": 10,
+    "renderer_sha256": "89475f2277b06487bf60be95d98d89ddc3194776e1bd4d4b2124621b5a02dcc5",
+    "retained_outputs": 2067
+  },
+  "profiles": {
+    "box_sizing_differential": 909,
+    "html_linefeed_authored_exact": 300,
+    "html_linefeed_old_disagreements": 50,
+    "owned_cancel_frames": 5,
+    "owned_cancel_requests": 8,
+    "source_scope_frame_differential": 102,
+    "tailwind_description_diagnostic_only": true
+  },
+  "verified_build_projection_tree": "43a007f8b3dd0b96b05026f0280b349b19f145ca"
+}

@@ -455,11 +455,29 @@ pub fn applyPinnedStockSingles(font: []const u8, enabled: []const [4]u8, input: 
     @memcpy(output, changed[0..input.len]);
 }
 
+/// An isolated common-script glyph can use either default language.
+/// Compare the actual GSUB feature list and validate both positioning
+/// lanes; no pair adjustment can apply to a singleton.
+pub fn verifyPinnedStockNeutralSingleton(font: []const u8, glyph: u16) Error!void {
+    const layout = try table(font, "GSUB");
+    const latin = try defaultLatin(layout);
+    const neutral = try defaultScript(layout, "DFLT");
+    const a = 6 + 2 * try len(latin, 4, 2);
+    const b = 6 + 2 * try len(neutral, 4, 2);
+    if (!eq(latin[0..a], neutral[0..b])) return error.UnsupportedIdentityTable;
+    try verifyPinnedStockReference(font, &.{glyph});
+    try verifyLayout(try table(font, "GPOS"), &.{glyph}, true, true, false, true, "DFLT");
+}
+
 fn defaultLatin(layout_table: []const u8) Error![]const u8 {
+    return defaultScript(layout_table, "latn");
+}
+
+fn defaultScript(layout_table: []const u8, wanted: []const u8) Error![]const u8 {
     const scripts = try off(layout_table, 4);
     for (0..try len(scripts, 0, 6)) |j| {
         const at = 2 + j * 6;
-        if (eq(try tag(scripts, at), "latn")) {
+        if (eq(try tag(scripts, at), wanted)) {
             const script = try off(scripts, at + 4);
             const lang = try off(script, 0);
             if (try u(lang, 0) != 0 or try u(lang, 2) != 0xffff) return error.UnsupportedIdentityTable;

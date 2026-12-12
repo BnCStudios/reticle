@@ -22,6 +22,7 @@ pub const Routes = struct {
     count: usize = 0,
     parent: ?ParentEdge = null,
     classic: ?inline_doc.Classic = null,
+    click_events: bool = false,
 
     pub fn classicScript(self: *Routes, fields: []const []const u8) !void {
         if (self.classic != null or fields.len != 3) return error.InvalidOwnedScriptRoute;
@@ -109,15 +110,25 @@ const Owner = struct {
         allocator.destroy(self);
     }
 
-    fn dispatch(ptr: *anyopaque) ![]const u8 {
+    fn dispatch(ptr: *anyopaque) !journey.OwnedActivation {
         const self: *Owner = @ptrCast(@alignCast(ptr));
         // On failure a displayed revision remains intact, but a consumed
         // realm cannot be dispatched again using stale published geometry.
         if (self.tried) return error.InvalidInlineState;
         self.tried = true;
         const old = try self.document.revision();
+        // Copy projected strings before script mutates their storage.
+        const text = try self.document.copyText(old.text);
+        const href = try self.document.copyText(old.href);
         const new = try self.document.click(old.generation, old.anchor_tag);
-        return new.href;
+        if (new.canceled) {
+            // A retained frame may only represent an unchanged visible DOM.
+            // A canceled turn that needs repaint is not published by this profile.
+            if (!equal(text.slice(), new.text) or !equal(href.slice(), new.href)) return error.UnpublishedCanceledMutation;
+            self.tried = false;
+            return .canceled;
+        }
+        return .{ .navigate = new.href };
     }
 };
 
@@ -151,6 +162,7 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
             .document = entry.document_sha,
             .stylesheet_path = entry.css,
             .stylesheet = entry.css_sha,
+            .click_events = routes.click_events,
             .external = if (routes.classic) |pin| .{ .pin = pin, .ctx = &loader, .load = ScriptLoader.load } else null,
         }, .{ .port = port, .path = path, .document = response.body, .stylesheet_path = entry.css, .stylesheet = css }) catch |err| {
             a.destroy(value);

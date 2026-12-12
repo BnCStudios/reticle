@@ -1,5 +1,6 @@
 const std = @import("std");
 const owned_dom = @import("owned_dom.zig");
+const owned_event = @import("owned_click_event.zig");
 pub const OwnedDomRealm = owned_dom.Realm(OwnedEngine);
 pub const OwnedDomProperties = owned_dom.Properties;
 pub const OwnedClickRoute = owned_dom.Route;
@@ -206,8 +207,8 @@ pub const ParserDom = struct {
     append_to_document: *const fn (*anyopaque, u16) anyerror!void,
 };
 
-const ParserDomMethod = enum { getElementById, getElementsByTagName, querySelector, appendChild, getAttribute, setAttribute, remove, item, addEventListener };
-const ParserDomObject = union(enum) { document, element: u16, named_collection: String };
+const ParserDomMethod = enum { getElementById, getElementsByTagName, querySelector, appendChild, getAttribute, setAttribute, remove, item, addEventListener, preventDefault };
+const ParserDomObject = union(enum) { document, element: u16, named_collection: String, click_event: u32 };
 
 /// Host callbacks must stage their own effects. State only commits its own bindings.
 pub const Host = struct {
@@ -588,11 +589,36 @@ const OwnedEngine = struct {
         _ = try State.executeScript(&self.state, &self.declarations, &self.parser, source, .{ .ctx = dom.ctx, .parser_dom = dom }, default_steps, &phase, .{ .properties = properties, .listeners = listeners });
     }
 
-    pub fn invoke(self: *OwnedEngine, ref: CallableRef, target: owned_dom.Target) Error!void {
+    pub fn beginClick(self: *OwnedEngine, target: owned_dom.Target) Error!void {
+        if (!self.parser.owned_dom_bindings.?.properties.click_events) return;
+        const serial = std.math.add(u32, self.parser.owned_click_serial, 1) catch return error.HostRejected;
+        self.parser.owned_click_serial = serial;
+        self.parser.owned_click = .{ .serial = serial, .target = target, .current = target };
+    }
+
+    pub fn endClick(self: *OwnedEngine) void {
+        self.parser.owned_click = null;
+    }
+
+    pub fn clickCanceled(self: *OwnedEngine) bool {
+        return if (self.parser.owned_click) |turn| turn.canceled else false;
+    }
+
+    pub fn invoke(self: *OwnedEngine, ref: CallableRef, target: owned_dom.Target, phase: owned_event.Phase) Error!void {
         const receiver = try self.parser.domObject(switch (target) {
             .element => |id| .{ .element = id },
             .document => .document,
         });
+        if (self.parser.owned_click) |*turn| {
+            turn.current = target;
+            turn.phase = phase;
+            const fnc = (try self.parser.getClosure(ref)).function;
+            if (fnc.param_count == 1) {
+                const arg = try self.parser.domObject(.{ .click_event = turn.serial });
+                _ = try self.parser.callFunction(ref, &.{arg}, receiver);
+                return;
+            }
+        }
         _ = try self.parser.callFunction(ref, &.{}, receiver);
     }
 };
@@ -1212,6 +1238,8 @@ const Parser = struct {
     validating: bool = false,
     parser_dom_syntax: bool = false,
     owned_dom_bindings: ?OwnedBindings = null,
+    owned_click_serial: u32 = 0,
+    owned_click: ?owned_event.Turn = null,
     dom_objects: [heap.max_objects]?ParserDomObject = @splat(null),
     scope: usize = 0,
     budget: usize = 0,
@@ -3201,6 +3229,7 @@ const Parser = struct {
             const candidate = prior orelse continue;
             const same = switch (object) {
                 .document => candidate == .document,
+                .click_event => |serial| candidate == .click_event and candidate.click_event == serial,
                 .element => |id| candidate == .element and candidate.element == id,
                 .named_collection => |name| candidate == .named_collection and std.mem.eql(u8, candidate.named_collection.slice(), name.slice()),
             };
@@ -3220,12 +3249,29 @@ const Parser = struct {
         return self.dom_objects[ref.slot];
     }
 
+    fn ownedEventMember(self: *Parser, serial: u32, name: []const u8) Error!Value {
+        const turn = self.owned_click orelse return error.HostRejected;
+        if (!turn.owns(serial)) return error.HostRejected;
+        if (std.mem.eql(u8, name, "preventDefault"))
+            return .{ .callable = CallableRef.method(ParserDomMethod, .preventDefault, CallableRef.parser_dom_native_base) };
+        if (std.mem.eql(u8, name, "defaultPrevented")) return .{ .boolean = turn.canceled };
+        if (std.mem.eql(u8, name, "cancelable") or std.mem.eql(u8, name, "bubbles")) return .{ .boolean = true };
+        if (std.mem.eql(u8, name, "eventPhase")) return .{ .number = @floatFromInt(@backingInt(turn.phase)) };
+        if (std.mem.eql(u8, name, "type")) return .{ .string = try String.init("click") };
+        const target = if (std.mem.eql(u8, name, "target")) turn.target else if (std.mem.eql(u8, name, "currentTarget")) turn.current else return error.HostRejected;
+        return self.domObject(switch (target) {
+            .element => |id| .{ .element = id },
+            .document => .document,
+        });
+    }
+
     fn domMember(self: *Parser, owner: ParserDomObject, key: heap.Key) Error!Value {
         const dom = (self.host orelse return error.HostRejected).parser_dom orelse return error.HostRejected;
         if (key == .index and owner == .named_collection)
             return self.domElement(dom.by_tag(dom.ctx, owner.named_collection.slice(), key.index), .undefined);
         if (key != .name) return error.HostRejected;
         const name = key.name.slice();
+        if (owner == .click_event) return self.ownedEventMember(owner.click_event, name);
         if (owner == .document and std.mem.eql(u8, name, "documentElement"))
             return self.domElement(dom.root(dom.ctx), .null);
         if (owner == .named_collection and std.mem.eql(u8, name, "length"))
@@ -3245,6 +3291,7 @@ const Parser = struct {
             .getAttribute, .setAttribute, .remove => owner == .element,
             .addEventListener => (owner == .element or owner == .document) and self.owned_dom_bindings != null,
             .item => owner == .named_collection,
+            .preventDefault => false,
         };
         if (!allowed) return error.HostRejected;
         return .{ .callable = CallableRef.method(ParserDomMethod, method, CallableRef.parser_dom_native_base) };
@@ -3267,7 +3314,7 @@ const Parser = struct {
         if (receiver != .object) return self.raiseNative(.TypeError);
         const owner = self.domBrand(receiver.object) orelse return self.raiseNative(.TypeError);
         const required: usize = switch (method) {
-            .remove => 0,
+            .remove, .preventDefault => 0,
             .setAttribute, .addEventListener => 2,
             else => 1,
         };
@@ -3297,15 +3344,22 @@ const Parser = struct {
                 dom.append_to_document(dom.ctx, child.element) catch return error.HostRejected;
                 return args[0];
             },
+            .preventDefault => {
+                if (owner != .click_event or args.len != 0) return error.HostRejected;
+                const turn = if (self.owned_click) |*current| current else return error.HostRejected;
+                if (!turn.owns(owner.click_event)) return error.HostRejected;
+                turn.canceled = true;
+                return .undefined;
+            },
             .addEventListener => {
                 const bindings = self.owned_dom_bindings orelse return error.HostRejected;
-                if (owner == .named_collection or args.len > 3 or args[0] != .string or
+                if ((owner != .element and owner != .document) or args.len > 3 or args[0] != .string or
                     !std.mem.eql(u8, args[0].string.slice(), "click") or args[1] != .callable) return error.HostRejected;
                 const ref = args[1].callable;
                 if (ref.epoch == 0 or ref.index >= self.callable_count) return error.HostRejected;
                 const func = (try self.getClosure(ref)).function;
-                // Only arrows that cannot observe the omitted Event argument.
-                if (!func.arrow or func.param_count != 0 or func.references_arguments) return error.HostRejected;
+                const max_params: usize = if (bindings.properties.click_events) 1 else 0;
+                if (!func.arrow or func.param_count > max_params or func.references_arguments) return error.HostRejected;
                 const capture = if (args.len == 2) false else switch (args[2]) {
                     .boolean => |value| value,
                     else => return error.HostRejected,
@@ -3313,7 +3367,7 @@ const Parser = struct {
                 try bindings.listeners.add(switch (owner) {
                     .element => |id| .{ .element = id },
                     .document => .document,
-                    .named_collection => unreachable,
+                    .named_collection, .click_event => unreachable,
                 }, ref, capture);
                 return .undefined;
             },

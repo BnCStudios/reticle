@@ -36,6 +36,7 @@ pub const Authority = struct {
     stylesheet_path: []const u8,
     stylesheet: Digest,
     external: ?Resource = null,
+    click_events: bool = false,
 };
 pub const Responses = struct {
     port: u16,
@@ -62,6 +63,7 @@ pub const Revision = struct {
     text: []const u8,
     href: []const u8,
     generation: u32,
+    canceled: bool = false,
 };
 
 pub const Document = struct {
@@ -183,9 +185,13 @@ pub const Document = struct {
             .set_attribute = setAttribute,
             .remove = refuse,
             .append_to_document = refuse,
-        }, .{ .text = read, .set_text = setText, .set_href = setHref });
+        }, .{ .text = read, .set_text = setText, .set_href = setHref, .click_events = pins.click_events });
         self.ready = true;
         return self;
+    }
+
+    pub fn copyText(_: *Document, value: []const u8) !vm.String {
+        return vm.String.init(value);
     }
 
     pub fn deinit(self: *Document) void {
@@ -217,10 +223,12 @@ pub const Document = struct {
         }
         try route.add(.document);
         self.ready = false;
-        _ = try self.realm.dispatchClickRoute(&route);
+        const result = try self.realm.dispatchClickRoute(&route);
         self.generation = next;
         self.ready = true;
-        return self.revision();
+        var after = try self.revision();
+        after.canceled = result.canceled;
+        return after;
     }
 
     fn from(ctx: *anyopaque) *Document {

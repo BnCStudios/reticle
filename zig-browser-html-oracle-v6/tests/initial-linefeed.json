@@ -1,0 +1,9 @@
+{
+  "cases": 300,
+  "native_matches": 300,
+  "baseline_executed": true,
+  "baseline_differences": 50,
+  "new_credits": 0,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "records_sha256": "a8e4ff53b9ddfc026d3213038a0e133fc55c0d72c6a20c8c79dfe59b1eaaee3d"
+}

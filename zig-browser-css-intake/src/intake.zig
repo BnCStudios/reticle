@@ -118,6 +118,9 @@ pub const TextMetricsProvider = struct {
     /// Pinned stock whole single-line Latin/ASCII run with an actual NBSP
     /// glyph, no soft wrap, synthesis, folding or fallback.
     position_single_nbsp: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    /// One scalar slot per UTF-8 character, with a genuine font glyph on
+    /// every admitted typographic apostrophe or an isolated period.
+    position_latin_prose: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     /// Whether sizing may separate the primary strut from a styled prefix.
     punctuation_fallback: bool = false,
 };
@@ -219,8 +222,17 @@ fn proveCappedParagraphLines(a_: std.mem.Allocator, provider: TextMetricsProvide
 }
 
 pub const CaptureFaceSink = viewport_media.CaptureFaceSink;
-pub const CharacterReference = struct { consumed: usize, utf8_len: u4 };
-pub const CharacterReferenceResolver = *const fn ([]const u8, bool, *[8]u8) ?CharacterReference;
+const source_attributes = @import("source_attributes.zig");
+const Attrs = source_attributes.Attrs;
+const Opening = source_attributes.Opening;
+const whitespace = source_attributes.whitespace;
+const AttributeBuffer = source_attributes.AttributeBuffer;
+const opening = source_attributes.opening;
+const parsedAttrs = source_attributes.parsedAttrs;
+const asciiEntity = source_attributes.asciiEntity;
+pub const TreeAttrs = source_attributes.TreeAttrs;
+pub const CharacterReference = source_attributes.CharacterReference;
+pub const CharacterReferenceResolver = source_attributes.CharacterReferenceResolver;
 pub const OfflineImageCapture = @import("offline_image_capture.zig");
 const programmatic_document = @import("programmatic_document_proof.zig");
 pub const ProgrammaticDocumentProof = programmatic_document.Proof;
@@ -819,168 +831,7 @@ pub const Frame = struct {
     }
 };
 
-const Attrs = struct {
-    id: ?[]const u8 = null,
-    classes: ?[]const u8 = null,
-    style: ?[]const u8 = null,
-    media: ?[]const u8 = null,
-    kind: ?[]const u8 = null,
-    rel: ?[]const u8 = null,
-    href: ?[]const u8 = null,
-    duplicate_href: bool = false,
-    duplicate_heading_metadata: bool = false,
-    title: ?[]const u8 = null,
-    integrity: ?[]const u8 = null,
-    crossorigin: ?[]const u8 = null,
-    referrerpolicy: ?[]const u8 = null,
-    hidden: bool = false,
-    disabled: bool = false,
-};
-const Opening = struct { attrs: Attrs, after: usize };
-
-fn whitespace(c: u8) bool {
-    return switch (c) {
-        ' ', '\n', '\r', '\x0c', '\t' => true,
-        else => false,
-    };
-}
-
 const isAny = @import("intake_tokens.zig").isAny;
-
-const AttributeBuffer = struct {
-    storage: []cascade.Attribute,
-    used: usize = 0,
-    decoded: []u8,
-    decoded_used: usize = 0,
-    html_character_reference: ?CharacterReferenceResolver = null,
-    authenticated_class_reference: ?CharacterReferenceResolver = null,
-    stock_unquoted_anchor_href: bool = false,
-    raw_name_inventory: bool = false,
-
-    fn append(self: *AttributeBuffer, start: usize, key: []const u8, value: []const u8) !void {
-        for (self.storage[start..self.used]) |attribute| {
-            if (dom.eq(attribute.name, key)) return;
-        }
-        if (self.used == self.storage.len) return error.AttributeLimit;
-        self.storage[self.used] = .{ .name = key, .value = value };
-        self.used += 1;
-    }
-
-    fn decode(self: *AttributeBuffer, raw: []const u8, class_value: bool) ![]const u8 {
-        if (self.html_character_reference orelse (if (class_value) self.authenticated_class_reference else null)) |resolve| {
-            if (std.mem.indexOfAny(u8, raw, "&\r") == null) return raw;
-            const start = self.decoded_used;
-            var i: usize = 0;
-            while (i < raw.len) {
-                if (raw[i] == '&') {
-                    var utf8: [8]u8 = undefined;
-                    if (resolve(raw[i..], true, &utf8)) |ref| {
-                        try self.appendDecoded(utf8[0..ref.utf8_len]);
-                        i += ref.consumed;
-                        continue;
-                    }
-                }
-                if (raw[i] == '\r') {
-                    if (i + 1 < raw.len and raw[i + 1] == '\n') i += 1;
-                    try self.appendDecoded("\n");
-                } else try self.appendDecoded(raw[i..][0..1]);
-                i += 1;
-            }
-            return self.decoded[start..self.decoded_used];
-        }
-        if (std.mem.indexOfScalar(u8, raw, '&') == null) return raw;
-        const start = self.decoded_used;
-        var i: usize = 0;
-        while (i < raw.len) {
-            if (self.decoded_used == self.decoded.len) return error.AttributeLimit;
-            if (raw[i] == '&') {
-                if (asciiEntity(raw[i..]) catch null) |entity| {
-                    self.decoded[self.decoded_used] = entity.byte;
-                    self.decoded_used += 1;
-                    i += entity.consumed;
-                    continue;
-                }
-            }
-            self.decoded[self.decoded_used] = raw[i];
-            self.decoded_used += 1;
-            i += 1;
-        }
-        return self.decoded[start..self.decoded_used];
-    }
-
-    fn appendDecoded(self: *AttributeBuffer, bytes: []const u8) !void {
-        if (bytes.len > self.decoded.len - self.decoded_used) return error.AttributeLimit;
-        @memcpy(self.decoded[self.decoded_used..][0..bytes.len], bytes);
-        self.decoded_used += bytes.len;
-    }
-};
-
-fn opening(source: []const u8, name: []const u8, sink: ?*AttributeBuffer) !Opening {
-    // DOM element name slices borrow directly from the original document.
-    var i = @intFromPtr(name.ptr) - @intFromPtr(source.ptr) + name.len;
-    var attrs: Attrs = .{};
-    var saw_target = false;
-    const attr_start = if (sink) |buffer| buffer.used else 0;
-    while (i < source.len) {
-        if (whitespace(source[i]) or (source[i] == '/' and i + 1 < source.len and source[i + 1] == '>')) {
-            i += 1;
-            continue;
-        }
-        if (source[i] == '>') return .{ .attrs = attrs, .after = i + 1 };
-        const start = i;
-        while (i < source.len and !whitespace(source[i]) and std.mem.indexOfScalar(u8, "='\"<>/", source[i]) == null) : (i += 1) {}
-        if (i == start) return error.UnsupportedAttributeSyntax;
-        const key = source[start..i];
-        while (i < source.len and whitespace(source[i])) : (i += 1) {}
-        var value: []const u8 = "";
-        if (i < source.len and source[i] == '=') {
-            i += 1;
-            while (i < source.len and whitespace(source[i])) : (i += 1) {}
-            if (i == source.len or source[i] == '>') return error.UnsupportedAttributeSyntax;
-            const quote = source[i];
-            if (quote == '"' or quote == '\'') {
-                i += 1;
-                const end = std.mem.indexOfScalarPos(u8, source, i, quote) orelse return error.UnsupportedAttributeSyntax;
-                value = source[i..end];
-                i = end + 1;
-                if (i < source.len and !whitespace(source[i]) and source[i] != '>' and source[i] != '/') return error.UnsupportedAttributeSyntax;
-            } else {
-                const begin = i;
-                const allow_url_equals = if (sink) |buffer| buffer.stock_unquoted_anchor_href and dom.eq(name, "a") and dom.eq(key, "href") else false;
-                while (i < source.len and !whitespace(source[i]) and source[i] != '>') : (i += 1) {
-                    // HTML records a parse error for '=' here but keeps it
-                    // as part of the unquoted attribute value. Preserve it
-                    // only for passive anchor URLs in the bounded capture.
-                    if (source[i] == '=' and allow_url_equals) continue;
-                    if (std.mem.indexOfScalar(u8, "='\"`<", source[i]) != null) return error.UnsupportedAttributeSyntax;
-                }
-                value = source[begin..i];
-            }
-        }
-        if (sink) |buffer| {
-            if (!buffer.raw_name_inventory) value = try buffer.decode(value, dom.eq(key, "class"));
-            try buffer.append(attr_start, key, value);
-        }
-        if (dom.eq(key, "hidden")) attrs.hidden = true;
-        if (dom.eq(key, "disabled")) attrs.disabled = true;
-        if (dom.eq(key, "href") and attrs.href != null) attrs.duplicate_href = true;
-        if (dom.eq(key, "rel") and attrs.rel != null) attrs.duplicate_heading_metadata = true;
-        if (dom.eq(key, "target")) {
-            attrs.duplicate_heading_metadata = attrs.duplicate_heading_metadata or saw_target;
-            saw_target = true;
-        }
-        const slots = .{
-            .{ "id", &attrs.id },                   .{ "class", &attrs.classes },                 .{ "style", &attrs.style },
-            .{ "media", &attrs.media },             .{ "type", &attrs.kind },                     .{ "rel", &attrs.rel },
-            .{ "href", &attrs.href },               .{ "title", &attrs.title },                   .{ "integrity", &attrs.integrity },
-            .{ "crossorigin", &attrs.crossorigin }, .{ "referrerpolicy", &attrs.referrerpolicy },
-        };
-        inline for (slots) |slot| {
-            if (dom.eq(key, slot[0]) and slot[1].* == null) slot[1].* = value;
-        }
-    }
-    return error.UnsupportedAttributeSyntax;
-}
 
 fn historyFreeHref(href: ?[]const u8) bool {
     const raw = href orelse return true;
@@ -1035,45 +886,6 @@ const NodeInfo = struct {
     element: ?cascade.Element = null,
     first_legend: ?usize = null,
 };
-
-/// Read-only attributes from the same tree revision as the nodes. These are
-/// already decoded by HTML parsing and must not be interpreted as source.
-pub const TreeAttrs = struct {
-    attributes: []const cascade.Attribute = &.{},
-    hidden_override: ?bool = null,
-};
-
-fn parsedAttrs(item: TreeAttrs, buffer: *AttributeBuffer) !Attrs {
-    const start = buffer.used;
-    var out: Attrs = .{};
-    var saw_target = false;
-    for (item.attributes) |attr| {
-        if (item.hidden_override == false and dom.eq(attr.name, "hidden")) continue;
-        try buffer.append(start, attr.name, attr.value);
-        if (dom.eq(attr.name, "hidden")) out.hidden = true;
-        if (dom.eq(attr.name, "disabled")) out.disabled = true;
-        if (dom.eq(attr.name, "href") and out.href != null) out.duplicate_href = true;
-        if (dom.eq(attr.name, "rel") and out.rel != null) out.duplicate_heading_metadata = true;
-        if (dom.eq(attr.name, "target")) {
-            out.duplicate_heading_metadata = out.duplicate_heading_metadata or saw_target;
-            saw_target = true;
-        }
-        const fields = .{
-            .{ "id", &out.id },                   .{ "class", &out.classes },                 .{ "style", &out.style },
-            .{ "media", &out.media },             .{ "type", &out.kind },                     .{ "rel", &out.rel },
-            .{ "href", &out.href },               .{ "title", &out.title },                   .{ "integrity", &out.integrity },
-            .{ "crossorigin", &out.crossorigin }, .{ "referrerpolicy", &out.referrerpolicy },
-        };
-        inline for (fields) |slot| if (dom.eq(attr.name, slot[0]) and slot[1].* == null) {
-            slot[1].* = attr.value;
-        };
-    }
-    if (item.hidden_override == true) {
-        out.hidden = true;
-        try buffer.append(start, "hidden", "");
-    }
-    return out;
-}
 
 // Walk only the already-built immutable HTML tree; a foreignObject
 // boundary exits the SVG namespace and must not receive the path exception.
@@ -2243,14 +2055,7 @@ fn bandBackgroundSize(raw: []const u8) ![2]f64 {
     return .{ width / 100, height };
 }
 
-fn isDescendant(doc: dom.Document, index: usize, ancestor: usize) bool {
-    var parent = doc.nodes[index].parent;
-    while (parent) |p| : (parent = doc.nodes[p].parent) {
-        if (p == ancestor) return true;
-        if (p < ancestor) return false;
-    }
-    return false;
-}
+const isDescendant = document_scope.isDescendant;
 
 fn resolveBorderEdges(borders: cascade.Borders, current: cascade.Color) BorderEdges {
     var result: BorderEdges = .{};
@@ -2492,38 +2297,32 @@ fn mapFlexItem(style: cascade.Style) !?layout.FlexSizing {
     };
 }
 
+const sizing_adapter = @import("box_sizing_adapter.zig");
+
+// Keep the sizing boundary local to this adapter; these aliases preserve
+// the existing geometry call sites and frame-policy scopes.
+const authoredMarginMayMove = sizing_adapter.authoredMarginMayMove;
+const fixedHeight = sizing_adapter.fixedHeight;
+const fractionalWidth = sizing_adapter.fractionalWidth;
+const heightBound = sizing_adapter.heightBound;
+const marginIsAuto = sizing_adapter.marginIsAuto;
+const marginIsNegative = sizing_adapter.marginIsNegative;
+const marginPercent = sizing_adapter.marginPercent;
+const measureDefiniteContainerBlock = sizing_adapter.measureDefiniteContainerBlock;
+const nonPercentMargin = sizing_adapter.nonPercentMargin;
+const paddingFor = sizing_adapter.paddingFor;
+const paddingPixels = sizing_adapter.paddingPixels;
+const percentHeight = sizing_adapter.percentHeight;
+const percentagePaddingFor = sizing_adapter.percentagePaddingFor;
+const preferredAspectRatio = sizing_adapter.preferredAspectRatio;
+const projectBlockHeight = sizing_adapter.projectBlockHeight;
+const requiresHeightFlow = sizing_adapter.requiresHeightFlow;
+const resolveMargin = sizing_adapter.resolveMargin;
+const stretchFor = sizing_adapter.stretchFor;
+const widthBound = sizing_adapter.widthBound;
+
 fn hasVerticalMargin(style: cascade.Style) bool {
     return authoredMarginMayMove(style.margin_top) or authoredMarginMayMove(style.margin_bottom);
-}
-
-fn authoredMarginMayMove(value: ?cascade.MarginLength) bool {
-    const length = value orelse return false;
-    return length != .auto and !cascade.MarginLength.isZero(length);
-}
-
-fn marginIsAuto(value: ?cascade.MarginLength) bool {
-    return if (value) |length| length == .auto else false;
-}
-
-fn marginIsNegative(value: ?cascade.MarginLength) bool {
-    return switch (value orelse return false) {
-        .px, .px64, .percent => |n| n < 0,
-        .auto, .cqw => false,
-    };
-}
-
-fn marginPercent(value: ?cascade.MarginLength) i32 {
-    return switch (value orelse return 0) {
-        .percent => |percent| percent,
-        else => 0,
-    };
-}
-
-fn nonPercentMargin(value: ?cascade.MarginLength) i32 {
-    return switch (value orelse return 0) {
-        .px => |px| px,
-        else => 0,
-    };
 }
 
 fn complexMargin(style: cascade.Style) bool {
@@ -2551,24 +2350,6 @@ fn onlyFlexBlockAuto(style: cascade.Style) bool {
         if (maybe) |value| if (value != .px and value != .auto) return false;
     }
     return true;
-}
-
-fn resolveMargin(value: ?cascade.MarginLength, fallback: i32, containing_width: ?u32) !i32 {
-    return switch (value orelse return fallback) {
-        .auto => 0,
-        .px => |px| px,
-        .px64 => error.UnsupportedFractionalMargin,
-        .cqw => error.UnprovenContainerFrame,
-        .percent => |percent| blk: {
-            if (percent == 0) break :blk 0;
-            const width = containing_width orelse return error.UnsupportedMarginContainingBlock;
-            const scaled = @as(i64, percent) * width;
-            if (@mod(scaled, 100) != 0) return error.UnsupportedFractionalMargin;
-            const used = @divExact(scaled, 100);
-            if (@abs(used) > layout.max_viewport_axis) return error.UnsupportedMarginValue;
-            break :blk @intCast(used);
-        },
-    };
 }
 
 fn ordinaryFixedPaintOwner(doc: dom.Document, source: ?u16, owner: *const Plan, allow_unshifted_relative: bool) bool {
@@ -2825,13 +2606,6 @@ fn hasTranslation(style: cascade.Style) bool {
     return (if (style.transform) |t| t.enabled else false) or (if (style.translate) |t| t.enabled else false);
 }
 
-fn preferredAspectRatio(style: cascade.Style) ?layout.AspectRatio {
-    return switch (style.aspect_ratio orelse .auto) {
-        .auto => null,
-        .ratio => |ratio| .{ .wide = ratio.wide, .tall = ratio.tall, .content_basis = ratio.content_basis },
-    };
-}
-
 fn mapColumns(style: cascade.Style, font_px: f64) !layout.multicol.Columns {
     const gap = switch (style.column_gap orelse .normal) {
         .px => |px| px,
@@ -2936,25 +2710,6 @@ fn hasBoxStyle(style: cascade.Style) bool {
         (style.borders == null and (style.border_color != null or style.border_width != null));
 }
 
-fn stretchFor(style: cascade.Style) layout.StretchSizing {
-    return .{
-        .width = style.width != null and style.width.? == .stretch,
-        .min_width = style.min_width != null and style.min_width.? == .stretch,
-        .max_width = style.max_width != null and style.max_width.? == .stretch,
-        .height = style.height != null and style.height.? == .stretch,
-        .min_height = style.min_height != null and style.min_height.? == .stretch,
-        .max_height = style.max_height != null and style.max_height.? == .stretch,
-    };
-}
-
-fn heightBound(height: ?cascade.Height) ?layout.Width {
-    return switch (height orelse return null) {
-        .px => |n| .{ .px = n },
-        .percent => |n| .{ .percent = n },
-        .auto, .none, .fractional_px, .stretch, .container_length => null,
-    };
-}
-
 /// Retain the continuous preferred height through cascade. A whole-pixel
 /// used-size trajectory is exact when an absolute bound dominates it.
 /// This is lexically earlier than pixel layout but semantically a used-box
@@ -2966,123 +2721,12 @@ fn positionForHeightProjection(style: cascade.Style) bool {
         (style.float orelse .none) != .none or (style.clear orelse .none) != .none or hasTranslation(style);
 }
 
-fn projectBlockHeight(tentative: f64, min_height: ?cascade.Height, max_height: ?cascade.Height) !u32 {
-    const minimum: u32 = if (min_height) |min| switch (min) {
-        .px => |px| px,
-        .auto => 0,
-        else => return error.UnsupportedFractionalGeometry,
-    } else 0;
-    const maximum: ?u32 = if (max_height) |max| switch (max) {
-        .px => |px| px,
-        .none => null,
-        else => return error.UnsupportedFractionalGeometry,
-    } else null;
-    if (maximum) |high| {
-        if (tentative >= @as(f64, @floatFromInt(high))) return @max(minimum, high);
-    }
-    if (tentative <= @as(f64, @floatFromInt(minimum))) return minimum;
-    return error.UnsupportedFractionalGeometry;
-}
-
 fn sizeContainer(style: cascade.Style) bool {
     return style.container_type == .size or style.container_type == .inline_size;
 }
 
 fn unresolvedContainerHeight(style: cascade.Style) bool {
     return style.height != null and style.height.? == .container_length;
-}
-
-/// Same definite box and absolute bounds used by ordinary block layout.
-/// The inline witness has already excluded percent padding and dependent
-/// horizontal inputs. Never use available height or children as the basis.
-fn measureDefiniteContainerBlock(block: layout.Block) !stages.BlockMeasurement {
-    const preferred = block.content_height orelse return error.UnprovenContainerFrame;
-    if (block.percent_padding.any() or block.relative_height != null or
-        (block.min_height != null and block.min_height.? != .px) or
-        (block.max_height != null and block.max_height.? != .px))
-        return error.UnprovenContainerFrame;
-    const border = block.border_edges orelse layout.Insets{
-        .top = block.border_width,
-        .right = block.border_width,
-        .bottom = block.border_width,
-        .left = block.border_width,
-    };
-    const padding = block.padding orelse layout.Insets{};
-    const inset = padding.top + padding.bottom + border.top + border.bottom;
-    const bounds = try layout.HeightBounds.resolve(block.min_height, block.max_height, null, block.box_sizing, inset);
-    const content = bounds.definite(try layout.resolveHeightBound(.{ .px = preferred }, null, block.box_sizing, inset)).?;
-    return .{ .content_px = content, .border_box_px = content + inset };
-}
-
-fn fixedHeight(height: ?cascade.Height) ?u32 {
-    return switch (height orelse return null) {
-        .px => |n| n,
-        else => null,
-    };
-}
-
-fn percentHeight(height: ?cascade.Height) ?u32 {
-    return switch (height orelse return null) {
-        .percent => |n| n,
-        else => null,
-    };
-}
-
-fn requiresHeightFlow(style: cascade.Style) bool {
-    return stretchFor(style).blockAxis() or percentHeight(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null;
-}
-
-fn fractionalWidth(w: ?cascade.Width) ?layout.FractionalWidth {
-    return if (w) |value| switch (value) {
-        .fractional_px => |d| .{ .significand = d.significand, .scale = d.scale, .unit = .px },
-        .fractional_percent => |d| .{ .significand = d.significand, .scale = d.scale, .unit = .percent },
-        else => null,
-    } else null;
-}
-
-fn widthBound(width: ?cascade.Width) !?layout.Width {
-    return switch (width orelse return null) {
-        .px => |n| .{ .px = n },
-        .percent => |n| .{ .percent = n },
-        .min_content, .max_content, .fit_content => error.UnsupportedIntrinsicInlineSize,
-        .fractional_px, .fractional_percent => error.UnsupportedFractionalWidthScope,
-        .stretch => null,
-    };
-}
-
-fn paddingPixels(length: ?cascade.PaddingLength) ?u32 {
-    return switch (length orelse return null) {
-        .px => |value| value,
-        .percent => null,
-    };
-}
-
-fn paddingPercent(length: ?cascade.PaddingLength) ?f64 {
-    return switch (length orelse return null) {
-        .percent => |value| value,
-        .px => null,
-    };
-}
-
-fn percentagePaddingFor(style: cascade.Style) layout.PercentPadding {
-    return .{
-        .top = paddingPercent(style.padding_top),
-        .right = paddingPercent(style.padding_right),
-        .bottom = paddingPercent(style.padding_bottom),
-        .left = paddingPercent(style.padding_left),
-    };
-}
-
-fn paddingFor(style: cascade.Style, default_padding: u32) ?layout.Insets {
-    if (style.padding_top == null and style.padding_right == null and style.padding_bottom == null and style.padding_left == null) return null;
-    // The compositor default is per side. A longhand only replaces its
-    // own side; an authored zero must still override the default.
-    return .{
-        .top = paddingPixels(style.padding_top) orelse default_padding,
-        .right = paddingPixels(style.padding_right) orelse default_padding,
-        .bottom = paddingPixels(style.padding_bottom) orelse default_padding,
-        .left = paddingPixels(style.padding_left) orelse default_padding,
-    };
 }
 
 fn emitByte(bytes: []u8, span: *Span, ch: u8) !void {
@@ -3198,28 +2842,6 @@ fn mapVisualText(bytes: []u8, transform: cascade.TextTransform, turkic: bool, pr
         .uppercase => std.ascii.toUpper(ch.*),
         .lowercase => std.ascii.toLower(ch.*),
     };
-}
-
-fn asciiEntity(source: []const u8) !?struct { byte: u8, consumed: usize } {
-    if (source.len < 2 or !(std.ascii.isAlphabetic(source[1]) or source[1] == '#')) return null;
-    var end: usize = 2;
-    while (end < source.len and std.ascii.isAlphanumeric(source[end])) : (end += 1) {}
-    if (end == source.len or source[end] != ';') return error.UnsupportedTextEntity;
-    const token = source[1..end];
-    const byte: u8 = if (token[0] == '#') blk: {
-        const hex = token.len > 1 and (token[1] == 'x' or token[1] == 'X');
-        const digits = token[(if (hex) @as(usize, 2) else 1)..];
-        if (digits.len == 0) return error.UnsupportedTextEntity;
-        const value = std.fmt.parseInt(u8, digits, if (hex) 16 else 10) catch return error.UnsupportedTextEntity;
-        if (!whitespace(value) and (value < 0x20 or value >= 0x7f)) return error.UnsupportedTextEntity;
-        break :blk value;
-    } else found: {
-        for ([_]struct { []const u8, u8 }{ .{ "amp", '&' }, .{ "lt", '<' }, .{ "gt", '>' }, .{ "apos", '\'' }, .{ "quot", '"' } }) |entry| {
-            if (std.mem.eql(u8, token, entry[0])) break :found entry[1];
-        }
-        return error.UnsupportedTextEntity;
-    };
-    return .{ .byte = byte, .consumed = end + 1 };
 }
 
 fn styleTag(source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, index: usize, decoded: ?*AttributeBuffer) !Opening {
@@ -3666,127 +3288,13 @@ fn blockDocumentScope(trace: *Certification) error{UncertifiedStylesheet} {
     return blockNamedDocumentScope(trace, "DocumentScopeUnproven");
 }
 
-fn passiveScopeAttributes(source: []const u8, node: dom.Node) bool {
-    var attributes: [32]cascade.Attribute = undefined;
-    var decoded: [512]u8 = undefined;
-    var buffer: AttributeBuffer = .{ .storage = &attributes, .decoded = &decoded };
-    _ = opening(source, node.value, &buffer) catch return false;
-    for (attributes[0..buffer.used]) |attr| {
-        if (isAny(attr.name, &.{ "id", "class" }) or std.ascii.startsWithIgnoreCase(attr.name, "data-")) continue;
-        return false;
-    }
-    return true;
-}
+const document_scope = @import("document_scope.zig");
 
-/// Limited static HTML scope admission. Retain hosts in the live selector
-/// tree, but never hand ordinary template contents to the cascade, resource
-/// loader, layout, or action planner. The strict source tree and its original
-/// byte slices have already been validated. Other insertion modes and
-/// declarative shadow or browsing contexts are not covered by this proof.
 fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, admit_body_fallback: bool, trace: *Certification) !?dom.Document {
-    var needs_projection = false;
-    for (doc.nodes) |node| {
-        if (node.kind == .element and isAny(node.value, &.{ "noscript", "template", "iframe", "object", "embed" })) {
-            needs_projection = true;
-            break;
-        }
-    }
-    if (!needs_projection) return null;
-
-    const remap = try allocator.alloc(?u16, doc.nodes.len);
-    @memset(remap, null);
-    defer allocator.free(remap);
-    var kept: std.ArrayList(dom.Node) = .empty;
-    errdefer kept.deinit(allocator);
-    var ordinary_template: ?usize = null;
-    var empty_head_noscript: ?usize = null;
-    var passive_body_noscript: ?usize = null;
-    for (doc.nodes, 0..) |node, i| {
-        if (ordinary_template) |ancestor| {
-            if (isDescendant(doc, i, ancestor)) {
-                // These bounded fragment nodes cannot create a document,
-                // stylesheet scope, scripting state, or active resource.
-                if (node.kind == .element and !isAny(node.value, &.{
-                    "div",    "span",           "p",   "details", "summary", "details-dialog",
-                    "button", "clipboard-copy", "svg", "path",
-                })) return blockDocumentScope(trace);
-                continue;
-            }
-            ordinary_template = null;
-        }
-        if (empty_head_noscript) |ancestor| {
-            if (isDescendant(doc, i, ancestor)) {
-                if (node.kind != .text or dom.trim(node.value).len != 0) return blockDocumentScope(trace);
-                // Head noscript's allowed whitespace is part of its real DOM,
-                // not template content. Preserve it for selector semantics.
-            } else empty_head_noscript = null;
-        }
-        if (passive_body_noscript) |ancestor| {
-            if (isDescendant(doc, i, ancestor)) {
-                if (node.kind == .element) {
-                    if (isAny(node.value, &.{ "img", "source", "picture", "iframe", "embed", "object", "video", "audio", "link", "script", "style" }))
-                        return blockNamedDocumentScope(trace, "NoscriptFallbackResourceUnproven");
-                    const parent = node.parent orelse return blockNamedDocumentScope(trace, "NoscriptFallbackMarkupUnproven");
-                    const parent_tag = doc.nodes[parent].value;
-                    const permitted_shape = if (isAny(node.value, &.{ "div", "p" }))
-                        isAny(parent_tag, &.{ "noscript", "div" })
-                    else if (isAny(node.value, &.{ "span", "b", "strong" }))
-                        isAny(parent_tag, &.{ "p", "span", "b", "strong" })
-                    else
-                        false;
-                    // A balanced source tree is not sufficient to prove
-                    // HTML tree construction across illegal flow/phrasing
-                    // mixtures, e.g. p>div would close the paragraph.
-                    if (!permitted_shape or !passiveScopeAttributes(source, node))
-                        return blockNamedDocumentScope(trace, "NoscriptFallbackMarkupUnproven");
-                }
-            } else passive_body_noscript = null;
-        }
-        if (node.kind == .element and isAny(node.value, &.{ "iframe", "object", "embed" }))
-            return blockDocumentScope(trace);
-        if (node.kind == .element and isAny(node.value, &.{ "template", "noscript" })) {
-            // No shadowroot*, event, URL, or style attributes on scope hosts.
-            if (!passiveScopeAttributes(source, node)) return blockDocumentScope(trace);
-            const parent = node.parent orelse return blockDocumentScope(trace);
-            const host = doc.nodes[parent];
-            const in_head = dom.eq(host.value, "head");
-            if (dom.eq(node.value, "noscript")) {
-                if (in_head) {
-                    empty_head_noscript = i;
-                } else {
-                    if (!admit_body_fallback) return blockDocumentScope(trace);
-                    passive_body_noscript = i;
-                }
-            } else {
-                ordinary_template = i;
-            }
-            // Keep this separate from table, select, foreign, and legacy
-            // special insertion modes, where parentage can differ.
-            var ancestor: ?u16 = parent;
-            var found_scope = false;
-            while (ancestor) |at| : (ancestor = doc.nodes[at].parent) {
-                const entry = doc.nodes[at];
-                if (isAny(entry.value, &.{ "head", "body" })) {
-                    const html = entry.parent orelse return blockDocumentScope(trace);
-                    if (!dom.eq(doc.nodes[html].value, "html") or doc.nodes[html].parent != null)
-                        return blockDocumentScope(trace);
-                    found_scope = true;
-                    break;
-                }
-                if (!isAny(entry.value, &.{
-                    "div", "main", "header", "footer", "article", "section", "aside", "nav",
-                }) and (std.mem.indexOfScalar(u8, entry.value, '-') == null or std.mem.indexOfScalar(u8, entry.value, ':') != null))
-                    return blockDocumentScope(trace);
-            }
-            if (!found_scope) return blockDocumentScope(trace);
-        }
-        var live = node;
-        live.parent = if (node.parent) |parent| remap[parent] else null;
-        if (node.parent != null and live.parent == null) return blockDocumentScope(trace);
-        remap[i] = @intCast(kept.items.len);
-        try kept.append(allocator, live);
-    }
-    return .{ .nodes = try kept.toOwnedSlice(allocator) };
+    return document_scope.isolate(allocator, source, doc, admit_body_fallback) catch |err| switch (err) {
+        error.DocumentScopeUnproven, error.NoscriptFallbackMarkupUnproven, error.NoscriptFallbackResourceUnproven => blockNamedDocumentScope(trace, @errorName(err)),
+        else => err,
+    };
 }
 
 pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
@@ -16198,13 +15706,7 @@ fn codeRect(slot: step_grid.Rect, r: step_code.Rect) StepRect {
     return .{ slot.x + r.x, slot.y + r.y, r.w, r.h };
 }
 fn stepColumns(optional: ?cascade.Grid.List) bool {
-    const cols = optional orelse return false;
-    if (cols.expandedLen() != 6 or cols.named_len != 0 or cols.subgrid or cols.auto_repeat != null or !cols.trackAt(0).auto_track) return false;
-    for (1..6) |i| {
-        const t = cols.trackAt(i);
-        if (t.unit != .px64 or t.minimum != 0 or t.flex != 1_000_000 or t.auto_track or t.min_content_track or t.minimum_is_auto or t.maximum != null) return false;
-    }
-    return true;
+    return @import("nested_steps_owner.zig").columns(optional);
 }
 fn stepDimension(width: ?cascade.Width, w: u32) bool {
     return if (width) |d| d == .px and d.px == w else false;
@@ -22838,38 +22340,6 @@ test "size hosts resolve the same cqh declarations independently through the com
     try std.testing.expect(receipt.container_frame == null);
     try std.testing.expectEqual(@as(u32, 51), frame.certification.?.container_frame.?.generation);
     try std.testing.expectEqual(@as(u32, 20), frame.boxes[3].geometry.rect.height);
-}
-
-test "size host witness reads post-border and bound-clamped content height" {
-    const border: layout.Insets = .{ .top = 2, .bottom = 3, .left = 7, .right = 11 };
-    var block: layout.Block = .{
-        .id = 1,
-        .text = "",
-        .content_height = 120,
-        .padding = .{ .top = 17, .bottom = 18, .left = 9, .right = 10 },
-        .border_edges = border,
-        .box_sizing = .border_box,
-        .min_height = .{ .px = 110 },
-        .max_height = .{ .px = 100 },
-    };
-    try std.testing.expectEqual(stages.BlockMeasurement{ .content_px = 70, .border_box_px = 110 }, try measureDefiniteContainerBlock(block));
-    block.box_sizing = .content_box;
-    try std.testing.expectEqual(stages.BlockMeasurement{ .content_px = 110, .border_box_px = 150 }, try measureDefiniteContainerBlock(block));
-    block.content_height = null;
-    try std.testing.expectError(error.UnprovenContainerFrame, measureDefiniteContainerBlock(block));
-}
-
-test "passive capture preserves the unquoted anchor query separator without broadening general syntax" {
-    const html = "<a href=https://example.test/path?form=example></a>";
-    var storage: [4]cascade.Attribute = undefined;
-    var decoded: [128]u8 = undefined;
-    var buffer: AttributeBuffer = .{ .storage = &storage, .decoded = &decoded };
-    try std.testing.expectError(error.UnsupportedAttributeSyntax, opening(html, html[1..2], &buffer));
-    buffer.stock_unquoted_anchor_href = true;
-    const parsed = try opening(html, html[1..2], &buffer);
-    try std.testing.expectEqualStrings("https://example.test/path?form=example", parsed.attrs.href.?);
-    const other = "<link href=/theme.css?variant=light>";
-    try std.testing.expectError(error.UnsupportedAttributeSyntax, opening(other, other[1..5], &buffer));
 }
 
 test "fixed author painted single select contributes one chosen label and one flow box" {

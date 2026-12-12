@@ -132,10 +132,12 @@ pub const LinkSet = struct {
     }
 };
 
+pub const OwnedActivation = union(enum) { navigate: []const u8, canceled };
+
 pub const Owner = struct {
     ctx: *anyopaque,
     destroy: *const fn (*anyopaque) void,
-    dispatch: *const fn (*anyopaque) anyerror![]const u8,
+    dispatch: *const fn (*anyopaque) anyerror!OwnedActivation,
 };
 
 pub const Prepared = struct {
@@ -217,7 +219,13 @@ pub const Session = struct {
         const link = entry.page.links.href(id) orelse return error.UnknownNavigationAction;
         if (self.index + 1 >= max_history) return error.HistoryLimit;
         if (self.revision == std.math.maxInt(u64)) return error.RevisionExhausted;
-        const live = if (entry.page.owner) |owner| try owner.dispatch(owner.ctx) else link;
+        const live = if (entry.page.owner) |owner| switch (try owner.dispatch(owner.ctx)) {
+            .navigate => |href| href,
+            .canceled => {
+                self.revision += 1;
+                return self.view().?;
+            },
+        } else link;
         const destination = try entry.path.resolve(live);
         return self.navigate(destination, host, prepare);
     }

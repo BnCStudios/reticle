@@ -269,6 +269,48 @@ pub const StockFaces = struct {
         return total;
     }
 
+    /// Closed English prose run with the real U+2019 glyph between ASCII
+    /// letters. Latin script and feature verification still apply to every
+    /// cluster, exactly as for the previously admitted stock ASCII runs.
+    pub fn positionLatinApostrophe(self: *const StockFaces, id: Id, px: u16, text: []const u21, enabled: []const [4]u8, output: []Slot, replacement: []u16) !u32 {
+        if (self.profile != .tailwind or (id != .inter_regular and id != .inter_bold) or px < 8 or px > 96 or
+            text.len < 3 or text.len > limit or text.len != output.len or text.len != replacement.len)
+            return error.UnsupportedStockFontRun;
+        const font = self.face(id);
+        var glyphs: [limit]u16 = undefined;
+        var quote = false;
+        for (text, 0..) |cp, i| {
+            if (cp == 0x2019) {
+                if (i == 0 or i + 1 == text.len or !asciiLetter(text[i - 1]) or !asciiLetter(text[i + 1]))
+                    return error.UnsupportedStockFontRun;
+                quote = true;
+            } else if (cp < ' ' or cp > '~') return error.UnsupportedStockFontRun;
+            glyphs[i] = font.view.metrics.glyphForCodepoint(cp) orelse return error.UnsupportedStockFontRun;
+        }
+        if (!quote) return error.UnsupportedStockFontRun;
+        const width = try self.positionMapped(id, px, glyphs[0..text.len], enabled, 0, output, replacement);
+        for (text, 0..) |cp, i| if (cp == 0x2019 and replacement[i] == 0) {
+            replacement[i] = glyphs[i];
+        };
+        return width;
+    }
+
+    /// The pinned Inter reference has identical DFLT and latn
+    /// substitutions for this neutral singleton; there is no pair.
+    /// The fixture's isolated terminal period is not an inserted glyph.
+    pub fn positionLatinPeriod(self: *const StockFaces, id: Id, px: u16, enabled: []const [4]u8, output: []Slot, replacement: []u16) !u32 {
+        if (self.profile != .tailwind or (id != .inter_regular and id != .inter_bold) or px < 8 or px > 96 or
+            output.len != 1 or replacement.len != 1 or
+            !std.mem.eql([4]u8, enabled, &.{ "cv02".*, "cv03".*, "cv04".*, "cv11".* })) return error.UnsupportedStockFontRun;
+        const g = self.face(id).view.metrics.glyphForCodepoint('.') orelse return error.UnsupportedStockFontRun;
+        try identity.verifyPinnedStockNeutralSingleton(self.face(id).sfnt, g);
+        return self.positionMapped(id, px, &.{g}, enabled, 0, output, replacement);
+    }
+
+    fn asciiLetter(cp: u21) bool {
+        return cp < 128 and std.ascii.isAlphabetic(@intCast(cp));
+    }
+
     fn positionMapped(self: *const StockFaces, id: Id, px: u16, glyphs: []const u16, enabled: []const [4]u8, spacing: f64, output: []Slot, replacement: ?[]u16) !u32 {
         const font = self.face(id);
         var steps: [limit]advance.Step = undefined;

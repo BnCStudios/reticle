@@ -1,0 +1,24 @@
+{
+  "source": 860,
+  "offer": 19865,
+  "natural_block": 7424,
+  "heading_width": 8467,
+  "line_widths": [
+    17612,
+    17098,
+    17273
+  ],
+  "line_starts": [
+    0,
+    44,
+    86
+  ],
+  "link_x_y_width": [
+    12079,
+    3584,
+    4935
+  ],
+  "real_quote_glyph": 1481,
+  "native_page_frame": false,
+  "next_code_source": 870
+}

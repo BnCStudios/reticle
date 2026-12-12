@@ -6,6 +6,8 @@ const vm = @import("vm.zig");
 const event = @import("owned_event_route.zig");
 pub const Route = event.Route;
 pub const Target = event.Target;
+const Phase = @import("owned_click_event.zig").Phase;
+pub const ClickResult = struct { invoked: usize = 0, canceled: bool = false };
 
 pub const Properties = struct {
     // The ParserDom context owns node identities and staged writes.
@@ -14,6 +16,7 @@ pub const Properties = struct {
     // Must reject non-anchors and unsupported values. This changes the
     // attribute, not the location, and does not authorize any navigation.
     set_href: *const fn (*anyopaque, u16, []const u8) anyerror!void,
+    click_events: bool = false,
 };
 
 pub const Listeners = struct {
@@ -73,34 +76,37 @@ pub fn Realm(comptime Engine: type) type {
         pub fn dispatchClick(self: *Self, target: u16) vm.Error!usize {
             var route: Route = .{};
             route.add(.{ .element = target }) catch unreachable;
-            return self.dispatchClickRoute(&route);
+            return (try self.dispatchClickRoute(&route)).invoked;
         }
 
-        pub fn dispatchClickRoute(self: *Self, route: *const Route) vm.Error!usize {
+        pub fn dispatchClickRoute(self: *Self, route: *const Route) vm.Error!ClickResult {
             if (self.status != .ready or !route.valid()) return error.HostRejected;
             self.status = .busy;
             errdefer self.status = .failed;
-            var invoked: usize = 0;
+            var result: ClickResult = .{};
+            try self.engine.beginClick(route.slice()[0]);
+            defer self.engine.endClick();
             // Clone each invocation's list length separately, as DOM dispatch
             // does before each target/phase. A newly added listener cannot
             // join this invocation but may run in a later phase or target.
             var i = route.count;
             while (i > 0) {
                 i -= 1;
-                invoked += try self.invokePhase(route.slice()[i], true);
+                result.invoked += try self.invokePhase(route.slice()[i], true, if (i == 0) .at_target else .capturing);
             }
-            for (route.slice()) |target| invoked += try self.invokePhase(target, false);
+            for (route.slice(), 0..) |target, j| result.invoked += try self.invokePhase(target, false, if (j == 0) .at_target else .bubbling);
+            result.canceled = self.engine.clickCanceled();
             self.status = .ready;
-            return invoked;
+            return result;
         }
 
-        fn invokePhase(self: *Self, target: Target, capture: bool) vm.Error!usize {
+        fn invokePhase(self: *Self, target: Target, capture: bool, phase: Phase) vm.Error!usize {
             const limit = self.listeners.count;
             var invoked: usize = 0;
             for (0..limit) |i| {
                 const entry = self.listeners.entries[i];
                 if (entry.capture != capture or !std.meta.eql(entry.target, target)) continue;
-                try self.engine.invoke(entry.callback, target);
+                try self.engine.invoke(entry.callback, target, phase);
                 invoked += 1;
             }
             return invoked;

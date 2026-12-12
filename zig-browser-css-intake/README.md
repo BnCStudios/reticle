@@ -26,8 +26,23 @@ builds. Their tests also run through the normal intake audit.
 - `zig build test-style-projection`: `src/fixed_style_projection.zig` owns
   fixed-frame declaration scanning and offset-preserving projection on scratch.
 
+For sizing changes, `zig build test-box-sizing` exercises the computed CSS
+to layout boundary with only `cascade` and `layout`. The adapter preserves
+the difference between unresolved and definite sizes, and measures a
+definite container block on the same box basis ordinary layout uses. It
+does not select a containing box or grant a candidate layout route.
+
+For source-tree work, `zig build test-source-attributes test-document-scope`
+checks distinct source versus recovered attributes and template/noscript
+projection without linking layout. These owners do not authorize resources,
+extend the source parser or publish frame receipts.
+
 `src/intake.zig` still authorizes resources and frame-specific projections,
 walks the document, records the receipt and publishes the completed frame.
+
+For nested grids, `zig build test-nested-grid-ownership` tests the grid roster, matching source parent and
+assigned-width measurement receipts, and that refusal leaves existing
+coordinates untouched. Authored finite fixtures are not whole-site evidence.
 
 Use `build(allocator, source, options: layout.Options, out: *Frame) !void`
 in `src/intake.zig`. Import with module names `dom`, `cascade`, and

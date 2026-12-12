@@ -468,6 +468,19 @@ pub fn build(b: *std.Build) void {
     click_trace.has_side_effects = true;
     b.step("trace-owned-click-phases", "Compare trusted link capture, target and bubble phases against Chromium").dependOn(&b.addInstallFileWithDir(click_report, .prefix, "upstream/owned-click-phases.json").step);
 
+    const cancel_trace = b.addSystemCommand(&.{ python, "-B" });
+    cancel_trace.addFileArg(b.path(integrated_dir ++ "owned_cancel_journey.py"));
+    cancel_trace.addArg("--native");
+    cancel_trace.addFileArg(.{ .cwd_relative = styled_candidate });
+    cancel_trace.addArg("--chromium");
+    cancel_trace.addFileArg(.{ .cwd_relative = browser });
+    cancel_trace.addArg("--font-regular");
+    cancel_trace.addFileArg(.{ .cwd_relative = regular_face });
+    cancel_trace.addArg("--output");
+    const cancel_report = cancel_trace.addOutputFileArg("owned-cancel-journey.json");
+    cancel_trace.has_side_effects = true;
+    b.step("trace-owned-cancel-journey", "Compare owned click event cancellation and retained frame against Chromium").dependOn(&b.addInstallFileWithDir(cancel_report, .prefix, "upstream/owned-cancel-journey.json").step);
+
     const trusted_font_gate = b.addSystemCommand(&.{ python, "-B" });
     trusted_font_gate.addFileArg(b.path("../zig-browser-compliance-v5/standards/upstream-v40/font_binding_checks.py"));
     trusted_font_gate.addArg("--native");

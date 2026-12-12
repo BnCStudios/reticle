@@ -56,6 +56,45 @@ pub fn build(b: *std.Build) void {
         const suite = b.addTest(.{ .root_module = leaf, .use_llvm = backend, .use_lld = backend });
         b.step(owner[0], owner[2]).dependOn(&b.addRunArtifact(suite).step);
     }
+    const sizing = b.createModule(.{
+        .root_source_file = b.path("src/box_sizing_adapter.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "layout" }) |dependency| {
+        sizing.addImport(dependency, module.import_table.get(dependency).?);
+    }
+    const sizing_test = b.addTest(.{ .root_module = sizing, .use_llvm = backend, .use_lld = backend });
+    b.step("test-box-sizing", "Verify computed CSS sizing contracts").dependOn(&b.addRunArtifact(sizing_test).step);
+    const steps = b.createModule(.{
+        .root_source_file = b.path("src/nested_steps_owner.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "dom", "cascade", "layout" }) |dependency| {
+        steps.addImport(dependency, module.import_table.get(dependency).?);
+    }
+    const steps_test = b.addTest(.{ .root_module = steps, .use_llvm = backend, .use_lld = backend });
+    b.step("test-nested-grid-ownership", "Verify whole-grid source binding and atomic measurement").dependOn(&b.addRunArtifact(steps_test).step);
+    inline for (.{
+        .{ "test-source-attributes", "src/source_attributes.zig", "Check raw and recovered source attributes" },
+        .{ "test-document-scope", "src/document_scope.zig", "Check static document projection" },
+    }) |owner| {
+        const leaf = b.createModule(.{ .root_source_file = b.path(owner[1]), .target = target, .optimize = optimize });
+        inline for (.{ "cascade", "dom" }) |dependency| leaf.addImport(dependency, module.import_table.get(dependency).?);
+        const suite = b.addTest(.{ .root_module = leaf, .use_llvm = backend, .use_lld = backend });
+        b.step(owner[0], owner[2]).dependOn(&b.addRunArtifact(suite).step);
+    }
+    const description = b.createModule(.{
+        .root_source_file = b.path("src/owned_steps_description.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "dom", "cascade", "layout" }) |dependency| {
+        description.addImport(dependency, module.import_table.get(dependency).?);
+    }
+    const description_test = b.addTest(.{ .root_module = description, .use_llvm = backend, .use_lld = backend });
+    b.step("test-linked-grid-description", "Verify source-bound heading and linked prose sizing").dependOn(&b.addRunArtifact(description_test).step);
     const picture_attributes = b.createModule(.{
         .root_source_file = b.path("src/picture_source_attributes.zig"),
         .target = target,

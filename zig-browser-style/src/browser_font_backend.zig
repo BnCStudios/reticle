@@ -469,6 +469,7 @@ pub const FontSet = struct {
             .position_command_badge = positionStockCommandBadge,
             .position_ascii = positionStock,
             .position_single_nbsp = positionStockNbsp,
+            .position_latin_prose = positionStockLatinApostrophe,
         };
         return .{
             .ctx = self,
@@ -891,15 +892,7 @@ pub const FontSet = struct {
         const id = self.selectStock(req) orelse return null;
         if (output.len > stock_fallback.limit or req.ligatures != .normal) return null;
         var scalars: [stock_fallback.limit]u21 = undefined;
-        var at: usize = 0;
-        for (scalars[0..output.len]) |*cp| {
-            if (at == req.text.len) return null;
-            const len = std.unicode.utf8ByteSequenceLength(req.text[at]) catch return null;
-            if (len > req.text.len - at) return null;
-            cp.* = std.unicode.utf8Decode(req.text[at..][0..len]) catch return null;
-            at += len;
-        }
-        if (at != req.text.len) return null;
+        if (!decodeScalarSlots(req.text, scalars[0..output.len])) return null;
         var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
         var ids: [stock_fallback.limit]u16 = undefined;
         var tags: [7][4]u8 = undefined;
@@ -911,6 +904,43 @@ pub const FontSet = struct {
             .substitute_glyph = glyph,
         };
         return out;
+    }
+
+    fn positionStockLatinApostrophe(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        if (req.features.hasReference() or req.letter_spacing_px != 0) return null;
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const id = self.selectStockFace(req) orelse return null;
+        if (output.len > stock_fallback.limit or req.ligatures != .normal) return null;
+        var scalars: [stock_fallback.limit]u21 = undefined;
+        if (!decodeScalarSlots(req.text, scalars[0..output.len])) return null;
+        var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
+        var ids: [stock_fallback.limit]u16 = undefined;
+        var tags: [7][4]u8 = undefined;
+        const enabled = req.features.write(&tags);
+        if (std.mem.eql(u8, req.text, ".")) {
+            _ = self.stock.?.host.positionLatinPeriod(id, @intFromFloat(req.font_px), enabled, slots[0..output.len], ids[0..output.len]) catch return null;
+        } else {
+            _ = self.stock.?.host.positionLatinApostrophe(id, @intFromFloat(req.font_px), scalars[0..output.len], enabled, slots[0..output.len], ids[0..output.len]) catch return null;
+        }
+        const out = self.stockFaceMetrics(id, req.font_px) orelse return null;
+        for (output, slots[0..output.len], ids[0..output.len]) |*destination, source, glyph| destination.* = .{
+            .layout_advance_64 = source.layout_advance_64,
+            .draw_pen_65536 = source.draw_pen_65536,
+            .substitute_glyph = glyph,
+        };
+        return out;
+    }
+
+    fn decodeScalarSlots(text: []const u8, scalars: []u21) bool {
+        var at: usize = 0;
+        for (scalars) |*cp| {
+            if (at == text.len) return false;
+            const len = std.unicode.utf8ByteSequenceLength(text[at]) catch return false;
+            if (len > text.len - at) return false;
+            cp.* = std.unicode.utf8Decode(text[at..][0..len]) catch return false;
+            at += len;
+        }
+        return at == text.len;
     }
 
     /// Exact host-pinned outlines from the real glyphs that the native
