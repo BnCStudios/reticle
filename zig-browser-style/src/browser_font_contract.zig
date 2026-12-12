@@ -54,6 +54,9 @@ pub const TextMetricsProvider = struct {
     ctx: *const anyopaque,
     resolve: *const fn (*const anyopaque, FontRequest) ?FaceMetrics,
     position_command_badge: ?*const fn (*const anyopaque, FontRequest) ?CommandBadgeGlyph = null,
+    /// Explicit host-default upright face for one contained passive
+    /// navigation line. Never a generic CSS family or fallback policy.
+    position_passive_default_serif: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     ahem_x_height_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     font_zero_advance_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     position_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,

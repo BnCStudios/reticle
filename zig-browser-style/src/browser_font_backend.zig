@@ -11,6 +11,7 @@ const stock_fallback = @import("stock_font_fallback.zig");
 const ascii_identity = @import("sfnt_ascii_identity.zig");
 const ascii_run = @import("ascii_advance_run.zig");
 const pair_position = @import("sfnt_pair_position.zig");
+const passive_serif = @import("passive_default_serif.zig");
 pub const CapturedFonts = struct {
     pub const max_faces = capture.max_faces;
     pub const max_compressed = capture.max_compressed;
@@ -186,7 +187,14 @@ pub const ahem_face_id: u32 = 3;
 pub const punctuation_math_id: u32 = 4;
 pub const punctuation_symbols_id: u32 = 5;
 const first_stock_face_id: u32 = CapturedFonts.first_id + CapturedFonts.max_faces;
-pub const max_face_id: u32 = first_stock_face_id + 3;
+const last_stock_face_id: u32 = first_stock_face_id + 3;
+const passive_serif_face_id: u32 = last_stock_face_id + 1;
+pub const max_face_id: u32 = passive_serif_face_id;
+pub const PassiveDefaultSerif = passive_serif.Lease;
+
+pub fn preparePassiveDefaultSerif(bytes: []const u8) !PassiveDefaultSerif {
+    return .{ .face = try parseFace(bytes, passive_serif.pin), .bytes = bytes };
+}
 const punctuation_symbols_sha = "876598db5f1e3bef2bc77c4d94c5b0d5d2c1620be4878a06f18fb5434e331688";
 
 const RegisteredPunctuation = struct {
@@ -316,6 +324,7 @@ pub const FontSet = struct {
     bold_sfnt: ?[]const u8 = null,
     captured: ?*CapturedFonts = null,
     stock: ?*StockCapture = null,
+    passive_default_serif: ?*const PassiveDefaultSerif = null,
     stock_italic: ?italic_latin.Face = null,
     bold: ?Face,
     ahem: ?Face = null,
@@ -348,6 +357,15 @@ pub const FontSet = struct {
 
     pub fn withStock(stock: *StockCapture) FontSet {
         return .{ .regular = null, .bold = null, .stock = stock };
+    }
+
+    pub fn withPassiveDefaultSerif(self: *const FontSet, held: *const PassiveDefaultSerif) !FontSet {
+        if (self.regular == null or self.stock != null or self.captured != null or self.passive_default_serif != null)
+            return error.UncertifiedPassiveDefaultFont;
+        // The lease is private to a synchronous passive frame builder.
+        var copy = self.*;
+        copy.passive_default_serif = held;
+        return copy;
     }
 
     /// Host-only opt in: immutable supplied bytes, no ambient fallback.
@@ -422,10 +440,11 @@ pub const FontSet = struct {
 
     pub fn faceAt(self: *const FontSet, id: u32) ?*const Face {
         if (self.stock) |host| {
-            if (!host.source.finished() or id < first_stock_face_id or id > max_face_id) return null;
+            if (!host.source.finished() or id < first_stock_face_id or id > last_stock_face_id) return null;
             return &host.host.face(@fromBackingInt(@intCast(id - first_stock_face_id))).view;
         }
         if (self.captured) |faces| return faces.nativeFace(id);
+        if (id == passive_serif_face_id) return if (self.passive_default_serif) |lease| &lease.face else null;
         return switch (id) {
             1 => if (self.regular) |*regular| regular else null,
             2 => if (self.bold) |*b| b else null,
@@ -505,6 +524,12 @@ pub const FontSet = struct {
         } };
     }
 
+    fn positionPassiveDefaultSerif(raw: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const held = self.passive_default_serif orelse return null;
+        return passive_serif.measure(held, passive_serif_face_id, req, out);
+    }
+
     fn capturedZeroAdvance(ctx: *const anyopaque, family: @FieldType(font_contract.FontRequest, "family"), px: f64, weight: f64) ?u32 {
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         const faces = self.captured orelse return null;
@@ -554,6 +579,7 @@ pub const FontSet = struct {
         return .{
             .ctx = self,
             .resolve = resolve,
+            .position_passive_default_serif = if (self.passive_default_serif != null) positionPassiveDefaultSerif else null,
             .ahem_x_height_64 = if (self.ahem != null) ahemXHeight64 else null,
             .font_zero_advance_64 = if (self.captured != null) capturedZeroAdvance else null,
             .position_ascii = if (self.captured != null) positionAscii else null,

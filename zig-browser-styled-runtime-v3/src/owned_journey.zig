@@ -35,6 +35,7 @@ pub const Routes = struct {
     scroll_profile: bool = false,
     history_restoration: journey.HistoryRestoration = .manual,
     keyboard_profile: bool = false,
+    passive_default_serif: ?*const paint.PassiveDefaultSerif = null,
 
     pub fn classicScript(self: *Routes, fields: []const []const u8) !void {
         if (self.classic != null or fields.len != 3) return error.InvalidOwnedScriptRoute;
@@ -107,6 +108,14 @@ pub const Routes = struct {
     /// Only the existing immutable owned root-scroll journey may combine
     /// with this explicit stylesheet revalidation profile; scripts and
     /// focus-specific owner state still have separate authority.
+    /// A separate host input is possible only if an ordinary authorized
+    /// passive destination exists. No automatic fetch or route enrollment.
+    pub fn allowsPassiveDefaultSerif(self: *const Routes) bool {
+        if (self.count < 2 or self.scroll_profile or self.keyboard_profile or self.parent != null) return false;
+        for (self.entries[0..self.count]) |entry| if (entry.script == .passive) return true;
+        return false;
+    }
+
     pub fn allowsConditionalStyles(self: *const Routes) bool {
         if (self.count < 2 or !self.scroll_profile or self.keyboard_profile or
             self.parent != null or self.classic != null or self.click_events) return false;
@@ -223,7 +232,20 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
         const visual = try policy.renderDocument(page, try page.revision());
         return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .script = .{ .ctx = value, .destroy = Owner.cleanup, .dispatch = Owner.dispatch } } };
     }
+    if (routes.passive_default_serif) |ref| {
+        if (!routes.allowsPassiveDefaultSerif() or conditional != null or parent != null)
+            return error.UncertifiedPassiveDefaultFont;
+        return passiveSerifFrame(a, policy, ref, try journey.Path.absolute(path), response.body, css);
+    }
     const visual = try policy.render(a, try journey.Path.absolute(path), response.body, css, null, parent);
+    return .{ .frame_json = visual.frame_json, .links = visual.links };
+}
+
+noinline fn passiveSerifFrame(a: std.mem.Allocator, policy: owned_frame.Policy, ref: *const paint.PassiveDefaultSerif, path: journey.Path, bytes: []const u8, css: []const u8) !journey.Prepared {
+    var scoped = policy;
+    const fonts = try policy.fonts.withPassiveDefaultSerif(ref);
+    scoped.fonts = &fonts;
+    const visual = try scoped.render(a, path, bytes, css, null, null);
     return .{ .frame_json = visual.frame_json, .links = visual.links };
 }
 

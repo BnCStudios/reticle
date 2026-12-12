@@ -1,0 +1,257 @@
+{
+  "chromium_requests": [],
+  "rows": [
+    {
+      "as_expected": true,
+      "case": "empty_acquires_next_and_closes_without_stepping",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "empty_acquires_next_and_closes_without_stepping",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "elision_never_reads_value_but_closes_short_pattern",
+      "chromium_assertions": 1,
+      "held_distinct_grammar": false,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "00cef56b9df5eb4557fea6b3bc0339772ea294f7f8ee70490ffe8aa641561ee1"
+    },
+    {
+      "as_expected": true,
+      "case": "elision_never_reads_value_but_closes_short_pattern",
+      "chromium_assertions": 1,
+      "held_distinct_grammar": false,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "00cef56b9df5eb4557fea6b3bc0339772ea294f7f8ee70490ffe8aa641561ee1"
+    },
+    {
+      "as_expected": true,
+      "case": "next_fault_is_done_without_return_lookup",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "next_fault_is_done_without_return_lookup",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "result_value_fault_is_done_not_consumer_fault",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "result_value_fault_is_done_not_consumer_fault",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "initializer_throw_keeps_identity_over_throwing_return_getter",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "initializer_throw_keeps_identity_over_throwing_return_getter",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "normal_early_close_uses_its_own_abrupt_completion",
+      "chromium_assertions": 1,
+      "held_distinct_grammar": false,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "00cef56b9df5eb4557fea6b3bc0339772ea294f7f8ee70490ffe8aa641561ee1"
+    },
+    {
+      "as_expected": true,
+      "case": "normal_early_close_uses_its_own_abrupt_completion",
+      "chromium_assertions": 1,
+      "held_distinct_grammar": false,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "00cef56b9df5eb4557fea6b3bc0339772ea294f7f8ee70490ffe8aa641561ee1"
+    },
+    {
+      "as_expected": true,
+      "case": "nested_owners_close_inner_then_outer",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "nested_owners_close_inner_then_outer",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "rest_exhausts_once_and_keeps_original_next_method",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "rest_exhausts_once_and_keeps_original_next_method",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": false,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "native_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b"
+    },
+    {
+      "as_expected": true,
+      "case": "member_receiver_ref_is_observed_before_next",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": true,
+      "mode": "sloppy",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      },
+      "native_raw_sha256": "95b2379fdeb14e251861115ad82f89a2ed65deff2b450468781d0be742a67b55"
+    },
+    {
+      "as_expected": true,
+      "case": "member_receiver_ref_is_observed_before_next",
+      "chromium_assertions": 2,
+      "held_distinct_grammar": true,
+      "mode": "strict",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      },
+      "native_raw_sha256": "95b2379fdeb14e251861115ad82f89a2ed65deff2b450468781d0be742a67b55"
+    }
+  ]
+}

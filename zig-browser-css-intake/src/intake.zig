@@ -2564,6 +2564,46 @@ fn normalBlockTag(tag: []const u8) bool {
     return isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "aside", "nav" });
 }
 
+/// Bind the font lease to the exact rendered source owner, not to a
+/// label spelling, href, authored size or assumed synthetic button.
+noinline fn passiveDefaultSerifAnchor(doc: dom.Document, indexes: []const NodeInfo, plan: *const Plan, body: ?usize, text: []const u8) bool {
+    if (plan.id == 0 or plan.id > doc.nodes.len or plan.navigation_href == null or plan.generated or
+        plan.block or plan.anonymous_body or plan.first_letter != null or plan.flow_parent != null or
+        plan.positioned_parent != null or plan.inline_svg_line != null or plan.flex_item or plan.flex_row != null or
+        plan.grid_item != null or plan.grid_template != null or plan.columns != null or plan.flow_root or
+        plan.paint_containment or plan.auto_visibility or plan.white_space != .normal) return false;
+    const i: usize = plan.id - 1;
+    const node = doc.nodes[i];
+    if (node.kind != .element or !dom.eq(node.value, "a") or !isDirectBodyChild(doc, i, body) or i + 1 >= doc.nodes.len) return false;
+    const direct = doc.nodes[i + 1];
+    const raw: u16 = @intCast(i);
+    if (direct.parent != raw or direct.kind != .text or !std.mem.eql(u8, direct.value, text) or
+        (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == raw)) return false;
+    const style = &plan.style;
+    if (style.display != .block or (style.position orelse .static) != .static or style.direction == .rtl or
+        (style.float orelse .none) != .none or (style.clear orelse .none) != .none or hiddenVisibility(style.*) or
+        (style.opacity orelse 1) != 1 or hasTranslation(style.*) or style.hasCornerPaint() or hasPhysicalBorder(style.*) or
+        style.outline_style != null or style.box_shadow != null or style.filter != null or style.backdrop_filter != null or
+        hasBackgroundImage(style.*) or style.aspect_ratio != null or style.clip != null or style.clip_path != null or
+        style.width == null or style.width.? != .px or fixedHeight(style.height) == null or
+        !zeroIntrinsicPadding(style.*) or complexMargin(style.*) or
+        style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+        style.text_decoration_line != .none or style.text_indent != null or style.text_box_trim != null or
+        style.text_box_edge != null or style.text_align_last != null or
+        (style.text_align != null and style.text_align.? != .left and style.text_align.? != .start) or
+        (style.text_transform orelse .none) != .none or
+        (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible) return false;
+    var cursor: ?u16 = raw;
+    var language: ?[]const u8 = null;
+    while (cursor) |at| : (cursor = doc.nodes[at].parent) {
+        if (indexes[at].element) |element| for (element.attributes) |attr| {
+            if (dom.eq(attr.name, "xml:lang")) return false;
+            if (dom.eq(attr.name, "lang") and language == null) language = attr.value;
+        };
+    }
+    return if (language) |lang| englishDefaultLatin(dom.trim(lang)) else true;
+}
+
 fn ordinaryClearanceMarginLeaf(plan: Plan) bool {
     return !plan.generated and !plan.anonymous_body and plan.navigation_href == null and plan.first_letter == null and
         !plan.flex_item and plan.flex_row == null and plan.grid_template == null and plan.columns == null and
@@ -15198,6 +15238,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     } else false;
     var weights_to_advances: ?[]u32 = null;
     var positioned_runs: [layout.max_blocks]?[]const PositionedAsciiGlyph = @splat(null);
+    // Only a successfully proved default-family link carries the lease.
+    // Ordinary text/explicit-family owners never spend this one-frame slot.
+    var passive_serif_owner: ?usize = null;
+
     for (plans[0..frontier.count], spans[0..frontier.count], blocks[0..frontier.count], mixed_runs[0..frontier.count], 0..) |plan, span, *block, mixed, plan_index| {
         const intrinsic: ?layout.IntrinsicWidth = if (plan.owned_grid_replaced_flex) null else if (plan.style.width) |w| switch (w) {
             .min_content => .min_content,
@@ -15258,6 +15302,40 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (plan.block and !plan.clipped_control_label) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
             const strut = ownerComputed(plan, states, body_strut);
+            if (provider.position_passive_default_serif) |position| leased: {
+                // This is an action owner lease, not a document default
+                // font override. Nonlinks, and every explicitly selected
+                // family (including generic CSS), keep their existing path.
+                if (plan.navigation_href == null or (strut.style.font_family != null and !strut.style.font_family.?.isDefault()))
+                    break :leased;
+                if (passive_serif_owner != null) return error.UncertifiedPassiveDefaultFont;
+                if (loader == null or receipt == null or !standards_body or !prefs.navigation_links or
+                    prefs.owned_link_revision != null or prefs.owned_parent_href != null or prefs.owned_root_scroll or
+                    prefs.initial_focus != .unproved or prefs.initial_pointer_outside or prefs.scroll_behavior != .reject or
+                    options.scroll_y != 0 or mixed != null or allow_breaks or unproved_direction or rtl_profile or
+                    !passiveDefaultSerifAnchor(doc, indexes, &plan, frontier.body_index, text))
+                    return error.UncertifiedPassiveDefaultFont;
+                const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
+                const face = position(provider.ctx, .{
+                    .family = strut.style.font_family,
+                    .font_px = strut.font_px,
+                    .weight = weightFor(strut),
+                    .text = text,
+                    .features = usedFontFeatures(strut),
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
+                    .letter_spacing_px = strut.style.letter_spacing orelse 0,
+                }, positions) orelse return error.UncertifiedPassiveDefaultFont;
+                stored.* = try metricsWithLineHeight(strut, face);
+                const bounds = try measuredAtomicStrut(stored.*);
+                const ink = face.positioned_inline_ink orelse return error.UncertifiedPassiveDefaultFont;
+                if (ink.above > bounds.above or ink.below > bounds.below)
+                    return error.UncertifiedPassiveDefaultFont;
+                stored.calibrated_baseline_64 = bounds.above;
+                positioned_runs[plan_index] = positions;
+                passive_serif_owner = plan_index;
+                break :metrics stored;
+            }
             // Plain stock text uses a real measured shaping run and a
             // calibrated strut. A qualifying float and a qualifying flex
             // item both establish an independent block formatting context;
@@ -17168,6 +17246,16 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (box.line_count != 0 or (positioned_runs[i] != null and
                 (block.font == null or block.font.?.face.clipped_run_right_ink_64 == null)))
                 return error.UnsupportedTextIndent;
+        }
+        if (passive_serif_owner == i) {
+            const base = block.font orelse return error.UncertifiedPassiveDefaultFont;
+            const ink = base.face.positioned_inline_ink orelse return error.UncertifiedPassiveDefaultFont;
+            if (box.line_count != 1 or box.visible_text_overflow or box.continuations != null or !box.actionable or
+                box.visible == null or !std.meta.eql(box.visible.?, box.rect) or
+                next.lines[box.first_line].byte_start != 0 or next.lines[box.first_line].byte_end != block.text.len or
+                next.lines[box.first_line].font == null or
+                @max(ink.right, next.lines[box.first_line].font.?.advance_64) > box.rect.width * layout.subpixels_per_px)
+                return error.UncertifiedPassiveDefaultFont;
         }
         var paragraph_positions: ?[]const PositionedAsciiGlyph = null;
         if (plan.capped_paragraph_text) if (positioned_runs[i]) |_| {

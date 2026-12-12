@@ -1,0 +1,83 @@
+{
+  "artifact_sha256": {
+    "authored-modes.json": "0e9ca55a4a9f7ddf4ce044d88b69ffcf3bc6a4ef40e5a3d328a19c1327a90404",
+    "canonical-delete-held.txt": "565c2f0b2da0b0e20bc394cd125e477708b774217560d137559980335da4e241",
+    "card-candidate-raw.json": "e371041b8dd4ff30200a8200fb661b6c6075c4983e7d99c84ec09e2de1248e15",
+    "card-usage-delta.json": "284ea7202fc899528a506e0475dcd2752fc6a34a79eb619bdbb38892b852e6d2",
+    "card-wave410-raw.json": "076cd8142bc788cbacfd8a3de747c84f1193577538ea9253120998e3247c6bb1",
+    "exact-original-modes.json.gz": "7e59bd90f94dab0d3e9a28562b8f5309b4ef14f479c987e8548e97d633b87211",
+    "iterator-pattern-new-behavior.txt": "c0ff0994436afb9a0047209f37710d08f0beab34b4576b0d563391399d8646ca",
+    "owned-landing-chromium.json": "1858f4eccc5e16dcbe12ce9682fc93cec4636853b518d4eddceac5705f3acf88",
+    "owned-landing-native.json": "b902275846ed66843d02c6789dceca53c0dd48b693e5df28a007811f6b98b697",
+    "owned-landing/README.md": "f625d935a8ef0d3dc9c2f2144195da4caaa7889a5450589ad5591be50817a81e",
+    "owned-landing/fixture/done.css": "318c58dd8c6e49bfafc9e200e49cdba3a38778a199481d92de77d5640cdbd049",
+    "owned-landing/fixture/done.html": "2983f85424999a1f6f411ed687c6ae2632d33e906a573cca004f94e77d84671c",
+    "owned-landing/fixture/entry.js": "7a72fa93e6b8fcba4331543a34de1595b5337e6b7a22c3530a9ec40062088da2",
+    "owned-landing/fixture/index.html": "3970197398b6ecfb3ca974523376a87df02b247a3c2ab3e81cdebcd7a35bc6d5",
+    "owned-landing/fixture/product-pins.sha256": "52a7566e22d9124d8a641ef6e1d203bc5ab034a8ff6c00e7cb33d431d3ea6d5a",
+    "owned-landing/fixture/reference-envelope.json": "8e1aba04898bdd7053d68c98be4511fead682e7d0501f1069e651ce49ffd49f3",
+    "owned-landing/fixture/theme.css": "2194feaa6cd685464041d491dda04b57f944b5d7642bcc256a166382c69808f7",
+    "owned-landing/fresh_chromium.py": "8d7d889609115c9ebc7afc88522d55e242d96fa3784a95145fb91258d9487133",
+    "owned-landing/gate.py": "5773bbb4b1e4038861267eae1226256c8a9ebb6a69a52ed05fc1efcaf181b2ad",
+    "owned-landing/pinned_landing.py": "d09962e59ef884fc96150b96ceea4107fb5a8d7286ce16e12b8cc846a14faef8",
+    "release-compiler.json": "ebca676efaefc06d99cddc6afe02c2e29f50c6a646ae6a72d10b0ea8634ada86",
+    "resource-controls.json": "9d29e97c80fefeecf3525b224ead65dde7a889bfa88b468ed30f443a3dff99fa",
+    "retained-wire.tsv.gz": "6c0db923be97faa38bf6adc084e869e94905f97be0bc98fec8c279f4b011bed3",
+    "wrong-script-integrity.json": "4e130679a1bd421e275fc74015c8104b59afe58613bb19286ec64757926835f2"
+  },
+  "base_commit": "9364d67191ac79ad6409fa2bc8221767dfbc85e7",
+  "base_tree": "5ce45ef9ba01e6cefd06e3a1c8aa4032d2068332",
+  "candidate_binary_sha256": "f5a851c62cba8d1ac4ed15a394fc4d9879e364a3855a137d36039de1108b882d",
+  "chromium_fixture": "same unchanged original 134x34 authored landing; not external site parity",
+  "css_WPT_credit": 0,
+  "engine_changes": {
+    "zig-browser-css-intake/src/intake.zig": "57b48de299ffe838fedaeda4eb53fcefb87209b69cac58b0af9dd90910828a83",
+    "zig-browser-js-core-v4/src/vm.zig": "6cd082e1a398de14ba6196ea97986f8c274e2d6b68f0a2162bf9e45c136bf54b",
+    "zig-browser-style/src/browser_font_backend.zig": "0561807d1937dcbb07eb7386fcc80dfa42fb641abd3549e740267f0d35276efc",
+    "zig-browser-style/src/browser_font_contract.zig": "d03c3232d146d4efae5e9493320ed8e4de32b583cd0498158fa0e4a98057bbf0",
+    "zig-browser-style/src/passive_default_serif.zig": "68b6480de330ec078fa61420f046d4f521bf48ba14d56225ae54a3669fa55ab9",
+    "zig-browser-styled-runtime-v3/src/frame.zig": "341f95508d0beab679bc060da4f9064a7fbfb4dfdcd8aa6f8423a4d9240e2b6d",
+    "zig-browser-styled-runtime-v3/src/main.zig": "7e82b6c89fff9f2e9d0426e76fe617e678e1d2fdc09d8e86e34d687ff452c84f",
+    "zig-browser-styled-runtime-v3/src/owned_journey.zig": "e16f4033dfaa8620b5322ad1bcae3e86806d475bdea72e6206fb579c35e56acb"
+  },
+  "exact_shipping_elf_sha256": "97edec890d6b062e95b5e3691cc4f2f752dabbf154c1c4b7c6b73b20aec913d2",
+  "held_canonical_deletion_modes": 10,
+  "held_canonical_deletion_originals": 5,
+  "initial_gate_sha256_before_added_controls": "ea01f919c8eea09859ea716d77c3bc64669a7db372c48d325666437e01c4b385",
+  "new_verified_original_modes": 172,
+  "new_verified_originals": 86,
+  "refreshed_gate_changed_inputs": false,
+  "refreshed_gate_new_controls": [
+    "missing font",
+    "wrong document",
+    "mixed/default+explicit has one intended lease",
+    "multiple passive candidates",
+    "split authored text source"
+  ],
+  "refreshed_gate_sha256": "5773bbb4b1e4038861267eae1226256c8a9ebb6a69a52ed05fc1efcaf181b2ad",
+  "refreshed_src_seal_sha256": "ab1540261350e1f3b3c9fc1c0f51f857817ea388d0d4e689e53b66223902160a",
+  "serif patch_sha256": "46be0aacfc1533759437849c81517c3d1ddc24c36ae36774e32f86e8e30daf15",
+  "site_frame_credit": 0,
+  "test262_after_if_published": [
+    12273,
+    53832
+  ],
+  "test262_before": [
+    12187,
+    53832
+  ],
+  "unchanged_old_original_bridge_modes": 1072,
+  "unchanged_prior_originals": 12187,
+  "unchanged_prior_raw_modes": 24125,
+  "unchanged_project_browser_gates": [
+    "authentic-grid",
+    "archive-ten",
+    "strict-archives",
+    "strict-runtime-17",
+    "layout-23-controls",
+    "profile-negatives",
+    "original-next-apertures",
+    "default-2067",
+    "native-card exact usage-only expected delta"
+  ]
+}

@@ -1826,10 +1826,81 @@ const Parser = struct {
         self.rewind(after);
     }
 
-    fn nextPatternValue(self: *Parser, sequence: *Enumeration) Error!?Value {
-        const next = try self.nextEnumeration(sequence);
-        if (next == null) sequence.* = .empty;
-        return next;
+    const ArrayPatternIterator = union(enum) {
+        // The existing native fast path has no new protocol claim. Keep its
+        // previous allocation and step behavior, including element access.
+        legacy: Enumeration,
+        record: IteratorRecord,
+        finished: enum { inactive, exhausted, step_fault, closed },
+    };
+
+    const PatternRead = enum { value, elision };
+
+    fn startArrayPatternIterator(self: *Parser, input: *const Value, text: *String) Error!ArrayPatternIterator {
+        // Reuse exact @@iterator admission and the cached next method used
+        // by synchronous for-of. No hooks run in grammar preflight.
+        if (input.* == .object) {
+            // Host-backed DOM values are not a way into the bounded ordinary
+            // iterator lane. Keep the old non-iterable error for this model.
+            if (self.domBrand(input.object) != null) return self.raiseNativeException(.TypeError);
+            const key: heap.Key = .{ .symbol = @backingInt(SymbolName.iterator) };
+            if (self.uint8View(input.object) == null and self.state.objects.hasStoredKey(key)) {
+                if (try self.overrideIteratorRecord(input.*, .array_pattern)) |record| return .{ .record = record };
+            }
+        }
+        return .{ .legacy = try self.makeEnumeration(input, .values, text) };
+    }
+
+    fn nextPatternValue(self: *Parser, sequence: *ArrayPatternIterator, read: PatternRead) Error!?Value {
+        const value = switch (sequence.*) {
+            .finished => return null,
+            .legacy => |*fast| try self.nextEnumeration(fast),
+            .record => |record| self.stepIterator(record, read == .value) catch |err| {
+                // IteratorNext/Complete/Value has already failed. Pattern
+                // settlement must never call return on that same iterator.
+                sequence.* = .{ .finished = .step_fault };
+                return err;
+            },
+        };
+        if (value == null) sequence.* = .{ .finished = .exhausted };
+        return value;
+    }
+
+    fn settleArrayPatternIterator(self: *Parser, sequence: *ArrayPatternIterator, raised: ?Error) Error!void {
+        if (sequence.* != .record) return;
+        const record = sequence.record;
+        // Move ownership before user return lookup/call. Nested patterns
+        // settle independently, so their close runs before this outer one.
+        sequence.* = .{ .finished = .closed };
+        if (raised) |err| {
+            // Preserve the incoming JS throw, but do not manufacture one
+            // for capacity, fuel, host or otherwise unsupported failures.
+            try self.iteratorCloseOnThrow(record, err);
+        } else try self.setKeysClose(record);
+    }
+
+    fn destructureArrayItems(self: *Parser, sequence: *ArrayPatternIterator, binding: LoopBinding, active: bool, prepare: bool) Error!void {
+        while (self.tok.kind != .rbracket) {
+            try self.charge(active);
+            if (try self.eat(.comma)) {
+                if (active) _ = try self.nextPatternValue(sequence, .elision);
+                continue;
+            }
+            if (try self.patternRest()) {
+                if (active) {
+                    const out = try self.state.objects.create(.array);
+                    var index: u32 = 0;
+                    while (try self.nextPatternValue(sequence, .value)) |item| : (index += 1)
+                        try self.state.objects.put(out, .{ .index = index }, item);
+                    try self.patternTarget(binding, .{ .object = out }, true, prepare);
+                } else try self.patternTarget(binding, .undefined, false, prepare);
+                break;
+            }
+            const input: Value = if (active) (try self.nextPatternValue(sequence, .value)) orelse .undefined else .undefined;
+            try self.patternElement(binding, input, active, prepare);
+            if (!try self.eat(.comma)) break;
+        }
+        _ = try self.need(.rbracket);
     }
 
     fn destructuringPattern(self: *Parser, binding: LoopBinding, value: Value, active: bool, prepare: bool) Error!void {
@@ -1838,30 +1909,15 @@ const Parser = struct {
         try self.charge(active);
         if (try self.eat(.lbracket)) {
             var text: String = undefined;
-            var sequence: Enumeration = if (active) try self.makeEnumeration(&value, .values, &text) else .empty;
-            while (self.tok.kind != .rbracket) {
-                try self.charge(active);
-                if (try self.eat(.comma)) {
-                    if (active) _ = try self.nextPatternValue(&sequence);
-                    continue;
-                }
-                if (try self.patternRest()) {
-                    if (active) {
-                        const out = try self.state.objects.create(.array);
-                        var index: u32 = 0;
-                        while (try self.nextPatternValue(&sequence)) |item| : (index += 1)
-                            try self.state.objects.put(out, .{ .index = index }, item);
-                        try self.patternTarget(binding, .{ .object = out }, true, prepare);
-                    } else try self.patternTarget(binding, .undefined, false, prepare);
-                    break;
-                }
-                const input: Value = if (active) (try self.nextPatternValue(&sequence)) orelse .undefined else .undefined;
-                try self.patternElement(binding, input, active, prepare);
-                if (!try self.eat(.comma)) break;
-            }
-            _ = try self.need(.rbracket);
-            // These admitted Array/String built-ins have no observable
-            // iterator return method; no custom iterator-close claim.
+            var sequence: ArrayPatternIterator = if (active)
+                try self.startArrayPatternIterator(&value, &text)
+            else
+                .{ .finished = .inactive };
+            self.destructureArrayItems(&sequence, binding, active, prepare) catch |err| {
+                try self.settleArrayPatternIterator(&sequence, err);
+                return err;
+            };
+            try self.settleArrayPatternIterator(&sequence, null);
             return;
         }
         _ = try self.need(.lbrace);
@@ -2242,11 +2298,40 @@ const Parser = struct {
         return false;
     }
 
-    fn customForOfRecord(self: *Parser, source: Value) Error!?IteratorRecord {
+    const IteratorOverrideConsumer = enum { for_of, array_pattern };
+
+    fn patternIteratorDescriptor(self: *Parser, source: heap.Ref, key: heap.Key) Error!?LocatedProperty {
+        // The symbolic pattern lookup only needs stored descriptors and
+        // existing prototype roots. Do not create an unrelated Date/Error
+        // or wrapper prototype merely to search for an absent override.
+        var current: ?heap.Ref = source;
+        for (0..heap.max_objects + 1) |_| {
+            const owner = current orelse return null;
+            if (try self.storedDescriptor(owner, key)) |found|
+                return .{ .owner = owner, .value = found.value, .accessor = found.accessor, .getter = found.getter orelse .undefined, .setter = found.setter orelse .undefined };
+            if (try self.state.objects.prototype(owner) == .standard) {
+                // The known unmaterialized built-in iterator masks a more
+                // distant root symbol. Keep those existing lanes virtual.
+                if (self.state.array_prototype == null and try self.state.objects.kind(owner) == .array) return null;
+                if (self.state.string_prototype == null) {
+                    if (try self.state.objects.boxedPrimitive(owner)) |boxed|
+                        if (boxed == .string) return null;
+                }
+            }
+            current = try self.observedTagParent(owner);
+            if (current != null) try self.charge(true);
+        }
+        return error.DepthLimit;
+    }
+
+    fn overrideIteratorRecord(self: *Parser, source: Value, consumer: IteratorOverrideConsumer) Error!?IteratorRecord {
         if (source != .object) return null;
         const key: heap.Key = .{ .symbol = @backingInt(SymbolName.iterator) };
         const property: Property = .{ .object = source.object, .key = key };
-        const found = (try self.locateProperty(property, false)) orelse return null;
+        const found = (switch (consumer) {
+            .for_of => try self.locateProperty(property, false),
+            .array_pattern => try self.patternIteratorDescriptor(source.object, key),
+        }) orelse return null;
         if (!found.accessor and found.value == .callable) {
             // Retain the existing canonical default lanes: this extension
             // handles genuine explicit/custom records without allocating a
@@ -2254,6 +2339,12 @@ const Parser = struct {
             const ref = found.value.callable;
             if (ref.methodAs(ArrayMember, CallableRef.array_native_base) == .values and
                 try self.state.objects.kind(source.object) == .array and (try self.actualPrototypeRoots(source.object)).array) return null;
+            if (consumer == .array_pattern and ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .stringIterator and
+                try self.state.objects.prototype(source.object) == .standard)
+            {
+                if (try self.state.objects.boxedPrimitive(source.object)) |boxed|
+                    if (boxed == .string) return null;
+            }
             if (self.state.collections[source.object.slot]) |col| {
                 if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op|
                     if ((op == .mapEntries and col.brand == .Map) or (op == .setValues and col.brand == .Set)) return null;
@@ -2332,7 +2423,7 @@ const Parser = struct {
         // each iteration create a fresh cell, even if RHS captured its TDZ.
         if (lexical) self.state.len = bottom;
         var owned_text: String = undefined;
-        const record = if (head.kind == .values) try self.customForOfRecord(source) else null;
+        const record = if (head.kind == .values) try self.overrideIteratorRecord(source, .for_of) else null;
         var cursor = if (record == null) try self.makeEnumeration(&source, head.kind, &owned_text) else .empty;
         const body_start = self.mark();
         var result: Value = .undefined;
@@ -17600,4 +17691,28 @@ test "intrinsic prototype references mutate live inherited array indices while p
         null,
     );
     try std.testing.expect(value.boolean);
+}
+
+
+test "array pattern elision skips iterator value but unfinished ownership closes" {
+    var state: State = .{};
+    const result = try state.run(
+        "var trace='';const input={[Symbol.iterator](){return {" ++
+            "next(){trace+='n';return {get done(){trace+='d';return false},get value(){trace+='v';return 7}}}," ++
+            "return(){trace+='r';return {}}}}};let [,x]=input; x===7&&trace==='ndndvr';",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "array pattern preserves a consumer throw over its iterator close" {
+    var state: State = .{};
+    const result = try state.run(
+        "var calls=0;const marker={};const input={[Symbol.iterator](){return {" ++
+            "next(){return {done:false,value:undefined}},get return(){calls++;throw 8}}}};" ++
+            "function init(){throw marker} var caught;try{let [x=init()]=input;}catch(err){caught=err}" ++
+            "caught===marker&&calls===1;",
+        null,
+    );
+    try std.testing.expect(result.boolean);
 }

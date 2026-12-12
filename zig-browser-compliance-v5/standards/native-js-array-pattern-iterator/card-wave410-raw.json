@@ -1,0 +1,552 @@
+{
+  "geometry_controls": {
+    "after-svg-retained": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1379,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "authored-absent-not-deferred": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1379,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "before-indexed-retained": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1379,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "other-principal-not-card": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1379,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "partly-visible-unknown": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1573,
+      "svg_sha256": "ff19af6c278540de7cd7aceac0a8a7ec6665e50170208b2959d8cf48a3e08c1b",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "reversed-source-slots": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1379,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "shadowed-deferred": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1379,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "transformed-card": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1379,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "translated-unknown-is-visible": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1379,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    },
+    "visible-unknown": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1569,
+      "svg_sha256": "596c7e9f8904c227f1a5bd90a2284967c0ce0c5504f4bdb284eb9d569b09402a",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ]
+      ]
+    }
+  },
+  "native_sha256": "187622bce2e693b52277b79b62d3ca14761dda112775e8bebcbb27ed25f6bd5d",
+  "observed": {
+    "after-svg-retained": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1381,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark.svg",
+          200
+        ]
+      ]
+    },
+    "authored-absent-not-deferred": {
+      "actions": null,
+      "exit": 1,
+      "stderr": "Archive CSS images: 1 authenticated SVGs, 1 authenticated indexed PNGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedBackgroundImageRoute\nCSS admission progress: 13 rules admitted (1 exact compact), 1 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedBackgroundImageRoute\n",
+      "stdout_bytes": 0,
+      "svg_sha256": null,
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark-indexed.png",
+          200
+        ]
+      ]
+    },
+    "before-indexed-retained": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1381,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark-indexed.png",
+          200
+        ]
+      ]
+    },
+    "both-known-visible-old-owner": {
+      "actions": [],
+      "exit": 0,
+      "native_svg_broker": {
+        "/frame.svg": "available"
+      },
+      "stderr": "",
+      "stdout_bytes": 7556,
+      "svg_sha256": "7d187ace150364d2e2c087dc074b84a08d89091b82b52f32619b658832ea8e67",
+      "visible_paired_pixels": [
+        {
+          "chromium": [
+            206,
+            23,
+            163
+          ],
+          "expected": [
+            206,
+            23,
+            163
+          ],
+          "native": [
+            206,
+            23,
+            163
+          ],
+          "xy": [
+            32,
+            60
+          ]
+        },
+        {
+          "chromium": [
+            204,
+            23,
+            83
+          ],
+          "expected": [
+            204,
+            23,
+            83
+          ],
+          "native": [
+            204,
+            23,
+            83
+          ],
+          "xy": [
+            1236,
+            60
+          ]
+        }
+      ],
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark.svg",
+          200
+        ],
+        [
+          "/art/card-mark-indexed.png",
+          200
+        ]
+      ]
+    },
+    "non-initial-scroll-no-image-lease": {
+      "actions": null,
+      "exit": 2,
+      "stderr": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local | --http-html-bytes] --font-regular FILE [--font-bold FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n",
+      "stdout_bytes": 0,
+      "svg_sha256": null,
+      "wire": []
+    },
+    "other-principal-not-card": {
+      "actions": null,
+      "exit": 1,
+      "stderr": "Archive CSS images: 2 authenticated available SVGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 13 rules admitted (1 exact compact), 1 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexContainer\n",
+      "stdout_bytes": 0,
+      "svg_sha256": null,
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark.svg",
+          200
+        ]
+      ]
+    },
+    "partly-visible-unknown": {
+      "actions": null,
+      "exit": 1,
+      "stderr": "Archive CSS images: 1 authenticated SVGs, 1 authenticated indexed PNGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedBackgroundImageRoute\nCSS admission progress: 12 rules admitted (1 exact compact), 1 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedBackgroundImageRoute\n",
+      "stdout_bytes": 0,
+      "svg_sha256": null,
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark-indexed.png",
+          200
+        ]
+      ]
+    },
+    "reversed-source-slots": {
+      "actions": [],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1381,
+      "svg_sha256": "d50c2fe4d9dab772b3b709a50347782d8f9f511a39e68408021a12d78d2637f4",
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark-indexed.png",
+          200
+        ]
+      ]
+    },
+    "shadowed-deferred": {
+      "actions": null,
+      "exit": 1,
+      "stderr": "Archive CSS images: 1 authenticated SVGs, 1 authenticated indexed PNGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedGeneratedBackgroundPlacement\nCSS admission progress: 13 rules admitted (1 exact compact), 1 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedGeneratedBackgroundPlacement\n",
+      "stdout_bytes": 0,
+      "svg_sha256": null,
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark-indexed.png",
+          200
+        ]
+      ]
+    },
+    "transformed-card": {
+      "actions": null,
+      "exit": 1,
+      "stderr": "Archive CSS images: 2 authenticated available SVGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 13 rules admitted (1 exact compact), 1 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope\n",
+      "stdout_bytes": 0,
+      "svg_sha256": null,
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark.svg",
+          200
+        ]
+      ]
+    },
+    "translated-unknown-is-visible": {
+      "actions": null,
+      "exit": 1,
+      "stderr": "Archive CSS images: 1 authenticated SVGs, 1 authenticated indexed PNGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedGeneratedBackgroundPlacement\nCSS admission progress: 13 rules admitted (1 exact compact), 1 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedGeneratedBackgroundPlacement\n",
+      "stdout_bytes": 0,
+      "svg_sha256": null,
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark-indexed.png",
+          200
+        ]
+      ]
+    },
+    "visible-unknown": {
+      "actions": null,
+      "exit": 1,
+      "stderr": "Archive CSS images: 2 authenticated available SVGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedBackgroundImageRoute\nCSS admission progress: 12 rules admitted (1 exact compact), 1 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedBackgroundImageRoute\n",
+      "stdout_bytes": 0,
+      "svg_sha256": null,
+      "wire": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/styles.css",
+          200
+        ],
+        [
+          "/art/other.svg",
+          200
+        ],
+        [
+          "/art/card-mark.svg",
+          200
+        ]
+      ]
+    }
+  },
+  "scope": "separate authored native closed grid/card input, not an original-page score"
+}

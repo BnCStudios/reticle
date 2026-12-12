@@ -1,0 +1,20 @@
+{
+  "published_raw_sha256": "076cd8142bc788cbacfd8a3de747c84f1193577538ea9253120998e3247c6bb1",
+  "candidate_raw_sha256": "e371041b8dd4ff30200a8200fb661b6c6075c4983e7d99c84ec09e2de1248e15",
+  "historical_raw_sha256": "a80682175e6b78f76c6e62af4b3116b94fbd6a589dcef547a84e6052a59e9435",
+  "expected_help_update": "[--owned-passive-default-serif DIGEST_PINNED_FONT_FILE]",
+  "field": [
+    "observed",
+    "non-initial-scroll-no-image-lease",
+    "stderr"
+  ],
+  "exact_anchor": "--font-regular FILE [--font-bold FILE]\n       zig-styled-browser inspect-document",
+  "every_other_field_exact": true,
+  "unchanged_refusal": {
+    "exit": 2,
+    "stdout_bytes": 0,
+    "actions": null,
+    "wire": []
+  },
+  "preexisting_pixel_pairs": 2
+}

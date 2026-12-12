@@ -23,7 +23,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local | --http-html-bytes] --font-regular FILE [--font-bold FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local | --http-html-bytes] --font-regular FILE [--font-bold FILE] [--owned-passive-default-serif DIGEST_PINNED_FONT_FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -83,6 +83,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var use_static_xhtml = false;
     var font_regular: ?[]const u8 = null;
     var font_bold: ?[]const u8 = null;
+    var passive_default_serif_file: ?[]const u8 = null;
     var font_punctuation_fallback: ?[]const u8 = null;
     var ahem_css: ?[]const u8 = null;
     var ahem_font: ?[]const u8 = null;
@@ -289,6 +290,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--font-bold") and font_bold == null and i + 1 < args.len) {
             font_bold = args[i + 1];
             i += 2;
+        } else if (std.mem.eql(u8, args[i], "--owned-passive-default-serif") and passive_default_serif_file == null and i + 1 < args.len) {
+            passive_default_serif_file = args[i + 1];
+            i += 2;
         } else if (std.mem.eql(u8, args[i], "--font-punctuation-fallback") and font_punctuation_fallback == null and i + 1 < args.len) {
             font_punctuation_fallback = args[i + 1];
             i += 2;
@@ -417,6 +421,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         foreign_count != 0 or local_journey or use_static_xhtml or recover_static_html or container_first_frame))
         return error.InvalidViewportArgument;
     if (capture_absence != null and font_count == 0) return error.InvalidViewportArgument;
+    if (passive_default_serif_file != null and
+        (!local_journey or !owned_routes.allowsPassiveDefaultSerif() or font_regular == null or revalidate_local or
+            http_html_bytes or font_count != 0 or stock_font_paths != null or capture_origin != null or
+            ahem_css != null or font_punctuation_fallback != null or saw_scroll))
+        return error.UncertifiedPassiveDefaultFont;
     var stock_bytes: [4][]u8 = undefined;
     var acquired_stock: usize = 0;
     defer for (stock_bytes[0..acquired_stock]) |blob| init.gpa.free(blob);
@@ -481,6 +490,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const punctuation_bytes = if (font_punctuation_fallback) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(4 * 1024 * 1024)) else null;
     defer if (punctuation_bytes) |bytes| init.gpa.free(bytes);
     var fonts = if (font_count != 0) paint.TrustedFonts.withCaptured(&captured_fonts) else if (stock_fonts) |*host| paint.TrustedFonts.withStock(host) else if (regular_bytes) |bytes| try paint.TrustedFonts.initWithFallback(bytes, bold_bytes, ahem_bytes, punctuation_bytes) else null;
+    const serif_bytes = if (passive_default_serif_file) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(1024 * 1024)) else null;
+    defer if (serif_bytes) |bytes| init.gpa.free(bytes);
+    const serif = if (serif_bytes) |bytes| try paint.preparePassiveDefaultSerif(bytes) else null;
+    if (serif) |*lease| owned_routes.passive_default_serif = lease;
     var archived_italic: ?[]u8 = null;
     defer if (archived_italic) |bytes| init.gpa.free(bytes);
     if (archive_noto_italic_path) |path| {

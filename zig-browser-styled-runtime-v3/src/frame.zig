@@ -43,6 +43,8 @@ pub const StylesheetLoader = intake.StylesheetLoader;
 pub const StylesheetResponse = intake.StylesheetResponse;
 pub const ImportSheet = intake.ImportSheet;
 pub const TrustedFonts = native_text.FontSet;
+pub const PassiveDefaultSerif = native_text.PassiveDefaultSerif;
+pub const preparePassiveDefaultSerif = native_text.preparePassiveDefaultSerif;
 pub const StockCapture = native_text.StockCapture;
 pub const StockProfile = native_text.StockProfile;
 pub const CapturedFonts = native_text.CapturedFonts;
@@ -111,6 +113,12 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
     if (fonts) |registered| {
         if (prefs.body_geometry != .standards_block_fixture or receipt == null)
             return error.UncertifiedTrustedFontProfile;
+        if (registered.passive_default_serif != null and
+            (loader == null or executor != null or !prefs.navigation_links or prefs.owned_link_revision != null or
+                prefs.owned_parent_href != null or prefs.owned_root_scroll or prefs.initial_pointer_outside or
+                prefs.initial_focus != .unproved or prefs.scroll_behavior != .reject or options.scroll_y != 0 or
+                prefs.recovered_static_html or prefs.recovered_static_xhtml))
+            return error.UncertifiedPassiveDefaultFont;
         prefs.text_metrics = registered.provider();
         prefs.capture_faces = registered.captureSink();
     }

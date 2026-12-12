@@ -1,0 +1,60 @@
+{
+  "first": {
+    "path": "/owned/index.html",
+    "link": [
+      "oioniiinxirort",
+      "done.html",
+      {
+        "x": 8,
+        "y": 8,
+        "width": 180,
+        "height": 29
+      },
+      "#112233"
+    ]
+  },
+  "landed": {
+    "path": "/owned/done.html",
+    "link": [
+      "Iterator completed",
+      "index.html",
+      {
+        "x": 8,
+        "y": 8,
+        "width": 134,
+        "height": 34
+      },
+      "#224466"
+    ]
+  },
+  "initial_gets": [
+    [
+      "GET",
+      "/owned/index.html"
+    ],
+    [
+      "GET",
+      "/owned/theme.css"
+    ],
+    [
+      "GET",
+      "/owned/entry.js"
+    ]
+  ],
+  "landing_gets": [
+    [
+      "GET",
+      "/owned/done.html"
+    ],
+    [
+      "GET",
+      "/owned/done.css"
+    ]
+  ],
+  "point": {
+    "x": 98,
+    "y": 22
+  },
+  "blocked": [],
+  "page_errors": []
+}
