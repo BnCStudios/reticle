@@ -1,0 +1,146 @@
+{
+  "computed_key_occurs_once_and_accessors_merge": {
+    "sha256": "7ac1c82bc92baa9313375c2e30ba07705045ab5f39c21669336309ae5d74eeab",
+    "chrome": {
+      "hits": 9
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  "computed_iterable_inherited_and_lazy_callback": {
+    "sha256": "955d0674a9ba904f928c62b6cc5db6c6eb84a3bf200701a8b6223b2e131146c4",
+    "chrome": {
+      "hits": 3
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  "iterator_inherited_getters_and_return_original_throw": {
+    "sha256": "445634ef099b7f8b83e3017588e248655c53dc2b9b33a965600c5ead24533000",
+    "chrome": {
+      "hits": 3
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 3,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  "separator_throws_before_next_but_iterator_result_throws_without_close": {
+    "sha256": "4792b850326ad20c2585ec98fe89548c280a5806cf1ec3169a631dbab744d0ba",
+    "chrome": {
+      "hits": 2
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  "callable_direct_iterator_and_result_are_objects": {
+    "sha256": "7d0449f3168e11c9ca545f43b3f1b57c42dcfaeec772a66156be39fa98a68b3c",
+    "chrome": {
+      "hits": 7
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  "callable_direct_iterator_early_close_retains_receiver": {
+    "sha256": "04d239abe099bbd245b808a001eec380fbad282a207093614fcdf753467fdcbe",
+    "chrome": {
+      "hits": 4
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  "iterator_function_parent_and_borrowed_terminal": {
+    "sha256": "fb11e9c7aea84afbf9920f4dc4e264a5f9a3f9961dc117b5599cc4145d17360a",
+    "chrome": {
+      "hits": 7
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    }
+  },
+  "actual_class_syntax_negatives": {
+    "sha256": "4d88025eb01119b8a320c2025c963512ec5d0edf283aed33e13288abf70404ec",
+    "chrome": {
+      "hits": 2
+    },
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "parse"
+    },
+    "candidate": {
+      "error_name": null,
+      "assertions": 2,
+      "assertion_failed": false,
+      "phase": null
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "base_commit": "af18c6917b10c70ea6019353a3775970e96d313f",
+  "baseline_sha256": "a0b9fc6923f665857059b4ed33509dc200ee4a83d85f3b4c0eec7a0ac645fb96",
+  "candidate_sha256": "8278c905a8d0cec7eba4f7a6e6ec47fce4bae3fd6bc86cef0629f97e7754cfed",
+  "baseline_receipt_sha256": "3429f9e4ce17add0e46040c829a06f03001d29b7566417758ec4c81a118a5940",
+  "retained_originals": 11959,
+  "checked_modes": 23669,
+  "iso_originals": 8,
+  "checked_iso_modes": 16,
+  "changed_raw_modes": 0,
+  "rows": []
+}

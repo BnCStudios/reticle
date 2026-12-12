@@ -2328,218 +2328,24 @@ fn hasPhysicalBorder(style: cascade.Style) bool {
     return (style.border_width orelse 0) != 0;
 }
 
-fn gridTracks(allocator: std.mem.Allocator, list: ?cascade.Grid.List) ![]const layout.grid.Track {
-    const selected = list orelse return &.{};
-    if (selected.expandedLen() == 0) return &.{};
-    if (selected.expandedLen() > layout.grid.max_tracks) return error.UnsupportedGridScope;
-    const out = try allocator.alloc(layout.grid.Track, selected.expandedLen());
-    for (out, 0..) |*track, index| {
-        const input = selected.trackAt(index);
-        const length: layout.grid.Length = switch (input.unit) {
-            .px64 => .{ .px_64 = input.minimum },
-            .percent => .{ .percent = input.minimum },
-        };
-        track.* = if (input.min_content_track)
-            .min_content
-        else if (input.auto_track)
-            (if (input.minimum == 0) .auto else .{ .auto_above = input.minimum })
-        else if (input.flex) |factor|
-            .{ .flex = .{ .minimum = length, .factor = factor, .minimum_is_auto = input.minimum_is_auto } }
-        else if (input.maximum) |maximum|
-            .{ .bounded = .{ .minimum = length, .maximum = switch (input.unit) {
-                .px64 => .{ .px_64 = maximum },
-                .percent => .{ .percent = maximum },
-            } } }
-        else
-            .{ .fixed = length };
-    }
-    return out;
-}
+const grid_projection = @import("grid_projection.zig");
+const mapGridTemplate = grid_projection.mapGridTemplate;
+const mapGridItem = grid_projection.mapGridItem;
+const gridSelfAlignment = grid_projection.gridSelfAlignment;
 
 fn shapeUnsupportedInGrid(style: cascade.Style) bool {
     return style.z_index != null or style.hasCornerPaint() or hasTranslation(style);
 }
 
-fn gridContentAlignment(value: cascade.JustifyContent, inline_axis: bool) !layout.grid.Alignment {
-    return switch (value) {
-        .normal, .stretch, .start, .flex_start => .start,
-        .end, .flex_end => .end,
-        .left => if (inline_axis) .start else error.UnsupportedGridScope,
-        .right => if (inline_axis) .end else error.UnsupportedGridScope,
-        .center => .center,
-        .space_between => .space_between,
-        .space_around => .space_around,
-        .space_evenly => .space_evenly,
-    };
-}
+const flex_projection = @import("flex_projection.zig");
+const mapFlexRow = flex_projection.mapFlexRow;
+const mapFlexItem = flex_projection.mapFlexItem;
+const onlyFlexInlineAuto = flex_projection.onlyFlexInlineAuto;
+const onlyFlexBlockAuto = flex_projection.onlyFlexBlockAuto;
 
-fn gridAreaTrackExtent(allocator: std.mem.Allocator, explicit: []const layout.grid.Track, auto_tracks: []const layout.grid.Track, extent: u8) ![]const layout.grid.Track {
-    if (explicit.len >= extent) return explicit;
-    if (extent > layout.grid.max_tracks or auto_tracks.len > 1) return error.UnsupportedGridScope;
-    const expanded = try allocator.alloc(layout.grid.Track, extent);
-    @memcpy(expanded[0..explicit.len], explicit);
-    for (expanded[explicit.len..], 0..) |*track, i|
-        track.* = if (auto_tracks.len == 0) .auto else auto_tracks[i % auto_tracks.len];
-    return expanded;
-}
-
-fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_visible: bool) !layout.GridTemplate {
-    if (style.align_items != null and style.align_items != .normal and style.align_items != .stretch and style.align_items != .center)
-        return error.UnsupportedGridScope;
-    if (style.grid_template_rows != null and style.grid_template_rows.?.subgrid) return error.UnsupportedGridScope;
-    const subgrid_columns = style.grid_template_columns != null and style.grid_template_columns.?.subgrid;
-    const justify = style.justify_content orelse .normal;
-    const align_content = style.align_content orelse .normal;
-    const areas = style.grid_template_areas orelse cascade.Grid.Areas{};
-    if (areas.rows != 0 and ((style.grid_template_columns != null and style.grid_template_columns.?.auto_repeat != null) or
-        (style.grid_template_rows != null and style.grid_template_rows.?.auto_repeat != null)))
-        return error.UnsupportedGridScope;
-    const explicit_columns = try gridTracks(allocator, style.grid_template_columns);
-    const explicit_rows = try gridTracks(allocator, style.grid_template_rows);
-    const auto_rows = try gridTracks(allocator, style.grid_auto_rows);
-    const auto_columns = try gridTracks(allocator, style.grid_auto_columns);
-    return .{
-        .subgrid_columns = subgrid_columns,
-        .subgrid_column_gap = if (subgrid_columns and style.column_gap != null and style.column_gap.? == .px) style.column_gap.?.px else null,
-        .columns = if (subgrid_columns) explicit_columns else try gridAreaTrackExtent(allocator, explicit_columns, auto_columns, areas.columns),
-        .rows = try gridAreaTrackExtent(allocator, explicit_rows, auto_rows, areas.rows),
-        .auto_rows = auto_rows,
-        .auto_columns = auto_columns,
-        .row_repeat = if (style.grid_template_rows) |r| if (r.auto_repeat) |range| .{ .start = range.start, .len = range.len, .collapse = range.collapse } else null else null,
-        .column_repeat = if (style.grid_template_columns) |c| if (c.auto_repeat) |range| .{ .start = range.start, .len = range.len, .collapse = range.collapse } else null else null,
-        .mode = switch (style.grid_auto_flow orelse .row) {
-            .row => .row_sparse,
-            .column => .column_sparse,
-            .row_dense => .row_dense,
-            .column_dense => .column_dense,
-        },
-        .stretch_rows = align_content == .normal or align_content == .stretch,
-        .stretch_columns = justify == .normal or justify == .stretch,
-        .align_rows = try gridContentAlignment(align_content, false),
-        .align_columns = try gridContentAlignment(justify, true),
-        .allow_visible_overflow = static_visible and style.box_shadow == null and
-            (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible,
-        .row_gap = style.row_gap orelse 0,
-        .column_gap = style.flexGridColumnGap(),
-        .justify_items_at_start = style.justify_items == .start,
-        .justify_items_at_center = style.justify_items == .center,
-        .align_items_at_center = style.align_items == .center,
-    };
-}
-
-fn gridAuthoredLine(source: ?cascade.Grid.Line, parent: ?cascade.Grid.List, areas: ?cascade.Grid.Areas, inline_axis: bool, startward: bool) !layout.grid.Line {
-    return switch (source orelse .auto) {
-        .auto => .auto,
-        .line => |n| .{ .positive = n },
-        .from_end => |n| .{ .from_end = n },
-        .span => |n| .{ .span = n },
-        .named => |name| name: {
-            if (areas) |specified| if (specified.rows != 0) {
-                // Subgrid names also depend on the inherited parent span,
-                // which is not established by this mapped child style.
-                if (parent != null and parent.?.subgrid) return error.UnsupportedGridScope;
-                break :name .{ .positive = specified.resolve(parent, name, inline_axis, startward) orelse return error.UnsupportedGridScope };
-            };
-            break :name .{ .positive = (parent orelse return error.UnsupportedGridScope).resolveName(name, startward) orelse return error.UnsupportedGridScope };
-        },
-    };
-}
-
-fn gridSelfAlignment(specified: ?cascade.AlignSelf, inline_axis: bool) !?layout.GridItemAlignment {
-    return switch (specified orelse .auto) {
-        .auto => null,
-        .normal, .stretch => .stretch,
-        .center => .center,
-        .start => if (inline_axis) .start else error.UnsupportedGridScope,
-        .end => if (inline_axis) .end else error.UnsupportedGridScope,
-        else => error.UnsupportedGridScope,
-    };
-}
-
-fn mapGridItem(style: cascade.Style, container: cascade.Style) !layout.grid.Item {
-    if ((style.order orelse 0) != 0) return error.UnsupportedGridScope;
-    _ = try gridSelfAlignment(style.align_self, false);
-    _ = try gridSelfAlignment(style.justify_self, true);
-    return .{ .authored = .{
-        .row_start = try gridAuthoredLine(style.grid_row_start, container.grid_template_rows, container.grid_template_areas, false, true),
-        .row_end = try gridAuthoredLine(style.grid_row_end, container.grid_template_rows, container.grid_template_areas, false, false),
-        .column_start = try gridAuthoredLine(style.grid_column_start, container.grid_template_columns, container.grid_template_areas, true, true),
-        .column_end = try gridAuthoredLine(style.grid_column_end, container.grid_template_columns, container.grid_template_areas, true, false),
-    } };
-}
-
-fn mapFlexRow(style: cascade.Style) !layout.FlexRow {
-    const direction = style.flex_direction orelse .row;
-    const vertical = direction == .column or direction == .column_reverse;
-    const wrapping = style.flex_wrap orelse .nowrap;
-    const justification = style.justify_content orelse .normal;
-    if (wrapping == .wrap_reverse and (style.align_items == .start or style.align_items == .end or
-        style.align_items == .self_start or style.align_items == .self_end))
-        return error.UnsupportedFlexAlignment;
-    return .{
-        .direction = switch (direction) {
-            .row => .row,
-            .row_reverse => .row_reverse,
-            .column => .column,
-            .column_reverse => .column_reverse,
-        },
-        .wrap = wrapping != .nowrap,
-        .wrap_reverse = wrapping == .wrap_reverse,
-        .align_content = if (style.align_content) |value| switch (value) {
-            .normal, .stretch => .stretch,
-            .flex_start => .start,
-            .flex_end => .end,
-            .start, .left => if (wrapping == .wrap_reverse) .end else .start,
-            .end, .right => if (wrapping == .wrap_reverse) .start else .end,
-            .center => .center,
-            .space_between => .space_between,
-            .space_around => .space_around,
-            .space_evenly => .space_evenly,
-        } else null,
-        .justify_physical = justification == .start or justification == .end or justification == .left or justification == .right,
-        .column_gap = style.flexGridColumnGap(),
-        .row_gap = style.row_gap orelse 0,
-        .justify = switch (justification) {
-            .normal, .start, .flex_start, .left, .stretch => .start,
-            .end, .flex_end => .end,
-            .right => if (vertical) .start else .end,
-            .center => .center,
-            .space_between => .space_between,
-            .space_around => .space_around,
-            .space_evenly => .space_evenly,
-        },
-        .alignment = switch (style.align_items orelse .normal) {
-            .normal, .stretch => .stretch,
-            .start, .flex_start, .self_start => .start,
-            .end, .flex_end, .self_end => .end,
-            .center => .center,
-            .baseline => if (vertical or wrapping == .wrap_reverse) return error.UnsupportedFlexAlignment else .baseline,
-        },
-    };
-}
-
-fn mapFlexItem(style: cascade.Style) !?layout.FlexSizing {
-    if (style.flex_basis == null and style.flex_grow == null and style.flex_shrink == null and
-        style.order == null and style.align_self == null) return null;
-    return .{
-        .basis = if (style.flex_basis) |basis| switch (basis) {
-            .auto => .auto,
-            .content => .content,
-            .px => |value| .{ .px = value },
-            .percent => |value| .{ .percent = value },
-        } else .auto,
-        .grow = style.flex_grow orelse 0,
-        .shrink = style.flex_shrink orelse 1,
-        .order = style.order orelse 0,
-        .alignment_override = if (style.align_self) |alignment| switch (alignment) {
-            .auto => null,
-            .normal, .stretch => .stretch,
-            .start, .flex_start, .self_start => .start,
-            .end, .flex_end, .self_end => .end,
-            .center => .center,
-            .baseline => .baseline,
-        } else null,
-    };
+test {
+    _ = grid_projection;
+    _ = flex_projection;
 }
 
 const sizing_adapter = @import("box_sizing_adapter.zig");
@@ -2575,26 +2381,6 @@ fn complexMargin(style: cascade.Style) bool {
         if (value) |length| if (length != .px) return true;
     }
     return false;
-}
-
-fn onlyFlexInlineAuto(style: cascade.Style) bool {
-    for ([_]?cascade.MarginLength{ style.margin_top, style.margin_bottom }) |maybe| {
-        if (maybe) |value| if (value != .px) return false;
-    }
-    for ([_]?cascade.MarginLength{ style.margin_left, style.margin_right }) |maybe| {
-        if (maybe) |value| if (value != .px and value != .auto) return false;
-    }
-    return true;
-}
-
-fn onlyFlexBlockAuto(style: cascade.Style) bool {
-    for ([_]?cascade.MarginLength{ style.margin_left, style.margin_right }) |maybe| {
-        if (maybe) |value| if (value != .px) return false;
-    }
-    for ([_]?cascade.MarginLength{ style.margin_top, style.margin_bottom }) |maybe| {
-        if (maybe) |value| if (value != .px and value != .auto) return false;
-    }
-    return true;
 }
 
 fn ordinaryFixedPaintOwner(doc: dom.Document, source: ?u16, owner: *const Plan, allow_unshifted_relative: bool) bool {
@@ -14976,6 +14762,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             const stage = try variable_storage.allocator().create(layout.GapRuleGeometry.Stage);
             stage.* = .{
                 .widths = .{ if (ink[0]) |value| value.width else 0, if (ink[1]) |value| value.width else 0 },
+                // Only the checked stock 1x renderer can opt into this
+                // opaque-rectangle rule ink. Layout geometry, CSSOM, and
+                // the existing archive/live-viewport checks are unchanged.
+                .snap = if (receipt != null and prefs.reference_runtime == .chromium_158_linux_headless_stock)
+                    .chromium_dpr1_opaque_rect
+                else
+                    .integral_only,
                 .order = switch (plan.style.rule_overlap orelse .row_over_column) {
                     .row_over_column => .row_over_column,
                     .column_over_row => .column_over_row,

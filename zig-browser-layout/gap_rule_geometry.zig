@@ -10,6 +10,9 @@ pub const Error = error{UnsupportedGapDecorationGeometry};
 
 pub const Axis = enum { row, column };
 pub const Order = enum { row_over_column, column_over_row };
+/// Device paint policy, not a layout unit or an authored value. Portable
+/// callers keep the previous integral-only route.
+pub const Snap = enum { integral_only, chromium_dpr1_opaque_rect };
 pub const Track = struct { start_64: u32, size_64: u32 };
 pub const Size = struct { inline_64: u32, block_64: u32 };
 pub const Offset = struct { inline_64: u32 = 0, block_64: u32 = 0 };
@@ -41,7 +44,7 @@ pub const Batch = struct {
         return self.items[0..self.count];
     }
 
-    fn gaps(self: *Batch, axis: Axis, tracks: []const Track, width: u32, bounds: Size, origin: Offset) Error!void {
+    fn gaps(self: *Batch, axis: Axis, tracks: []const Track, width: u32, bounds: Size, origin: Offset, snap: Snap) Error!void {
         if (width == 0 or tracks.len < 2) return;
         if (tracks.len > max_slots or tracks.len - 1 > self.items.len - self.count or width > 128)
             return error.UnsupportedGapDecorationGeometry;
@@ -59,10 +62,10 @@ pub const Batch = struct {
             if (before_end >= b.start_64 or stroke > 2 * @as(u64, b.start_64))
                 return error.UnsupportedGapDecorationGeometry;
             const twice_start = @as(i64, before_end) + b.start_64 - stroke;
-            if (twice_start < 0 or @mod(twice_start, unit * 2) != 0 or
+            if (twice_start < 0 or twice_start + @as(i64, stroke) * 2 > @as(i64, local_extent) * 2 or
                 @mod(cross_extent, unit) != 0 or @mod(cross_origin, unit) != 0 or @mod(main_origin, unit) != 0)
                 return error.UnsupportedGapDecorationGeometry;
-            const offset: u32 = @intCast(@divExact(twice_start, 2));
+            const offset = try snapMainStart(twice_start, snap);
             if (offset > local_extent or stroke > local_extent - offset)
                 return error.UnsupportedGapDecorationGeometry;
             const main = std.math.add(u32, main_origin, offset) catch return error.UnsupportedGapDecorationGeometry;
@@ -75,23 +78,47 @@ pub const Batch = struct {
     }
 };
 
+fn snapMainStart(twice: i64, policy: Snap) Error!u32 {
+    if (twice < 0) return error.UnsupportedGapDecorationGeometry;
+    return switch (policy) {
+        .integral_only => if (@mod(twice, unit * 2) == 0)
+            std.math.cast(u32, @divExact(twice, 2)) orelse error.UnsupportedGapDecorationGeometry
+        else
+            error.UnsupportedGapDecorationGeometry,
+        .chromium_dpr1_opaque_rect => admitted: {
+            // The gap center must be representable in the formatter's
+            // 1/64 CSS-pixel unit before converting to physical paint.
+            // Half layout cells can be rounded differently by Flex and
+            // Grid, so keep that ambiguity out of this paint-only path.
+            if (@mod(twice, 2) != 0) return error.UnsupportedGapDecorationGeometry;
+            const logical = @divExact(twice, 2);
+            // Caller bounds the positive range, leaves the cross edges
+            // unchanged and proves the main physical origin is integral.
+            // Both edges snap together because thickness is integral.
+            const physical = @divFloor(logical + unit / 2, unit) * unit;
+            break :admitted std.math.cast(u32, physical) orelse error.UnsupportedGapDecorationGeometry;
+        },
+    };
+}
+
 /// Ordinary normal flow builder: publish the single ordered parcel only
 /// after both physical axes match the selected formatting proof.
 pub const Stage = struct {
     widths: [2]u32,
     order: Order = .row_over_column,
+    snap: Snap = .integral_only,
     batch: ?Batch = null,
 
     pub fn install(self: *Stage, rows: []const Track, columns: []const Track, bounds: Size, origin: Offset) Error!void {
         var next: Batch = .{};
         switch (self.order) {
             .row_over_column => {
-                try next.gaps(.column, columns, self.widths[@backingInt(Axis.column)], bounds, origin);
-                try next.gaps(.row, rows, self.widths[@backingInt(Axis.row)], bounds, origin);
+                try next.gaps(.column, columns, self.widths[@backingInt(Axis.column)], bounds, origin, self.snap);
+                try next.gaps(.row, rows, self.widths[@backingInt(Axis.row)], bounds, origin, self.snap);
             },
             .column_over_row => {
-                try next.gaps(.row, rows, self.widths[@backingInt(Axis.row)], bounds, origin);
-                try next.gaps(.column, columns, self.widths[@backingInt(Axis.column)], bounds, origin);
+                try next.gaps(.row, rows, self.widths[@backingInt(Axis.row)], bounds, origin, self.snap);
+                try next.gaps(.column, columns, self.widths[@backingInt(Axis.column)], bounds, origin, self.snap);
             },
         }
         self.batch = next;
@@ -116,7 +143,7 @@ pub const Stage = struct {
         const first_axis: Axis = if (self.order == .row_over_column) .column else .row;
         for ([_]Axis{ first_axis, if (first_axis == .column) .row else .column }) |axis| {
             if (axis == cross_axis) {
-                try next.gaps(cross_axis, used_lines, self.widths[@backingInt(cross_axis)], bounds, origin);
+                try next.gaps(cross_axis, used_lines, self.widths[@backingInt(cross_axis)], bounds, origin, self.snap);
                 continue;
             }
             // The orthogonal strips are local to a *real flex line*.
@@ -132,7 +159,7 @@ pub const Stage = struct {
                     local.inline_64 = line.cross.size_64;
                     offset.inline_64 = std.math.add(u32, origin.inline_64, line.cross.start_64) catch return error.UnsupportedGapDecorationGeometry;
                 }
-                try next.gaps(main_axis, slots[line.start..line.end], self.widths[@backingInt(main_axis)], local, offset);
+                try next.gaps(main_axis, slots[line.start..line.end], self.widths[@backingInt(main_axis)], local, offset, self.snap);
             }
         }
         self.batch = next;
@@ -193,4 +220,57 @@ test "wrapped two-line Flex keeps main strips in checked cross bands and orders 
     lines.items[1].start = 1;
     try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.installFlex(false, lines, &slots, .{ .inline_64 = 110 * unit, .block_64 = 110 * unit }, .{}));
     try std.testing.expectEqual(3, stage.batch.?.rules().len);
+}
+
+test "stock one-pixel device snaps orthogonal bands, not the solved track coordinates" {
+    const tracks = [_]Track{ .{ .start_64 = 0, .size_64 = 20 * unit }, .{ .start_64 = 28 * unit, .size_64 = 14 * unit } };
+    const size: Size = .{ .inline_64 = 48 * unit, .block_64 = 48 * unit };
+    const origin: Offset = .{ .inline_64 = 3 * unit, .block_64 = 5 * unit };
+    var stage: Stage = .{ .widths = .{ 5, 5 } };
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.install(&tracks, &tracks, size, origin));
+    try std.testing.expect(stage.batch == null);
+    stage.snap = .chromium_dpr1_opaque_rect;
+    try stage.install(&tracks, &tracks, size, origin);
+    try std.testing.expectEqualSlices(Rule, &.{
+        .{ .axis = .column, .x_64 = 25 * unit, .y_64 = 5 * unit, .width_64 = 5 * unit, .height_64 = 48 * unit },
+        .{ .axis = .row, .x_64 = 3 * unit, .y_64 = 27 * unit, .width_64 = 48 * unit, .height_64 = 5 * unit },
+    }, stage.batch.?.rules());
+
+    var lines: FlexLines = .{};
+    try lines.append(0, 2, .{ .start_64 = 3 * unit, .size_64 = 15 * unit });
+    try stage.installFlex(false, lines, &tracks, size, origin);
+    try std.testing.expectEqualSlices(Rule, &.{
+        .{ .axis = .column, .x_64 = 25 * unit, .y_64 = 8 * unit, .width_64 = 5 * unit, .height_64 = 15 * unit },
+    }, stage.batch.?.rules());
+    try stage.installFlex(true, lines, &tracks, size, origin);
+    try std.testing.expectEqualSlices(Rule, &.{
+        .{ .axis = .row, .x_64 = 6 * unit, .y_64 = 27 * unit, .width_64 = 15 * unit, .height_64 = 5 * unit },
+    }, stage.batch.?.rules());
+    try std.testing.expectEqual(28 * unit, tracks[1].start_64);
+}
+
+test "nearest dpr1 rounds only representable main edges; unsupported second axis cannot replace a prior parcel" {
+    const size: Size = .{ .inline_64 = 48 * unit, .block_64 = 48 * unit };
+    var tracks = [_]Track{ .{ .start_64 = 0, .size_64 = 20 * unit }, .{ .start_64 = 28 * unit, .size_64 = 14 * unit } };
+    var stage: Stage = .{ .widths = .{ 5, 5 }, .snap = .chromium_dpr1_opaque_rect };
+    // Just-below and just-above the half-pixel threshold, both exact
+    // layout cells. Paint snaps independently of CSS width and placement.
+    tracks[1].start_64 -= 2;
+    try stage.install(&tracks, &tracks, size, .{});
+    try std.testing.expectEqual(21 * unit, stage.batch.?.items[0].x_64);
+    tracks[1].start_64 += 4;
+    try stage.install(&tracks, &tracks, size, .{});
+    const prior = stage.batch.?;
+    try std.testing.expectEqual(22 * unit, prior.items[0].x_64);
+    const known = tracks;
+    tracks[1].start_64 -= 1; // ambiguous half layout tick
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.install(&tracks, &known, size, .{}));
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.install(&known, &known, size, .{ .inline_64 = unit / 4 }));
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.install(
+        &known,
+        &known,
+        .{ .inline_64 = size.inline_64 - 1, .block_64 = size.block_64 },
+        .{},
+    ));
+    try std.testing.expectEqualSlices(Rule, prior.rules(), stage.batch.?.rules());
 }

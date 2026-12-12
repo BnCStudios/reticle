@@ -121,6 +121,9 @@ pub fn build(b: *std.Build) void {
     const conditional_io = b.addSystemCommand(&.{ "python3", "-B", "tests/conditional_journey.py", "--font", font_regular, "--native" });
     conditional_io.addArtifactArg(cli);
     journey_step.dependOn(&conditional_io.step);
+    const conditional_scroll_io = b.addSystemCommand(&.{ "python3", "-B", "tests/conditional_scroll_journey.py", "--font", font_regular, "--native" });
+    conditional_scroll_io.addArtifactArg(cli);
+    journey_step.dependOn(&conditional_scroll_io.step);
     const self_hosted_tests = b.option(bool, "self-hosted-tests", "Use the Zig self-hosted backend for native package tests") orelse false;
     const test_backend: ?bool = if (self_hosted_tests) false else null;
     const verify_font_backend = b.addRunArtifact(b.addTest(.{ .root_module = font_backend, .use_llvm = test_backend, .use_lld = test_backend }));
@@ -182,6 +185,9 @@ pub fn build(b: *std.Build) void {
         const compare_conditional = b.addSystemCommand(&.{ "python3", "-B", "tests/conditional_journey.py", "--chromium", chromium, "--font", font_regular, "--native" });
         compare_conditional.addArtifactArg(cli);
         b.step("test-conditional-journey", "Compare linked stylesheet validators and actual wire bodies with pinned Chromium").dependOn(&compare_conditional.step);
+        const compare_conditional_scroll = b.addSystemCommand(&.{ "python3", "-B", "tests/conditional_scroll_journey.py", "--chromium", chromium, "--font", font_regular, "--native" });
+        compare_conditional_scroll.addArtifactArg(cli);
+        b.step("test-conditional-scroll-journey", "Compare conditional stylesheet reload through history, resize and restored action geometry").dependOn(&compare_conditional_scroll.step);
     }
     const point_tests = b.addTest(.{
         .root_module = b.createModule(.{

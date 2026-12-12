@@ -1,0 +1,79 @@
+{
+  "published_source_base": "af18c6917b10c70ea6019353a3775970e96d313f",
+  "predecessor_relative_path": "../native-js-date-iso/receipt.json",
+  "predecessor_sha256": "3429f9e4ce17add0e46040c829a06f03001d29b7566417758ec4c81a118a5940",
+  "base_vm_sha256": "faa06d4274f0c8a9ae5e83ff31161898a3ba704264aa577c7393dceb40a17c93",
+  "candidate_vm_sha256": "f5d24d9e232858cb32f9f6562766737206c8c36165a44e54ce1ae9e9a442d42c",
+  "candidate_date_time_sha256": "3966d6675a1758f9b35c9f9753c0182ad5b97d2c5cbe92c9d256e72154a91d59",
+  "candidate_date_iso_sha256": "ae4f5d4bd49e805d675eba505bbd3fa1e0d67bb3c1fecec29555b63484b7b0e2",
+  "candidate_heap_sha256": "bb351123225ad3833b3a365d3ccffca66659c16dbd763a5163f4539f58689f55",
+  "baseline_harness_sha256": "a0b9fc6923f665857059b4ed33509dc200ee4a83d85f3b4c0eec7a0ac645fb96",
+  "candidate_harness_sha256": "8278c905a8d0cec7eba4f7a6e6ec47fce4bae3fd6bc86cef0629f97e7754cfed",
+  "test262_source_commit": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "chromium_revision": "@03768130ff041b65ae5b9ec12e4f1902756ffb44",
+  "pinned_inventory": {
+    "js_Test262": [
+      12065,
+      53832
+    ]
+  },
+  "original_subset": {
+    "iterator": [
+      229,
+      458
+    ],
+    "class": [
+      158,
+      316
+    ]
+  },
+  "retained_originals": 11959,
+  "retained_modes": 23669,
+  "retained_diagnostic_changes": 0,
+  "implemented_behavior": {
+    "originals": 85,
+    "modes": 170,
+    "by_family": {
+      "iterator": 40,
+      "class": 45
+    }
+  },
+  "already_passing_independently_validated": {
+    "originals": 21,
+    "modes": 42
+  },
+  "authored_controls": {
+    "cases": 8,
+    "assertions": 37,
+    "syntax_negative": 5,
+    "separate_reflect_assertions": 4
+  },
+  "iso_boundary_controls": {
+    "both_native_apis_agree": 29,
+    "both_native_apis_hold": 22
+  },
+  "authored_product_witness": {
+    "installed_executable_sha256": "98a20db3bf313c64e631b31d6e3137e31b1b30a1aec023e4a68fa4eddaabe3ee",
+    "same_rgb_sha256": "cc21b415d59347a52f7883d956b8f254005e52c8228c5442ab20ab321d6764e3",
+    "scope": "unchanged authored Chromium/native parser-live frame, not archived site credit"
+  },
+  "artifact_sha256": {
+    "ITERATOR_CLASS.md": "f8c01e5f18a39cc23092e0e3d0d25449338cf7dab0296a618b67d436a5bf2f87",
+    "authored.json": "078d94098b9bfd35ba97fe7da370bdb2ad7989f8d57e5beffe00743bd27c0c08",
+    "authored.py": "328c8d4bed64b531b38c36676e5f3d5d4c232741615a58b3f093e78f223d0394",
+    "class-original-modes.json.gz": "14f150b0a829f293b578b543ac52e449356690436c8abf67f3fd2b8f477df7e2",
+    "iso-boundaries.json": "b0f258d2770ec9d4c047502b217d452e6043ae5e8e79b347e801a7b42ba29941",
+    "iso-to-iterator-source.patch.gz": "977c34bd5491407c4b2d821683bf5b3ac3a5b8bfb7c2f356f13bd9cd019b19be",
+    "iterator-class-existing-capability.txt": "86abf55e4a71c87c35cd68f6b32d0bd78628896df22779f45b1f1470ca8466ae",
+    "iterator-class-new-behavior.txt": "f34de73b6e53dd09d83fb3c6718147257e39e1abd3f668ccab9324af90ee332d",
+    "iterator-live-authored.html": "6a0675adcb640abb4e78dfacc6b58f5878b14c0df9ce1d5856b4bab4c868c190",
+    "iterator-live-authored.py": "02be67a00ae57028b9656cc3f978d5641cbaf541c4870085deada178ba60cfe5",
+    "iterator-live-native.json": "414a0550fc9d0ebfc96ec464e69158c1adf2511c8f0ef8d557133c628f0862a1",
+    "iterator-original-modes.json.gz": "391fbd3f98c92998e5a8bf3f50d13c2a11cc3a93b7f6644df9ec63139ac92f0c",
+    "negative-controls.json": "1f7cf668e5afa1ebb5232628518a2faca64e3d3f898f6a16c4b3445fde220ff8",
+    "negative_controls.py": "cd6df8521e3a668fa35f359ca2afd92fded3ccea5cf4ec42222166ba52e4031f",
+    "retention.json": "11845154c643c6811e1079cb52c0ee9f134ff1f4e5ba062c9e9f06c5471a11f1",
+    "verify_receipt.py": "cc1d36f8efac8e8c87931027fa83e2e7f74284ecc0188ec7ebaaf029ab2a335d"
+  }
+}

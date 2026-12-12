@@ -6,6 +6,7 @@ const journey = @import("journey_http.zig");
 const ParentEdge = @import("owned_parent_edge.zig").Edge;
 const transport = @import("transport");
 const paint = @import("painter");
+const conditional_journey = @import("conditional_journey.zig");
 const owned_frame = @import("owned_frame.zig");
 const layout = @import("layout");
 
@@ -80,6 +81,16 @@ pub const Routes = struct {
         }
     }
 
+    /// Only the existing immutable owned root-scroll journey may combine
+    /// with this explicit stylesheet revalidation profile; scripts and
+    /// focus-specific owner state still have separate authority.
+    pub fn allowsConditionalStyles(self: *const Routes) bool {
+        if (self.count < 2 or !self.scroll_profile or self.keyboard_profile or
+            self.parent != null or self.classic != null or self.click_events) return false;
+        for (self.entries[0..self.count]) |entry| if (entry.inline_script) return false;
+        return true;
+    }
+
     fn lookup(self: Routes, path: []const u8) ?Entry {
         for (self.entries[0..self.count]) |entry| if (equal(entry.document, path)) return entry;
         return null;
@@ -132,7 +143,8 @@ const Owner = struct {
     }
 };
 
-pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, routes: Routes, options: layout.Options, prefs: paint.Preferences, fonts: *const paint.TrustedFonts) !journey.Prepared {
+pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, routes: Routes, options: layout.Options, prefs: paint.Preferences, fonts: *const paint.TrustedFonts, conditional: ?*conditional_journey.Store) !journey.Prepared {
+    if (conditional != null and !routes.allowsConditionalStyles()) return error.InvalidRevalidatedJourneyScope;
     const entry = routes.lookup(path) orelse return error.UnlistedOwnedJourneyRoute;
     const storage = try a.alloc(u8, paint.document_byte_limit);
     defer a.free(storage);
@@ -141,7 +153,13 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
         !equal(&digest(response.body), &entry.document_sha)) return error.InvalidOwnedJourneyDocument;
     const css_storage = try a.alloc(u8, paint.certified_stylesheet_byte_limit);
     defer a.free(css_storage);
-    const css = try transport.fetchStylesheetAt(io, port, path, entry.css, css_storage);
+    // Even after a valid 304, the selected path and bytes must pass the
+    // same independent stylesheet pin and owned DOM/viewport checks.
+    // Resize and scroll continue to use the prepared copy, not the cache.
+    const css = if (conditional) |cache|
+        try cache.get(io, .stylesheet, entry.css, css_storage)
+    else
+        try transport.fetchStylesheetAt(io, port, path, entry.css, css_storage);
     if (css.len == 0 or !equal(&digest(css), &entry.css_sha)) return error.InvalidOwnedJourneyStylesheet;
 
     if (routes.scroll_profile)
