@@ -3870,7 +3870,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
     }
     var admitted: std.ArrayList([]const u8) = .empty;
-    const LinkedScope = struct { path: []const u8, raw: []const u8, preamble: usize };
+    const LinkedScope = struct { path: []const u8, raw: []const u8, preamble: usize, node: usize, linked: bool };
     var linked_scopes: std.ArrayList(LinkedScope) = .empty;
     // Proof mode allocated this buffer. Consume the raw aggregate in tree order.
     var budget: stylesheet_source.Budget = .{ .remaining = css.len, .occurrences_left = imported_limit };
@@ -3975,7 +3975,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
                         break :inline_scope try std.fmt.allocPrint(scratch, "inline-source/{s}/{d}", .{ std.fmt.bytesToHex(digest, .lower), i });
                     };
-                    try linked_scopes.append(scratch, .{ .path = locator, .raw = body, .preamble = start });
+                    try linked_scopes.append(scratch, .{ .path = locator, .raw = body, .preamble = start, .node = i, .linked = link });
                 }
             }
         }
@@ -4027,6 +4027,18 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         joint_linked_images.Stream.init(prefs.offline_images.?, source)
     else
         null;
+    const MaskDefinition = @import("linked_mask_definition.zig");
+    // Detection only on the real authenticated fixed archive path.
+    // Resource/body verification above is not a mask paint witness.
+    var mask_tape: ?MaskDefinition.Tape = if (linked_plan != null and parsed == null and decoded == null and
+        !has_base and prefs.pinned_ahem == null and
+        loader != null and loader.?.load_recovered_import == null and loader.?.load_anonymous_capture == null and
+        prefs.fragmentless_initial_snapshot and
+        (if (prefs.capture_faces) |faces| faces.prepare != null and faces.complete != null else false) and
+        std.ascii.findIgnoreCase(source, "shadowroot") == null and std.ascii.findIgnoreCase(source, "xml-stylesheet") == null)
+        MaskDefinition.Tape.init(source, try scratch.alloc([32]u8, admitted.items.len))
+    else
+        null;
     const parsed_sheet = if (receipt == null) try scratch.create(cascade.Program) else null;
     const profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
     var len: usize = 0;
@@ -4036,6 +4048,11 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             const exact = linked_scopes.items[sheet_idx];
             try plan.begin(sheet_idx, exact.path, exact.preamble, exact.raw);
             if (joint_stream) |*joint| try joint.consume(sheet_idx, exact.path, exact.raw, exact.preamble, plan.curr.?);
+            if (mask_tape) |*tape| {
+                tape.begin(exact.node, exact.linked, sheet_idx, exact.path, exact.raw, exact.preamble, plan.curr.?) catch {
+                    mask_tape = null;
+                };
+            }
         }
         const projection: viewport_media.FeatureProjection = .{
             .reference_runtime = prefs.reference_runtime,
@@ -4087,6 +4104,11 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         // shared cascade in document order, not in fetch completion order.
         const part = css[len..][0..written];
         if (linked_plan) |plan| try plan.end();
+        if (mask_tape) |*tape| {
+            tape.end() catch {
+                mask_tape = null;
+            };
+        }
         if (prefs.scroll_behavior == .static_fixed_offset) {
             if (receipt != null) source_hash.update(part);
             const projected = fixed_style.projectFixedScrollSheet(part) catch |err| {
@@ -4149,6 +4171,9 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (linked_plan.?.curr != null) return error.UnprovedJointLinkedImageSource;
         linked_plan.?.joint_source = try joint.finish(prefs.offline_images.?);
     }
+    if (mask_tape) |tape| if (tape.finish(admitted.items.len)) |coverage| {
+        linked_plan.?.independent_mask_sources = coverage;
+    } else |_| {};
     return len;
 }
 
@@ -7034,6 +7059,7 @@ const PreparedDocument = struct {
     owned_keyboard_count: usize,
     joint_group: ?joint_linked_images.Source,
     joint_definition: ?joint_linked_images.GroupedDefinition,
+    independent_mask_definition: bool,
     indexes: []NodeInfo,
     sheet: *cascade.Program,
     proof_storage: *std.heap.ArenaAllocator,
@@ -7361,6 +7387,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // holds during flattening. This scope grants no transition sampler.
     const timeline_free_archive = authenticated_archive and fixed_stock_interaction and initial_keyframes and
         candidate == null and options.scroll_y == 0 and !prefs.recovered_static_html and !prefs.recovered_static_xhtml;
+    const independent_mask_definition: ?@import("linked_mask_definition.zig").Definition =
+        if (linked_plan != null and authenticated_archive and fixed_stock_interaction and
+        attrs == null and implied_shell == .none and options.scroll_y == 0 and
+        prefs.fragmentless_initial_snapshot and !prefs.recovered_static_html and !prefs.recovered_static_xhtml) bind_mode: {
+            const coverage = linked_plan.?.independent_mask_sources orelse break :bind_mode null;
+            const group = grouped_mask_source.locate(.{
+                .document_sha256 = coverage.document,
+                .generation = prefs.linked_container_generation.?,
+            }, source, doc, indexes) catch break :bind_mode null;
+            break :bind_mode @import("linked_mask_definition.zig").inspect(coverage, group, doc, indexes[group.mask].attrs.style) catch null;
+        } else null;
     const joint_definition = if (joint_group) |group|
         joint_linked_images.definition(group, doc, indexes[group.group.mask].attrs.style)
     else
@@ -7379,13 +7416,25 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             break :owners null;
         break :owners inventory;
     } else null;
+    // The independent linked CSS lane has no complete image/mask paint
+    // witness, but that is not evidence against an independently verified
+    // font roster. Only the current completed passive stock font provider
+    // may admit literal synthesis, with no vector/selection/UA extensions.
+    const linked_literal_synthesis = linked_plan != null and authenticated_archive and
+        fixed_stock_interaction and attrs == null and implied_shell == .none and
+        options.scroll_y == 0 and prefs.fragmentless_initial_snapshot and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
+        if (prefs.capture_faces) |sink|
+            if (sink.proved_literal_upright_synthesis) |permitted| permitted(sink.ctx) else false
+        else
+            false;
     const certified_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
         .container_certified_linked_passive_block_fit
     else if (passive_file_pseudo)
         .container_certified_linked_file_pseudo
     else if (passive_highlights)
         .container_certified_linked_vectors
-    else if (joint_definition != null)
+    else if (joint_definition != null or linked_literal_synthesis)
         .container_certified_linked_synthesis
     else if (linked_plan != null)
         .container_certified_linked
@@ -7414,7 +7463,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         maskInlineOwner(doc, indexes)
     else
         null;
-    const mask_binding: ?certified.MaskOwner = if (joint_definition) |definition| .{ .linked_definition = definition } else if (owned_inline_mask) |owner| .{ .standalone = owner } else null;
+    const mask_binding: ?certified.MaskOwner = if (joint_definition) |definition|
+        .{ .linked_definition = definition }
+    else if (independent_mask_definition) |definition|
+        .{ .independent_linked_definition = definition }
+    else if (owned_inline_mask) |owner|
+        .{ .standalone = owner }
+    else
+        null;
     const compiler_source = if (candidate) |compiled| compiled.compiler_input else if (receipt) |trace| proof: {
         const original_digest = trace.source_sha256;
         defer {
@@ -7789,6 +7845,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .owned_keyboard_count = owned_keyboard_count,
         .joint_group = joint_group,
         .joint_definition = joint_definition,
+        .independent_mask_definition = independent_mask_definition != null,
         .indexes = indexes,
         .sheet = sheet,
         .proof_storage = &proof_storage,
@@ -9997,6 +10054,10 @@ fn transferSpecializedFrame(out: *Frame, next: *const Frame, sheet: *const casca
 }
 
 noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame, prepared: PreparedDocument) !void {
+    // Definition grammar/cascade ownership cannot settle used clip, nested
+    // layout, group material, scroll or any image response. No frame owner
+    // below can publish this group with unresolved work.
+    if (prepared.independent_mask_definition) return error.UnprovedLinkedMaskUsedPaint;
     // Joint input concordance cannot settle any of the computed SVG, image
     // or layout paint debts. Preserve zero publication until every owner
     // is emitted by the actual same-generation painter.

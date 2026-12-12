@@ -54,6 +54,8 @@ pub const Receipt = struct {
     absent: [32]Trace = undefined,
     absent_count: usize = 0,
     blocked: ?Block = null,
+    admitted_mask_definition: ?@import("linked_mask_definition.zig").Summary = null,
+    blocked_post_definition_inline: ?struct { ordinal: usize, bytes: usize, sha: [32]u8 } = null,
 
     fn recordRetained(self: *Receipt, parsed: *const cascade.Program) void {
         std.debug.assert(parsed.count == 1);
@@ -191,6 +193,7 @@ pub fn projectLayeredWithOwnedInline(allocator: std.mem.Allocator, scratch_backi
 pub const MaskOwner = union(enum) {
     standalone: svg_mask_inline.Witness,
     linked_definition: @import("joint_linked_images.zig").GroupedDefinition,
+    independent_linked_definition: @import("linked_mask_definition.zig").Definition,
 };
 
 pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner) ![]const u8 {
@@ -199,6 +202,14 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
         .linked_definition => |definition| def: {
             if (!css_profile.linkedContainers() or offsets == null or
                 definition.epoch.generation == 0 or std.mem.allEqual(u8, &definition.source_transcript, 0))
+                return error.UncertifiedStylesheet;
+            break :def definition.owner;
+        },
+        .independent_linked_definition => |definition| def: {
+            if (!css_profile.linkedContainers() or offsets == null or definition.epoch.generation == 0 or
+                definition.coverage.linked == 0 or definition.coverage.sheets < definition.coverage.linked or
+                !std.mem.eql(u8, &definition.epoch.document_sha256, &definition.coverage.document) or
+                std.mem.allEqual(u8, &definition.coverage.transcript, 0))
                 return error.UncertifiedStylesheet;
             break :def definition.owner;
         },
@@ -261,11 +272,18 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
         }
     }
     var checked_owner = false;
-    for (style_attributes) |raw| {
+    for (style_attributes, 0..) |raw, inline_ordinal| {
         if (owned_mask) |owned| {
             if (owned.isExactSlice(raw)) {
                 const actual_mode = svg_mask_inline.parse(raw) catch return error.UncertifiedStylesheet;
                 if (actual_mode != owned.mode or checked_owner) return error.UncertifiedStylesheet;
+                if (binding.? == .independent_linked_definition) {
+                    // Use the actual typed CSS declaration reader too. The
+                    // narrow mode contract does not set the profile for any
+                    // other inline rule, or for the rest of the stylesheet.
+                    try cascade.checkIntegralSvgMaskInline(raw);
+                    receipt.admitted_mask_definition = binding.?.independent_linked_definition.summary();
+                }
                 checked_owner = true;
                 continue;
             }
@@ -276,6 +294,11 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
             cascade.checkLinkedCaptureInlineWithVector(raw, css_profile.archiveEscapes(), css_profile.linkedFontSynthesis(), css_profile.vectorHints())
         else
             cascade.checkInline(raw)) catch |err| {
+            if (receipt.admitted_mask_definition != null) {
+                var raw_digest: [32]u8 = undefined;
+                std.crypto.hash.sha2.Sha256.hash(raw, &raw_digest, .{});
+                receipt.blocked_post_definition_inline = .{ .ordinal = inline_ordinal + 1, .bytes = raw.len, .sha = raw_digest };
+            }
             receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
             return error.UncertifiedStylesheet;
         };

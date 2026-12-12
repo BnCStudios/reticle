@@ -833,6 +833,16 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 if (font_count != 0) diagnostics.print("CSS capture fonts enrolled: {d} of {d} host-pinned faces before refusal\n", .{ captured_fonts.activeCount(), font_count }) catch {};
                 if (stock_fonts) |*host| diagnostics.print("Archive stock fallback catalog: {d} of {d} exact unavailable descriptors\n", .{ host.enrolled(), host.expected() }) catch {};
                 if (capture_absence != null) diagnostics.print("CSS known unavailable local aliases recorded: {d}\n", .{captured_fonts.unavailableCount()}) catch {};
+                if (receipt.admitted_mask_definition) |definition| {
+                    diagnostics.print("CSS linked SVG mask definition: node {d}, mode {s}, {d} linked of {d} source lists, {d} circle children, source tape {s}; used paint unproved\n", .{
+                        definition.node, @tagName(definition.mode), definition.linked, definition.sheets, definition.circles, std.fmt.bytesToHex(definition.transcript, .lower),
+                    }) catch {};
+                }
+                if (receipt.blocked_post_definition_inline) |blocked| {
+                    diagnostics.print("CSS next inline declaration block: ordinal {d}, {d} bytes, sha256 {s}\n", .{
+                        blocked.ordinal, blocked.bytes, std.fmt.bytesToHex(blocked.sha, .lower),
+                    }) catch {};
+                }
                 if (receipt.blocked) |block| {
                     diagnostics.print("CSS admission refused: normalized rule {d}, byte {d}: {s}\n", .{ block.rule.index, block.rule.offset, block.reason }) catch {};
                 } else {

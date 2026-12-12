@@ -298,6 +298,16 @@ pub const StockCapture = struct {
             self.source.binding.authenticated and self.source.finished();
     }
 
+    fn provedLiteralUprightSynthesis(raw: *anyopaque) bool {
+        const self: *StockCapture = @ptrCast(@alignCast(raw));
+        // The Vercel roster's existing selection returns an exact real
+        // upright static face, never an inferred bold/italic/caps face.
+        // The completed source binding couples both the document and
+        // actual available stylesheet transcript to that measured roster.
+        return self.host.profile == .vercel and self.source.profile == .vercel and
+            self.source.binding.authenticated and self.source.finished();
+    }
+
     fn sink(self: *StockCapture) font_contract.CaptureFaceSink {
         self.source = .{ .profile = self.host.profile };
         return .{
@@ -307,6 +317,7 @@ pub const StockCapture = struct {
             .complete = complete,
             .broad_class_inventory = self.host.profile == .vercel,
             .exact_tailwind_plan_source = if (self.host.profile == .tailwind) exactTailwindPlanSource else null,
+            .proved_literal_upright_synthesis = if (self.host.profile == .vercel) provedLiteralUprightSynthesis else null,
         };
     }
 

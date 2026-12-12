@@ -106,6 +106,10 @@ pub const CaptureFaceSink = struct {
     /// The authenticated stock host may attest the exact immutable Tailwind
     /// transcript after prepare/enroll/complete, not from a CSS class match.
     exact_tailwind_plan_source: ?*const fn (*anyopaque) bool = null,
+    /// Compiler-side admission only, after the exact completed roster.
+    /// Active style, slant, caps, synthetic faces and fallback remain
+    /// independent used-request questions for the backend.
+    proved_literal_upright_synthesis: ?*const fn (*anyopaque) bool = null,
 };
 
 test "a basic request grants no extra font or ink capabilities" {

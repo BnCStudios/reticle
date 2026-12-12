@@ -11820,3 +11820,35 @@ test "single-value gap rules cascade across shared shorthand and both actual lon
     try std.testing.expectEqual(@as(?BorderStyle, .none), restored.column_rule_style);
     try std.testing.expectEqual(@as(?BorderStyle, .none), restored.row_rule_style);
 }
+
+test "independent linked literal font synthesis is inherited and the document host arm is inert" {
+    const backing = std.testing.allocator;
+    var arena: std.heap.ArenaAllocator = .init(backing);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const program = try backing.create(Program);
+    defer backing.destroy(program);
+    const src = "html,:host{font-synthesis:none}:host{font-synthesis:weight style small-caps}" ++
+        "section{font-synthesis-weight:auto!important}em{font-synthesis:inherit}" ++
+        "i{font-synthesis:initial}b{font-synthesis:weight}";
+    try std.testing.expectError(error.UnsupportedProperty, parseInto(src, .container_certified_linked, program));
+    try parseInto(src, .container_certified_linked_synthesis, program);
+    const html: Element = .{ .tag = "html", .root = true };
+    const main: Element = .{ .tag = "main" };
+    const section: Element = .{ .tag = "section" };
+    const root = try program.computeResolvedWithScratchForRender(html, &.{}, null, .{}, a, backing);
+    try std.testing.expectEqual(FontSynthesis.Policy.disabled, root.style.authoredSynthesis().?);
+    const first = try program.computeResolvedWithScratchForRender(main, &.{html}, null, root, a, backing);
+    try std.testing.expectEqual(FontSynthesis.Policy.disabled, first.style.authoredSynthesis().?);
+    const second = try program.computeResolvedWithScratchForRender(section, &.{ main, html }, "font-synthesis-weight:none", first, a, backing);
+    const partial: FontSynthesis.Policy = .{ .weight = .auto, .style = .none, .small_caps = .none };
+    try std.testing.expectEqual(partial, second.style.authoredSynthesis().?);
+    const sub = try program.computeResolvedWithScratchForRender(.{ .tag = "em" }, &.{ section, main, html }, null, second, a, backing);
+    try std.testing.expectEqual(partial, sub.style.authoredSynthesis().?);
+    const reset = try program.computeResolvedWithScratchForRender(.{ .tag = "i" }, &.{html}, null, root, a, backing);
+    try std.testing.expectEqual(FontSynthesis.Policy{}, reset.style.authoredSynthesis().?);
+    const scoped = try program.computeResolvedWithScratchForRender(.{ .tag = "b" }, &.{html}, null, root, a, backing);
+    try std.testing.expectEqual(partial, scoped.style.authoredSynthesis().?);
+    const unowned = try program.computeResolvedWithScratchForRender(.{ .tag = "aside" }, &.{}, null, .{}, a, backing);
+    try std.testing.expectEqual(@as(?FontSynthesis.Policy, null), unowned.style.authoredSynthesis());
+}
