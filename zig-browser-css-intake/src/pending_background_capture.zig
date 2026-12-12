@@ -6,6 +6,7 @@ const witness = @import("background_placement_witness.zig");
 const generated = @import("generated_background_debt.zig");
 pub const Bound = witness.Rect64;
 pub const GeneratedSlot = generated.Slot;
+pub const GeneratedGeometry = generated.Geometry;
 
 pub const Census = struct {
     const capacity = 24;
@@ -43,7 +44,7 @@ pub const Census = struct {
         return self.attach(source, slotOf(slot), path);
     }
 
-    pub fn recordGenerated(self: *Census, source: u16, slot: GeneratedSlot, style: *const cascade.Style) !void {
+    pub fn recordGenerated(self: *Census, source: u16, slot: GeneratedSlot, style: *const cascade.Style) !GeneratedGeometry {
         const decl = try generated.declaration(style);
         if (!self.enrollGenerated(source, slot, decl.path)) return error.UnprovedBackgroundImageRoute;
         for (self.rows[0..self.count]) |*row| {
@@ -52,7 +53,7 @@ pub const Census = struct {
                 if (!std.meta.eql(known, decl.geometry)) return error.UnprovedBackgroundImageRoute;
             }
             row.generated_geometry = decl.geometry;
-            return;
+            return decl.geometry;
         }
         return error.UnprovedBackgroundImageRoute;
     }
@@ -92,6 +93,18 @@ pub const Census = struct {
 
     pub fn sink(self: *Census) cascade.PendingBackgroundSink {
         return .{ .ctx = self, .enroll = enroll };
+    }
+
+    /// Reconfirm a specialized native consumer's immediate paint rectangle
+    /// belongs to the same final certified source and pseudo slot.
+    pub fn provesGeneratedBound(self: *const Census, source: u16, slot: GeneratedSlot, paint: Bound) bool {
+        if (!self.certified or paint.left >= paint.right or paint.top >= paint.bottom) return false;
+        for (self.rows[0..self.count]) |*row| {
+            if (row.source != source or row.slot != slotOf(slot) or row.generated_geometry == null) continue;
+            const b = row.bound orelse return false;
+            return b.left <= paint.left and b.top <= paint.top and b.right >= paint.right and b.bottom >= paint.bottom;
+        }
+        return false;
     }
 
     pub fn place(self: *Census, source: u16, path: []const u8, bound: Bound) bool {

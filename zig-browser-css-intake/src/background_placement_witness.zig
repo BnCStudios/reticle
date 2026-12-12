@@ -49,6 +49,17 @@ fn keyOrder(a: Key, b: Key) std.math.Order {
     return .eq;
 }
 
+/// Whole paint bound only. A merely touching or fractionally adjacent
+/// candidate is not a safe exclusion. Used by the census and known art.
+pub fn outsideGuardedAperture(aperture_rect: Rect64, bounds: Rect64) bool {
+    if (!aperture_rect.positive() or !bounds.positive()) return false;
+    const guard = 64;
+    return @as(i64, bounds.right) + guard < aperture_rect.left or
+        @as(i64, bounds.bottom) + guard < aperture_rect.top or
+        @as(i64, bounds.left) - guard > aperture_rect.right or
+        @as(i64, bounds.top) - guard > aperture_rect.bottom;
+}
+
 pub fn prove(q: Query) Hold!Witness {
     const v = q.frame.viewport;
     if (q.frame.mode != .initial_unscrolled or v.left != 0 or v.top != 0 or !v.positive()) return error.UnprovedFrame;
@@ -62,14 +73,7 @@ pub fn prove(q: Query) Hold!Witness {
             else => return error.UnprovedPlacement,
         };
         if (!bounds.positive()) return error.UnprovedPlacement;
-        // Do not use "empty intersection" alone: contact and a one-CSS-px
-        // safety fringe remain held, even at fractional used coordinates.
-        // Widen edges before subtraction/summing; i32 extremes are safe.
-        const guard = 64;
-        if (!(@as(i64, bounds.right) + guard < v.left or
-            @as(i64, bounds.bottom) + guard < v.top or
-            @as(i64, bounds.left) - guard > v.right or
-            @as(i64, bounds.top) - guard > v.bottom)) return error.MayPaint;
+        if (!outsideGuardedAperture(v, bounds)) return error.MayPaint;
     }
     return .{ .frame = q.frame, .route = q.route, .excluded_count = q.expected.len };
 }

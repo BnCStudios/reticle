@@ -1391,6 +1391,8 @@ const GeneratedBoxes = struct {
     placeholder: ?*const cascade.Computed = null,
     before: ?cascade.Style = null,
     after: ?cascade.Style = null,
+    pending_before: ?pending_background.GeneratedGeometry = null,
+    pending_after: ?pending_background.GeneratedGeometry = null,
     first_letter: ?cascade.Computed = null,
 
     // Called throughout the normal planner; borrowing two tags must not
@@ -1511,7 +1513,8 @@ fn observeGeneratedOwned(program: *const cascade.Program, element: cascade.Eleme
                         // This is an empty absolute decoration (no flow);
                         // keep it in the same resource census, not the
                         // ordinary in-flow generated-box stack.
-                        try owner.recordGenerated(source, if (target == .before) .before else .after, &generated.style);
+                        const shape = try owner.recordGenerated(source, if (target == .before) .before else .after, &generated.style);
+                        if (target == .before) result.pending_before = shape else result.pending_after = shape;
                     } else {
                         @field(result, @tagName(target)) = generated.style;
                     }
@@ -2016,6 +2019,97 @@ const CardPseudo = struct {
     }
 };
 
+/// Source order is before/after; physical side is independently resolved.
+/// .deferred only means currently unlisted, never an HTTP result or ink.
+const CardSlotMaterial = union(enum) {
+    retained: CardPseudo,
+    deferred: struct {
+        side: layout.OwnedGridCard.Side,
+        inset: u32,
+        width: u32,
+    },
+
+    fn mixedKnown(style: cascade.Style) !CardSlotMaterial {
+        const bg = style.background_image orelse return error.UnsupportedOwnedGridCard;
+        if (bg.external_root == null or (bg.hosted_svg == null) == (bg.hosted_png == null) or
+            bg.hosted_rgb8_png != null or bg.pending_placement)
+            return error.UnsupportedOwnedGridCard;
+        const shape = try generated_background_debt.physicalGeometry(&style);
+        const side: layout.OwnedGridCard.Side = switch (shape.inline_edge) {
+            .left => .left,
+            .right => .right,
+        };
+        return .{ .retained = try CardPseudo.admit(style, side) };
+    }
+
+    fn mixedPending(shape: pending_background.GeneratedGeometry) !CardSlotMaterial {
+        const side: layout.OwnedGridCard.Side = switch (shape.inline_edge) {
+            .left => .left,
+            .right => .right,
+        };
+        const signed = switch (shape.inline_edge) {
+            .left, .right => |offset| offset,
+        };
+        if (shape.width_px == 0 or shape.width_px > 128 or signed < 0 or signed > 128)
+            return error.UnsupportedOwnedGridCard;
+        return .{ .deferred = .{ .side = side, .inset = @intCast(signed), .width = shape.width_px } };
+    }
+
+    fn target(self: CardSlotMaterial, host: layout.OwnedGridCard.Rect, borders: layout.OwnedGridCard.Insets) !layout.OwnedGridCard.Rect {
+        return switch (self) {
+            inline else => |marker| layout.OwnedGridCard.pseudoViewport(host, borders, marker.side, marker.inset * 64, marker.width * 64),
+        };
+    }
+};
+
+fn retainedMixedPeerOutside(paint: CardPseudo, owner_box: layout.Box, borders: layout.Insets, parent_style: cascade.Style, options: layout.Options, source: u16) bool {
+    // This is queried only after the matching deferred peer's real
+    // containing-block and neutral ancestor chain have certified.
+    const path = (paint.style.background_image orelse return false).external_root orelse return false;
+    const geometry = generated_background_debt.physicalGeometry(&paint.style) catch return false;
+    var owner: generated_background_debt.Owner = .{
+        .source = source,
+        .padding = generated_background_debt.nativePadding(owner_box, borders, true) catch return false,
+        .style = parent_style,
+        .principal_padding_containing_block = true,
+    };
+    const precise = generated_background_debt.placeDeclared(&owner, .before, .{ .path = path, .geometry = geometry }) catch return false;
+    owner.padding = generated_background_debt.nativePadding(owner_box, borders, false) catch return false;
+    const integral = generated_background_debt.placeDeclared(&owner, .before, .{ .path = path, .geometry = geometry }) catch return false;
+    const conservative = generated_background_debt.coverBoth(precise, integral) catch return false;
+    if (options.scroll_y != 0) return false;
+    const aperture: pending_background.Bound = .{
+        .left = 0,
+        .top = 0,
+        .right = std.math.cast(i32, @as(u64, options.width) * 64) orelse return false,
+        .bottom = std.math.cast(i32, @as(u64, options.height) * 64) orelse return false,
+    };
+    return @import("background_placement_witness.zig").outsideGuardedAperture(aperture, conservative.clipped_border);
+}
+
+test "owned card physical inset can reverse without losing source before/after slots" {
+    const host: layout.OwnedGridCard.Rect = .{ .x = 0, .y = 65000, .width = 81920, .height = 4864 };
+    const borders: layout.OwnedGridCard.Insets = .{ .top = 128, .right = 192, .bottom = 128, .left = 192 };
+    const first = try CardSlotMaterial.mixedPending(.{ .width_px = 32, .inline_edge = .{ .right = 24 } });
+    const after = try CardSlotMaterial.mixedPending(.{ .width_px = 22, .inline_edge = .{ .left = 20 } });
+    const first_target = try first.target(host, borders);
+    const after_target = try after.target(host, borders);
+    try std.testing.expect(first_target.x > after_target.x and first_target.y == after_target.y);
+    try std.testing.expectEqual(@as(u32, 65128), first_target.y);
+    try std.testing.expectEqual(@as(u32, 4608), after_target.height);
+    try std.testing.expectError(error.UnsupportedOwnedGridCard, CardSlotMaterial.mixedPending(.{ .width_px = 32, .inline_edge = .{ .left = -1 } }));
+    try std.testing.expectError(error.UnsupportedOwnedGridCard, CardSlotMaterial.mixedPending(.{ .width_px = 129, .inline_edge = .{ .right = 24 } }));
+}
+
+fn cardDecorationBound(rect: layout.OwnedGridCard.Rect) !pending_background.Bound {
+    return .{
+        .left = std.math.cast(i32, rect.x) orelse return error.UnsupportedOwnedGridCard,
+        .top = std.math.cast(i32, rect.y) orelse return error.UnsupportedOwnedGridCard,
+        .right = std.math.cast(i32, @as(u64, rect.x) + rect.width) orelse return error.UnsupportedOwnedGridCard,
+        .bottom = std.math.cast(i32, @as(u64, rect.y) + rect.height) orelse return error.UnsupportedOwnedGridCard,
+    };
+}
+
 const Plan = struct {
     inline_bands_anchor: ?u16 = null,
     owned_positioned_inline_band: bool = false,
@@ -2130,7 +2224,7 @@ const Plan = struct {
     blockified_grid_text: bool = false,
     owned_marker_free_list: bool = false,
     owned_grid_card_role: layout.OwnedGridCard.Role = .none,
-    card_pseudos: ?*const [2]CardPseudo = null,
+    card_pseudos: ?*const [2]CardSlotMaterial = null,
     grid_card_text: ?layout.CardTextAlignment = null,
     grid_direct_heading: bool = false,
     grid_direct_decimal_label: bool = false,
@@ -12119,6 +12213,14 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         states[i] = state;
                         continue;
                     }
+                    // An absent sibling is not a deferred sibling.
+                    // Only the same ordinary owner-loop census can supply
+                    // the exact missing half of an authored two-slot card.
+                    const mixed_card_slots = ctx.pending_backgrounds != null and
+                        ((generated.before != null and generated.after == null and
+                            generated.pending_before == null and generated.pending_after != null) or
+                            (generated.before == null and generated.after != null and
+                                generated.pending_before != null and generated.pending_after == null));
                     const card_owner: ?usize = owned: {
                         if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or prefs.navigation_links or
                             !is_grid or position != .relative or !flatFlexStackPosition(style) or !staticFlexStackStyle(style) or
@@ -12133,7 +12235,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.margin_top != null and (style.margin_top.? != .px or style.margin_top.?.px > 0 or style.margin_top.?.px < -4)) or
                             (style.margin_bottom != null and !cascade.MarginLength.isZero(style.margin_bottom.?)) or
                             percentagePaddingFor(style).any() or generated.first_letter != null or cursor.generated_scope_count != 0 or
-                            (generated.before == null) != (generated.after == null))
+                            ((generated.before == null) != (generated.after == null) and !mixed_card_slots))
                             break :owned null;
                         const owner = state.owner orelse break :owned null;
                         const list = plans[owner].flow_parent orelse break :owned null;
@@ -12144,9 +12246,18 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :owned null;
                         break :owned owner;
                     };
-                    const card_pseudos: ?*const [2]CardPseudo = if (card_owner != null and generated.before != null) pseudos: {
-                        const pair = try variable_storage.allocator().create([2]CardPseudo);
-                        pair.* = .{ try CardPseudo.admit(generated.before.?, .left), try CardPseudo.admit(generated.after.?, .right) };
+                    const card_pseudos: ?*const [2]CardSlotMaterial = if (card_owner != null and generated.active()) pseudos: {
+                        const pair = try variable_storage.allocator().create([2]CardSlotMaterial);
+                        if (mixed_card_slots) {
+                            pair.* = if (generated.before) |first| .{
+                                try CardSlotMaterial.mixedKnown(first), try CardSlotMaterial.mixedPending(generated.pending_after.?),
+                            } else .{
+                                try CardSlotMaterial.mixedPending(generated.pending_before.?), try CardSlotMaterial.mixedKnown(generated.after.?),
+                            };
+                        } else pair.* = .{
+                            .{ .retained = try CardPseudo.admit(generated.before.?, .left) },
+                            .{ .retained = try CardPseudo.admit(generated.after.?, .right) },
+                        };
                         generated.before = null;
                         generated.after = null;
                         break :pseudos pair;
@@ -14546,7 +14657,26 @@ noinline fn bindGeneratedBackgroundOwners(census: *pending_background.Census, do
         if (row.source >= doc.nodes.len or doc.nodes[row.source].kind != .element)
             return error.UnprovedBackgroundImageRoute;
         const state = &states[row.source];
-        const slot = state.owner orelse return error.UnprovedBackgroundImageRoute;
+        const slot = state.owner orelse grid: {
+            // Grid deliberately has no text-flow owner. Use its distinct
+            // coherent positioned principal only for the actual retained
+            // card role and this independently recorded deferred slot.
+            const grid_slot = state.grid_parent orelse return error.UnprovedBackgroundImageRoute;
+            if (grid_slot >= plans.len or state.positioned_parent != @as(?usize, grid_slot))
+                return error.UnprovedBackgroundImageRoute;
+            const candidate = &plans[grid_slot];
+            if (!candidate.owned_zero_offset_grid or candidate.owned_grid_card_role != .card or
+                candidate.id != @as(u32, row.source) + 1 or candidate.grid_template == null)
+                return error.UnprovedBackgroundImageRoute;
+            const pair = candidate.card_pseudos orelse return error.UnprovedBackgroundImageRoute;
+            const pseudo_slot: usize = if (row.slot == .before) 0 else 1;
+            const actual = pair[pseudo_slot];
+            if (actual != .deferred) return error.UnprovedBackgroundImageRoute;
+            const expected = try CardSlotMaterial.mixedPending(row.declaration.geometry);
+            if (!std.meta.eql(actual.deferred, expected.deferred))
+                return error.UnprovedBackgroundImageRoute;
+            break :grid grid_slot;
+        };
         if (state.hidden or state.positioned_parent != @as(?usize, slot) or slot >= plans.len)
             return error.UnprovedBackgroundImageRoute;
         const plan = &plans[slot];
@@ -17282,16 +17412,34 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             const edges = if (plan.border_edges) |e| e.widths() else positioned.uniformInsets(plan.style.border_width orelse 0);
             const physical: layout.OwnedGridCard.Insets = .{ .top = edges.top * 64, .right = edges.right * 64, .bottom = edges.bottom * 64, .left = edges.left * 64 };
             var targets: [2]layout.OwnedGridCard.Rect = undefined;
-            for (pair, &targets) |piece, *dest| {
-                dest.* = try layout.OwnedGridCard.pseudoViewport(source_rect, physical, piece.side, piece.inset * 64, piece.width * 64);
-            }
-            // SVG and decoded raster paints can be emitted by different
-            // backend lanes only where their generated boxes cannot
-            // overlap and require CSS relative paint ordering.
-            if (targets[0].x + targets[0].width > targets[1].x)
+            for (pair, &targets) |marker, *dest| dest.* = try marker.target(source_rect, physical);
+            // Physical side can reverse between before/after: preserve
+            // source slots, prove disjoint ink instead of sorting by side.
+            if (@as(u64, targets[0].x) + targets[0].width > targets[1].x and
+                @as(u64, targets[1].x) + targets[1].width > targets[0].x)
                 return error.UnsupportedOwnedGridCard;
-            for (pair, targets) |piece, target| {
+            const mixed = pair[0] == .deferred or pair[1] == .deferred;
+            if (mixed and (plan.id == 0 or plan.id > doc.nodes.len or box.id != plan.id or plan.generated))
+                return error.UnsupportedOwnedGridCard;
+            const source: u16 = if (mixed)
+                std.math.cast(u16, plan.id - 1) orelse return error.UnsupportedOwnedGridCard
+            else
+                0;
+            if (mixed) {
+                const census = ctx.pending_backgrounds orelse return error.UnprovedBackgroundImageRoute;
+                for (pair, targets, 0..) |marker, target, at| {
+                    const slot: pending_background.GeneratedSlot = if (at == 0) .before else .after;
+                    if (marker == .deferred and !census.provesGeneratedBound(source, slot, try cardDecorationBound(target)))
+                        return error.UnprovedBackgroundImageRoute;
+                }
+            }
+            for (pair, targets) |marker, target| {
+                const piece = switch (marker) {
+                    .retained => |known| known,
+                    .deferred => continue,
+                };
                 if (!hasBackgroundImage(piece.style)) continue;
+                if (mixed and retainedMixedPeerOutside(piece, box, edges, plan.style, options, source)) continue;
 
                 // Do not reorder overlapping child effects. A generated
                 // image is only projectable onto a disjoint lane here.

@@ -67,9 +67,9 @@ pub fn permitsAncestor(s: cascade.Style) bool {
     return (position == .static or position == .relative) and neutralChain(s);
 }
 
-/// Check while the cascade's temporary generated style storage is alive.
-/// Retain only scalars and a path copied by the shared capture census.
-pub fn declaration(style: *const cascade.Style) Hold!Declaration {
+/// Only source-owned, paint-confined physical shape. It is independent
+/// of whether the separate broker resolved the background image bytes.
+pub fn physicalGeometry(style: *const cascade.Style) Hold!Geometry {
     const s = style.*;
     if (!neutralChain(s)) return error.UnprovedGeneratedBackgroundPlacement;
     if (s.position != .absolute or s.display != .block or (s.content orelse .suppressed) != .empty or
@@ -90,21 +90,25 @@ pub fn declaration(style: *const cascade.Style) Hold!Declaration {
     for ([_]?cascade.MarginLength{ s.margin_top, s.margin_right, s.margin_bottom, s.margin_left }) |v| {
         if (!cascade.MarginLength.isZero(v)) return error.UnprovedGeneratedBackgroundPlacement;
     }
-    const bg = s.background_image orelse return error.UnprovedGeneratedBackgroundPlacement;
-    const path = bg.external_root orelse return error.UnprovedGeneratedBackgroundPlacement;
-    if (!cascade.StaticBackground.rootResourcePath(path) or bg.layered != null or bg.horizontal != .untyped or bg.conic != null or
-        bg.repeating_diagonal_315 != null or bg.unavailable != null or bg.hosted_svg != null or bg.hosted_png != null or bg.hosted_rgb8_png != null)
-        return error.UnprovedGeneratedBackgroundPlacement;
     const w = s.width orelse return error.UnprovedGeneratedBackgroundPlacement;
     if (w != .px or w.px == 0 or w.px > 1024) return error.UnprovedGeneratedBackgroundPlacement;
     const left = try amount(s.left);
     const right = try amount(s.right);
     if ((left == null) == (right == null)) return error.UnprovedGeneratedBackgroundPlacement;
     if (s.align_self != null or s.justify_self != null) return error.UnprovedGeneratedBackgroundPlacement;
-    return .{ .path = path, .geometry = .{
-        .width_px = w.px,
-        .inline_edge = if (left) |n| .{ .left = n } else .{ .right = right.? },
-    } };
+    return .{ .width_px = w.px, .inline_edge = if (left) |n| .{ .left = n } else .{ .right = right.? } };
+}
+
+/// Check while the cascade's temporary generated style storage is alive.
+/// Retain only scalars and a path copied by the shared capture census.
+pub fn declaration(style: *const cascade.Style) Hold!Declaration {
+    const s = style.*;
+    const bg = s.background_image orelse return error.UnprovedGeneratedBackgroundPlacement;
+    const path = bg.external_root orelse return error.UnprovedGeneratedBackgroundPlacement;
+    if (!cascade.StaticBackground.rootResourcePath(path) or bg.layered != null or bg.horizontal != .untyped or bg.conic != null or
+        bg.repeating_diagonal_315 != null or bg.unavailable != null or bg.hosted_svg != null or bg.hosted_png != null or bg.hosted_rgb8_png != null)
+        return error.UnprovedGeneratedBackgroundPlacement;
+    return .{ .path = path, .geometry = try physicalGeometry(style) };
 }
 
 /// This is a single consumer bound, not a certificate for all uses of the URL.
