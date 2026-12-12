@@ -527,8 +527,13 @@ pub const OrderedGridPicture = struct {
     width: u32,
     height: u32,
     max_inline: u32,
+    basis: enum { verified_response, author_fallback } = .verified_response,
+
     pub fn heightFor(self: OrderedGridPicture, width_64: u32) LayoutError!u32 {
-        if (self.width == 0 or self.height == 0 or self.width > 1024 or self.height > 1024 or
+        // An author presentational ratio is not a decoded image size.
+        // Widen only the ratio terms, not the accepted response dimensions.
+        const max_ratio_axis: u32 = if (self.basis == .author_fallback) 4096 else 1024;
+        if (self.width == 0 or self.height == 0 or self.width > max_ratio_axis or self.height > max_ratio_axis or
             self.max_inline == 0 or self.max_inline > max_viewport_axis or width_64 == 0 or
             width_64 > self.max_inline * subpixels_per_px)
             return error.UnsupportedGridScope;

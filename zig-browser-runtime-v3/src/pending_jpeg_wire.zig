@@ -80,7 +80,9 @@ pub fn capture(
         .method = .GET,
         .path = path,
         .host = host,
-        .headers = &.{.{ .name = "Accept", .value = "image/jpeg" }},
+        // No byte grant for the generic unresolved observation. A
+        // positive replay still requires the same pinned JPEG sink.
+        .headers = &.{.{ .name = "Accept", .value = if (body_cap == 0) "image/*" else "image/jpeg" }},
         .ssrf_policy = policy,
         .enforce_ssrf = true,
         .read_timeout_ms = limits.per_operation_ms,

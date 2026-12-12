@@ -1,0 +1,206 @@
+[
+  {
+    "exit": 1,
+    "height": 800,
+    "rule": "img{scale:10}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 1000,
+    "rule": "img{scale:10}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 800,
+    "rule": "img{scale:1}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 1000,
+    "rule": "img{scale:1}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 800,
+    "rule": "img{transform:translateY(-1000px)}",
+    "stderr": "zig-styled-browser: UnsupportedOrderedGridPicture\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 1000,
+    "rule": "img{transform:translateY(-1000px)}",
+    "stderr": "zig-styled-browser: UnsupportedOrderedGridPicture\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 800,
+    "rule": "picture{scale:10}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 1000,
+    "rule": "picture{scale:10}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 800,
+    "rule": "img{box-shadow:0 -780px 48px #000}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 1000,
+    "rule": "img{box-shadow:0 -780px 48px #000}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 800,
+    "rule": "img{filter:blur(600px)}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  },
+  {
+    "exit": 1,
+    "height": 1000,
+    "rule": "img{filter:blur(600px)}",
+    "stderr": "zig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "wire": [
+      [
+        "/fixture",
+        "text/html"
+      ],
+      [
+        "/owned.css",
+        "text/css"
+      ]
+    ]
+  }
+]

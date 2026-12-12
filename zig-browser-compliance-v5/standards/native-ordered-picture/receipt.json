@@ -1,0 +1,78 @@
+{
+  "gates": {
+    "archive-ten.json": "65fc5adca3cea4e752abd8462953e40af724d0d05d1a65a59960482af8506b59",
+    "exact-grid-009.log": "657b5b8c4869435e006651372faf9bb1b1afc79b8228ce878596defba44cee79",
+    "linked-serif.json": "e3bf12706b38b4aceb478504c784d7a042c4cce38baca8464333a39d2a245432",
+    "native-card-retention.log": "a17fcf0a2f50e2d495e4f90ce263410edc183add6c62699a2facbccf60410f74",
+    "ordered-picture-effects.json": "461761e14113bdecfffe9852e458315fb0159675c0c9a4dca2c960142a9dc81e",
+    "ordered-picture-native-chromium-rgb.json": "455c2ae752dd3eb1af5cd284651d70024c667a4d9d02670d7396a87eb39ee869",
+    "ordinary-owner-product.json": "0d2f99c7f90026628ddeb84cd08b08b76242d6f36e09632d9432cedfc29f10b3",
+    "original-parity-reference.json": "693b1a219f4ea5dacbd5d097495fd7c37dd4700bea33f22397907bb25ea3022d",
+    "pending-authored.json": "dcdb0b8e27f91f1b8eec72ea631ce96dc90d995a01864749aa4ff34cc3a43213",
+    "pending-original.json": "8817d538d68c1c48dc8bd1fdffd16c01e4188ba3390ae9c3f47cea22955a1570",
+    "retained-2067.json": "116ce310b3e590cd558128c896b2a2a2b356d592e7a15e429f1bbd189c3cefdc",
+    "strict-archives.log": "7079abed45cff295ed4cdc8d2ecd331fad52dfed558948b33d1eb2420a77547e",
+    "strict-runtime-17.log": "144a58aeefe4503a22a6ee2d0c1d02ac8111d04bb2b0f58fe1af6460cebea52d"
+  },
+  "installed_receipt_sha256": "0148c8eecdf09d42a01bb6ffd663b0d85f82061e11ffa4ebb5079f6f76258fe4",
+  "outcomes": {
+    "CSS_or_JS_standards_credit": 0,
+    "actual_original": "https://www.mozilla.org/en-US/",
+    "atomic_authored_and_effect_negatives": 20,
+    "completed_original_frames_added": 0,
+    "exact_authored_full_rgb_apertures": 2,
+    "old_in_flight_authored_controls": 24,
+    "original_discriminator": "UnprovedOrderedGridPictureAsset",
+    "original_stdout_bytes": [
+      0,
+      0
+    ],
+    "strict_runtime": 17,
+    "unchanged_2067_css": 2067,
+    "unchanged_canonical_ten": 10
+  },
+  "parent": "99e40b943910ddba0303169aea984b2dad7fa6a8",
+  "postimages": [
+    {
+      "after_git_blob": "f6d3485039ec4c41138ba28347c59d6a32ac6550",
+      "after_sha256": "893a9b909a6673ee88ec7e8f94bfcba4746d54c8cd647f57d463bf3478ca1058",
+      "before_git_blob": "8e4d9b959f786d91c74e96acb44f624fef69d1f3",
+      "before_sha256": "f34a7b92704ae6fd6cc854ddc3c356806814ea752a47c136dfdebe14dcf5b2ec",
+      "path": "zig-browser-css-intake/src/intake.zig"
+    },
+    {
+      "after_git_blob": "037020068f5baf0ccca022400a26dae1295feb35",
+      "after_sha256": "8e2e0571c306e714a9fd874880d7b94fc48063e588e1a4788457111e770f3f59",
+      "before_git_blob": "502104b2c9c91608855e8ccf59b87eb903089a25",
+      "before_sha256": "64875ce4850ac7e19da8d35fd6c3e22927e2bd68d7e036aec969882d2aa72bf4",
+      "path": "zig-browser-layout/layout.zig"
+    },
+    {
+      "after_git_blob": "a68bdded17baa219b082b5b80b3b7a36ecca9a8c",
+      "after_sha256": "93414c6bc47bce0fe5264d211f49b58cc90e676e9b9e3dd3e070dd07b3935fb4",
+      "before_git_blob": "b2f7fa19b5c48fcca2975450f9e8e940ef56f4e9",
+      "before_sha256": "9d507768a36dd66e6acd2840b3185a3aeb951d17a2bdd2aa98c8d0bf4e1edf31",
+      "path": "zig-browser-runtime-v3/src/pending_jpeg_wire.zig"
+    },
+    {
+      "after_git_blob": "30713c748068c8f6c1ce066c93e5fe328aad7736",
+      "after_sha256": "91d52b182ea51d19f912106c71bd9bb3aa3b2791c445710aebeb304b6464271e",
+      "before_git_blob": "15ea43113eb96342646d39609b0d33f47853e158",
+      "before_sha256": "84db7ac49bf064a61f945aebd5c0eb2f4c919cc7bfa61261749e33c706da36b3",
+      "path": "zig-browser-styled-runtime-v3/tests/pending_responsive_replay.py"
+    },
+    {
+      "after_sha256": "cd30212085863b6bf2c130feb8a0245edc5f92d9a4c061617845b000a1981508",
+      "non_build_postimage": true,
+      "path": "zig-browser-compliance-v5/standards/integrated-v33/PENDING_ORDERED_PICTURE.md"
+    },
+    {
+      "after_sha256": "1b1e6df4ebffca1df00a9b110e0c2dc5cd9560a4957d819e36d21d28966452c5",
+      "non_build_postimage": true,
+      "path": "zig-browser-styled-runtime-v3/tests/pending_ordered_picture.py"
+    }
+  ],
+  "source_only_patch_sha256": "4faae8d779a38299029ba0216bb21dd7ba2e78514381be0f7ef617fe4b4141fe",
+  "tree": "8c0efe07b2c31123705619e34a649cc947b3f183",
+  "verified_install": "203c78b0b400be52b32db2b3f5ade05685edd5cb00c2b822e9413a2ef3af0f16"
+}

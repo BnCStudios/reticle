@@ -134,7 +134,7 @@ def staged_gate(native, height, *, wire=JPEG, pin=JPEG, late="positive", expecte
             assert sha(stage["svg"].encode()) == stage["native_paint_sha256"]
             assert not ({"certificate", "actions", "document_height", "body_geometry"} & stage.keys())
             assert len(stage["request_sha256"]) == len(stage["lease_sha256"]) == 64
-            assert seen == [(DOCUMENT, "text/html"), (SHEET, "text/css"), (IMAGE, "image/jpeg")], seen
+            assert seen == [(DOCUMENT, "text/html"), (SHEET, "text/css"), (IMAGE, "image/jpeg" if pin else "image/*")], seen
             if late != "silence":
                 release.set()
             out, err = proc.communicate(timeout=6)

@@ -6369,7 +6369,9 @@ noinline fn measureOrderedBadge(doc: dom.Document, i: usize, element: cascade.El
 
 const ColumnPicture = struct {
     source_img: u16,
+    selected_source: ?u16 = null,
     fit: layout.OrderedGridPicture,
+    in_flight: ?responsive_image_sizes.Result = null,
 };
 
 fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture) !ColumnPicture {
@@ -6399,11 +6401,13 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     const img_id = replacement orelse return error.UnsupportedOrderedGridPicture;
     const img = try picture_source_attributes.parseAttributes(indexes[img_id].element.?.attributes, .img, images.origin);
     const chosen = try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
-    const decoded = images.availablePictureGeometry(chosen.candidate.route) orelse return error.UnprovedOrderedGridPictureAsset;
+    const decoded = images.availablePictureGeometry(chosen.candidate.route);
     const hint = chosen.hint;
-    if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, .{ .width = decoded.size.width, .height = decoded.size.height }, decoded.mime))
-        return error.UnprovedOrderedGridPictureAsset;
-
+    if (images.stage == null) {
+        const terminal = decoded orelse return error.UnprovedOrderedGridPictureAsset;
+        if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, terminal.size, terminal.mime))
+            return error.UnprovedOrderedGridPictureAsset;
+    }
     var generated: GeneratedBoxes = .{};
     const picture_css = try compute(sheet, doc, indexes, picture_id, inherited, allocator, scratch, implied_shell, &generated, null);
     if (generated.active() or generated.first_letter != null or !columnHeadingNeutralBox(picture_css.style) or
@@ -6429,11 +6433,28 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     neutral.height = null;
     neutral.max_width = null;
     if (!columnHeadingNeutralBox(neutral)) return error.UnsupportedOrderedGridPicture;
-    return .{ .source_img = img_id, .fit = .{
-        .width = decoded.size.width,
-        .height = decoded.size.height,
-        .max_inline = hint.width,
-    } };
+    const selected_source: ?u16 = if (chosen.source) |slot| source_ids[slot] else null;
+    if (decoded) |positive| {
+        if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, positive.size, positive.mime))
+            return error.UnprovedOrderedGridPictureAsset;
+        return .{ .source_img = img_id, .selected_source = selected_source, .fit = .{
+            .width = positive.size.width,
+            .height = positive.size.height,
+            .max_inline = hint.width,
+        } };
+    }
+
+    // A regular broker with no positive selected response still holds.
+    // Only an exact explicitly enrolled owner route can use the source
+    // attribute ratio as a transient layout reserve. Its unknown late
+    // response cannot be promoted via the JPEG-header-only wire policy.
+    if (!images.reservesSelected(chosen.candidate.route))
+        return error.UnprovedOrderedGridPictureAsset;
+    const stage = images.stage.?;
+    const fallback = img.dimensions.?;
+    if (images.routes[stage.index].jpeg_header != null or hint.width != fallback.width)
+        return error.UnprovedOrderedGridPictureAsset;
+    return .{ .source_img = img_id, .selected_source = selected_source, .in_flight = chosen.candidate, .fit = .{ .width = hint.width, .height = hint.height, .max_inline = fallback.width, .basis = .author_fallback } };
 }
 
 const ColumnHeading = struct {
@@ -14148,7 +14169,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 !columnHeadingNeutralBox(plans[parent].style))
                                 break :picture null;
                             const images = prefs.offline_images orelse break :picture null;
-                            if (!images.pictureGeometryEnabled()) break :picture null;
+                            if (!images.pictureGeometryEnabled() and images.stage == null) break :picture null;
                             for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                                 if (!isDescendant(doc, j, i)) break;
                                 if (child.kind == .element and child.parent == @as(u16, @intCast(i)) and dom.eq(child.value, "picture"))
@@ -14179,7 +14200,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         plans[member].owned_column_picture = picture;
                         plans[member].owned_column_summary = summary;
                         state.owner = member;
-                        if (picture != null) {
+                        if (picture) |owned_picture| {
+                            if (owned_picture.in_flight) |selected| plans[member].pending_replacement = .{
+                                .source = @as(u32, owned_picture.source_img) + 1,
+                                .selection = selected,
+                            };
                             // The checked wrapper/member consumes the exact
                             // coextensive IMG geometry, but never its paint.
                             // Validation occurs after native final placement.
@@ -14864,7 +14889,7 @@ noinline fn provePendingReplacement(
     options: layout.Options,
     document_hex: [64]u8,
 ) !OfflineImageCapture.Stage.Proof {
-    if (source == 0 or source > doc.nodes.len or plan.generated or plan.anonymous_body or
+    if (source == 0 or source > doc.nodes.len or plan.id == 0 or plan.generated or plan.anonymous_body or
         options.scroll_y != 0 or native.id != plan.id or native.visible != null or native.actionable or
         native.line_count != 0 or native.continuations != null)
         return error.UnprovedPendingResponsiveGeometry;
@@ -14875,12 +14900,18 @@ noinline fn provePendingReplacement(
         levels += 1;
         var owner_style = states[owner].computed.style;
         if ((owner_style.position orelse .static) == .relative) {
-            const grid_slot = plan.grid_owner orelse return error.UnprovedPendingResponsiveGeometry;
-            if (grid_slot >= plans.len or grid_slot >= placements.len or plan.grid_responsive_block == null)
+            const picture = plan.owned_column_picture != null;
+            const relative_slot = if (picture)
+                plan.flow_parent orelse return error.UnprovedPendingResponsiveGeometry
+            else
+                plan.grid_owner orelse return error.UnprovedPendingResponsiveGeometry;
+            if (relative_slot >= plans.len or relative_slot >= placements.len or
+                (!picture and plan.grid_responsive_block == null))
                 return error.UnprovedPendingResponsiveGeometry;
-            const grid = &plans[grid_slot];
-            const placed = placements[grid_slot];
-            if (grid.id != @as(u32, owner) + 1 or !grid.owned_zero_offset_grid or
+            const relative = &plans[relative_slot];
+            const placed = placements[relative_slot];
+            const real_owner = if (picture) relative.owned_grid_column else relative.owned_zero_offset_grid;
+            if (relative.id != @as(u32, owner) + 1 or !real_owner or
                 placed.position != .relative or placed.level != null or !flatFlexStackPosition(owner_style) or
                 !isAutoPositionInset(placed.left) or !isAutoPositionInset(placed.right) or
                 !isAutoPositionInset(placed.top) or !isAutoPositionInset(placed.bottom))
@@ -14913,6 +14944,22 @@ noinline fn provePendingReplacement(
         held_box.precise = .{ .y_64 = axis.y_64, .height_64 = child.natural_block_64 };
         held_box.rect = horizontal.project(held_box.precise.?);
         break :exact .{ .fallback_ratio = .{ .width_attr = fit.ratio_inline, .height_attr = fit.ratio_block } };
+    } else if (plan.owned_column_picture) |picture| exact: {
+        if (picture.in_flight == null or picture.fit.basis != .author_fallback or
+            @as(u32, picture.source_img) + 1 != source or source == plan.id)
+            return error.UnprovedPendingResponsiveGeometry;
+        const pic = doc.nodes[picture.source_img].parent orelse return error.UnprovedPendingResponsiveGeometry;
+        if (!dom.eq(doc.nodes[pic].value, "picture") or doc.nodes[pic].parent != @as(?u16, @intCast(plan.id - 1)))
+            return error.UnprovedPendingResponsiveGeometry;
+        if (picture.selected_source) |source_member| {
+            if (doc.nodes[source_member].parent != pic or !dom.eq(doc.nodes[source_member].value, "source"))
+                return error.UnprovedPendingResponsiveGeometry;
+        }
+        // The regular ordered column final owner check proves the used
+        // wrapper content box coextensive with this sole block replacement.
+        // Carry that same already solved Box, never a guessed source rectangle.
+        held_box.id = source;
+        break :exact .{ .fallback_ratio = .{ .width_attr = @intCast(picture.fit.width), .height_attr = @intCast(picture.fit.height) } };
     } else exact: {
         const dimensions = plan.replaced_block_size orelse return error.UnprovedPendingResponsiveGeometry;
         if (plan.id != source or !plan.unpainted_responsive_image)
