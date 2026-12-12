@@ -201,6 +201,7 @@ pub const TreeAttrs = source_attributes.TreeAttrs;
 pub const CharacterReference = source_attributes.CharacterReference;
 pub const CharacterReferenceResolver = source_attributes.CharacterReferenceResolver;
 pub const OfflineImageCapture = @import("offline_image_capture.zig");
+const ResponsiveResource = OfflineImageCapture.Responsive;
 const programmatic_document = @import("programmatic_document_proof.zig");
 pub const ProgrammaticDocumentProof = programmatic_document.Proof;
 pub const InitialSelectionProof = programmatic_document.InitialSelection;
@@ -587,6 +588,7 @@ pub const OwnedPreviewReplay = struct {
 };
 
 pub const Frame = struct {
+    pending_responsive_aperture: bool = false,
     owned_preview_replay: ?OwnedPreviewReplay = null,
     deferred_preview_count: u8 = 0,
     // Same-frame source-owned signed geometry and complete stack intervals
@@ -2207,6 +2209,7 @@ const Plan = struct {
     replaced_block_size: ?html_image.Size = null,
     verified_failed_image_box: bool = false,
     unpainted_responsive_image: bool = false,
+    pending_replacement: ?struct { source: u32, selection: responsive_image_sizes.Result } = null,
     terminal_block_height_64: ?u32 = null,
     owned_initial_block_extent: ?layout.OwnedInitialBlockExtent = null,
     inline_svg_child: ?usize = null,
@@ -13743,9 +13746,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (responsive_candidate) |selection| {
                             // Header enrollment binds the selected candidate and
                             // pixel dimensions, not entropy decode or CSS layout.
-                            const dims = prefs.offline_images.?.availableJpegHeader(selection.route) orelse
-                                return error.UnprovedResponsiveImageResource;
-                            if (dims.width != selection.width) return error.UnprovedResponsiveImageResource;
+                            const image_scope = prefs.offline_images.?;
+                            const pending = image_scope.reservesSelected(selection.route);
+                            const dimensions = if (pending) null else try ResponsiveResource.requireCompletedJpeg(selection, image_scope.availableJpegHeader(selection.route));
                             if (state.owner) |owner| grid_block_image: {
                                 const host = &plans[owner];
                                 const parent = node.parent orelse break :grid_block_image;
@@ -13794,7 +13797,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 const w = hint_width orelse break :grid_block_image;
                                 const h = hint_height orelse break :grid_block_image;
                                 if (!has_lazy or w == 0 or h == 0 or w > layout.max_viewport_axis or h > layout.max_viewport_axis or
-                                    w * @as(u32, dims.height) != h * @as(u32, dims.width))
+                                    (if (dimensions) |dims| w * @as(u32, dims.height) != h * @as(u32, dims.width) else false))
                                     break :grid_block_image;
                                 host.grid_responsive_block = .{
                                     .host_kind = .ordinary_block,
@@ -13803,6 +13806,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                     .ratio_inline = @intCast(w),
                                     .ratio_block = @intCast(h),
                                 };
+                                if (pending) host.pending_replacement = .{ .source = @intCast(i + 1), .selection = selection };
                                 state.paint_clipped = true;
                                 states[i] = state;
                                 continue;
@@ -13840,6 +13844,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             const owner = try addPlan(plans, &frontier.count, i, state, false, style);
                             plans[owner].replaced_block_size = .{ .width = used_width, .height_64 = used_height * layout.subpixels_per_px };
                             plans[owner].unpainted_responsive_image = true;
+                            if (pending) plans[owner].pending_replacement = .{ .source = @intCast(i + 1), .selection = selection };
                             state.paint_clipped = true;
                             states[i] = state;
                             continue;
@@ -14831,6 +14836,91 @@ noinline fn bindGeneratedBackgroundOwners(census: *pending_background.Census, do
         if (!census.placeGenerated(try generated_background_debt.coverBoth(precise, integral)))
             return error.UnprovedBackgroundImageRoute;
     }
+}
+
+/// Bind the authored replaced child to the paint-stage native geometry.
+noinline fn provePendingReplacement(
+    capture: *const OfflineImageCapture.Capture,
+    source: u32,
+    selected: responsive_image_sizes.Result,
+    plan: Plan,
+    native: layout.Box,
+    plans: []const Plan,
+    placements: []const positioned.Placement,
+    doc: dom.Document,
+    states: []const State,
+    options: layout.Options,
+    document_hex: [64]u8,
+) !OfflineImageCapture.Stage.Proof {
+    if (source == 0 or source > doc.nodes.len or plan.generated or plan.anonymous_body or
+        options.scroll_y != 0 or native.id != plan.id or native.visible != null or native.actionable or
+        native.line_count != 0 or native.continuations != null)
+        return error.UnprovedPendingResponsiveGeometry;
+    var parent: ?u16 = @intCast(source - 1);
+    var levels: usize = 0;
+    while (parent) |owner| : (parent = doc.nodes[owner].parent) {
+        if (doc.nodes[owner].kind != .element) break;
+        levels += 1;
+        var owner_style = states[owner].computed.style;
+        if ((owner_style.position orelse .static) == .relative) {
+            const grid_slot = plan.grid_owner orelse return error.UnprovedPendingResponsiveGeometry;
+            if (grid_slot >= plans.len or grid_slot >= placements.len or plan.grid_responsive_block == null)
+                return error.UnprovedPendingResponsiveGeometry;
+            const grid = &plans[grid_slot];
+            const placed = placements[grid_slot];
+            if (grid.id != @as(u32, owner) + 1 or !grid.owned_zero_offset_grid or
+                placed.position != .relative or placed.level != null or !flatFlexStackPosition(owner_style) or
+                !isAutoPositionInset(placed.left) or !isAutoPositionInset(placed.right) or
+                !isAutoPositionInset(placed.top) or !isAutoPositionInset(placed.bottom))
+                return error.UnprovedPendingResponsiveGeometry;
+            // Normalize only for this effect predicate, not layout or paint.
+            // The actual retained Grid's audited relative offsets are all auto.
+            owner_style.position = .static;
+        }
+        if (levels > 32 or states[owner].hidden or !pending_background.safeChainStyle(owner_style) or
+            owner_style.scale != null or owner_style.neutral_filter != null or
+            (owner_style.box_shadow != null and owner_style.box_shadow.? != .none) or
+            (owner_style.outline_style orelse .none) != .none or
+            (owner == source - 1 and (hasPhysicalBorder(owner_style) or owner_style.hasCornerPaint())))
+            return error.UnprovedPendingResponsiveGeometry;
+    }
+    var held_box = native;
+    const reserve: ResponsiveResource.AuthorReserve = if (plan.grid_responsive_block) |fit| exact: {
+        const p = doc.nodes[source - 1].parent orelse return error.UnprovedPendingResponsiveGeometry;
+        if (plan.id != @as(u32, p) + 1 or source == plan.id or plan.grid_item == null or plan.grid_owner == null)
+            return error.UnprovedPendingResponsiveGeometry;
+        const horizontal = native.horizontal orelse return error.UnprovedPendingResponsiveGeometry;
+        const child = try fit.measure(horizontal.width_px64);
+        const axis = native.precise orelse return error.UnprovedPendingResponsiveGeometry;
+        if (child.margin_start_64 != 0 or child.natural_block_64 > axis.height_64)
+            return error.UnprovedPendingResponsiveGeometry;
+        // Direct, sole edge-less stretched replacement: its top and inline
+        // extent coincide with the admitted carrier; only the block span
+        // comes from the native replacement solve, not a reference box.
+        held_box.id = source;
+        held_box.precise = .{ .y_64 = axis.y_64, .height_64 = child.natural_block_64 };
+        held_box.rect = horizontal.project(held_box.precise.?);
+        break :exact .{ .fallback_ratio = .{ .width_attr = fit.ratio_inline, .height_attr = fit.ratio_block } };
+    } else exact: {
+        const dimensions = plan.replaced_block_size orelse return error.UnprovedPendingResponsiveGeometry;
+        if (plan.id != source or !plan.unpainted_responsive_image)
+            return error.UnprovedPendingResponsiveGeometry;
+        break :exact .{ .independent = .{ .width_64 = dimensions.width * layout.subpixels_per_px, .height_64 = dimensions.height_64 } };
+    };
+    var document: [32]u8 = undefined;
+    _ = std.fmt.hexToBytes(&document, &document_hex) catch return error.UnprovedPendingResponsiveRequest;
+    var origin: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(capture.origin, &origin, .{});
+    const key = try ResponsiveResource.Request.fromSelection(origin, document, capture.expected, source, 1, 1, .{ .width = options.width, .height = options.height }, selected);
+    const witness: ResponsiveResource.ReserveOwner = .{
+        .request_digest = key.digest,
+        .box = held_box,
+        .reserve = reserve,
+        .scroll_y = options.scroll_y,
+        .source_owned_untransformed_unfragmented_replaced_content = true,
+    };
+    _ = try ResponsiveResource.Transaction.proveReserve(key, witness);
+    return .{ .request = key, .owner = witness };
 }
 
 noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: dom.Document, states: []const State, plans: []const Plan, geometry: []const layout.Box, blocks: []const layout.Block, positions: []const positioned.Placement, options: layout.Options, owned: ?InitialSectionsPosition, f: *const RenderOwnerFrontier, images: ?*const OfflineImageCapture.Capture) !void {
@@ -17875,6 +17965,27 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             });
             try next.appendSvg(i, picture, false);
             next.svg_graphics[i].?.exact_block_viewport = true;
+        }
+        if (plan.pending_replacement) |owner| {
+            const captured = prefs.offline_images orelse return error.UnprovedPendingResponsiveRequest;
+            const stage = captured.stage orelse return error.UnprovedPendingResponsiveRequest;
+            if (stage.proof != null or !captured.reservesSelected(owner.selection.route) or
+                receipt == null or !prefs.fragmentless_initial_snapshot)
+                return error.UnprovedPendingResponsiveRequest;
+            stage.proof = try provePendingReplacement(
+                captured,
+                owner.source,
+                owner.selection,
+                plan,
+                box,
+                plans[0..frontier.count],
+                placements[0..frontier.count],
+                doc,
+                states,
+                options,
+                receipt.?.document_sha256,
+            );
+            next.pending_responsive_aperture = true;
         }
         if (plan.grid_responsive_block) |fit| {
             const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);

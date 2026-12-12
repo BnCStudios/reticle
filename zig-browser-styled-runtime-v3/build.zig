@@ -60,6 +60,7 @@ pub fn build(b: *std.Build) void {
     const sluice = b.dependency("sluice", .{ .target = target, .optimize = optimize, .profile = .core });
     transport.addImport("client", sluice.module("client"));
     transport.addImport("http_wire", sluice.module("http_wire"));
+    transport.addImport("core_io", sluice.module("core_io"));
 
     const tree = b.createModule(.{
         .root_source_file = b.path("../zig-browser-html-oracle-v6/src/browser_tree.zig"),

@@ -1,0 +1,55 @@
+{
+  "author_chromium_exact_whole_rasters": [
+    2,
+    2
+  ],
+  "author_protocol_outcomes": [
+    24,
+    24
+  ],
+  "evidence_sha256": {
+    "exact-grid-009.log": "657b5b8c4869435e006651372faf9bb1b1afc79b8228ce878596defba44cee79",
+    "linked-serif.json": "f50da8814f8296b780808ea4bc415833c6ab5aeca5ee5cca3b29e65b3957be5b",
+    "original-next-apertures.log": "4fb7ccc1f91ffcd9cd532fa0b4a614cd586b84ec736defb5c369bc80d975279e",
+    "original-parity-reference.json": "693b1a219f4ea5dacbd5d097495fd7c37dd4700bea33f22397907bb25ea3022d",
+    "pending-authored.json": "dcdb0b8e27f91f1b8eec72ea631ce96dc90d995a01864749aa4ff34cc3a43213",
+    "pending-original.json": "3ecd6daf86da1b121f327a274326ebcfa34580b5d0188884ecc89eb1f1b53d2e",
+    "retained-2067.json": "472d96c108d358310a2ac9a5f059b63f1ea8286d95c6063af18da04ce89ad6de",
+    "strict-runtime-17.log": "144a58aeefe4503a22a6ee2d0c1d02ac8111d04bb2b0f58fe1af6460cebea52d",
+    "ten-exact.json": "91e09d0ca12b67a997aad3dfec080adb616323f7f62c98058090348514e35dff"
+  },
+  "installed_elf_sha256": "bc90e91fa18d906d4c391659311e5deac157af55f1a6d9777fe811d71b4be83c",
+  "mixed_card_evidence_sha256": {
+    "baseline": "e371041b8dd4ff30200a8200fb661b6c6075c4983e7d99c84ec09e2de1248e15",
+    "candidate": "9470d90d6bad230dbce7bed778af9d270122f2c0c8c49e33bbbd23f985f1ceff"
+  },
+  "new_original_coverage": 0,
+  "parent_commit": "10561a647261ea2ab6578a057d7949101071e9ae",
+  "parent_tree": "6456cd9766c67cf08e8b1ac84cd366384c25676f",
+  "proof_elf_manifest_sha256": "42700f832882550c0750f252e87e02f8fd008456e6a700b0098a3ad4f27e5466",
+  "published_scores": {
+    "css": [
+      3056,
+      40514
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js": [
+      12273,
+      53832
+    ]
+  },
+  "remaining_original_grid_hold": "UnsupportedOrderedGridColumnMember",
+  "retained_canonical_site_report_count": 10,
+  "retained_default_css_outputs": 2067,
+  "retained_installed_runtime_checks": 17,
+  "retained_native_first_frames": [
+    2,
+    10
+  ],
+  "scope": "One narrowly authorized loopback image response. Actual GET is sampled after its successful write. A verified off-aperture owner may publish a provisional raster-only record while awaiting bytes. Later authenticated bytes must revoke the provisional layout and pass a fresh native render before publication. No authentication state is inherited and no redirects or fabricated outcomes are used.",
+  "source_manifest_sha256": "511a92491eed04c34353b3b6725c3eca2fab4aecc8b5db88ba39519a5890a081",
+  "source_patch_sha256": "ec979f2899f48e8c85ad2eb22e51e0b8ee15f46fba62f2519d83061c71ff7b1f"
+}

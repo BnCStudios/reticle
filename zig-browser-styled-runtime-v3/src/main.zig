@@ -14,6 +14,7 @@ const scripted = @import("scripted_page");
 const stable = @import("stable_page");
 const journey = @import("journey_http.zig");
 const owned_journey = @import("owned_journey.zig");
+const pending_replay = @import("pending_responsive_replay.zig");
 
 pub fn main(init: std.process.Init) u8 {
     // One sequential stream owns all diagnostics, even if stderr is
@@ -62,6 +63,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var capture_routes: [paint.max_expanded_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
     var image_digest: ?[32]u8 = null;
+    var pending_responsive_route: ?[]const u8 = null;
     var image_routes: [paint.OfflineImageCapture.exact_react_terminal_route_count]paint.OfflineImageCapture.Route = undefined;
     var image_envelope: paint.OfflineImageCapture.Envelope = .ordinary;
     var react_archive_desktop_1024 = false;
@@ -150,6 +152,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--capture-react-terminal-image-envelope") and image_envelope == .ordinary and image_route_count == 0) {
             image_envelope = .react_terminal_v1;
             i += 1;
+        } else if (std.mem.eql(u8, args[i], "--trace-responsive-lease") and pending_responsive_route == null and i + 1 < args.len) {
+            if (!paint.OfflineImageCapture.rootResourcePath(args[i + 1])) return error.UnprovedBackgroundImageRoute;
+            pending_responsive_route = args[i + 1];
+            i += 2;
         } else if (std.mem.eql(u8, args[i], "--capture-image-input") and image_digest == null and i + 1 < args.len) {
             var digest: [32]u8 = undefined;
             if (args[i + 1].len != 64) return error.UnprovedBackgroundCaptureSource;
@@ -503,6 +509,23 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     }
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
+    var responsive_stage: ?paint.OfflineImageCapture.Stage = if (pending_responsive_route) |selected| stage: {
+        if (image_digest == null or image_envelope != .ordinary or http_html_bytes or saw_scroll or
+            sticky_scroll_snapshot or parser_live_dom or react_archive_desktop_1024)
+            return error.UnprovedBackgroundCaptureScope;
+        for (image_routes[0..image_route_count], 0..) |row, index| {
+            if (!std.mem.eql(u8, selected, row.path)) continue;
+            // Existing exact header pin stays positive. Never turn a
+            // claimed negative or differently typed image into a pending route.
+            if (row.jpeg_header == null) return error.UnprovedBackgroundCaptureScope;
+            break :stage .{ .index = index };
+        }
+        if (image_route_count >= paint.OfflineImageCapture.max_routes) return error.UnprovedBackgroundImageRoute;
+        const index = image_route_count;
+        image_routes[index] = .{ .path = selected };
+        image_route_count += 1;
+        break :stage .{ .index = index };
+    } else null;
     if ((image_digest == null) != (image_route_count == 0)) return error.UnprovedBackgroundCaptureScope;
     if (image_envelope == .react_terminal_v1 and (stock_fonts == null or stock_profile != .react or image_digest == null or
         image_route_count != paint.OfflineImageCapture.exact_react_terminal_route_count))
@@ -527,6 +550,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         .document_path = document_path orelse transport.fixture_path,
         .routes = image_routes[0..image_route_count],
         .envelope = image_envelope,
+        .stage = if (responsive_stage) |*pending| pending else null,
         .witness = .{ .ctx = &image_wire, .observe = ImageWire.observe, .observe_svg = ImageWire.observeSvg, .observe_png = ImageWire.observePng, .observe_picture_png = ImageWire.observePicturePng, .observe_jpeg = ImageWire.observeJpeg },
     } else null;
     if (port == null and document_path != null) return error.InvalidViewportArgument;
@@ -614,7 +638,13 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     defer snapshot.deinit();
     var assets: LocalStylesheets = .{ .io = init.io, .allocator = init.gpa, .port = port orelse 0, .document_path = path, .capture_origin = capture_origin, .normalize_recovered_capture_paths = captured_recovery, .capture_routes = capture_routes[0..capture_route_count], .foreign_sheets = foreign_sheets[0..foreign_count] };
     defer assets.deinit();
-    const loader: ?paint.StylesheetLoader = if (port != null) .{
+    var retained_css: ?pending_replay.ReplayCss = if (responsive_stage) |*pending|
+        .{ .stage = pending, .ctx = &assets, .fetch = LocalStylesheets.load, .allocator = init.arena.allocator() }
+    else
+        null;
+    const loader: ?paint.StylesheetLoader = if (retained_css) |*cached|
+        .{ .ctx = cached, .load = pending_replay.ReplayCss.load }
+    else if (port != null) .{
         .ctx = &assets,
         .load = LocalStylesheets.load,
         .load_with_encoding = if (http_html_bytes) LocalStylesheets.loadWithEncoding else null,
@@ -705,6 +735,21 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
             .archive_class_reference = if (stock_fonts != null and (stock_profile == .tailwind or stock_profile == .vercel)) htmlReference else null,
         };
+        if (responsive_stage != null) {
+            var buf: [8192]u8 = undefined;
+            var stream = std.Io.File.stdout().writerStreaming(init.io, &buf);
+            return pending_replay.run(.{
+                .allocator = init.gpa,
+                .io = init.io,
+                .port = port.?,
+                .html = html,
+                .options = options,
+                .preferences = prefs,
+                .loader = loader.?,
+                .fonts = if (fonts) |*set| set else null,
+                .output = &stream.interface,
+            });
+        }
         const result = if (parser_live_dom)
             @import("parser_live_snapshot.zig").snapshot(init.gpa, html, options, prefs, &receipt, &snapshot.writer)
         else

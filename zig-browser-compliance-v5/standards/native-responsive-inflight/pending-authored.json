@@ -1,0 +1,208 @@
+{
+  "capture_sha256": "6893a110eb80172e730dad3dd5ca39386537fb80e18d62c3703a4f8b3713f753",
+  "chromium": [
+    {
+      "after_png_sha256": "604fcd6e8d0268e9a24c81fdb4fe3b6f669fad5fa2cd83a9b329de808bb6d90d",
+      "element": {
+        "complete": false,
+        "natural": [
+          0,
+          0
+        ],
+        "rect": [
+          0,
+          1124,
+          64,
+          32
+        ]
+      },
+      "height": 800,
+      "initial_png_sha256": "604fcd6e8d0268e9a24c81fdb4fe3b6f669fad5fa2cd83a9b329de808bb6d90d",
+      "native_rgb_exact": true,
+      "request_paths": [
+        "/fixture",
+        "/owned.css",
+        "/selected.jpg"
+      ]
+    },
+    {
+      "after_png_sha256": "e9015d50bd71944e98d7fd9e8d38a1978d074149fc82dba5b69f5682ff8095da",
+      "element": {
+        "complete": false,
+        "natural": [
+          0,
+          0
+        ],
+        "rect": [
+          0,
+          1124,
+          64,
+          32
+        ]
+      },
+      "height": 1000,
+      "initial_png_sha256": "e9015d50bd71944e98d7fd9e8d38a1978d074149fc82dba5b69f5682ff8095da",
+      "native_rgb_exact": true,
+      "request_paths": [
+        "/fixture",
+        "/owned.css",
+        "/selected.jpg"
+      ]
+    }
+  ],
+  "native": [
+    {
+      "case": "known_delayed",
+      "height": 800,
+      "states_after_pending": [
+        "reflow_required",
+        "native_initial_reflow"
+      ]
+    },
+    {
+      "case": "unpinned_held",
+      "height": 800,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "unpinned_positive",
+      "height": 800,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "digest_mismatch",
+      "height": 800,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "valid_unsupported_width",
+      "height": 800,
+      "states_after_pending": [
+        "reflow_required",
+        "blocked"
+      ]
+    },
+    {
+      "case": "redirect",
+      "height": 800,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "partial",
+      "height": 800,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "visible",
+      "height": 800,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "boundary",
+      "height": 800,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "eager",
+      "height": 800,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "wrong-selection",
+      "height": 800,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "altered-source",
+      "height": 800,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "known_delayed",
+      "height": 1000,
+      "states_after_pending": [
+        "reflow_required",
+        "native_initial_reflow"
+      ]
+    },
+    {
+      "case": "unpinned_held",
+      "height": 1000,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "unpinned_positive",
+      "height": 1000,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "digest_mismatch",
+      "height": 1000,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "valid_unsupported_width",
+      "height": 1000,
+      "states_after_pending": [
+        "reflow_required",
+        "blocked"
+      ]
+    },
+    {
+      "case": "redirect",
+      "height": 1000,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "partial",
+      "height": 1000,
+      "states_after_pending": [
+        "blocked"
+      ]
+    },
+    {
+      "case": "visible",
+      "height": 1000,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "boundary",
+      "height": 1000,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "eager",
+      "height": 1000,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "wrong-selection",
+      "height": 1000,
+      "zero_output_and_no_image_get": true
+    },
+    {
+      "case": "altered-source",
+      "height": 1000,
+      "zero_output_and_no_image_get": true
+    }
+  ],
+  "source_sha256": "e4543dde51c2932ff5a3b6ee19ac2a066b376f37e4f70460c48d1f1685e1f2a2"
+}

@@ -22,6 +22,20 @@ pub const PicturePin = struct {
 };
 pub const PictureGeometry = struct { mime: picture_source.Mime, size: picture_source.Dimensions, figure_rgb: bool = false };
 pub const jpeg_header = @import("jpeg_header.zig");
+pub const Responsive = @import("responsive_resource_lifecycle.zig");
+
+/// One explicitly authorized route on the initial, scripts-off local replay.
+/// Reservation is neither absence nor authenticated terminal JPEG material.
+pub const Stage = struct {
+    index: usize,
+    phase: enum { reserve, replay } = .reserve,
+    proof: ?Proof = null,
+
+    pub const Proof = struct {
+        request: Responsive.Request,
+        owner: Responsive.ReserveOwner,
+    };
+};
 pub const Route = struct {
     path: []const u8,
     svg: ?SvgPin = null,
@@ -96,8 +110,24 @@ pub const Capture = struct {
     witness: Witness,
     envelope: Envelope = .ordinary,
     verified: bool = false,
+    stage: ?*Stage = null,
 
     pub fn prepare(self: *Capture, actual: [32]u8, allocator: std.mem.Allocator) !void {
+        if (self.stage) |stage| {
+            if (self.envelope != .ordinary or stage.index >= self.routes.len or
+                !std.mem.eql(u8, &self.expected, &actual)) return error.UnprovedBackgroundCaptureScope;
+            const row = self.routes[stage.index];
+            if (row.svg != null or row.png != null or row.picture != null or row.png_rgb8)
+                return error.UnprovedBackgroundCaptureScope;
+            if (stage.phase == .replay) {
+                // Any later rerender reuses the original immutable route
+                // records. Only the verified selected JPEG is replaced.
+                if (!self.verified or stage.proof == null or row.jpeg_header == null or
+                    row.bytes == null) return error.UnprovedBackgroundCaptureScope;
+                return;
+            }
+            if (self.verified or stage.proof != null) return error.UnprovedBackgroundCaptureScope;
+        }
         self.verified = false;
         for (self.routes) |*row| {
             row.status = null;
@@ -122,7 +152,7 @@ pub const Capture = struct {
                 }
             },
         }
-        const Outcome = union(enum) { missing: Status, image: []const u8, picture: PictureGeometry };
+        const Outcome = union(enum) { missing: Status, image: []const u8, picture: PictureGeometry, reserved };
         var outcomes: [exact_react_terminal_route_count]Outcome = undefined;
         var total_picture_bytes: usize = 0;
         for (self.routes, 0..) |row, i| {
@@ -154,7 +184,7 @@ pub const Capture = struct {
                 return error.UnprovedBackgroundImageRoute;
         }
         for (self.routes, 0..) |row, i| {
-            outcomes[i] = if (row.picture) |entry| measured: {
+            outcomes[i] = if (self.stage != null and i == self.stage.?.index) .reserved else if (row.picture) |entry| measured: {
                 const observe = if (entry.mime == .png) self.witness.observe_picture_png.? else self.witness.observe_jpeg.?;
                 const bytes = try observe(self.witness.ctx, row.path, entry.pin.size);
                 if (bytes.len != entry.pin.size) return error.UnprovedBackgroundImageOutcome;
@@ -192,6 +222,7 @@ pub const Capture = struct {
             .missing => |status| row.status = status,
             .image => |bytes| row.bytes = bytes,
             .picture => |geometry| row.picture_geometry = geometry,
+            .reserved => {},
         };
         self.verified = true;
     }
@@ -250,6 +281,28 @@ pub const Capture = struct {
         return null;
     }
 
+    pub fn reservesSelected(self: *const Capture, path: []const u8) bool {
+        const stage = self.stage orelse return false;
+        return self.verified and stage.phase == .reserve and std.mem.eql(u8, path, self.routes[stage.index].path);
+    }
+
+    pub fn adoptStagedResponse(self: *Capture, request: Responsive.Request, body: []const u8) !jpeg_header.Dimensions {
+        const stage = self.stage orelse return error.UnprovedPendingResponsiveRequest;
+        const proof = stage.proof orelse return error.UnprovedPendingResponsiveRequest;
+        if (!self.reservesSelected(request.path()) or !std.mem.eql(u8, &proof.request.digest, &request.digest))
+            return error.UnprovedPendingResponsiveRequest;
+        const row = &self.routes[stage.index];
+        const pin = row.jpeg_header orelse return error.UnprovedResponsiveImageResource;
+        if (body.len != pin.size) return error.UnprovedBackgroundImageOutcome;
+        var sha: [32]u8 = undefined;
+        Sha.hash(body, &sha, .{});
+        if (!std.mem.eql(u8, &sha, &pin.sha256)) return error.UnprovedBackgroundImageDigest;
+        const header = try jpeg_header.read(body);
+        row.bytes = body;
+        stage.phase = .replay;
+        return header;
+    }
+
     pub fn pictureGeometryEnabled(self: *const Capture) bool {
         if (!self.verified) return false;
         for (self.routes) |row| if (row.picture_geometry != null) return true;
@@ -277,10 +330,15 @@ pub const Capture = struct {
     pub fn receiptDigest(self: *const Capture) [32]u8 {
         std.debug.assert(self.verified);
         var digest: Transcript = .{ .digest = Sha.init(.{}) };
-        digest.append("offline-css-image-outcome/v1");
+        const reserved: ?usize = if (self.stage) |stage| (if (stage.phase == .reserve) stage.index else null) else null;
+        digest.append(if (reserved != null) "offline-css-image-reserve/v1" else "offline-css-image-outcome/v1");
         digest.append(&self.expected);
-        for (self.routes) |row| {
+        for (self.routes, 0..) |row, index| {
             digest.append(row.path);
+            if (reserved != null and index == reserved.?) {
+                digest.append("no-observed-response");
+                continue;
+            }
             if (row.picture) |entry| {
                 digest.append(if (entry.figure_rgb) "200/image/png;figure-rgb-geometry/v1" else if (entry.mime == .png) "200/image/png;picture-geometry/v1" else "200/image/jpeg;picture-geometry/v1");
                 digest.append(&entry.pin.sha256);

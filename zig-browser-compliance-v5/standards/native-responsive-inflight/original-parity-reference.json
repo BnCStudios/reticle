@@ -1,0 +1,1028 @@
+{
+  "complete_outcomes_attested": false,
+  "css_and_document_transcript": "0e1de9ff427460b72583b0c48e318e5c5c7367dfbb796c5a0feaaa3157978966",
+  "exact_same_author_css_fonts_with_24_in_cap_publisher_static_images": true,
+  "rows": [
+    {
+      "anchor_boxes_unchanged": 85,
+      "capture_wire": {
+        "/en-US/": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/Hands_1920x1080.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg": [
+          "request observed; no response served",
+          "later blocked offline; no HTTP response or publisher outcome"
+        ],
+        "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/download.2e16d0ba.fill-800x400.png": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/showcase-som-2025.width-1376.png": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/ventures-mobile-1450_9Uxbeik.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/css/m24-base.c3746f2411e1.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/css/m24-home.b76e8efd70d8.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/css/m24-navigation-and-footer.038277dadfff.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/css/m24-root.12db9edf7537.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/css/protocol-mozilla.eafbcba9bb2a.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/icons/m24-small/arrow-right.81a74c691dc2.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/icons/m24-small/glasses.8c98d766725a.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/icons/social/bluesky/white.8fd522097881.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/0din/logo-0din.50589c5926d2.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/firefox/firefox-enterprise-64.3861f1ea8672.png": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/m24/lockup-black.f2ddba3f0724.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/m24/symbol-white.05fe537b39ce.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/m24/wordmark-white.2d673bb5b33a.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/mdn/mdn-plus-logo.c615b46ca4ce.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/otari/otari-logo.24578ec1007a.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/tabstack/logo-tabstack.4551b75d8e6b.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/thunderbird/logo-thunderbird.121e9c0fed45.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/fonts/mozilla-headline/MozillaHeadline-SemiBold.bccc6c46c123.woff2": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/fonts/mozilla-text/MozillaText-SemiBold.b126cc23eddf.woff2": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/arrow-right.a1e6e0252c06.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/caret-down-white.19fd9f88ce53.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/close.9acb8a225e09.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/globe-white.4887e287b713.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/instagram/white.a7014a6150b3.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/linkedin/white.cdc0e910cc1e.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/spotify/white.aa5334e85bae.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/tiktok/white.599403de7ac0.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/youtube/white.4f314c43c69d.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/logos/firefox/browser/logo.eb1324e44442.svg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/protocol/img/logos/firefox/monitor/logo.d97e5516f9e6.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/logos/firefox/relay/logo.d42a8b52e44c.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/logos/mozilla/vpn/logo.c648f487bfb8.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ]
+      },
+      "chromium_png_sha256": "ba15d20116dc34ed421cbfe346b3d983f88c7d6dd9a345e12879b5c85edf2367",
+      "native_rgb_delta": null,
+      "observed_offline_aborted": {
+        "attrs": {
+          "height": "700",
+          "loading": "lazy",
+          "sizes": "(min-width: 1440px) 680px, (min-width: 1311px) calc((100vw - 64px) / 2), (min-width: 768px) calc((100vw - 32px) / 2), calc(100vw - 32px)",
+          "width": "1400"
+        },
+        "body": {
+          "aspectRatio": "auto",
+          "box": [
+            0,
+            0,
+            1280,
+            6877.390625
+          ],
+          "clip": "none",
+          "contain": "none",
+          "display": "block",
+          "height": "6877.39px",
+          "maxHeight": "none",
+          "maxWidth": "none",
+          "minHeight": "0px",
+          "minWidth": "0px",
+          "objectFit": "fill",
+          "opacity": "1",
+          "ordinal": 124,
+          "overflow": "visible",
+          "position": "static",
+          "tag": "body",
+          "transform": "none",
+          "width": "1280px"
+        },
+        "chain": [
+          {
+            "aspectRatio": "auto 1400 / 700",
+            "box": [
+              749.65625,
+              1695.4375,
+              506.328125,
+              253.15625
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "253.156px",
+            "maxHeight": "none",
+            "maxWidth": "100%",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 394,
+            "overflow": "clip",
+            "position": "static",
+            "tag": "img",
+            "transform": "none",
+            "width": "506.328px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              749.65625,
+              1695.4375,
+              506.328125,
+              253.15625
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "253.156px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "auto",
+            "minWidth": "auto",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 393,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "div",
+            "transform": "none",
+            "width": "506.328px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              1631.4375,
+              1280,
+              439.546875
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "grid",
+            "height": "439.547px",
+            "maxHeight": "none",
+            "maxWidth": "1440px",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 388,
+            "overflow": "visible",
+            "position": "relative",
+            "tag": "div",
+            "transform": "none",
+            "width": "1280px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              1631.4375,
+              1280,
+              439.546875
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "439.547px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 387,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "div",
+            "transform": "none",
+            "width": "1280px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              108.5,
+              1280,
+              5651.5
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "5651.5px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 266,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "main",
+            "transform": "none",
+            "width": "1280px"
+          }
+        ],
+        "complete": true,
+        "fullDocument": [
+          1280,
+          6877
+        ],
+        "natural": [
+          0,
+          0
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "requested": "https://www.mozilla.org/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "view": [
+          1280,
+          800
+        ]
+      },
+      "observed_pending": {
+        "attrs": {
+          "height": "700",
+          "loading": "lazy",
+          "sizes": "(min-width: 1440px) 680px, (min-width: 1311px) calc((100vw - 64px) / 2), (min-width: 768px) calc((100vw - 32px) / 2), calc(100vw - 32px)",
+          "width": "1400"
+        },
+        "body": {
+          "aspectRatio": "auto",
+          "box": [
+            0,
+            0,
+            1280,
+            6877.390625
+          ],
+          "clip": "none",
+          "contain": "none",
+          "display": "block",
+          "height": "6877.39px",
+          "maxHeight": "none",
+          "maxWidth": "none",
+          "minHeight": "0px",
+          "minWidth": "0px",
+          "objectFit": "fill",
+          "opacity": "1",
+          "ordinal": 124,
+          "overflow": "visible",
+          "position": "static",
+          "tag": "body",
+          "transform": "none",
+          "width": "1280px"
+        },
+        "chain": [
+          {
+            "aspectRatio": "auto 1400 / 700",
+            "box": [
+              749.65625,
+              1695.4375,
+              506.328125,
+              253.15625
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "253.156px",
+            "maxHeight": "none",
+            "maxWidth": "100%",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 394,
+            "overflow": "clip",
+            "position": "static",
+            "tag": "img",
+            "transform": "none",
+            "width": "506.328px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              749.65625,
+              1695.4375,
+              506.328125,
+              253.15625
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "253.156px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "auto",
+            "minWidth": "auto",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 393,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "div",
+            "transform": "none",
+            "width": "506.328px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              1631.4375,
+              1280,
+              439.546875
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "grid",
+            "height": "439.547px",
+            "maxHeight": "none",
+            "maxWidth": "1440px",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 388,
+            "overflow": "visible",
+            "position": "relative",
+            "tag": "div",
+            "transform": "none",
+            "width": "1280px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              1631.4375,
+              1280,
+              439.546875
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "439.547px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 387,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "div",
+            "transform": "none",
+            "width": "1280px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              108.5,
+              1280,
+              5651.5
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "5651.5px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 266,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "main",
+            "transform": "none",
+            "width": "1280px"
+          }
+        ],
+        "complete": false,
+        "fullDocument": [
+          1280,
+          6877
+        ],
+        "natural": [
+          0,
+          0
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "requested": "",
+        "view": [
+          1280,
+          800
+        ]
+      },
+      "ordered_or_declared_unknown_count": 10,
+      "owner_resource_was_requested_before_initial_measurement": true,
+      "requested_and_blocked_are_not_http_404": true,
+      "viewport": [
+        1280,
+        800
+      ],
+      "viewport_delta_between_observed_states": {
+        "box": null,
+        "different_pixels": 0
+      }
+    },
+    {
+      "anchor_boxes_unchanged": 85,
+      "capture_wire": {
+        "/en-US/": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/Hands_1920x1080.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg": [
+          "request observed; no response served",
+          "later blocked offline; no HTTP response or publisher outcome"
+        ],
+        "/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/download.2e16d0ba.fill-800x400.png": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/download_1.39e371cc.fill-800x400.png": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/image1.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/showcase-som-2025.width-1376.png": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/cms/images/ventures-mobile-1450_9Uxbeik.2e16d0ba.fill-800x400.jpg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/css/m24-base.c3746f2411e1.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/css/m24-home.b76e8efd70d8.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/css/m24-navigation-and-footer.038277dadfff.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/css/m24-root.12db9edf7537.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/css/protocol-mozilla.eafbcba9bb2a.css": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/icons/m24-small/arrow-right.81a74c691dc2.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/icons/m24-small/glasses.8c98d766725a.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/icons/social/bluesky/white.8fd522097881.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/0din/logo-0din.50589c5926d2.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/firefox/firefox-enterprise-64.3861f1ea8672.png": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/m24/lockup-black.f2ddba3f0724.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/m24/symbol-white.05fe537b39ce.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/m24/wordmark-white.2d673bb5b33a.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/mdn/mdn-plus-logo.c615b46ca4ce.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/otari/otari-logo.24578ec1007a.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/tabstack/logo-tabstack.4551b75d8e6b.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/img/logos/thunderbird/logo-thunderbird.121e9c0fed45.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/fonts/mozilla-headline/MozillaHeadline-SemiBold.bccc6c46c123.woff2": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/fonts/mozilla-text/MozillaText-SemiBold.b126cc23eddf.woff2": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/arrow-right.a1e6e0252c06.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/caret-down-white.19fd9f88ce53.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/close.9acb8a225e09.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/globe-white.4887e287b713.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/instagram/white.a7014a6150b3.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/linkedin/white.cdc0e910cc1e.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/spotify/white.aa5334e85bae.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/tiktok/white.599403de7ac0.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/icons/social/youtube/white.4f314c43c69d.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/logos/firefox/browser/logo.eb1324e44442.svg": [
+          "blocked offline; publisher outcome unknown"
+        ],
+        "/media/protocol/img/logos/firefox/monitor/logo.d97e5516f9e6.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/logos/firefox/relay/logo.d42a8b52e44c.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ],
+        "/media/protocol/img/logos/mozilla/vpn/logo.c648f487bfb8.svg": [
+          "provided frozen source or provisional publisher-source body"
+        ]
+      },
+      "chromium_png_sha256": "c75e843afe5d3649e7738131700c570a5e957a8253d46559a5a7a20401637072",
+      "native_rgb_delta": null,
+      "observed_offline_aborted": {
+        "attrs": {
+          "height": "700",
+          "loading": "lazy",
+          "sizes": "(min-width: 1440px) 680px, (min-width: 1311px) calc((100vw - 64px) / 2), (min-width: 768px) calc((100vw - 32px) / 2), calc(100vw - 32px)",
+          "width": "1400"
+        },
+        "body": {
+          "aspectRatio": "auto",
+          "box": [
+            0,
+            0,
+            1280,
+            6877.390625
+          ],
+          "clip": "none",
+          "contain": "none",
+          "display": "block",
+          "height": "6877.39px",
+          "maxHeight": "none",
+          "maxWidth": "none",
+          "minHeight": "0px",
+          "minWidth": "0px",
+          "objectFit": "fill",
+          "opacity": "1",
+          "ordinal": 124,
+          "overflow": "visible",
+          "position": "static",
+          "tag": "body",
+          "transform": "none",
+          "width": "1280px"
+        },
+        "chain": [
+          {
+            "aspectRatio": "auto 1400 / 700",
+            "box": [
+              749.65625,
+              1695.4375,
+              506.328125,
+              253.15625
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "253.156px",
+            "maxHeight": "none",
+            "maxWidth": "100%",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 394,
+            "overflow": "clip",
+            "position": "static",
+            "tag": "img",
+            "transform": "none",
+            "width": "506.328px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              749.65625,
+              1695.4375,
+              506.328125,
+              253.15625
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "253.156px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "auto",
+            "minWidth": "auto",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 393,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "div",
+            "transform": "none",
+            "width": "506.328px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              1631.4375,
+              1280,
+              439.546875
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "grid",
+            "height": "439.547px",
+            "maxHeight": "none",
+            "maxWidth": "1440px",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 388,
+            "overflow": "visible",
+            "position": "relative",
+            "tag": "div",
+            "transform": "none",
+            "width": "1280px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              1631.4375,
+              1280,
+              439.546875
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "439.547px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 387,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "div",
+            "transform": "none",
+            "width": "1280px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              108.5,
+              1280,
+              5651.5
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "5651.5px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 266,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "main",
+            "transform": "none",
+            "width": "1280px"
+          }
+        ],
+        "complete": true,
+        "fullDocument": [
+          1280,
+          6877
+        ],
+        "natural": [
+          0,
+          0
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "requested": "https://www.mozilla.org/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+        "view": [
+          1280,
+          1000
+        ]
+      },
+      "observed_pending": {
+        "attrs": {
+          "height": "700",
+          "loading": "lazy",
+          "sizes": "(min-width: 1440px) 680px, (min-width: 1311px) calc((100vw - 64px) / 2), (min-width: 768px) calc((100vw - 32px) / 2), calc(100vw - 32px)",
+          "width": "1400"
+        },
+        "body": {
+          "aspectRatio": "auto",
+          "box": [
+            0,
+            0,
+            1280,
+            6877.390625
+          ],
+          "clip": "none",
+          "contain": "none",
+          "display": "block",
+          "height": "6877.39px",
+          "maxHeight": "none",
+          "maxWidth": "none",
+          "minHeight": "0px",
+          "minWidth": "0px",
+          "objectFit": "fill",
+          "opacity": "1",
+          "ordinal": 124,
+          "overflow": "visible",
+          "position": "static",
+          "tag": "body",
+          "transform": "none",
+          "width": "1280px"
+        },
+        "chain": [
+          {
+            "aspectRatio": "auto 1400 / 700",
+            "box": [
+              749.65625,
+              1695.4375,
+              506.328125,
+              253.15625
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "253.156px",
+            "maxHeight": "none",
+            "maxWidth": "100%",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 394,
+            "overflow": "clip",
+            "position": "static",
+            "tag": "img",
+            "transform": "none",
+            "width": "506.328px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              749.65625,
+              1695.4375,
+              506.328125,
+              253.15625
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "253.156px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "auto",
+            "minWidth": "auto",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 393,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "div",
+            "transform": "none",
+            "width": "506.328px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              1631.4375,
+              1280,
+              439.546875
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "grid",
+            "height": "439.547px",
+            "maxHeight": "none",
+            "maxWidth": "1440px",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 388,
+            "overflow": "visible",
+            "position": "relative",
+            "tag": "div",
+            "transform": "none",
+            "width": "1280px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              1631.4375,
+              1280,
+              439.546875
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "439.547px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 387,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "div",
+            "transform": "none",
+            "width": "1280px"
+          },
+          {
+            "aspectRatio": "auto",
+            "box": [
+              0,
+              108.5,
+              1280,
+              5651.5
+            ],
+            "clip": "none",
+            "contain": "none",
+            "display": "block",
+            "height": "5651.5px",
+            "maxHeight": "none",
+            "maxWidth": "none",
+            "minHeight": "0px",
+            "minWidth": "0px",
+            "objectFit": "fill",
+            "opacity": "1",
+            "ordinal": 266,
+            "overflow": "visible",
+            "position": "static",
+            "tag": "main",
+            "transform": "none",
+            "width": "1280px"
+          }
+        ],
+        "complete": false,
+        "fullDocument": [
+          1280,
+          6877
+        ],
+        "natural": [
+          0,
+          0
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "requested": "",
+        "view": [
+          1280,
+          1000
+        ]
+      },
+      "ordered_or_declared_unknown_count": 10,
+      "owner_resource_was_requested_before_initial_measurement": true,
+      "requested_and_blocked_are_not_http_404": true,
+      "viewport": [
+        1280,
+        1000
+      ],
+      "viewport_delta_between_observed_states": {
+        "box": null,
+        "different_pixels": 0
+      }
+    }
+  ],
+  "source": "https://www.mozilla.org/en-US/"
+}

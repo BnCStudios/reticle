@@ -150,6 +150,7 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
         page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
     }
     if (page.badge_source_paint) |bound| {
+        if (page.pending_responsive_aperture) return error.UnprovedPendingResponsiveGeometry;
         const registered = fonts orelse return error.UnprovedBadgePaint;
         var badge: InterruptedBadgeProof = .{ .generation = 1, .sources = undefined };
         for (bound.sources, &badge.sources) |record, *dest|
@@ -1162,6 +1163,10 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     } else {
         try burin.svg_export.writeSvg(&svg.writer, options.width, options.height, canvas_color, instances.storage[0..instances.count]);
     }
+    // The host separately envelopes these exact native paint bytes with an
+    // observed wire lease. No actions, extent or completed CSS certificate
+    // ever leave the provisional painter branch.
+    if (page.pending_responsive_aperture) return output.writeAll(svg.written());
     const CertificationJson = struct {
         scope: []const u8,
         source_sha256: []const u8,

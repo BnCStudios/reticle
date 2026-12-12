@@ -405,6 +405,31 @@ pub fn observeAvailableJpeg(io: std.Io, port: u16, path: []const u8, body: []u8)
     return fetchExactResource(io, port, path, body, "image/jpeg", 65535);
 }
 
+pub const PendingJpegSample = @import("pending_jpeg_wire.zig").Sample;
+pub const PendingJpegObserver = @import("pending_jpeg_wire.zig").OnPending;
+
+/// The standalone replay may observe one withheld outcome, but may use
+/// response bytes only through the same exact resource MIME/size sink.
+/// Absent an existing host body pin, even a positive response is held.
+pub fn observeStagedJpeg(io: std.Io, port: u16, path: []const u8, body: ?[]u8, pending: PendingJpegObserver) ![]const u8 {
+    if (port < 1024 or !validDocumentPath(path) or path.len < 2 or path[path.len - 1] == '/' or
+        std.mem.startsWith(u8, path, foreign_route_prefix) or
+        (body != null and (body.?.len == 0 or body.?.len > 65535)))
+        return error.UnprovedBackgroundImageRoute;
+    var exact: ExactResourceSink = .{ .writer = .fixed(body orelse &.{}), .size = if (body) |bytes| bytes.len else 0, .mime = "image/jpeg" };
+    const result = try @import("pending_jpeg_wire.zig").capture(io, port, path, exact.size, .{
+        .ctx = &exact,
+        .selectWriter = if (body != null) ExactResourceSink.select else refuseUnpinnedResponsive,
+    }, pending, .{ .per_operation_ms = operation_ms, .idle_ms = idle_ms, .total_ms = total_ms });
+    if (body == null or result.status != 200 or result.streamed_bytes != exact.size or exact.writer.buffered().len != exact.size)
+        return error.UnprovedBackgroundImageOutcome;
+    return exact.writer.buffered();
+}
+
+fn refuseUnpinnedResponsive(_: *anyopaque, _: *const client.ResponseHead) !*std.Io.Writer {
+    return error.UnprovedResponsiveImageResource;
+}
+
 pub fn observeAvailablePng(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
     return fetchExactResource(io, port, path, body, "image/png", 8192);
 }
