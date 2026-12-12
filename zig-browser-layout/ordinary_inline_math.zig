@@ -20,7 +20,10 @@ pub const Term = struct {
     }
 };
 
+pub const DefiniteFlex = @import("flex_definite_inline.zig");
+
 pub const Recipe = struct {
+    definite_flex: ?DefiniteFlex.Recipe = null,
     width: ?Term = null,
     minimum: ?Term = null,
     maximum: ?Term = null,

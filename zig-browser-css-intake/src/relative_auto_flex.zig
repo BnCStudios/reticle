@@ -74,6 +74,16 @@ pub fn admitsDetachedPaddingBox(used: *const layout.Box, owner_id: u32, border: 
         @as(u64, used.rect.height) >= @as(u64, border.top) + border.bottom;
 }
 
+pub fn permitsDefiniteInlineMember(source: layout.OrdinaryInlineMath.DefiniteFlex.Source, row: *const layout.Block, row_pos: *const positioned.Placement, row_rank: ?i64, member: *const layout.Block, member_pos: *const positioned.Placement, member_rank: ?i64, row_slot: usize) bool {
+    if (!source.valid() or source.parent != row.id or source.member != member.id or
+        row.flex_item or row.flex_row == null or row.grid_template != null or
+        !member.flex_item or member.admitted_flex_owner != row_slot or member.grid_item != null or member.flow_parent != null or
+        !preservesInFlowAndAutoPaint(row_pos) or (row_rank orelse return false) != row_pos.paintOrder() or member_rank != row_rank)
+        return false;
+    return member_pos.position == .static and observedOrAutoZ(member_pos) and member_pos.parent == null and
+        member_pos.static_position_parent == null;
+}
+
 test "relative flex retains normal order and a direct tail establishes the containing block" {
     const owner: positioned.Placement = .{ .position = .relative };
     const leaf: positioned.Placement = .{ .position = .absolute, .parent = 2, .right = .{ .px = 7 }, .top = .{ .px = 3 } };

@@ -6661,6 +6661,91 @@ fn nestedIsolationChain(doc: dom.Document, plans: []const Plan, parent_slot: usi
     }
 }
 
+const AffineSubjectScope = enum { none, ordinary, definite_flex };
+
+noinline fn ownedFlexInlineSource(doc: dom.Document, plans: []const Plan, child: usize, owner: ?usize) ?usize {
+    const at = owner orelse return null;
+    if (at >= plans.len or child >= doc.nodes.len or !normalBlockTag(doc.nodes[child].value)) return null;
+    const parent = doc.nodes[child].parent orelse return null;
+    const plan = &plans[at];
+    const row = plan.flex_row orelse return null;
+    if (!plan.owned_relative_auto_flex or plan.id != @as(u32, parent) + 1 or
+        row.direction != .row or row.wrap or row.wrap_reverse)
+        return null;
+    return at;
+}
+
+noinline fn eligibleDefiniteFlexPreferred(style: *const cascade.Style, generated: *const GeneratedBoxes, generated_scopes: usize) bool {
+    return style.width != null and style.width.? == .ordinary_affine and
+        (style.position orelse .static) == .static and relativeAutoFlexPassivePaint(style) and
+        !generated.active() and generated.first_letter == null and generated_scopes == 0 and
+        (style.height == null or ((style.display orelse .block) == .block and fixedHeight(style.height) != null)) and
+        style.min_height == null and style.max_height == null and style.aspect_ratio == null and
+        !style.hasColumns() and !complexMargin(style.*) and !percentagePaddingFor(style.*).any() and
+        !marginIsNegative(style.margin_top) and !marginIsNegative(style.margin_bottom) and
+        !marginIsNegative(style.margin_left) and !marginIsNegative(style.margin_right) and
+        (style.flex_basis orelse .auto) == .auto and (style.order orelse 0) == 0;
+}
+
+/// The real in-flow block child borrows its actual Flex item's layout
+/// basis. A guessed ancestor, nested Flex or a disconnected source cannot
+/// borrow it. The existing layout negotiates auto min/shrink, measures at
+/// the solved content width, and refuses stale width on its second solve.
+noinline fn ownedDefiniteOrdinaryFlowParent(doc: dom.Document, plans: []const Plan, child: usize, candidate: ?usize) ?usize {
+    const at = candidate orelse return null;
+    if (at >= plans.len or child >= doc.nodes.len) return null;
+    const direct = doc.nodes[child].parent orelse return null;
+    const host = &plans[at];
+    if (host.id != @as(u32, direct) + 1 or !host.flex_item or host.grid_item != null or
+        host.flex_row != null or host.grid_template != null or host.columns != null or
+        host.generated or host.block or host.navigation_href != null or host.flow_parent != null or
+        host.style.width == null or host.style.width.? != .ordinary_affine or
+        (host.style.display orelse .block) != .block or (host.style.position orelse .static) != .static or
+        (host.style.flex_basis orelse .auto) != .auto or (host.style.flex_grow orelse 0) != 0 or
+        (host.style.order orelse 0) != 0 or !relativeAutoFlexPassivePaint(&host.style))
+        return null;
+    if (ownedFlexInlineSource(doc, plans[0..at], direct, host.admitted_flex_owner) == null)
+        return null;
+    return at;
+}
+
+/// Old affine block/edge rules have no positioned ownership. A distinct
+/// typed direct-flex recipe can intersect the positioned pass only after
+/// the same source row has an authenticated normal-flow paint rank. A
+/// descendant's detached padding/absolute origin cannot borrow an exact
+/// inline content proof (or vice versa).
+noinline fn provePositionedDefiniteFlexRecipes(doc: dom.Document, plans: []const Plan, blocks: []const layout.Block, places: []const positioned.Placement, ranks: []const ?i64, pos_count: usize) !void {
+    const refusal = error.UnsupportedFractionalWidthScope;
+    if (pos_count == 0 or blocks.len != plans.len or places.len != plans.len or ranks.len < plans.len) return refusal;
+    var observed: usize = 0;
+    var previous_row: ?usize = null;
+    var visited_rows: usize = 0;
+    for (blocks, 0..) |*block, member| {
+        const recipe = block.ordinary_inline_math orelse continue;
+        const source = (if (recipe.definite_flex) |*definite| definite else return refusal).source;
+        const parent = block.admitted_flex_owner orelse return refusal;
+        if (parent >= member or block.id == 0 or block.id > doc.nodes.len or
+            plans[parent].id == 0 or plans[parent].id > doc.nodes.len or
+            plans[member].id != block.id or !plans[parent].owned_relative_auto_flex or
+            doc.nodes[block.id - 1].parent != @as(?u16, @intCast(plans[parent].id - 1)) or
+            !relative_auto_flex.permitsDefiniteInlineMember(source, &blocks[parent], &places[parent], ranks[parent], block, &places[member], ranks[member], parent))
+            return refusal;
+        observed += 1;
+        if (previous_row == parent) continue;
+        if (previous_row) |prior| if (prior >= parent) return refusal;
+        if (visited_rows == 8) return refusal;
+        visited_rows += 1;
+        previous_row = parent;
+        for (plans[parent + 1 ..], places[parent + 1 ..]) |*candidate, *place| {
+            if (!place.position.outOfFlow()) continue;
+            if (place.parent == parent or place.static_position_parent == parent or
+                (candidate.id != 0 and candidate.id <= doc.nodes.len and isDescendant(doc, candidate.id - 1, plans[parent].id - 1)))
+                return refusal;
+        }
+    }
+    if (observed != pos_count) return refusal;
+}
+
 noinline fn validateOrdinaryAffineSource(s: *const cascade.Style, generated: *const GeneratedBoxes, generated_count: usize) !void {
     if (!ordinaryGridHolderPaint(s.*) or hasBackgroundImage(s.*) or
         s.scale != null or s.outline_style != null or s.border_image_source != null or
@@ -10452,9 +10537,15 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         !prefs.plain_root_programmatic and !prefs.plain_root_wheel and !prefs.recovered_static_html and !prefs.recovered_parser_live_dom and
         !prefs.recovered_static_xhtml and prefs.scroll_behavior == .reject and options.scroll_y == 0 and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and container_stage == null;
+    const allow_linked_flex_preferred = fixed_stock_interaction and prefs.body_geometry == .standards_block_fixture and
+        receipt != null and attrs == null and !prefs.navigation_links and !prefs.owned_root_scroll and
+        !prefs.plain_root_programmatic and !prefs.plain_root_wheel and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.recovered_parser_live_dom and
+        options.scroll_y == 0 and container_stage == null;
+    const wants_inline_math = allow_ordinary_inline_math or allow_linked_flex_preferred;
     if (sheet.ordinary_inline_math_store != null) return error.UnsupportedFractionalWidthScope;
-    if (allow_ordinary_inline_math) sheet.ordinary_inline_math_store = &ordinary_inline_math_store;
-    defer if (allow_ordinary_inline_math) {
+    if (wants_inline_math) sheet.ordinary_inline_math_store = &ordinary_inline_math_store;
+    defer if (wants_inline_math) {
         sheet.ordinary_inline_math_store = null;
     };
     const owner_context: RenderOwnerContext = .{
@@ -10473,7 +10564,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         .plans = plans,
         .states = states,
         .pending_backgrounds = if (prove_backgrounds) &pending_backgrounds else null,
-        .ordinary_inline_math_store = if (allow_ordinary_inline_math) &ordinary_inline_math_store else null,
+        .ordinary_inline_math_store = if (wants_inline_math) &ordinary_inline_math_store else null,
     };
     const cursor = try prepared.proof_storage.allocator().create(RenderOwnerCursor);
     cursor.* = .{};
@@ -11259,8 +11350,17 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (dom.eq(attr.name, "xml:lang")) state.english_default_latin = false;
                 }
                 var generated: GeneratedBoxes = .{ .generated_backgrounds = ctx.pending_backgrounds };
-                const math_store = if (!unproved_direction and !state.within_flex_item and !flex_item and !grid_item and
-                    (normalBlockTag(tag) or dom.eq(tag, "p"))) ctx.ordinary_inline_math_store else null;
+                const affine_scope = if (ctx.ordinary_inline_math_store == null or unproved_direction or state.within_flex_item or grid_item)
+                    AffineSubjectScope.none
+                else if (fixed_stock_interaction)
+                    (if (flex_item and !node_attrs.hidden and ownedFlexInlineSource(doc, plans[0..frontier.count], i, admitted_flex_owner) != null)
+                        AffineSubjectScope.definite_flex
+                    else
+                        AffineSubjectScope.none)
+                else if (!flex_item and (normalBlockTag(tag) or dom.eq(tag, "p")))
+                    AffineSubjectScope.ordinary
+                else
+                    AffineSubjectScope.none;
                 // Attribute presence remains authored metadata. Only the
                 // ordinary immutable HTML block consumer may recognize the
                 // already computed display winner over this source hint.
@@ -11274,7 +11374,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     (normalBlockTag(tag) or dom.eq(tag, "p") or dom.eq(tag, "button")) and
                     html_hidden_presentation.Source.firstAttribute(element.attributes) == .ordinary;
                 var computed = try computeScopedSubjectAffine(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, container_stage, .ordinary, null, false, .{
-                    .inspect_ordinary_inline_math = math_store != null,
+                    .inspect_ordinary_inline_math = affine_scope != .none,
                     .ordinary_html_hidden_hint = ordinary_html_hidden_hint,
                 });
                 if (ordinary_html_hidden_hint and computed.style.display == .block and
@@ -11302,8 +11402,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (known.entries.items.len != 0 and computed.style.display != .none and !node_attrs.hidden and
                         ordinary_inline_math.present(&computed.style))
                     {
-                        if (math_store == null) return error.UnsupportedFractionalWidthScope;
-                        try validateOrdinaryAffineSource(&computed.style, &generated, cursor.generated_scope_count);
+                        switch (affine_scope) {
+                            .none => return error.UnsupportedFractionalWidthScope,
+                            .ordinary => try validateOrdinaryAffineSource(&computed.style, &generated, cursor.generated_scope_count),
+                            .definite_flex => if (!eligibleDefiniteFlexPreferred(&computed.style, &generated, cursor.generated_scope_count))
+                                return error.UnsupportedFractionalWidthScope,
+                        }
                         frontier.ordinary_affine_count += 1;
                     }
                 }
@@ -14224,6 +14328,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             return error.UnsupportedFractionalGeometry;
                         break :margin_lane @intCast(margin.px64);
                     } else 0;
+                    const direct_mixed_flow_parent = if (fixed_stock_interaction and state.within_flex_item and
+                        !flex_item and !grid_item and !unproved_direction)
+                        ownedDefiniteOrdinaryFlowParent(doc, plans[0..frontier.count], i, state.owner)
+                    else
+                        null;
                     const ordinary_flex_descendant = owned_grid_flow_parent != null or (owned_flex_chain != null and !is_flex) or scope: {
                         if (!state.within_flex_item or !standards_body or receipt == null or is_flex or is_float or clear or
                             is_flow_root or position != .static or generated.active() or cursor.generated_scope_count != 0 or
@@ -14236,7 +14345,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (node.parent == null or host.id != node.parent.? + 1 or !host.flex_item or host.grid_item != null or
                             host.block or host.navigation_href != null or host.generated or host.style.width == null or
                             (host.style.flex_basis orelse .auto) != .auto or (host.style.flex_grow orelse 0) != 0 or
-                            (host.style.flex_shrink orelse 1) != 0)
+                            ((host.style.flex_shrink orelse 1) != 0 and direct_mixed_flow_parent != owner))
                             break :scope false;
                         break :scope true;
                     };
@@ -16286,8 +16395,20 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
 
     for (plans[0..frontier.count], spans[0..frontier.count], blocks[0..frontier.count], mixed_runs[0..frontier.count], 0..) |plan, span, *block, mixed, plan_index| {
         const affine = if (frontier.ordinary_affine_count != 0 and ordinary_inline_math.present(&plan.style)) joined: {
-            if (plan.id == 0 or plan.id > doc.nodes.len or plan.generated or plan.anonymous_body or plan.block or
-                plan.navigation_href != null or plan.flex_item or plan.flex_row != null or plan.grid_item != null or plan.grid_template != null or
+            if (plan.id == 0 or plan.id > doc.nodes.len) return error.UnsupportedFractionalWidthScope;
+            if (plan.flex_item) {
+                const row = ownedFlexInlineSource(doc, plans[0..plan_index], plan.id - 1, plan.admitted_flex_owner) orelse return error.UnsupportedFractionalWidthScope;
+                if (plan.generated or plan.anonymous_body or plan.block or plan.navigation_href != null or plan.grid_item != null or
+                    plan.grid_template != null or plan.columns != null or plan.flow_parent != null or plan.positioned_parent != null or
+                    plan.flow_root or plan.replaced_block_size != null or plan.inline_svg_line != null or plan.paint_containment or plan.auto_visibility)
+                    return error.UnsupportedFractionalWidthScope;
+                const storage = ctx.ordinary_inline_math_store orelse return error.UnsupportedFractionalWidthScope;
+                const retained = try ordinary_inline_math.stageDefiniteFlex(variable_storage.allocator(), &plan.style, storage, .{ .parent = plans[row].id, .member = plan.id });
+                staged_affine_count += 1;
+                break :joined retained;
+            }
+            if (plan.generated or plan.anonymous_body or plan.block or
+                plan.navigation_href != null or plan.flex_row != null or plan.grid_item != null or plan.grid_template != null or
                 plan.columns != null or plan.owned_grid_flow_leaf or plan.positioned_parent != null or plan.flow_root or
                 plan.inline_svg_line != null or plan.replaced_block_size != null or plan.paint_containment or plan.auto_visibility)
                 return error.UnsupportedFractionalWidthScope;
@@ -17172,8 +17293,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .ordinary_inline_math = affine,
             .intrinsic_width = intrinsic,
             .owned_intrinsic_action = owned_intrinsic_action,
-            .min_width = try widthBound(ordinary_inline_math.ordinary(plan.style.min_width)),
-            .max_width = try widthBound(ordinary_inline_math.ordinary(plan.style.max_width)),
+            .min_width = if (affine != null and affine.?.definite_flex != null) null else try widthBound(ordinary_inline_math.ordinary(plan.style.min_width)),
+            .max_width = if (affine != null and affine.?.definite_flex != null) null else try widthBound(ordinary_inline_math.ordinary(plan.style.max_width)),
             .content_height = if (plan.measured_hidden_grid_control) |control| control.height else fixedHeight(plan.style.height),
             .relative_height = percentHeight(plan.style.height),
             .aspect_ratio = preferredAspectRatio(plan.style),
@@ -17619,7 +17740,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             });
         }
     }
-    if (any_positioned and staged_affine_count != 0) return error.UnsupportedFractionalWidthScope;
+    if (any_positioned and staged_affine_count != 0) try provePositionedDefiniteFlexRecipes(
+        doc,
+        plans[0..frontier.count],
+        blocks[0..frontier.count],
+        placements[0..frontier.count],
+        owned_static_stack,
+        staged_affine_count,
+    );
     const separate_positioned_sections = if (any_positioned and frontier.initial_footer != null)
         try InitialSectionsPosition.bind(doc, plans[0..frontier.count], placements[0..frontier.count], frontier, prefs, options)
     else

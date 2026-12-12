@@ -1,0 +1,19 @@
+{
+  "parent": "ff374e88838c7ad9d8602d83159ebe176ca8f9a2",
+  "parent_tree": "cd1e67e8ff5e05988cc5d1c4d11ac50a866680f0",
+  "renderer_sha256": "4b6a8cd60a3e81f661e99b3320f168138f8415ef3a4d9b008ae1f3872050414f",
+  "source_manifest_sha256": "c0318a51cb026226b3305603c912265cead92fe3695d1a117174fc33190f7e49",
+  "compiler_receipt_sha256": "3f8fdd22720826cdeac8e2ae095438810530a941408cc6716b29ccde3236e501",
+  "scope": "Resolve the winning mixed inline size against the actual used Flex row width and carry it into ordinary descendant reflow. Exact admitted no-shrink only, existing children and paint unchanged. Real shrink, unresolved fractional descendants, detached, wrap, or foreign owner remain held. No form or replaced-element rights added.",
+  "authored_chromium": 11,
+  "authored_native_geom_exact": 5,
+  "authored_native_held": 6,
+  "strict_runtime": 17,
+  "site_first_frames": [
+    2,
+    10
+  ],
+  "standards_new_credit": 0,
+  "default_css_retained": 2067,
+  "original_home": "Both original widths advance UncertifiedComputedValue to UnsupportedFlexContainer; 30 exact known 0 opaque and 0 output bytes"
+}

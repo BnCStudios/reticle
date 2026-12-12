@@ -606,6 +606,7 @@ pub const OwnedInitialBlockExtent = struct {
 };
 
 pub const OrdinaryInlineMath = @import("ordinary_inline_math.zig");
+const DefiniteFlexInline = OrdinaryInlineMath.DefiniteFlex;
 
 pub const Block = struct {
     /// A caller-bound, single text link can carry exact intrinsic geometry.
@@ -1653,7 +1654,9 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
     _ = try measureInto(outer[0..outer_count], opt, &scratch, false);
     var used_width: [max_blocks]u32 = @splat(0);
     for (blocks, 0..) |host, original| if (outer_slot[original]) |packed_slot| {
-        if (host.flex_item) used_width[original] = scratch[packed_slot].model.exactWidth();
+        // Reuse the existing slot-indexed width ledger for the outer row
+        // too; a final remeasure must retain this exact containing basis.
+        if (host.flex_item or host.flex_row != null) used_width[original] = scratch[packed_slot].model.exactWidth();
     };
     var host_count: usize = 0;
     var inner_lines: usize = 0;
@@ -1826,9 +1829,9 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
                 flow.content_height == null and flow.relative_height == null and flow.min_height == null and flow.max_height == null;
         };
         if (host_count > 8 or host.kind != .text or host.text.len != 0 or host.grid_item != null or host.flex_row != null or
-            host.flow_parent != null or (host.content_width == null and host.relative_width == null and host.fractional_width == null and !measured_column_member and !intrinsic_owned) or
+            host.flow_parent != null or (host.content_width == null and host.relative_width == null and host.fractional_width == null and !measured_column_member and !intrinsic_owned and definiteFlexInline(&host) == null) or
             host.content_height != null or host.relative_height != null or host.aspect_ratio != null or host.stretch.any() or
-            host.flex_overflow != .visible or flex.basis != .auto or flex.grow != 0 or (flex.shrink != 0 and !measured_column_member and !intrinsic_owned) or flex.order != 0 or
+            host.flex_overflow != .visible or flex.basis != .auto or flex.grow != 0 or (flex.shrink != 0 and !measured_column_member and !intrinsic_owned and definiteFlexInline(&host) == null) or flex.order != 0 or
             used_width[original] == 0 or (!measured_fractional_body and used_width[original] % subpixels_per_px != 0))
             return error.UnsupportedFlexDescendantFlow;
         var local = opt;
@@ -1858,6 +1861,16 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
         if (outer_slot[original]) |slot| {
             if (outer[slot].flex_flow_height_64) |height| {
                 const host = scratch[slot];
+                if (definiteFlexInline(&blocks[original])) |recipe| {
+                    const source_owner = blocks[original].admitted_flex_owner orelse return error.UnsupportedFractionalWidthScope;
+                    const owner_slot = outer_slot[source_owner] orelse return error.UnsupportedFractionalWidthScope;
+                    const source: DefiniteFlexInline.Source = .{ .parent = blocks[source_owner].id, .member = blocks[original].id };
+                    const ink = try bindDefiniteFlexInline(&blocks[original], &blocks[source_owner], &scratch[owner_slot].model, host.model.content_inset.horizontal());
+                    const same = ink.ownRemeasure(source, used_width[original]) catch return error.UnsupportedFractionalWidthScope;
+                    if (!std.meta.eql(source, recipe.source) or used_width[source_owner] != same.parent_content_inline_64)
+                        return error.UnsupportedFractionalWidthScope;
+                    same.verify(source, scratch[owner_slot].model.exactWidth(), host.model.exactWidth()) catch return error.UnsupportedFractionalWidthScope;
+                }
                 if (host.model.exactWidth() != used_width[original] or (host.inline_offset_px64 != 0 and !blocks[original].fractional_track_body and !blocks[original].exact_sidebar_nav_item and !blocks[original].owned_intrinsic_row) or
                     host.y_64 % subpixels_per_px != 0 or (!precise_rows[original] and host.height_64 % subpixels_per_px != 0) or
                     host.height_64 < @as(u64, height) + host.model.content_inset.vertical() * subpixels_per_px)
@@ -2839,9 +2852,49 @@ fn installFlexRules(stage: *GapRuleGeometry.Stage, model: BoxModel, vertical: bo
     try stage.installFlex(vertical, lines, slots, size, gapRuleOffset(model));
 }
 
+fn definiteFlexInline(block: *const Block) ?*const DefiniteFlexInline.Recipe {
+    const recipe = block.ordinary_inline_math orelse return null;
+    if (recipe.definite_flex) |*flex| return flex;
+    return null;
+}
+
+noinline fn bindDefiniteFlexInline(block: *const Block, parent: *const Block, model: *const BoxModel, inset: u32) LayoutError!DefiniteFlexInline.Resolved {
+    const recipe = definiteFlexInline(block) orelse return error.UnsupportedFractionalWidthScope;
+    const outer = parent.flex_row orelse return error.UnsupportedFractionalWidthScope;
+    const ordinary = block.ordinary_inline_math.?;
+    if (ordinary.width != null or ordinary.minimum != null or ordinary.maximum != null or
+        !std.meta.eql(ordinary.margin, @as([4]?OrdinaryInlineMath.Term, @splat(null))) or !std.meta.eql(ordinary.padding, @as([4]?OrdinaryInlineMath.Term, @splat(null))) or
+        outer.direction != .row or outer.wrap or outer.wrap_reverse or
+        parent.flex_item or parent.intrinsic_width != null or parent.aspect_ratio != null or parent.grid_template != null or parent.columns != null or
+        !block.flex_item or block.grid_item != null or block.flow_parent != null or block.flex_row != null or
+        block.kind != .text or block.replaced_line != null or block.replaced_block_height_64 != null or block.replaced_column_height_64 != null or
+        block.aspect_ratio != null or block.intrinsic_width != null or block.stretch.any() or block.percent_padding.any() or
+        block.fractional_width != null or block.relative_width != null or block.content_width != null or block.min_width != null or block.max_width != null or
+        block.rtl_containing or block.auto_margin.left or block.auto_margin.right or
+        block.margin.left < 0 or block.margin.right < 0 or block.flex_overflow != .visible)
+        return error.UnsupportedFractionalWidthScope;
+    const sizing = block.flex_sizing orelse FlexSizing{};
+    if (sizing.basis != .auto or sizing.order != 0 or
+        recipe.sizing != (if (block.box_sizing == .border_box) DefiniteFlexInline.Sizing.border_box else .content_box))
+        return error.UnsupportedFractionalWidthScope;
+    return recipe.materialize(.{
+        .source = .{ .parent = parent.id, .member = block.id },
+        .content_inline_64 = model.exactWidth(),
+    }, inset * subpixels_per_px) catch return error.UnsupportedFractionalWidthScope;
+}
+
+noinline fn writeDefiniteFlexPreferred(block: *const Block, parent: *const Block, parent_model: *const BoxModel, model: *BoxModel) LayoutError!void {
+    const owned = try bindDefiniteFlexInline(block, parent, parent_model, model.content_inset.horizontal());
+    model.content_width = owned.preferred / subpixels_per_px;
+    model.inline_px64 = owned.preferred;
+}
+
 fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: []Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
+    for (blocks[start..end]) |*member| if (definiteFlexInline(member) != null) {
+        return finishAdvancedFlex(container, end, blocks, prepared, opt, false);
+    };
     if (blocks[container].capped_nested_row) {
         if (row.direction != .row or row.wrap or row.wrap_reverse or row.justify != .space_between or
             row.alignment != .start or end <= start or end - start > 16)
@@ -3025,11 +3078,40 @@ const FlexCrossMeasurement = struct {
     }
 };
 
+/// Without a measured auto minimum, use the specified suggestion only if
+/// every participating hypothetical size fits before distribution. For these
+/// non-replaced items auto min cannot exceed authored preferred size, and a
+/// grow-side solve cannot observe a lower auto minimum. A true shrink/opaque
+/// neighboring member remains on the actual measured-minimum path.
+noinline fn ownDefiniteRowNoShrink(container: *const Block, model: *const BoxModel, members: []const Block, prepared: []const Prepared, row: flex_rows.Row) LayoutError!bool {
+    if (members.len == 0 or members.len != prepared.len or row.direction != .row or row.wrap)
+        return false;
+    var total: u64 = @as(u64, @intCast(members.len - 1)) * row.column_gap * subpixels_per_px;
+    for (members, prepared) |*member, item| {
+        if (definiteFlexInline(member) == null) return false;
+        const scaling = member.flex_sizing orelse FlexSizing{};
+        if (scaling.grow != 0 or member.text.len != 0) return false;
+        const resolved = try bindDefiniteFlexInline(member, container, model, item.model.content_inset.horizontal());
+        const trial = try definiteHypothetical(resolved);
+        total += @as(u64, trial) + resolved.decoration +
+            @as(u64, @intCast(member.margin.left + member.margin.right)) * subpixels_per_px;
+    }
+    return total <= model.exactWidth();
+}
+
+fn definiteHypothetical(resolved: DefiniteFlexInline.Resolved) LayoutError!u32 {
+    const limits = resolved.nonReplacedLimits(resolved.preferred) catch return error.UnsupportedFractionalWidthScope;
+    return @max(limits.min, @min(limits.max, resolved.preferred));
+}
+
 fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: []Prepared, opt: Options, fractional: bool) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
     const container_model = prepared[container].model;
-    const stock_distribution = blocks[container].stock_passive_flex_distribution and !fractional;
+    const mixed_inline = for (blocks[start..end]) |*member| {
+        if (definiteFlexInline(member) != null) break true;
+    } else false;
+    const stock_distribution = blocks[container].stock_passive_flex_distribution and !fractional and !mixed_inline;
     const vertical = row.direction == .column or row.direction == .column_reverse;
     const reverse = row.direction == .row_reverse or row.direction == .column_reverse;
     const main_size = if (vertical) container_model.content_height else container_model.content_width;
@@ -3038,6 +3120,13 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         container_model.inline_px64 != null;
     if (exact_column_cross and (row.wrap_reverse or row.alignment != .stretch))
         return error.UnsupportedFractionalWidthScope;
+    const actual_no_shrink = if (mixed_inline)
+        try ownDefiniteRowNoShrink(&blocks[container], &container_model, blocks[start..end], prepared[start..end], row)
+    else
+        false;
+    // This ownership scope never guesses missing auto-minimums for a
+    // shrinking/mixed side. It does not bypass the actual Flex solver.
+    if (mixed_inline and !actual_no_shrink) return error.UnsupportedFractionalWidthScope;
     var inputs: [max_blocks]advanced_flex.Item = undefined;
     var positions: [max_blocks]advanced_flex.Slot = undefined;
     for (blocks[start..end], prepared[start..end], inputs[0 .. end - start]) |block, item, *input| {
@@ -3046,7 +3135,12 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             row.wrap or row.wrap_reverse or main_size != null or block.auto_margin.left or block.auto_margin.right))
             return error.InvalidFlex;
         const inset = if (vertical) item.model.content_inset.vertical() else item.model.content_inset.horizontal();
-        const specified = if (vertical) item.model.content_height else if (fractional) null else try normalWidth(block, container_model.content_width, inset);
+        const authored_affine = if (definiteFlexInline(&block) != null)
+            try bindDefiniteFlexInline(&block, &blocks[container], &container_model, inset)
+        else
+            null;
+        if (authored_affine) |owned| if (owned.preferred != item.model.exactWidth()) return error.UnsupportedFractionalWidthScope;
+        const specified = if (vertical) item.model.content_height else if (fractional or authored_affine != null) null else try normalWidth(block, container_model.content_width, inset);
         const authored_cross: ?u32 = if (block.aspect_ratio == null)
             null
         else if (vertical)
@@ -3098,7 +3192,9 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         else
             auto_main * subpixels_per_px;
         const inner_64 = switch (sizing.basis) {
-            .auto => if (fractional and (block.content_width != null or block.relative_width != null or block.fractional_width != null))
+            .auto => if (authored_affine) |owned|
+                owned.preferred
+            else if (fractional and (block.content_width != null or block.relative_width != null or block.fractional_width != null))
                 item.model.exactWidth()
             else if (specified orelse transferred) |px| px * subpixels_per_px else auto_main_64,
             .content => if (specified == null and transferred != null) transferred.? * subpixels_per_px else auto_main_64,
@@ -3108,14 +3204,18 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
                 break :basis (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px;
             } else auto_main_64,
         };
-        const max_64 = if (!vertical and block.max_width != null)
+        const affine_limits = if (authored_affine) |owned|
+            (owned.nonReplacedLimits(owned.preferred) catch return error.UnsupportedFractionalWidthScope)
+        else
+            null;
+        const max_64 = if (affine_limits) |limits| limits.max else if (!vertical and block.max_width != null)
             (try widthBound(block.max_width.?, block.box_sizing, container_model.content_width, inset)) * subpixels_per_px
         else if (vertical and block.aspect_ratio != null and item.model.height_bounds.max != null)
             item.model.height_bounds.max.? * subpixels_per_px
         else
             max_viewport_axis * subpixels_per_px;
         const main_scrollable = block.flex_main_scrollable orelse (block.flex_overflow == .scrollable);
-        const min_64 = if (!vertical and block.min_width != null)
+        const min_64 = if (affine_limits) |limits| limits.min else if (!vertical and block.min_width != null)
             (try widthBound(block.min_width.?, block.box_sizing, container_model.content_width, inset)) * subpixels_per_px
         else if (vertical and block.aspect_ratio != null and block.min_height != null)
             item.model.height_bounds.min * subpixels_per_px
@@ -3241,7 +3341,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
                 (row.justify == .space_between and end - start > 2 and (reverse or row.wrap or row.wrap_reverse))))
             return error.UnsupportedFractionalFlexGap;
     }
-    const precise_items = measured_children or for (blocks[start..end], prepared[start..end]) |block, item| {
+    const precise_items = mixed_inline or measured_children or for (blocks[start..end], prepared[start..end]) |block, item| {
         if (block.owned_paired_cta_row != null or block.owned_column_flex_text != null or block.precise_inline_replaced or block.measured_owned_min_64 != null or block.replaced_column_height_64 != null) break true;
         if (block.flex_precise_text) {
             if (vertical or item.flex_inline == null or block.kind != .text) return error.UnsupportedFractionalFlexGap;
@@ -3250,7 +3350,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     } else false;
     var rule_lines: GapRuleGeometry.FlexLines = .{};
     const planned = try advanced_flex.placeMeasuredObserved(inputs[0 .. end - start], .{
-        .main = if (fractional) container_model.exactWidth() else if (main_size) |size| size * subpixels_per_px else null,
+        .main = if (fractional or mixed_inline) container_model.exactWidth() else if (main_size) |size| size * subpixels_per_px else null,
         .cross = if (exact_column_cross) container_model.exactWidth() else if (cross_size) |size| size * subpixels_per_px else null,
         .main_gap = (if (vertical) row.row_gap else row.column_gap) * subpixels_per_px,
         .cross_gap = (if (vertical) row.column_gap else row.row_gap) * subpixels_per_px,
@@ -3312,7 +3412,11 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         if (width_64 < inset) return error.InvalidFlex;
         const used_content_64 = width_64 - inset;
         const used_content_width = used_content_64 / subpixels_per_px;
-        if (fractional or block.replaced_column_height_64 != null or ((precise_items or exact_column_cross or stock_distribution) and fractional_box)) {
+        if (definiteFlexInline(&block) != null) {
+            const owned = try bindDefiniteFlexInline(&block, &blocks[container], &container_model, item.model.content_inset.horizontal());
+            if (used_content_64 != try definiteHypothetical(owned)) return error.UnsupportedFractionalWidthScope;
+        }
+        if (fractional or mixed_inline or block.replaced_column_height_64 != null or ((precise_items or exact_column_cross or stock_distribution) and fractional_box)) {
             item.model.inline_px64 = used_content_64;
             item.inline_offset_px64 = @intCast(x_64 % subpixels_per_px);
         }
@@ -4960,7 +5064,7 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             return error.InvalidFlex;
         const basis = local.width - 2 * local.outer;
         var ordinary_math_padding = false;
-        if (block.ordinary_inline_math) |recipe| {
+        if (block.ordinary_inline_math) |recipe| if (recipe.definite_flex == null) {
             ordinary_math_padding = !std.meta.eql(recipe.padding, @as([4]?OrdinaryInlineMath.Term, @splat(null)));
             if (grid_basis_64 != null or fractional_document or opt.margin_collapse == null or
                 block.kind != .text or block.flex_item or block.flex_row != null or block.grid_template != null or block.grid_item != null or
@@ -4975,7 +5079,7 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
                     return error.UnsupportedFractionalWidthScope;
             }
             try applyOrdinaryInlineMath(&block, recipe, basis, local.padding);
-        }
+        };
         if (block.percent_padding.any()) {
             if (block.flex_item or block.flex_row != null or block.grid_template != null or block.columns != null or
                 block.floating != null or block.clear_float != .none or block.flow_root or opt.margin_collapse == null)
@@ -5150,6 +5254,12 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             } else available_64;
             model.content_width = used_64 / subpixels_per_px;
             model.inline_px64 = used_64;
+        }
+        if (definiteFlexInline(&block) != null) {
+            const parent = block.admitted_flex_owner orelse return error.UnsupportedFractionalWidthScope;
+            if (grid_area != null or parent >= i or container == null or container.? != parent)
+                return error.UnsupportedFractionalWidthScope;
+            try writeDefiniteFlexPreferred(&block, &blocks[parent], &prepared[parent].model, &model);
         }
         if (block.resolved_inline_basis_64) |basis_64| {
             if (block.flex_item or block.flow_parent != null or block.content_width != null or block.relative_width != null or
