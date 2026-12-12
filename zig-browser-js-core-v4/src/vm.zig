@@ -3895,7 +3895,12 @@ const Parser = struct {
     /// Resolve the same named intrinsic root as ordinary reads when the
     /// Reference traverses its existing prototype. Local/global bindings
     /// and lexical functions remain authoritative over these names.
-    fn intrinsicPrototypeReference(self: *const Parser, name: []const u8, members: usize) Error!?Value {
+    fn intrinsicPrototypeReference(self: *Parser, name: []const u8, members: usize) Error!?Value {
+        if (self.tok.kind == .lbracket and members != 0) {
+            if (std.mem.eql(u8, name, "Math")) return try self.mathNamespace();
+            if (std.mem.eql(u8, name, "JSON")) return try self.jsonNamespace();
+            if (std.mem.eql(u8, name, "Reflect")) return try self.reflectNamespace();
+        }
         if (!self.parser_dom_syntax) {
             if (std.mem.eql(u8, name, "Number")) return staticCallable(.Number);
             if (std.mem.eql(u8, name, "Boolean")) return staticCallable(.Boolean);
@@ -3920,6 +3925,8 @@ const Parser = struct {
         if (std.mem.eql(u8, name, "Object")) return intrinsicObject(.Object);
         if (std.mem.eql(u8, name, "Array")) return intrinsicObject(.Array);
         if (std.mem.eql(u8, name, "String")) return staticCallable(.String);
+        if (std.mem.eql(u8, name, "Symbol")) return symbolIntrinsic(.Symbol);
+        if (std.meta.stringToEnum(CollectionKind, name)) |kind| return collectionIntrinsic(kind.constructor());
         return null;
     }
 
@@ -5081,10 +5088,7 @@ const Parser = struct {
             },
             .WeakSet => &.{ .{ "add", .weakAdd }, .{ "has", .weakSetHas }, .{ "delete", .weakSetDelete } },
         };
-        if (kind.weak()) try self.applyOwnDescriptor(ref, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
-            .value = .{ .string = try String.init(@tagName(kind)) },
-            .configurable = true,
-        });
+        try self.defineObjectTag(ref, @tagName(kind));
 
         for (methods) |method|
             try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(method[0]), collectionIntrinsic(method[1]));
@@ -5503,6 +5507,8 @@ const Parser = struct {
         flatMap,
         zip,
         zipKeyed,
+        tagGet,
+        tagSet,
 
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
@@ -5510,12 +5516,14 @@ const Parser = struct {
                 .wrappedReturn, .helperReturn => "return",
                 .identity, .stringIterator => "[Symbol.iterator]",
                 .dispose => "[Symbol.dispose]",
+                .tagGet => "get [Symbol.toStringTag]",
+                .tagSet => "set [Symbol.toStringTag]",
                 .ctor => "Iterator",
                 else => @tagName(op),
             };
         }
         fn arity(op: IteratorIntrinsic) f64 {
-            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes or op == .flatMap or op == .zip or op == .zipKeyed) 1 else 0;
+            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop or op == .some or op == .every or op == .find or op == .forEach or op == .reduce or op == .join or op == .includes or op == .flatMap or op == .zip or op == .zipKeyed or op == .tagSet) 1 else 0;
         }
     };
 
@@ -5541,6 +5549,11 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("reduce"), iteratorCallable(.reduce));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("join"), iteratorCallable(.join));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("includes"), iteratorCallable(.includes));
+        try self.applyOwnDescriptor(ref, objectTagKey(), .{
+            .getter = iteratorCallable(.tagGet),
+            .setter = iteratorCallable(.tagSet),
+            .configurable = true,
+        });
         self.state.iterator_prototype = ref;
         return ref;
     }
@@ -6472,7 +6485,30 @@ const Parser = struct {
     }
 
     fn iteratorIntrinsic(self: *Parser, op: IteratorIntrinsic, receiver: Value, args: []const Value) Error!Value {
+        if (op == .tagGet) return .{ .string = try String.init("Iterator") };
+        if (op == .tagSet) {
+            if (receiver != .object and receiver != .callable) return self.raiseNative(.TypeError);
+            const owner = try self.ordinaryDescriptorTarget(receiver);
+            const root = try self.iteratorPrototype();
+            if (owner.identity(root)) return self.raiseNative(.TypeError);
+            const key = objectTagKey();
+            const value: Value = if (args.len != 0) args[0] else .undefined;
+            if (try self.ownDescriptor(owner, key)) |slot| {
+                if (slot.accessor) {
+                    const setter = slot.setter orelse return self.raiseNative(.TypeError);
+                    if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+                    defer self.native_dispatch_depth.leave();
+                    _ = try self.callFunction(setter.callable, &.{value}, receiver);
+                } else if (!slot.attributes.writable or !try self.tryOwnDescriptor(owner, key, .{ .value = value })) {
+                    return self.raiseNative(.TypeError);
+                }
+            } else if (!try self.tryOwnDescriptor(owner, key, .{ .value = value, .writable = true, .enumerable = true, .configurable = true })) {
+                return self.raiseNative(.TypeError);
+            }
+            return .undefined;
+        }
         switch (op) {
+            .tagGet, .tagSet => unreachable,
             .ctor => return self.raiseNative(.TypeError),
             .from => return self.iteratorFrom(if (args.len > 0) args[0] else .undefined),
             .concat => return self.iteratorConcat(args),
@@ -7807,27 +7843,17 @@ const Parser = struct {
             .number => "Number",
             .boolean => "Boolean",
             .string => "String",
-            .bigint => "BigInt",
-            .symbol => "Symbol",
+            .bigint => "Object",
+            .symbol => "Object",
             .callable => "Function",
             .object => tag: {
                 const ref = receiver.object;
-                if (self.state.math_namespace) |math| if (math.identity(ref)) break :tag "Math";
-                if (self.state.json_namespace) |json| if (json.identity(ref)) break :tag "JSON";
-                if ((self.state.collections[ref.slot] != null and !self.state.collections[ref.slot].?.brand.weak()) or try self.hasCollectionTagPrototype(ref))
-                    return error.UnsupportedSyntax;
                 if (try self.state.objects.kind(ref) == .array) break :tag "Array";
                 if (try self.state.objects.isArguments(ref)) break :tag "Arguments";
                 if (try self.state.objects.errorClass(ref) != null) break :tag "Error";
                 if (try self.state.objects.dateValue(ref) != null) break :tag "Date";
-                if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
-                    if (primitive == .symbol) break :tag "Object";
-                    if (primitive != .bigint) break :tag try self.objectTag(primitive);
-                    // BigInt's tag is inherited, unlike boxed Number/String.
-                    // Mutation of its unmodeled prototype stays out of scope.
-                    if (try self.state.objects.prototype(ref) != .standard) return error.UnsupportedSyntax;
-                    break :tag "BigInt";
-                }
+                if (try self.state.objects.boxedPrimitive(ref)) |primitive|
+                    break :tag try self.objectTag(primitive);
                 break :tag "Object";
             },
         };
@@ -7848,22 +7874,119 @@ const Parser = struct {
         return error.DepthLimit;
     }
 
+    fn objectTagKey() heap.Key {
+        return .{ .symbol = @backingInt(SymbolName.toStringTag) };
+    }
+
+    fn defineObjectTag(self: *Parser, owner: heap.Ref, tag: []const u8) Error!void {
+        try self.applyOwnDescriptor(owner, objectTagKey(), .{
+            .value = .{ .string = try String.init(tag) },
+            .configurable = true,
+        });
+    }
+
+    fn observedTagParent(self: *const Parser, ref: heap.Ref) Error!?heap.Ref {
+        // Unobserved ordinary prototypes contain no mutable stored tag.
+        // Follow already-observed edges, without forcing Date/Error/wrapper
+        // descriptor tables into existence solely for a missing tag.
+        switch (try self.state.objects.prototype(ref)) {
+            .none => return null,
+            .object => |owner| return owner,
+            .standard => {},
+        }
+        if (try self.state.objects.kind(ref) == .array)
+            return self.state.array_prototype orelse self.state.object_prototype;
+        if (try self.state.objects.dateValue(ref) != null)
+            return self.state.date_prototype orelse self.state.object_prototype;
+        if (try self.state.objects.errorClass(ref)) |kind| {
+            if (kind != .Test262Error) {
+                if (self.state.error_prototypes[@backingInt(kind)]) |owner| return owner;
+                if (self.state.error_prototypes[@backingInt(heap.ErrorClass.Error)]) |owner| return owner;
+            }
+        }
+        if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
+            if (self.observedWrapperPrototype(primitive)) |owner| if (!owner.identity(ref)) return owner;
+        }
+        return self.state.object_prototype;
+    }
+
+    fn storedObjectTag(self: *Parser, initial: ?heap.Ref, receiver: Value) Error!Value {
+        var current = initial;
+        for (0..heap.max_objects + 1) |_| {
+            const owner = current orelse return .undefined;
+            if (try self.storedDescriptor(owner, objectTagKey())) |desc| {
+                if (!desc.accessor) return desc.value;
+                const getter = desc.getter orelse return .undefined;
+                // Pinned Chromium preserves the primitive as the actual
+                // receiver for this Get; an explicit box stays that exact
+                // object. Current ECMA text models Get on ToObject(receiver),
+                // so this difference is an explicit oracle fixture boundary.
+                return self.callFunction(getter.callable, &.{}, receiver);
+            }
+            current = try self.observedTagParent(owner);
+            if (current != null) try self.charge(true);
+        }
+        return error.DepthLimit;
+    }
+
+    fn callableObjectTag(self: *Parser, receiver: Value) Error!Value {
+        var next: ?CallableRef = receiver.callable;
+        for (0..max_call_depth) |_| {
+            const current = next orelse return .undefined;
+            if (current.methodAs(FunctionOp, CallableRef.function_native_base) == .proto) {
+                const owner = self.state.function_owners[@backingInt(FunctionOp.proto)] orelse self.state.object_prototype;
+                return self.storedObjectTag(owner, receiver);
+            }
+            if (try self.concatCallableOwn(current, objectTagKey())) |found|
+                return self.concatReadCallableSpreadDescriptor(found, receiver);
+            next = try self.callableParent(current);
+            try self.charge(true);
+        }
+        return error.DepthLimit;
+    }
+
+    fn observableObjectTag(self: *Parser, receiver: Value) Error!Value {
+        // BigInt's prototype is not admitted in this slice. The unchanged
+        // standard edge still has its unobservable intrinsic data tag;
+        // a boxed BigInt with an explicit prototype sees that chain instead.
+        if (receiver == .bigint) return .{ .string = try String.init("BigInt") };
+        if (receiver == .object) {
+            if (self.domBrand(receiver.object) != null) {
+                // Keep the existing DOM guard/lookup surface. Ordinary ECMAScript
+                // record lookup must not invent a new DOM symbol host operation.
+                const was_visible = self.state.symbol_prototype != null or self.state.iterator_prototype != null or
+                    self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null or
+                    self.errorRealmObserved() or self.state.byte_prototypes[0] != null or self.state.byte_prototypes[1] != null or
+                    self.state.byte_prototypes[2] != null;
+                return if (was_visible) self.propertyGet(.{ .object = receiver.object, .key = objectTagKey() }) else .undefined;
+            }
+            if (try self.state.objects.prototype(receiver.object) == .standard) {
+                if (try self.state.objects.boxedPrimitive(receiver.object)) |primitive| {
+                    if (primitive == .bigint) {
+                        if (try self.storedDescriptor(receiver.object, objectTagKey()) == null)
+                            return .{ .string = try String.init("BigInt") };
+                    }
+                }
+            }
+        }
+        if (receiver == .symbol and self.state.symbol_prototype == null)
+            return .{ .string = try String.init("Symbol") };
+        if (!self.state.objects.hasStoredKey(objectTagKey())) return .undefined;
+        return switch (receiver) {
+            .undefined, .null => .undefined,
+            .object => self.storedObjectTag(receiver.object, receiver),
+            .callable => self.callableObjectTag(receiver),
+            .symbol => self.storedObjectTag(self.state.symbol_prototype, receiver),
+            .boolean, .number, .string => self.storedObjectTag(self.observedWrapperPrototype(receiver) orelse self.state.object_prototype, receiver),
+            .bigint => unreachable,
+        };
+    }
+
     fn objectBaseString(self: *Parser, receiver: Value) Error!Value {
+        const builtin_tag = try self.objectTag(receiver);
+        const tag = if (receiver == .undefined or receiver == .null) .undefined else try self.observableObjectTag(receiver);
         var result = try String.init("[object ");
-        const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol or self.state.iterator_prototype != null or
-            self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null or self.errorRealmObserved() or
-            (receiver == .object and (self.state.byte_prototypes[0] != null or self.state.byte_prototypes[1] != null or self.state.byte_prototypes[2] != null)))
-        blk: {
-            const owner = switch (receiver) {
-                .number, .boolean => self.observedWrapperPrototype(receiver) orelse break :blk .undefined,
-                .symbol => try self.symbolPrototype(),
-                .object => receiver.object,
-                .callable => (try self.reflectFunctionProperties(receiver.callable)) orelse break :blk .undefined,
-                else => break :blk .undefined,
-            };
-            break :blk try self.propertyGet(.{ .object = owner, .key = .{ .symbol = @backingInt(SymbolName.toStringTag) }, .primitive_receiver = if (receiver != .object) receiver else null });
-        } else .undefined;
-        try result.append(if (tagged == .string) tagged.string.slice() else try self.objectTag(receiver));
+        try result.append(if (tag == .string) tag.string.slice() else builtin_tag);
         try result.append("]");
         return .{ .string = result };
     }
@@ -8676,6 +8799,7 @@ const Parser = struct {
                 .callable = CallableRef.method(ReflectOperation, op, CallableRef.reflect_native_base),
             });
         }
+        try self.defineObjectTag(obj, "Reflect");
         self.state.reflect_namespace = obj;
         return .{ .object = obj };
     }
@@ -11379,6 +11503,7 @@ const Parser = struct {
                 break :blk self.state.error_functions[@backingInt(kind)];
             }
             inline for (.{
+                .{ ByteOp, CallableRef.byte_native_base, "byte_functions" },
                 .{ IteratorIntrinsic, CallableRef.iterator_native_base, "iterator_functions" },
                 .{ DisposalOp, CallableRef.disposal_native_base, "disposal_functions" },
                 .{ SymbolOp, CallableRef.symbol_native_base, "symbol_functions" },
@@ -13435,6 +13560,7 @@ const Parser = struct {
             const constant = numberConstant("Math." ++ name).?;
             try self.applyOwnDescriptor(ref, try heap.Key.fromAscii(name), .{ .value = constant });
         }
+        try self.defineObjectTag(ref, "Math");
         self.state.math_namespace = ref;
         return .{ .object = ref };
     }
@@ -13554,6 +13680,7 @@ const Parser = struct {
         const owner = try self.state.objects.create(.ordinary);
         try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("parse"), staticCallable(.@"JSON.parse"));
         try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("stringify"), staticCallable(.@"JSON.stringify"));
+        try self.defineObjectTag(owner, "JSON");
         self.state.json_namespace = owner;
         return .{ .object = owner };
     }
@@ -13871,7 +13998,8 @@ const Parser = struct {
                         return self.valuePostfix(staticCallable(op), true);
                 }
             }
-            if (self.tok.kind == .lbracket) return error.MissingBinding;
+            if (self.tok.kind == .lbracket and !std.mem.eql(u8, initial, "JSON") and !std.mem.eql(u8, initial, "Math"))
+                return error.MissingBinding;
         }
         if (std.mem.eql(u8, initial, "JSON") and active and
             (self.state.json_namespace != null or self.tok.kind != .dot))
@@ -16402,7 +16530,12 @@ test "Object.prototype.toString uses receiver brands independent of constructor 
         \\encodeURI(new Error('x'))==='Error:%20x';
     , null);
     try std.testing.expect(result.boolean);
-    try std.testing.expectError(error.UnsupportedSyntax, state.run("Object.prototype.toString.call(Object.create(Map.prototype));", null));
+    // A JavaScript display tag is not the internal collection brand.
+    var tagged_state: State = .{};
+    const tagged = try tagged_state.run("const inherited=Object.create(Map.prototype);" ++
+        "let rejected=false;try{inherited.get('key')}catch(e){rejected=e instanceof TypeError;}" ++
+        "Object.prototype.toString.call(inherited)==='[object Map]'&&rejected;", null);
+    try std.testing.expect(tagged.boolean);
 }
 
 test "Object.prototype.valueOf preserves receiver identity and distinct wrapper methods" {

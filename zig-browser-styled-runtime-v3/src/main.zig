@@ -4,7 +4,7 @@ const transport = @import("transport");
 const initial_origin = @import("programmatic_origin.zig");
 const file_control_origin = @import("file_control_origin.zig");
 const oracle = @import("browser_tree");
-const html_bytes = oracle.byte_input;
+const response_document_input = @import("response_document_input.zig");
 
 fn htmlReference(source: []const u8, attribute: bool, utf8: *[8]u8) ?paint.CharacterReference {
     const match = oracle.character_refs.consumeReference(source, if (attribute) .attribute else .data, utf8) orelse return null;
@@ -23,7 +23,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local] --font-regular FILE [--font-bold FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local | --http-html-bytes] --font-regular FILE [--font-bold FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -377,7 +377,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         document_path != null and capture_route_count != 0 and foreign_count == 0 and !expanded_capture_css_budget;
     if (capture_css_imports and !captured_recovery) return error.InvalidViewportArgument;
     if (http_html_bytes and (from_stdin or !certify_static or
-        use_scripted_view or use_stable_view or local_journey or count != 0 or use_static_xhtml))
+        use_scripted_view or use_stable_view or (local_journey and owned_routes.count != 0) or count != 0 or use_static_xhtml))
         return error.InvalidViewportArgument;
     if (recover_static_html and use_static_xhtml) return error.InvalidViewportArgument;
     if ((recover_static_html or use_static_xhtml) and ((!from_stdin and !captured_recovery) or !standards_body_flow or
@@ -555,11 +555,12 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             },
             .fonts = if (fonts) |*faces| faces else unreachable,
             .owned_routes = owned_routes,
+            .http_html_bytes = http_html_bytes,
             .conditional = conditional,
         };
         return runJourney(&host, port.?, path);
     }
-    var decoded_document_utf8 = false;
+    var linked_css_byte_input: @TypeOf(@as(paint.Preferences, .{}).linked_css_byte_input) = .legacy;
     // This one-shot snapshot has no history, navigation, or URL fragments.
     // HTTP Refresh and authored refresh metadata may still invalidate that proof.
     var fragmentless_snapshot = fixed_first_frame and standards_body_flow;
@@ -585,13 +586,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         }
         const response = try transport.fetchDocumentWithMetadataAt(init.io, port.?, path, owned);
         fragmentless_snapshot = fragmentless_snapshot and !response.refresh_present;
-        const decoded = try html_bytes.decodeDocument(init.arena.allocator(), response.body, .{
-            .transport_label = response.charset(),
-            .fallback = .@"windows-1252",
-            .max_decoded_bytes = paint.document_byte_limit,
-            .meta_profile = .chromium_158_top_level,
-        });
-        decoded_document_utf8 = decoded.encoding == .@"utf-8";
+        const decoded = try response_document_input.decode(init.arena.allocator(), &response);
+        linked_css_byte_input = decoded.cssEnvironment();
         diagnostics.print("HTML byte input: {s} via {s}; {d} response bytes, {d} UTF-8 bytes\n", .{
             @tagName(decoded.encoding), @tagName(decoded.provenance), response.body.len, decoded.utf8.len,
         }) catch {};
@@ -692,7 +688,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .expanded_capture_css_budget = expanded_capture_css_budget,
             .authored_container_generation = if (container_first_frame) 1 else null,
             .linked_container_generation = if (linked_container_first_frame) 1 else null,
-            .linked_css_byte_input = if (!http_html_bytes) .legacy else if (decoded_document_utf8) .utf8_document else .other_document_encoding,
+            .linked_css_byte_input = linked_css_byte_input,
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
             .archive_class_reference = if (stock_fonts != null and (stock_profile == .tailwind or stock_profile == .vercel)) htmlReference else null,
         };
@@ -770,6 +766,7 @@ const JourneyHost = struct {
     prefs: paint.Preferences,
     fonts: *const paint.TrustedFonts,
     owned_routes: owned_journey.Routes,
+    http_html_bytes: bool = false,
     conditional: ?*@import("conditional_journey.zig").Store = null,
 
     fn prepare(self: *JourneyHost, path: []const u8, port: u16) !journey.Prepared {
@@ -781,13 +778,27 @@ const JourneyHost = struct {
             return owned_journey.prepare(self.allocator, self.io, port, path, self.owned_routes, self.options, self.prefs, self.fonts, self.conditional);
         const bytes = try self.allocator.alloc(u8, paint.document_byte_limit);
         defer self.allocator.free(bytes);
-        const html = try transport.fetchDocumentAt(self.io, port, path, bytes);
+        // The decoded view may borrow bytes; those remain live through
+        // certification. Allocated UTF-8 dies with this single preparation.
+        var arena: std.heap.ArenaAllocator = .init(self.allocator);
+        defer arena.deinit();
+        var effective = self.prefs;
+        const html = if (self.http_html_bytes) decoded: {
+            const response = try transport.fetchDocumentWithMetadataAt(self.io, port, path, bytes);
+            const view = try response_document_input.passiveJourney(arena.allocator(), &response);
+            effective.linked_css_byte_input = view.cssEnvironment();
+            break :decoded view.utf8;
+        } else try transport.fetchDocumentAt(self.io, port, path, bytes);
         var assets: LocalStylesheets = .{ .io = self.io, .allocator = self.allocator, .port = port, .document_path = path, .conditional = if (self.conditional) |cache| cache else null };
         defer assets.deinit();
         var snapshot: std.Io.Writer.Allocating = .init(self.allocator);
         defer snapshot.deinit();
         var receipt: paint.Certification = .{};
-        try paint.snapshotWithTrustedFonts(self.allocator, html, self.options, self.prefs, .{ .ctx = &assets, .load = LocalStylesheets.load }, &receipt, self.fonts, &snapshot.writer);
+        try paint.snapshotWithTrustedFonts(self.allocator, html, self.options, effective, .{
+            .ctx = &assets,
+            .load = LocalStylesheets.load,
+            .load_with_encoding = if (self.http_html_bytes) LocalStylesheets.loadWithEncoding else null,
+        }, &receipt, self.fonts, &snapshot.writer);
         return owned_journey.prepareFrame(self.allocator, &snapshot, null, null);
     }
 };

@@ -251,6 +251,14 @@ pub fn Store(comptime Value: type) type {
             return self.properties[i].value;
         }
 
+        /// A bounded realm scan permits no-op virtual lookups to stay lazy.
+        /// This does not establish existence on any specific receiver.
+        pub fn hasStoredKey(self: *const Self, key: Key) bool {
+            for (self.properties[0..self.property_count]) |property|
+                if (property.key.equal(key)) return true;
+            return false;
+        }
+
         pub fn has(self: *const Self, ref: Ref, key: Key) Error!bool {
             try self.validateRef(ref);
             if (!key.valid()) return error.InvalidPropertyKey;

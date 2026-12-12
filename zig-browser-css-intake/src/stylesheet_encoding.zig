@@ -6,6 +6,9 @@ pub const ByteInput = enum {
     /// UTF-8 selected by the referring document or an importing sheet.
     utf8_document,
     other_document_encoding,
+    // ASCII-looking raw CSS can still decode differently in a UTF-16
+    // environment. Merely transcoding the referring HTML does not re-label it.
+    utf16_document,
 };
 
 pub const Projection = struct {
@@ -23,7 +26,8 @@ pub fn project(raw: []const u8, environment: ByteInput, explicit_utf8: bool) Enc
     const offset = try preambleWithTransport(raw, environment, explicit_utf8);
     return .{
         .preamble_bytes = offset,
-        .import_environment = if (environment == .other_document_encoding and (offset != 0 or explicit_utf8))
+        .import_environment = if ((environment == .other_document_encoding or environment == .utf16_document) and
+            (offset != 0 or explicit_utf8))
             .utf8_document
         else
             environment,
@@ -58,6 +62,10 @@ pub fn preambleWithTransport(raw: []const u8, profile: ByteInput, explicit_utf8:
             return error.UnsupportedStylesheetEncoding;
         return start + bytes;
     }
+    // Actual UTF-16 CSS decoding is not implemented. A lone ASCII byte
+    // is not invariant under that fallback. Do not authorize this raw view.
+    if (start == 0 and !explicit_utf8 and profile == .utf16_document and body.len != 0)
+        return error.UnsupportedStylesheetEncoding;
     if (start == 0 and !explicit_utf8 and profile == .other_document_encoding) for (body) |byte| {
         // Without a separate UTF-8 proof, a non-ASCII CSS byte can differ
         // under the parent’s fallback code page. Refuse rather than guess.
@@ -147,4 +155,19 @@ test "stylesheet encoding proof projects only its own descendant environment" {
 
     const legacy_mode = try project(declaration ++ ascii, .legacy, false);
     try std.testing.expectEqual(ByteInput.legacy, legacy_mode.import_environment);
+}
+
+test "UTF-16 document fallback is distinct from ASCII-compatible legacy" {
+    const css = "div{color:red}";
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, project(css, .utf16_document, false));
+    try std.testing.expectEqual(ByteInput.utf16_document, (try project("", .utf16_document, false)).import_environment);
+    try std.testing.expectEqual(ByteInput.other_document_encoding, (try project(css, .other_document_encoding, false)).import_environment);
+    try std.testing.expectEqual(ByteInput.utf8_document, (try project(css, .utf16_document, true)).import_environment);
+    const bom = "\xef\xbb\xbf";
+    const prefixed = try project(bom ++ css, .utf16_document, false);
+    try std.testing.expectEqual(bom.len, prefixed.preamble_bytes);
+    try std.testing.expectEqual(ByteInput.utf8_document, prefixed.import_environment);
+    const declared = try project("@charset \"UTF-8\";" ++ css, .utf16_document, false);
+    try std.testing.expectEqual(ByteInput.utf8_document, declared.import_environment);
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, project("@charset \"UTF-16LE\";" ++ css, .utf16_document, false));
 }

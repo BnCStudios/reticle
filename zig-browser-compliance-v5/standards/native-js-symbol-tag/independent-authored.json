@@ -1,0 +1,401 @@
+{
+  "authored_only_no_score_credit": true,
+  "rows": [
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "error_name": null,
+        "phase": null
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "70d7df8c113856ee1c80891b76b8c8c21b5103ca37c71cba107a10a9af03a8e8",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "70d7df8c113856ee1c80891b76b8c8c21b5103ca37c71cba107a10a9af03a8e8",
+      "chrome_assertions": 7,
+      "mode": "sloppy",
+      "name": "strict_wrapper_getter_on_primitive_and_explicit_box",
+      "pass": true,
+      "sha256": "214ff885067cdbd1fce8a6c0ee935e1452b41e505eb2d708c28e0d4287dc2d69"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "error_name": null,
+        "phase": null
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "70d7df8c113856ee1c80891b76b8c8c21b5103ca37c71cba107a10a9af03a8e8",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "70d7df8c113856ee1c80891b76b8c8c21b5103ca37c71cba107a10a9af03a8e8",
+      "chrome_assertions": 7,
+      "mode": "strict",
+      "name": "strict_wrapper_getter_on_primitive_and_explicit_box",
+      "pass": true,
+      "sha256": "f9fd92e5548b7d206940887a72ae50c19b8294c978a0095e2481fba111f6c283"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "e9b805a753d660cf98a463bf2117928398db1e849fce95700bd3434ecb8bfb88",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "9e7337606bdf1f1c28c4d20898e7a055762d8374ac40097eef0f7dfbabed769f",
+      "chrome_assertions": 10,
+      "mode": "sloppy",
+      "name": "builtins_real_descriptors_and_restored_internal_fallback",
+      "pass": true,
+      "sha256": "898d11765e2e4117ba45960524ed7f31d8ff1b7ab5eebeeba54cad6dda14e80d"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "e9b805a753d660cf98a463bf2117928398db1e849fce95700bd3434ecb8bfb88",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "9e7337606bdf1f1c28c4d20898e7a055762d8374ac40097eef0f7dfbabed769f",
+      "chrome_assertions": 10,
+      "mode": "strict",
+      "name": "builtins_real_descriptors_and_restored_internal_fallback",
+      "pass": true,
+      "sha256": "67c554f558253ca2cb1b3f800da0cfe5a690c96307b4cc0634746dba7f5713a7"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "bc16ea3729955f8764637fb3830e5f3137c8c2775f650e7ae2c7d73933309c3c",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "bc16ea3729955f8764637fb3830e5f3137c8c2775f650e7ae2c7d73933309c3c",
+      "chrome_assertions": 3,
+      "mode": "sloppy",
+      "name": "inherited_getter_receiver_and_throw_identity",
+      "pass": true,
+      "sha256": "cb493394c8b1dbf203f3aaeacdd6620fd6188c1ceba21543f60b20b953d63c9f"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "bc16ea3729955f8764637fb3830e5f3137c8c2775f650e7ae2c7d73933309c3c",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "bc16ea3729955f8764637fb3830e5f3137c8c2775f650e7ae2c7d73933309c3c",
+      "chrome_assertions": 3,
+      "mode": "strict",
+      "name": "inherited_getter_receiver_and_throw_identity",
+      "pass": true,
+      "sha256": "4f7606148a910cd36f47aa0d4d511c0ebb26506172f281db9cc8c1bd29062ef5"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b",
+      "chrome_assertions": 2,
+      "mode": "sloppy",
+      "name": "boxed_tag_result_is_not_coerced",
+      "pass": true,
+      "sha256": "b52f522a5d000be2f346470456806f002eb85e8ce7c755414b305bcc9be15c1c"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "2a1482d47f42317e66079a98b1fb8479663846756636e705bb1e792c1a55d00b",
+      "chrome_assertions": 2,
+      "mode": "strict",
+      "name": "boxed_tag_result_is_not_coerced",
+      "pass": true,
+      "sha256": "968d16e4246be19ed7d6d5b0a1147d5bc2c76c75b736ead0c3af452b3a692439"
+    },
+    {
+      "baseline": {
+        "assertion_failed": true,
+        "assertions": 3,
+        "error_name": "HostRejected",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "0d2594c853825d5d1eebc1a23fc1ce07cc68246e8f7d381b624abf27de7381fa",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "faf49c1e90ba4848210308cf9a9f40080595cf13c29d76fd9a0315c519859095",
+      "chrome_assertions": 4,
+      "mode": "sloppy",
+      "name": "collection_iterator_deletion_reveals_common_accessor",
+      "pass": true,
+      "sha256": "1f89092e7f9df3c8aaebc1298752c957446324841fd6e15f9535e22c5dfddeea"
+    },
+    {
+      "baseline": {
+        "assertion_failed": true,
+        "assertions": 3,
+        "error_name": "HostRejected",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "0d2594c853825d5d1eebc1a23fc1ce07cc68246e8f7d381b624abf27de7381fa",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "faf49c1e90ba4848210308cf9a9f40080595cf13c29d76fd9a0315c519859095",
+      "chrome_assertions": 4,
+      "mode": "strict",
+      "name": "collection_iterator_deletion_reveals_common_accessor",
+      "pass": true,
+      "sha256": "fa70a12a2e90a02f1bd8c7adafce543c88a521302ebf3f983df8cf40a2b12605"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidOperands",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "6e5f9a2f9c16ed187868fb37d151f102e1757b1522d18060b7e972e106af97ea",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "22d6a0520c9b5ea193fa734218bd40d50929303be9d3d6cf7e9571614ed20c71",
+      "chrome_assertions": 6,
+      "mode": "sloppy",
+      "name": "iterator_setter_preserves_own_descriptor_and_enforces_actual_errors",
+      "pass": true,
+      "sha256": "ac490fa31ad9fb06c39dcd6391f5fffba49f011d0899a7ad0952720da1d4933c"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidOperands",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "6e5f9a2f9c16ed187868fb37d151f102e1757b1522d18060b7e972e106af97ea",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "22d6a0520c9b5ea193fa734218bd40d50929303be9d3d6cf7e9571614ed20c71",
+      "chrome_assertions": 6,
+      "mode": "strict",
+      "name": "iterator_setter_preserves_own_descriptor_and_enforces_actual_errors",
+      "pass": true,
+      "sha256": "7a65e7b91f029243f460becea9cebb4250b28f8edcfdade8e3c3515209576cca"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "MissingBinding",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "e24571e84728c3aca9c11d601ce7ccf14ae6da865b4b14f7b9f09ff4fafa4812",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "70d7df8c113856ee1c80891b76b8c8c21b5103ca37c71cba107a10a9af03a8e8",
+      "chrome_assertions": 7,
+      "mode": "sloppy",
+      "name": "namespace_shadowing_and_builtins_real_get",
+      "pass": true,
+      "sha256": "ffd4ae13f705c5a493099ec4ee6230bab7edf9843e2884d7e2a291c7e4593060"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "MissingBinding",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "e24571e84728c3aca9c11d601ce7ccf14ae6da865b4b14f7b9f09ff4fafa4812",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "70d7df8c113856ee1c80891b76b8c8c21b5103ca37c71cba107a10a9af03a8e8",
+      "chrome_assertions": 7,
+      "mode": "strict",
+      "name": "namespace_shadowing_and_builtins_real_get",
+      "pass": true,
+      "sha256": "ac3135f42f9fab87d01f9ce4253a4a5e959be06ab2d50efb04c10651f8a711c4"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "faf49c1e90ba4848210308cf9a9f40080595cf13c29d76fd9a0315c519859095",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "faf49c1e90ba4848210308cf9a9f40080595cf13c29d76fd9a0315c519859095",
+      "chrome_assertions": 4,
+      "mode": "sloppy",
+      "name": "ordinary_function_tag_descriptor_preserves_callable_receiver",
+      "pass": true,
+      "sha256": "81faceb8a20caebff16d8d363e2c1f2096afad12c2fe69da3738832b25c0f440"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "faf49c1e90ba4848210308cf9a9f40080595cf13c29d76fd9a0315c519859095",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "faf49c1e90ba4848210308cf9a9f40080595cf13c29d76fd9a0315c519859095",
+      "chrome_assertions": 4,
+      "mode": "strict",
+      "name": "ordinary_function_tag_descriptor_preserves_callable_receiver",
+      "pass": true,
+      "sha256": "bbc4baefd1f50dd1aa800258883c149cb264843cdd885a05518d907699c65061"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "e9b805a753d660cf98a463bf2117928398db1e849fce95700bd3434ecb8bfb88",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "bc16ea3729955f8764637fb3830e5f3137c8c2775f650e7ae2c7d73933309c3c",
+      "chrome_assertions": 3,
+      "mode": "sloppy",
+      "name": "inherited_display_tag_does_not_grant_collection_slots",
+      "pass": true,
+      "sha256": "196ae2d18146a733115f5bc761a7835b6cbff67510f658f21d1229fd8d69fccf"
+    },
+    {
+      "baseline": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      },
+      "baseline_matches_frozen": true,
+      "baseline_raw_sha256": "e9b805a753d660cf98a463bf2117928398db1e849fce95700bd3434ecb8bfb88",
+      "candidate": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      },
+      "candidate_raw_sha256": "bc16ea3729955f8764637fb3830e5f3137c8c2775f650e7ae2c7d73933309c3c",
+      "chrome_assertions": 3,
+      "mode": "strict",
+      "name": "inherited_display_tag_does_not_grant_collection_slots",
+      "pass": true,
+      "sha256": "4734a142c1f2e310fe7d9900c56bd7caf946f3605643c6057399d5581642d031"
+    }
+  ]
+}

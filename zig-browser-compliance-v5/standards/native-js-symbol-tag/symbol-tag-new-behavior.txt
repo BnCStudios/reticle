@@ -1,0 +1,15 @@
+test/built-ins/Iterator/prototype/Symbol.toStringTag/prop-desc.js
+test/built-ins/Iterator/prototype/Symbol.toStringTag/weird-setter.js
+test/built-ins/JSON/Symbol.toStringTag.js
+test/built-ins/Map/prototype/Symbol.toStringTag.js
+test/built-ins/Math/Symbol.toStringTag.js
+test/built-ins/Object/prototype/toString/symbol-tag-array-builtin.js
+test/built-ins/Object/prototype/toString/symbol-tag-map-builtin.js
+test/built-ins/Object/prototype/toString/symbol-tag-non-str-builtin.js
+test/built-ins/Object/prototype/toString/symbol-tag-override-primitives.js
+test/built-ins/Object/prototype/toString/symbol-tag-set-builtin.js
+test/built-ins/Object/prototype/toString/symbol-tag-string-builtin.js
+test/built-ins/Object/prototype/toString/symbol-tag-weakmap-builtin.js
+test/built-ins/Object/prototype/toString/symbol-tag-weakset-builtin.js
+test/built-ins/Reflect/Symbol.toStringTag.js
+test/built-ins/Set/prototype/Symbol.toStringTag.js
