@@ -1,3 +1,4 @@
+const owned_keyboard = @import("owned_keyboard_focus.zig");
 const std = @import("std");
 const datetime_hosts = @import("datetime_hosts.zig");
 const stages = @import("container_frame_stage.zig");
@@ -226,6 +227,7 @@ pub const Preferences = struct {
     /// journey host. No network operation is authorized by this field.
     navigation_links: bool = false,
     owned_root_scroll: bool = false,
+    owned_keyboard_focus: ?owned_keyboard.Scope = null,
     /// Set only by a host holding a separately authenticated script realm.
     /// This projects display/action values; it cannot create a script host.
     owned_link_revision: ?OwnedLinkRevision = null,
@@ -3320,6 +3322,8 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
     const standards_body = prefs.body_geometry == .standards_block_fixture;
     if (prefs.navigation_links and (receipt == null or !standards_body or prefs.text_metrics == null))
         return error.UnsupportedNavigationLinkScope;
+    if (prefs.owned_keyboard_focus != null and (!prefs.owned_root_scroll or options.scroll_y != 0))
+        return error.UnsupportedOwnedKeyboardScope;
     if (prefs.owned_root_scroll and (!prefs.navigation_links or loader == null or
         prefs.owned_link_revision != null or prefs.owned_parent_href != null or prefs.scroll_behavior != .reject or
         prefs.capture_sheet_budget or prefs.offline_images != null or prefs.initial_pointer_outside))
@@ -5978,6 +5982,7 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
 // Borrowed synchronously from buildDocument; the index, compiled sheet,
 // stylesheet buffers and proof allocator stay owned by its live transaction.
 const PreparedDocument = struct {
+    owned_keyboard_count: usize,
     joint_group: ?joint_linked_images.Source,
     joint_definition: ?joint_linked_images.GroupedDefinition,
     indexes: []NodeInfo,
@@ -6162,6 +6167,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         };
     }
+    const owned_keyboard_count = if (prefs.owned_keyboard_focus) |scope| try owned_keyboard.bind(scope, doc, indexes) else 0;
     var page_scheme: [cascade.ColorScheme.max_items]cascade.ColorScheme.Scheme = undefined;
     var page_scheme_count: usize = 0;
     if (receipt) |trace| {
@@ -6668,6 +6674,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // CSS proof/parsing and layout planning have separate stack lifetimes.
     // All allocations and cleanup still belong to this live transaction.
     return renderPreparedDocument(allocator, source, doc, attrs, options, prefs, loader, receipt, out, .{
+        .owned_keyboard_count = owned_keyboard_count,
         .joint_group = joint_group,
         .joint_definition = joint_definition,
         .indexes = indexes,
@@ -13217,7 +13224,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 block.flow_parent != null or block.flex_row != null or block.flex_item or block.grid_template != null or
                 (block.kind != .text and block.kind != .link) or plan.generated or plan.columns != null or plan.paint_containment or plan.auto_visibility or
                 hasTranslation(style) or hasBackgroundImage(style) or style.filter != null or style.backdrop_filter != null or
-                style.box_shadow != null or style.outline_style != null or style.clip != null or style.clip_path != null)
+                style.box_shadow != null or
+                (style.outline_style != null and prefs.owned_keyboard_focus == null) or style.clip != null or style.clip_path != null)
                 return error.UnsupportedOwnedScrollBox;
         }
     }
@@ -14846,6 +14854,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     if (frontier.inline_blend_pending != 0) return error.UnsupportedBlendPaintSource;
     if (frontier.local_polygon_host) |host|
         try bindLocalPolygon(doc, states, next, plans[0..frontier.count], host, options);
+    if (prefs.owned_keyboard_focus) |scope|
+        try owned_keyboard.certify(scope, prepared.owned_keyboard_count, next, options);
 }
 
 // The filter enum carries no implicit paint permission. This explicit

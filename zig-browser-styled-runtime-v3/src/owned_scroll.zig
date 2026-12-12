@@ -27,7 +27,7 @@ const State = struct {
     fn project(ctx: *anyopaque, viewport: journey.ScrollViewport, offset: u32, expected_max: u32) !journey.VisualRevision {
         const self: *State = @ptrCast(@alignCast(ctx));
         var measured: paint.OwnedScrollCertificate = undefined;
-        const visual = try self.render(viewport, offset, &measured);
+        const visual = try self.render(viewport, offset, null, &measured);
         errdefer self.allocator.free(visual.frame_json);
         if (measured.max_y != expected_max) return error.UnstableScrollGeometry;
         return visual;
@@ -38,7 +38,7 @@ const State = struct {
         var next: paint.OwnedScrollCertificate = undefined;
         // Certify the new extent at zero before attempting a retained offset.
         // Nothing here mutates the held source or the committed viewport.
-        const initial = try self.render(viewport, 0, &next);
+        const initial = try self.render(viewport, 0, null, &next);
         if (previous_y != 0 and !std.mem.eql(u8, &next.vertical_flow, &vertical_flow)) {
             self.allocator.free(initial.frame_json);
             return error.UnsupportedOwnedViewportAnchoring;
@@ -49,7 +49,16 @@ const State = struct {
         return .{ .visual = try project(ctx, viewport, offset, next.max_y), .offset_y = offset, .max_y = next.max_y, .vertical_flow = next.vertical_flow };
     }
 
-    fn render(self: *const State, viewport: journey.ScrollViewport, offset: u32, certificate: *paint.OwnedScrollCertificate) !journey.VisualRevision {
+    fn projectKey(ctx: *anyopaque, viewport: journey.ScrollViewport, state: journey.keyboard.State) !journey.VisualRevision {
+        const self: *State = @ptrCast(@alignCast(ctx));
+        var measured: paint.OwnedScrollCertificate = undefined;
+        const visual = try self.render(viewport, 0, state, &measured);
+        errdefer self.allocator.free(visual.frame_json);
+        if (measured.max_y != 0) return error.UnsupportedOwnedKeyboardRoster;
+        return visual;
+    }
+
+    fn render(self: *const State, viewport: journey.ScrollViewport, offset: u32, focus: ?journey.keyboard.State, certificate: *paint.OwnedScrollCertificate) !journey.VisualRevision {
         var sheet: frame.Sheet = .{ .document = self.path, .route = self.stylesheet_path, .bytes = self.css };
         var options = self.options;
         options.width = viewport.width;
@@ -58,7 +67,9 @@ const State = struct {
         var scratch: std.Io.Writer.Allocating = .init(self.allocator);
         defer scratch.deinit();
         var receipt: paint.Certification = .{};
-        certificate.* = try paint.ownedScrollSnapshot(self.allocator, self.source, options, self.prefs, .{ .ctx = &sheet, .load = frame.Sheet.load }, &receipt, self.fonts, &scratch.writer);
+        var prefs = self.prefs;
+        prefs.owned_keyboard_focus = if (focus) |value| .{ .node = value.owner() } else null;
+        certificate.* = try paint.ownedScrollSnapshot(self.allocator, self.source, options, prefs, .{ .ctx = &sheet, .load = frame.Sheet.load }, &receipt, self.fonts, &scratch.writer);
         if (!sheet.read) return error.UnlistedOwnedStylesheet;
         return frame.fromSnapshot(self.allocator, &scratch, false, null);
     }
@@ -67,7 +78,7 @@ const State = struct {
 /// HTML and CSS response bytes are copied; the stylesheet route, any
 /// preference referents, and trusted fonts are borrowed from the CLI host.
 /// That host and its immutable inputs must outlive the Journey Session.
-pub fn prepare(a: std.mem.Allocator, path: journey.Path, html: []const u8, css_path: []const u8, css: []const u8, options: layout.Options, prefs: paint.Preferences, fonts: *const paint.TrustedFonts) !journey.Prepared {
+pub fn prepare(a: std.mem.Allocator, path: journey.Path, html: []const u8, css_path: []const u8, css: []const u8, options: layout.Options, prefs: paint.Preferences, fonts: *const paint.TrustedFonts, keyboard_enabled: bool) !journey.Prepared {
     const state = try a.create(State);
     errdefer a.destroy(state);
     const source = try a.dupe(u8, html);
@@ -79,6 +90,8 @@ pub fn prepare(a: std.mem.Allocator, path: journey.Path, html: []const u8, css_p
     state.* = .{ .allocator = a, .path = path, .source = source, .css = held_sheet, .stylesheet_path = css_path, .options = options, .prefs = scoped, .fonts = fonts };
     var measured: paint.OwnedScrollCertificate = undefined;
     const viewport: journey.ScrollViewport = .{ .width = options.width, .height = options.height };
-    const visual = try state.render(viewport, 0, &measured);
-    return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .scroll = .{ .ctx = state, .destroy = State.cleanup, .project = State.project, .resize = State.resize, .max_y = measured.max_y, .viewport = viewport, .vertical_flow = measured.vertical_flow } } };
+    const visual = try state.render(viewport, 0, if (keyboard_enabled) .body else null, &measured);
+    errdefer a.free(visual.frame_json);
+    if (keyboard_enabled and measured.max_y != 0) return error.UnsupportedOwnedKeyboardRoster;
+    return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .scroll = .{ .ctx = state, .destroy = State.cleanup, .project = State.project, .resize = State.resize, .keyboard_owner = if (keyboard_enabled) .{ .project = State.projectKey } else null, .max_y = measured.max_y, .viewport = viewport, .vertical_flow = measured.vertical_flow } } };
 }

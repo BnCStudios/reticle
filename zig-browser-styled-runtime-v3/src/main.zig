@@ -286,6 +286,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (i + 4 < args.len and (std.mem.eql(u8, args[i], "--owned-inline-route") or std.mem.eql(u8, args[i], "--owned-static-route"))) {
             try owned_routes.add(std.mem.eql(u8, args[i], "--owned-inline-route"), args[i + 1 .. i + 5]);
             i += 5;
+        } else if (std.mem.eql(u8, args[i], "--owned-keyboard") and !owned_routes.keyboard_profile) {
+            owned_routes.keyboard_profile = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--owned-auto-restore") and owned_routes.history_restoration == .manual) {
             owned_routes.history_restoration = .auto_scroll;
             i += 1;
@@ -310,6 +313,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 3;
         } else return error.InvalidViewportArgument;
     }
+    if (owned_routes.keyboard_profile and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
+        return error.UnsupportedOwnedKeyboardScope;
     if (owned_routes.history_restoration == .auto_scroll and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
         return error.UnsupportedOwnedScrollRestoration;
     if ((owned_routes.count != 0 or owned_routes.parent != null) and !local_journey) return error.InvalidViewportArgument;
@@ -663,7 +668,8 @@ const JourneyHost = struct {
 };
 
 const JourneyCommand = struct {
-    command: enum { activate, click, back, forward, current, scroll, wheel, resize },
+    command: enum { activate, click, back, forward, current, scroll, wheel, resize, key },
+    key: ?journey.keyboard.Key = null,
     revision: ?u64 = null,
     id: ?u32 = null,
     x: ?u32 = null,
@@ -678,7 +684,7 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
     const parsed = std.json.parseFromSlice(JourneyCommand, host.allocator, line, .{}) catch return error.InvalidJourneyCommand;
     defer parsed.deinit();
     const cmd = parsed.value;
-    if ((cmd.command != .scroll and cmd.offset_y != null) or
+    if ((cmd.command != .key and cmd.key != null) or (cmd.command != .scroll and cmd.offset_y != null) or
         (cmd.command != .wheel and cmd.delta_y != null) or
         (cmd.command != .resize and (cmd.width != null or cmd.height != null))) return error.InvalidJourneyCommand;
     const view = session.view() orelse return error.NotOpen;
@@ -689,6 +695,10 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
     const revision = cmd.revision orelse return error.InvalidJourneyCommand;
     if (revision != view.revision) return error.StaleRevision;
     return switch (cmd.command) {
+        .key => if (cmd.id != null or cmd.x != null or cmd.y != null)
+            error.InvalidJourneyCommand
+        else
+            session.pressKey(revision, cmd.key orelse return error.InvalidJourneyCommand, host, JourneyHost.prepare),
         .resize => resized: {
             if (cmd.id != null or cmd.x != null or cmd.y != null) return error.InvalidJourneyCommand;
             const viewport: journey.ScrollViewport = .{
@@ -732,6 +742,10 @@ fn writeJourneyView(w: *std.Io.Writer, view: journey.View) !void {
     try w.print("{{\"revision\":{d},\"path\":", .{view.revision});
     try std.json.Stringify.value(view.path, .{}, w);
     if (view.offset_y) |offset| try w.print(",\"offset_y\":{d},\"max_y\":{d}", .{ offset, view.max_y.? });
+    if (view.keyboard_focus) |focus| {
+        try w.writeAll(",\"focus_id\":");
+        try std.json.Stringify.value(focus.owner(), .{}, w);
+    }
     try w.print(",\"back\":{s},\"forward\":{s},\"frame\":", .{ if (view.back) "true" else "false", if (view.forward) "true" else "false" });
     try w.writeAll(view.frame_json);
     try w.writeAll("}\n");

@@ -520,6 +520,19 @@ pub fn build(b: *std.Build) void {
     history_trace.has_side_effects = true;
     b.step("trace-owned-resized-history", "Compare automatic history scroll restoration in a resized viewport against Chromium").dependOn(&b.addInstallFileWithDir(history_report, .prefix, "upstream/owned-resized-history.json").step);
 
+    const keyboard_trace = b.addSystemCommand(&.{ python, "-B" });
+    keyboard_trace.addFileArg(b.path(integrated_dir ++ "owned_keyboard_journey.py"));
+    keyboard_trace.addArg("--native");
+    keyboard_trace.addFileArg(.{ .cwd_relative = styled_candidate });
+    keyboard_trace.addArg("--chromium");
+    keyboard_trace.addFileArg(.{ .cwd_relative = browser });
+    keyboard_trace.addArg("--font-regular");
+    keyboard_trace.addFileArg(.{ .cwd_relative = regular_face });
+    keyboard_trace.addArg("--output");
+    const keyboard_report = keyboard_trace.addOutputFileArg("owned-keyboard-journey.json");
+    keyboard_trace.has_side_effects = true;
+    b.step("trace-owned-keyboard-journey", "Compare static link Tab, Enter and history focus paint against Chromium").dependOn(&b.addInstallFileWithDir(keyboard_report, .prefix, "upstream/owned-keyboard-journey.json").step);
+
     const intrinsic_trace = b.addSystemCommand(&.{ python, "-B" });
     intrinsic_trace.addFileArg(b.path(integrated_dir ++ "owned_intrinsic_journey.py"));
     intrinsic_trace.addArg("--native");

@@ -26,6 +26,7 @@ pub const Routes = struct {
     click_events: bool = false,
     scroll_profile: bool = false,
     history_restoration: journey.HistoryRestoration = .manual,
+    keyboard_profile: bool = false,
 
     pub fn classicScript(self: *Routes, fields: []const []const u8) !void {
         if (self.classic != null or fields.len != 3) return error.InvalidOwnedScriptRoute;
@@ -59,6 +60,7 @@ pub const Routes = struct {
     }
 
     pub fn validateStart(self: Routes, path: []const u8) !void {
+        if (self.keyboard_profile and !self.scroll_profile) return error.UnsupportedOwnedKeyboardScope;
         if (self.history_restoration == .auto_scroll and !self.scroll_profile)
             return error.UnsupportedOwnedScrollRestoration;
         if (self.count < 2 or !equal(self.entries[0].document, path)) return error.InvalidOwnedJourneyRoster;
@@ -143,7 +145,7 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
     if (css.len == 0 or !equal(&digest(css), &entry.css_sha)) return error.InvalidOwnedJourneyStylesheet;
 
     if (routes.scroll_profile)
-        return @import("owned_scroll.zig").prepare(a, try journey.Path.absolute(path), response.body, entry.css, css, options, prefs, fonts);
+        return @import("owned_scroll.zig").prepare(a, try journey.Path.absolute(path), response.body, entry.css, css, options, prefs, fonts, routes.keyboard_profile);
     var effective = prefs;
     const parent = if (routes.parent) |edge| (if (equal(path, edge.source)) edge else null) else null;
     if (parent) |edge| {
