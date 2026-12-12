@@ -643,6 +643,7 @@ pub fn Bound(comptime I: type) type {
                 editor_border_block: u32,
                 editor_outer_block: i32,
                 editor_min_upper: ?u32,
+                editor_min_exact: ?@import("contained_preview.zig").OwnedEditorMinimum = null,
                 demo_before: i32,
                 demo_after: i32,
                 demo_max_inline: u32,
@@ -1068,7 +1069,7 @@ pub fn Bound(comptime I: type) type {
                 return .{ .node = @intCast(at), .parent = parent, .raw = raw };
             }
 
-            pub noinline fn editor(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, parent: u16, source: u16, inherited: cascade.Computed, provider: TextMetricsProvider, offer: layout.ContainedColumnOffer, owner_row: layout.FlexRow) !Editor {
+            pub noinline fn editor(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, parent: u16, source: u16, inherited: cascade.Computed, provider: TextMetricsProvider, offer: layout.ContainedColumnOffer, owner_row: layout.FlexRow, exact_pre_fragments: bool) !Editor {
                 if (doc.nodes[source].parent != parent) return hold;
                 const outer = try naturalShape(owned, scratch, doc, indexes, sheet, shell, source, inherited);
                 var no_cap = outer.style;
@@ -1121,9 +1122,16 @@ pub fn Bound(comptime I: type) type {
                 const title_margin_top = try resolveMargin(title.style.margin_top, 0, null);
                 const title_margin_bottom = try resolveMargin(title.style.margin_bottom, 0, null);
                 if (title_margin_top < 0 or title_margin_bottom < 0) return hold;
+                var transparent = exact_pre_fragments and editorIntrinsicCarrier(left.style, true) and
+                    editorIntrinsicCarrier(header.style, false) and title.style.width == null and
+                    title.style.min_width == null and title.style.max_width == null and
+                    (try resolveMargin(title.style.margin_left, 0, null)) >= 0 and
+                    (try resolveMargin(title.style.margin_right, 0, null)) >= 0 and
+                    (left.style.overflow_x orelse .visible) == .visible and (left.style.overflow_y orelse .visible) == .visible;
                 var current = left_children[1];
                 var inherited_code = try naturalShape(owned, scratch, doc, indexes, sheet, shell, current, left);
                 const sandpack = indexes[current].element orelse return hold;
+                if (transparent) transparent = editorIntrinsicCarrier(inherited_code.style, false);
                 const containment = inherited_code.style.contain orelse return hold;
                 if (!hasClass(sandpack, "sandpack") or !containment.content() or !previewConfinedInk(inherited_code.style)) return hold;
                 for ([_][]const u8{ "sp-wrapper", "sp-stack", "sp-code-editor" }) |want| {
@@ -1132,6 +1140,7 @@ pub fn Bound(comptime I: type) type {
                     if (!hasClass(wrap, want)) return hold;
                     inherited_code = try naturalShape(owned, scratch, doc, indexes, sheet, shell, current, inherited_code);
                     if (!previewConfinedInk(inherited_code.style)) return hold;
+                    if (transparent) transparent = editorIntrinsicCarrier(inherited_code.style, false);
                 }
                 current = try scanChild(doc, current, "pre");
                 var pre = try naturalShape(owned, scratch, doc, indexes, sheet, shell, current, inherited_code);
@@ -1140,6 +1149,7 @@ pub fn Bound(comptime I: type) type {
                 current = try scanChild(doc, current, "code");
                 const code = try naturalShape(owned, scratch, doc, indexes, sheet, shell, current, pre);
                 const code_el = indexes[current].element orelse return hold;
+                if (transparent) transparent = editorIntrinsicCarrier(pre.style, false) and editorIntrinsicCarrier(code.style, false);
                 const pad_code = try rowPadding(code.style);
                 const strut = try authoredStrut(code);
                 if (!hasClass(code_el, "sp-pre-placeholder") or !try sameCodeLine(code, code, strut) or
@@ -1158,21 +1168,40 @@ pub fn Bound(comptime I: type) type {
                 }
                 if (count == 0 or rows[count - 1].has_terminal_break) return hold;
                 const own_size = block + label + (@as(u32, @intCast(title_margin_top + title_margin_bottom)) + edges.edges[2].width) * 64;
-                const inline_bound = editorInlineBound(doc, rows[0..count], provider, code, face.width + @as(u32, @intCast(@max(0, try resolveMargin(title.style.margin_left, 0, null)) + @max(0, try resolveMargin(title.style.margin_right, 0, null)))) * 64);
+                const label_width = face.width + @as(u32, @intCast(@max(0, try resolveMargin(title.style.margin_left, 0, null)) + @max(0, try resolveMargin(title.style.margin_right, 0, null)))) * 64;
+                const inline_bound = editorInlineBound(doc, rows[0..count], provider, code, label_width, false);
+                const exact_inline = if (transparent) editorInlineBound(doc, rows[0..count], provider, code, label_width, true) else null;
+                const exact_min: ?@import("contained_preview.zig").OwnedEditorMinimum = if (exact_inline) |value|
+                    .{ .editor_source = pair[0], .row_source = joined, .epoch = 1, .inline64 = value }
+                else
+                    null;
                 const before = try resolveMargin(left.style.margin_top, 0, null);
                 const after = try resolveMargin(left.style.margin_bottom, 0, null);
-                return .{ .child = source, .content_layout = joined, .editor = pair[0], .preview = pair[1], .header = left_children[0], .filename = filename, .code = current, .rows = rows[0..count], .code_block = block, .editor_border_block = own_size, .editor_outer_block = @as(i32, @intCast(own_size)) + (before + after) * 64, .editor_min_upper = inline_bound, .demo_before = (try resolveMargin(demo_cs.style.margin_top, 0, null)) * 64, .demo_after = (try resolveMargin(demo_cs.style.margin_bottom, 0, null)) * 64, .demo_max_inline = allowance, .authored_outer_inline = authored_outer_inline, .row = try mapFlexRow(joined_cs.style) };
+                return .{ .child = source, .content_layout = joined, .editor = pair[0], .preview = pair[1], .header = left_children[0], .filename = filename, .code = current, .rows = rows[0..count], .code_block = block, .editor_border_block = own_size, .editor_outer_block = @as(i32, @intCast(own_size)) + (before + after) * 64, .editor_min_upper = inline_bound, .editor_min_exact = exact_min, .demo_before = (try resolveMargin(demo_cs.style.margin_top, 0, null)) * 64, .demo_after = (try resolveMargin(demo_cs.style.margin_bottom, 0, null)) * 64, .demo_max_inline = allowance, .authored_outer_inline = authored_outer_inline, .row = try mapFlexRow(joined_cs.style) };
             }
-            fn editorInlineBound(doc: dom.Document, rows: []const Row, provider: TextMetricsProvider, code: cascade.Computed, title: u32) ?u32 {
-                const measure = provider.archive_pre_inline_upper orelse return null;
+            fn editorIntrinsicCarrier(style: cascade.Style, flex_item: bool) bool {
+                const pad = rowPadding(style) catch return false;
+                const border_inline = if (style.borders) |b| b.edges[1].width != 0 or b.edges[3].width != 0 else false;
+                const nonzero_min = if (style.min_width) |m| m != .px or m.px != 0 else false;
+                if (pad.left != 0 or pad.right != 0 or border_inline or nonzero_min or style.max_width != null or
+                    style.text_indent != null or (style.direction orelse .ltr) != .ltr or hasTranslation(style) or
+                    (style.width != null and (style.width.? != .percent or style.width.?.percent != 100))) return false;
+                if (flex_item) return style.min_width == null and (style.flex_basis orelse .auto) == .auto and (style.flex_shrink orelse 1) == 1;
+                return cascade.MarginLength.isZero(style.margin_left) and cascade.MarginLength.isZero(style.margin_right);
+            }
+
+            fn editorInlineBound(doc: dom.Document, rows: []const Row, provider: TextMetricsProvider, code: cascade.Computed, title: u32, comptime exact: bool) ?u32 {
+                const measure = (if (exact) provider.archive_pre_fragment_inline_64 else provider.archive_pre_inline_upper) orelse return null;
                 var maximum = title;
                 for (rows) |row| {
                     var text: [196]u8 = undefined;
                     var count: usize = 0;
+                    var exact_width: u32 = 0;
                     const r = @as(usize, row.source);
                     for (doc.nodes[r + 1 ..], r + 1..) |node, i| {
                         if (!isDescendant(doc, i, r)) break;
                         if (node.kind != .text) continue;
+                        if (exact) count = 0;
                         var at: usize = 0;
                         while (at < node.value.len) {
                             var ch = node.value[at];
@@ -1201,8 +1230,12 @@ pub fn Bound(comptime I: type) type {
                             count += 1;
                             at += 1;
                         }
+                        if (exact and count != 0) {
+                            const fragment = measure(provider.ctx, .{ .text = text[0..count], .family = code.style.font_family, .font_px = code.font_px, .weight = weightFor(code), .features = usedFontFeatures(code), .ligatures = code.style.font_variant_ligatures orelse .normal, .letter_spacing_px = code.style.letter_spacing orelse 0 }) orelse return null;
+                            exact_width = std.math.add(u32, exact_width, fragment) catch return null;
+                        }
                     }
-                    const upper = if (count == 0) 0 else measure(provider.ctx, .{ .text = text[0..count], .family = code.style.font_family, .font_px = code.font_px, .weight = weightFor(code), .features = usedFontFeatures(code), .ligatures = code.style.font_variant_ligatures orelse .normal, .letter_spacing_px = code.style.letter_spacing orelse 0 }) orelse return null;
+                    const upper = if (exact) exact_width else if (count == 0) 0 else measure(provider.ctx, .{ .text = text[0..count], .family = code.style.font_family, .font_px = code.font_px, .weight = weightFor(code), .features = usedFontFeatures(code), .ligatures = code.style.font_variant_ligatures orelse .normal, .letter_spacing_px = code.style.letter_spacing orelse 0 }) orelse return null;
                     maximum = @max(maximum, upper + row.geometry.inline_start_64 + row.geometry.inline_end_64);
                 }
                 return maximum;
@@ -1727,7 +1760,7 @@ pub fn Bound(comptime I: type) type {
                 if (prefs.reference_runtime != .chromium_158_linux_headless_stock or
                     prefs.initial_focus != .fresh_scripts_off or !prefs.initial_pointer_outside or
                     !prefs.fragmentless_initial_snapshot or prefs.navigation_links or prefs.owned_root_scroll or
-                    prefs.owned_link_revision != null or options.scroll_y != 0 or options.width != 1280 or options.height != 800)
+                    prefs.owned_link_revision != null or !I.exactReactInitial(prefs, options))
                     return error.UnsupportedContainedConferenceViewport;
                 const observed = prefs.offline_images orelse return error.UnprovedConferencePreloads;
                 if (!observed.verified) return error.UnprovedConferencePreloads;
@@ -1849,6 +1882,29 @@ pub fn Bound(comptime I: type) type {
             /// Distinct demo browser: author toolbar, real scrollport, real form
             /// and ordered image actions. This is deliberately a live DOM closure
             /// gate, not a replacement for compute/layout/resource/paint ownership.
+            const SearchCaptionFit = @import("search_caption_fit.zig");
+            const SearchCaption = struct {
+                label: u16,
+                child: [2]u16,
+                text: [2][]const u8,
+                metrics: [2]CaptionMeasure,
+                minimum: u32,
+            };
+            const CaptionMeasure = struct {
+                provider: TextMetricsProvider,
+                style: *const cascade.Computed,
+                pub fn advance64(self: CaptionMeasure, text: []const u8) !u32 {
+                    return (try OwnedContainedIntro.shape(self.provider, self.style.*, text)).width;
+                }
+            };
+            fn safeCaption(s: cascade.Style) bool {
+                return (s.display orelse .block) == .block and (s.position orelse .static) == .static and
+                    (s.white_space orelse .normal) == .normal and (s.text_wrap_mode orelse .wrap) == .wrap and
+                    (s.text_wrap_style orelse .auto) == .auto and (s.overflow_wrap orelse .normal) != .anywhere and
+                    (s.text_align orelse .start) == .start and zeroIntrinsicPadding(s) and zeroRowMargins(s) and
+                    unchangedTextAxis(s) and s.width == null and s.min_width == null and s.max_width == null and
+                    (s.overflow_x orelse .visible) == .visible and (s.overflow_y orelse .visible) == .visible;
+            }
             noinline fn inspectSearchVideoSource(
                 owned: std.mem.Allocator,
                 scratch: std.mem.Allocator,
@@ -2007,6 +2063,8 @@ pub fn Bound(comptime I: type) type {
                 const list_fit = @import("contained_preview_list.zig");
                 const rows = try owned.alloc(list_fit.Row, seen);
                 const row_placed = try owned.alloc(list_fit.UsedRow, seen);
+                const responsive_caption = prefs.react_archive_desktop_1024 and I.exactReactInitial(prefs, options);
+                const caption_sources: []SearchCaption = if (responsive_caption) try styles.alloc(SearchCaption, seen) else &.{};
                 const sect = try borrowChapterStyle(styles, owned, scratch, doc, indexes, sheet, shell, pair[1], column_css);
                 const heading = try borrowChapterStyle(styles, owned, scratch, doc, indexes, sheet, shell, title_list[0], sect);
                 const listing_css = try borrowChapterStyle(styles, owned, scratch, doc, indexes, sheet, shell, listing, sect);
@@ -2015,7 +2073,7 @@ pub fn Bound(comptime I: type) type {
                 const hed = try searchVideoText(doc, title_list[0]);
                 const title_width = (try OwnedContainedIntro.shape(provider, heading.*, hed)).width;
                 var max_label_path: u32 = title_width;
-                for (row_sources[0..seen], rows) |sources, *input_row| {
+                for (row_sources[0..seen], rows, 0..) |sources, *input_row, ordinal| {
                     const row_css = try borrowChapterStyle(styles, owned, scratch, doc, indexes, sheet, shell, sources[0], listing_css);
                     const row_axes = try mapFlexRow(row_css.style);
                     if (row_axes.direction != .row or row_axes.wrap or row_axes.alignment != .center or !listRowNeutral(row_css.style)) return hold;
@@ -2030,8 +2088,17 @@ pub fn Bound(comptime I: type) type {
                         (word.style.flex_grow orelse 0) != 1 or (word.style.flex_basis orelse .auto) != .percent or
                         word.style.flex_basis.?.percent != 0 or word.style.flex_direction != .column or
                         art.style.overflow_x != .hidden or art.style.overflow_y != .hidden) return hold;
-                    const head_width = (try OwnedContainedIntro.shape(provider, head.*, try searchVideoText(doc, captions[0]))).width;
-                    const detail_width = (try OwnedContainedIntro.shape(provider, detail.*, try searchVideoText(doc, captions[1]))).width;
+                    const head_text = try searchVideoText(doc, captions[0]);
+                    const detail_text = try searchVideoText(doc, captions[1]);
+                    const head_width = (try OwnedContainedIntro.shape(provider, head.*, head_text)).width;
+                    const detail_width = (try OwnedContainedIntro.shape(provider, detail.*, detail_text)).width;
+                    const minimum = if (responsive_caption) actual: {
+                        if (!safeCaption(head.style) or !safeCaption(detail.style)) return error.UnprovedSearchCaption;
+                        const metrics: [2]CaptionMeasure = .{ .{ .provider = provider, .style = head }, .{ .provider = provider, .style = detail } };
+                        const width = @max(try SearchCaptionFit.minContent(metrics[0], head_text), try SearchCaptionFit.minContent(metrics[1], detail_text));
+                        caption_sources[ordinal] = .{ .label = label_node, .child = captions, .text = .{ head_text, detail_text }, .metrics = metrics, .minimum = width };
+                        break :actual width;
+                    } else @max(head_width, detail_width);
                     const art_inline = try previewPx(art.style.width);
                     const ratio = art.style.aspect_ratio orelse return hold;
                     if (ratio != .ratio or ratio.ratio.content_basis or ratio.ratio.wide == 0 or ratio.ratio.tall == 0 or
@@ -2041,7 +2108,7 @@ pub fn Bound(comptime I: type) type {
                     const art_block = std.math.cast(i32, @divExact(area, ratio.ratio.wide)) orelse return hold;
                     const save_width = try previewPx(save.style.width);
                     const save_height = try previewPx(save.style.height);
-                    max_label_path = @max(max_label_path, art_inline + save_width + @max(head_width, detail_width) + 128 * row_axes.column_gap);
+                    max_label_path = @max(max_label_path, art_inline + save_width + minimum + 128 * row_axes.column_gap);
                     input_row.* = .{
                         .source = sources[0],
                         .art_source = sources[1],
@@ -2074,7 +2141,8 @@ pub fn Bound(comptime I: type) type {
                     hasPhysicalBorder(joint.style) or hasPhysicalBorder(editor_cs.style) or hasPhysicalBorder(wrap.style) or
                     hasPhysicalBorder(browser.style) or hasPhysicalBorder(panel.style))
                     return error.UnprovedContainedSearchViewport;
-                const used = try @import("contained_preview.zig").flexPreview(.{
+                const exact = if (prefs.react_archive_desktop_1024) (editor_record.editor_min_exact orelse return error.UnprovedContainedPreviewIntrinsic) else null;
+                const used = try @import("contained_preview.zig").flexPreviewWithEditorMinimum(.{
                     .joined_source = editor_record.content_layout,
                     .editor_source = editor_record.editor,
                     .wrap_source = editor_record.preview,
@@ -2094,14 +2162,24 @@ pub fn Bound(comptime I: type) type {
                     .editor_min64 = @intCast(editor_min),
                     .wrapper_min64 = @intCast(outer_min),
                     .scope_proved = true,
-                });
+                }, exact);
+                const list_inline = used.panel.w - @as(i32, @intCast((content_pad.left + content_pad.right) * 64));
+                if (responsive_caption) for (caption_sources, rows) |cap, *row| {
+                    const offer = list_inline - row.art_inline - row.action_inline - 2 * row.gap;
+                    if (offer <= 0 or cap.label != row.label_source or doc.nodes[cap.child[0]].parent != cap.label or
+                        doc.nodes[cap.child[1]].parent != cap.label or cap.minimum > @as(u32, @intCast(offer))) return error.UnprovedSearchCaption;
+                    row.wrapped = .{ .source = cap.label, .epoch = 1, .offer = offer, .minimum = @intCast(cap.minimum), .bands = .{
+                        try SearchCaptionFit.wrap(cap.metrics[0], cap.text[0], @intCast(offer)),
+                        try SearchCaptionFit.wrap(cap.metrics[1], cap.text[1], @intCast(offer)),
+                    } };
+                };
                 const headings = try list_fit.place(.{
                     .inner = inner,
                     .heading = title_list[0],
                     .list = listing,
                     .live_epoch = 1,
                     .measured_epoch = 1,
-                    .inner_inline = used.panel.w - @as(i32, @intCast((content_pad.left + content_pad.right) * 64)),
+                    .inner_inline = list_inline,
                     .margins = .{},
                     .heading_strut = @intCast(try authoredStrut(heading.*)),
                     .heading_after = (try resolveMargin(heading.style.margin_bottom, 0, null)) * 64,

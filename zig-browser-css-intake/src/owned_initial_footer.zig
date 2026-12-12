@@ -271,7 +271,7 @@ pub fn Collector(comptime Intake: type) type {
             if (br_count < 2 or found_social != allow_social) return hold;
             return .{ w, h, actions };
         }
-        pub noinline fn measure(x: Context, source: u16, r: [3]u16, c: cascade.Computed, width64: u32, images: *const OfflineImageCapture.Capture) !flow.Used {
+        pub noinline fn measure(x: Context, source: u16, r: [3]u16, c: cascade.Computed, width64: u32, images: *const OfflineImageCapture.Capture, responsive: bool) !flow.Used {
             if (!normal(c.style) or !Intake.zeroIntrinsicPadding(c.style) or !nonVerticalMargin(c.style) or
                 !cascade.MarginLength.isZero(c.style.margin_bottom) or c.style.width == null or c.style.width.? != .percent or
                 c.style.width.?.percent != 100 or c.style.height != null)
@@ -291,9 +291,17 @@ pub fn Collector(comptime Intake: type) type {
             const inner = @min(full, cap);
             const authored_tracks = grid.style.grid_template_columns orelse return hold;
             const columns = try s.exactChildren(x.doc, r[2], &.{ "div", "div", "div", "div", "div" });
-            if (authored_tracks.expandedLen() != columns.len or authored_tracks.auto_repeat != null or authored_tracks.subgrid) return hold;
+            const count = authored_tracks.expandedLen();
+            if (count < 2 or count > columns.len or (!responsive and count != columns.len) or
+                authored_tracks.auto_repeat != null or authored_tracks.subgrid)
+                return hold;
+            if (responsive and (!images.verified or images.envelope != .react_terminal_v1 or width64 != 1024 * 64 or
+                grid.style.grid_auto_rows != null or grid.style.grid_auto_columns != null or
+                (grid.style.grid_auto_flow orelse .row) != .row or (grid.style.align_content orelse .normal) != .normal or
+                (grid.style.align_items orelse .normal) != .normal or (grid.style.justify_content orelse .normal) != .normal or
+                (grid.style.justify_items orelse .normal) != .normal)) return hold;
             var tracks: [columns.len]layout.grid.Track = undefined;
-            for (&tracks, 0..) |*t, i| {
+            for (tracks[0..count], 0..) |*t, i| {
                 const authored = authored_tracks.trackAt(i);
                 if (authored.flex != layout.grid.scale or authored.unit != .px64 or authored.minimum != 0 or
                     authored.maximum != null or authored.minimum_is_auto or authored.auto_track or authored.min_content_track) return hold;
@@ -301,20 +309,35 @@ pub fn Collector(comptime Intake: type) type {
             }
             var track_hints: [columns.len]layout.grid.Slice = undefined;
             const gap = grid.style.flexGridColumnGap() * 64;
-            _ = try layout.grid.sizeTracks(.{ .tracks = &tracks, .available = inner, .gap = .{ .px_64 = gap }, .pinned_equal_flex_rounding = true }, &track_hints);
-            var measured: [columns.len]flow.Column = undefined;
-            for (columns, track_hints, &measured, 0..) |column, hint, *m, ordinal| {
-                const cs = try css(x, column, grid);
+            _ = try layout.grid.sizeTracks(.{ .tracks = tracks[0..count], .available = inner, .gap = .{ .px_64 = gap }, .pinned_equal_flex_rounding = true }, track_hints[0..count]);
+            var scratch_css = std.heap.ArenaAllocator.init(x.scratch);
+            defer scratch_css.deinit();
+            const computed = try scratch_css.allocator().alloc(cascade.Computed, columns.len);
+            var grid_items: [columns.len]layout.grid.Item = undefined;
+            for (columns, computed, &grid_items, 0..) |column, *cs, *item, ordinal| {
+                cs.* = try css(x, column, grid);
                 if (!base(cs.style) or !Intake.zeroIntrinsicPadding(cs.style) or !nonVerticalMargin(cs.style) or
                     !cascade.MarginLength.isZero(cs.style.margin_bottom) or cs.style.grid_row_start != null or cs.style.grid_row_end != null)
                     return hold;
+                if (responsive and ((cs.style.order orelse 0) != 0 or (cs.style.align_self orelse .auto) != .auto or
+                    (cs.style.justify_self orelse .auto) != .auto)) return hold;
+                item.* = .{};
                 if (cs.style.grid_column_start) |start| switch (start) {
                     .auto => {},
                     .span => |amount| if (amount != 1) return hold,
-                    .line => |line| if (line != ordinal + 1) return hold,
+                    .line => |line| {
+                        if (line == 0 or line > count or (!responsive and line != ordinal + 1)) return hold;
+                        item.column_start = @as(usize, line) - 1;
+                    },
                     else => return hold,
                 };
                 if (cs.style.grid_column_end) |end| if (end != .auto and (end != .span or end.span != 1)) return hold;
+            }
+            const placed = if (responsive) try layout.grid.locateGrowing(1, count, &grid_items, .row_sparse, .{ .rows = true }) else null;
+            var measured: [columns.len]flow.Column = undefined;
+            for (columns, computed, &measured, 0..) |column, cs, *m, ordinal| {
+                const ix = if (placed) |p| p.cells[ordinal].column else ordinal;
+                const hint = track_hints[ix];
                 const record_result = if (ordinal == 0)
                     firstColumn(x, column, cs, hint.size, images)
                 else
@@ -336,7 +359,10 @@ pub fn Collector(comptime Intake: type) type {
                     .action_count = @intCast(record[2]),
                 };
             }
-            const out = try flow.place(.{ .grid_source = r[2], .layout_epoch = 1, .material_epoch = 1, .grid_inline64 = inner, .column_gap64 = gap, .padding_top64 = padding.top * 64, .padding_bottom64 = padding.bottom * 64, .tracks = &tracks, .columns = &measured });
+            const out = if (placed) |geometry|
+                try flow.placeResponsive(r[2], geometry, track_hints[0..count], &measured, (grid.style.row_gap orelse 0) * 64, padding.top * 64, padding.bottom * 64)
+            else
+                try flow.place(.{ .grid_source = r[2], .layout_epoch = 1, .material_epoch = 1, .grid_inline64 = inner, .column_gap64 = gap, .padding_top64 = padding.top * 64, .padding_bottom64 = padding.bottom * 64, .tracks = &tracks, .columns = &measured });
             archive_trace("Footer exact owned ordinary flow source={d} geometry64={d}/{d} actions={d}\n", .{ source, out.row_block64, out.block64, out.action_count });
             return out;
         }

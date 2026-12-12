@@ -298,7 +298,11 @@ pub const Session = struct {
         if (self.count == 0) return error.NotOpen;
         const entry = &self.history[self.index];
         const link = entry.page.links.href(id) orelse return error.UnknownNavigationAction;
-        if (self.index + 1 >= max_history) return error.HistoryLimit;
+        // Only links that definitely navigate need an available slot
+        // before dispatch. A scripted cancellation/repaint never allocates
+        // history. A real scripted navigation still crosses navigate's
+        // capacity guard before the host can fetch or publish anything.
+        if (self.index + 1 >= max_history and entry.page.authority != .script) return error.HistoryLimit;
         if (self.revision == std.math.maxInt(u64)) return error.RevisionExhausted;
         const live = switch (entry.page.authority) {
             .none, .scroll => link,

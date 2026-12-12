@@ -549,6 +549,7 @@ pub const FontSet = struct {
             .measure_archive_nonbreaking_prose = measureArchiveNonbreakingProse,
             .archive_ink_vertical_support = archiveInkVerticalSupport,
             .archive_pre_inline_upper = archivePreInlineUpper,
+            .archive_pre_fragment_inline_64 = archivePreFragmentInline64,
         };
         return .{
             .ctx = self,
@@ -980,6 +981,14 @@ pub const FontSet = struct {
     }
 
     fn archivePreInlineUpper(raw: *const anyopaque, req: font_contract.FontRequest) ?u32 {
+        return archivePreInline(raw, req, false);
+    }
+
+    fn archivePreFragmentInline64(raw: *const anyopaque, req: font_contract.FontRequest) ?u32 {
+        return archivePreInline(raw, req, true);
+    }
+
+    fn archivePreInline(raw: *const anyopaque, req: font_contract.FontRequest, comptime exact_fragment: bool) ?u32 {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         if (self.stock == null or self.stock.?.host.profile != .react or !std.math.isFinite(req.font_px) or
             req.font_px < 8 or req.font_px > 96 or req.allow_latin or req.allow_ahem or req.text.len == 0 or
@@ -995,6 +1004,7 @@ pub const FontSet = struct {
         const font = self.stock.?.host.face(id);
         var trace: [stock_fallback.limit]u16 = undefined;
         var maximum: u16 = 0;
+        var design_total: u32 = 0;
         var count: usize = 0;
         var at: usize = 0;
         while (at < req.text.len) {
@@ -1005,7 +1015,9 @@ pub const FontSet = struct {
             const glyph = font.view.metrics.glyphForCodepoint(scalar) orelse return null;
             if (glyph == 0) return null;
             trace[count] = glyph;
-            maximum = @max(maximum, font.view.metrics.advanceForGlyph(glyph) orelse return null);
+            const advance = font.view.metrics.advanceForGlyph(glyph) orelse return null;
+            maximum = @max(maximum, advance);
+            design_total += advance;
             at += size;
             count += 1;
         }
@@ -1016,6 +1028,13 @@ pub const FontSet = struct {
             return null;
         if (maximum == 0 or font.view.metrics.units_per_em == 0) return null;
         const upem = font.view.metrics.units_per_em;
+        if (exact_fragment) {
+            // The real source size is snapped to the layout lattice before
+            // shaping; round each independently owned inline fragment once.
+            const px64: u32 = @intFromFloat(@floor(req.font_px * 64));
+            const scaled: u64 = @as(u64, px64) * design_total;
+            return std.math.cast(u32, (scaled + upem - 1) / upem);
+        }
         const numerator = @as(u64, @intFromFloat(integer.font_px)) * maximum;
         const cell = (numerator + upem - 1) / upem * 64;
         return std.math.cast(u32, cell * count);

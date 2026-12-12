@@ -61,12 +61,20 @@ fn properLength(x: i32) bool {
     return x > 0 and x <= max_extent;
 }
 
+pub const OwnedEditorMinimum = struct { editor_source: u32, row_source: u32, epoch: u32, inline64: u32 };
 pub fn flexPreview(s: Scope) Error!Used {
+    return flexPreviewWithEditorMinimum(s, null);
+}
+pub fn flexPreviewWithEditorMinimum(s: Scope, minimum: ?OwnedEditorMinimum) Error!Used {
     if (!s.scope_proved or s.epoch == 0 or s.joined_source == 0 or
         !(s.joined_source < s.editor_source and s.editor_source < s.wrap_source and s.wrap_source < s.panel_source and s.panel_source < s.inner_source and s.inner_source < s.overlay_source) or
         !properLength(s.offered_inline64) or !properLength(s.editor_block64) or !properLength(s.panel_cap64) or
         !properLength(s.panel_block64) or s.gap64 < 0 or s.gap64 > 4096 or
         s.editor_min64 < 0 or s.wrapper_min64 < 0 or !s.editor_margin64.bounded() or !s.wrapper_margin64.bounded() or !s.wrapper_padding64.padding())
+        return error.UnprovedDemo;
+    if (minimum) |intrinsic| if (s.direction != .row or intrinsic.editor_source != s.editor_source or
+        intrinsic.row_source != s.joined_source or intrinsic.epoch != s.epoch or intrinsic.inline64 == 0 or
+        intrinsic.inline64 > max_extent or intrinsic.inline64 > @as(u32, @intCast(s.editor_min64)))
         return error.UnprovedDemo;
     const a = s.editor_margin64;
     const m = s.wrapper_margin64;
@@ -93,6 +101,14 @@ pub fn flexPreview(s: Scope) Error!Used {
             const shrink: i32 = @intCast(@divExact(raw, total_base));
             a_width = W + shrink;
             b_width = W + @as(i32, @intCast(free)) - shrink;
+            if (minimum) |intrinsic| {
+                const exact: i32 = @intCast(intrinsic.inline64);
+                if (a_width < exact) {
+                    b_width -= exact - a_width;
+                    a_width = exact;
+                    if (b_width < s.wrapper_min64) return error.UnprovedDemo;
+                }
+            }
             editor_start = a.left;
             wrapper_start = a.inlineSize() + a_width + s.gap64 + m.left;
             joint_h = @max(0, editor_outer, wrapper_outer);
@@ -114,7 +130,7 @@ pub fn flexPreview(s: Scope) Error!Used {
         },
     }
     if (!properLength(a_width) or !properLength(b_width) or !properLength(joint_h) or
-        a_width < s.editor_min64 or b_width < s.wrapper_min64 or b_width <= p.inlineSize()) return error.UnprovedDemo;
+        a_width < (if (minimum) |intrinsic| @as(i32, @intCast(intrinsic.inline64)) else s.editor_min64) or b_width < s.wrapper_min64 or b_width <= p.inlineSize()) return error.UnprovedDemo;
     const content = b_width - p.inlineSize();
     const panel_width = @min(content, s.panel_cap64);
     if (@rem(content - panel_width, 2) != 0) return error.UnprovedDemo;

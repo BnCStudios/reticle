@@ -1805,7 +1805,8 @@ fn alphaBorderBackdrop(item: intake.StyledBox, background_image: bool) ?cascade.
     return if (own.a == 255) own else null;
 }
 fn prepareOwnedRoundedInset(page: *const intake.Frame, boxes: []const intake.StyledBox, owner: usize, expected: intake.SameOwnerRoundedInset, options: layout.Options) !PaintMaterial {
-    if (options.width != 1280 or options.height != 800 or expected.parent_slot >= owner or owner >= boxes.len or owner >= page.result.boxes_written)
+    if (!expected.aperture.matches(options.width, options.height) or options.scroll_y != 0 or
+        expected.parent_slot >= owner or owner >= boxes.len or owner >= page.result.boxes_written)
         return error.UnsupportedInsetShadowScope;
     const item = boxes[owner];
     const parent = boxes[expected.parent_slot];

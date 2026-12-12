@@ -64,6 +64,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var image_digest: ?[32]u8 = null;
     var image_routes: [paint.OfflineImageCapture.exact_react_terminal_route_count]paint.OfflineImageCapture.Route = undefined;
     var image_envelope: paint.OfflineImageCapture.Envelope = .ordinary;
+    var react_archive_desktop_1024 = false;
     var image_route_count: usize = 0;
     var expanded_capture_css_budget = false;
     var capture_css_imports = false;
@@ -142,6 +143,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             font_args[font_count] = .{ .family = args[i + 1], .weight = try number(u16, args[i + 2], error.InvalidCaptureFontWeight), .style = if (std.mem.endsWith(u8, args[i], "-italic")) .italic else .normal, .route = args[i + 3], .woff_sha = woff_sha, .sfnt_sha = sfnt_sha, .woff_file = args[i + 6], .sfnt_file = args[i + 7] };
             font_count += 1;
             i += 8;
+        } else if (std.mem.eql(u8, args[i], "--capture-react-desktop-1024") and !react_archive_desktop_1024) {
+            react_archive_desktop_1024 = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--capture-react-terminal-image-envelope") and image_envelope == .ordinary and image_route_count == 0) {
             image_envelope = .react_terminal_v1;
             i += 1;
@@ -336,6 +340,14 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 3;
         } else return error.InvalidViewportArgument;
     }
+    // Alternate exact archived aperture, not a new live session or policy.
+    if (react_archive_desktop_1024 and (stock_profile != .react or stock_font_paths == null or
+        archive_noto_italic_path == null or image_envelope != .react_terminal_v1 or image_digest == null or
+        !certify_static or !fixed_first_frame or !standards_body_flow or saw_scroll or options.scroll_y != 0 or
+        options.width != 1024 or options.height != 800 or (color orelse .light) != .light or
+        (motion orelse .no_preference) != .no_preference or local_journey or use_stable_view or use_scripted_view or
+        recover_static_html or use_static_xhtml or http_html_bytes or count != 0))
+        return error.InvalidArchiveFontFallbackArguments;
     if (owned_routes.keyboard_profile and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
         return error.UnsupportedOwnedKeyboardScope;
     if (owned_routes.history_restoration == .auto_scroll and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
@@ -424,7 +436,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .react => std.mem.eql(u8, origin, "https://react.dev") and
                 std.mem.eql(u8, document_path orelse "", "/") and capture_route_count == 1 and
                 std.mem.eql(u8, capture_routes[0], "/_next/static/css/60bf68a92a5cf55a.css") and
-                options.width == 1280 and options.height == 800 and options.scroll_y == 0 and
+                options.width == (if (react_archive_desktop_1024) @as(u32, 1024) else 1280) and options.height == 800 and options.scroll_y == 0 and
                 (color orelse .light) == .light and (motion orelse .no_preference) == .no_preference,
         };
         if (from_stdin or !exact_route or foreign_count != 0 or font_count != 0 or capture_absence != null or
@@ -577,6 +589,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .transport_label = response.charset(),
             .fallback = .@"windows-1252",
             .max_decoded_bytes = paint.document_byte_limit,
+            .meta_profile = .chromium_158_top_level,
         });
         decoded_document_utf8 = decoded.encoding == .@"utf-8";
         diagnostics.print("HTML byte input: {s} via {s}; {d} response bytes, {d} UTF-8 bytes\n", .{
@@ -657,6 +670,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             };
         } else null;
         const prefs: paint.Preferences = .{
+            .react_archive_desktop_1024 = react_archive_desktop_1024,
             .initial_selection = initial_selection,
             .initial_file_controls = initial_file_controls,
             .motion = motion orelse .no_preference,

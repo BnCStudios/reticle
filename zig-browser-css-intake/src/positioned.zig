@@ -37,17 +37,45 @@ pub const RootFractionalOpaque = struct {
     body_owner: RootBody,
     x_64: u32,
     y_64: u32,
-    width: u32,
+    width_64: u32,
+    exact_fractional_width: bool,
     height: u32,
 
     pub fn bind(source: u32, owner: RootBody, left: ?cascade.Offset, top: ?cascade.Offset, width: u32, height: u32) ?RootFractionalOpaque {
+        if (width > layout.max_viewport_axis) return null;
+        return bindUsed(source, owner, left, top, width * layout.subpixels_per_px, false, height);
+    }
+
+    pub fn bindFractionalWidth(source: u32, owner: RootBody, left: ?cascade.Offset, top: ?cascade.Offset, authored: layout.FractionalWidth, height: u32) ?RootFractionalOpaque {
+        if (authored.unit != .px) return null;
+        const exact = authored.resolve(0) catch return null;
+        return bindUsed(source, owner, left, top, exact, true, height);
+    }
+
+    fn bindUsed(source: u32, owner: RootBody, left: ?cascade.Offset, top: ?cascade.Offset, width_64: u32, fractional: bool, height: u32) ?RootFractionalOpaque {
         const x = stockPositiveLength64(left) orelse return null;
         const y = stockPositiveLength64(top) orelse return null;
         const unit = layout.subpixels_per_px;
         if (source == 0 or (owner == .explicit and (owner.explicit == 0 or owner.explicit >= source)) or
-            width == 0 or width > layout.max_viewport_axis or height == 0 or height > layout.max_viewport_axis or
-            (x % unit == 0 and y % unit == 0)) return null;
-        return .{ .source = source, .body_owner = owner, .x_64 = x, .y_64 = y, .width = width, .height = height };
+            width_64 == 0 or width_64 > layout.max_viewport_axis * unit or height == 0 or height > layout.max_viewport_axis or
+            (x % unit == 0 and y % unit == 0 and width_64 % unit == 0 and !fractional)) return null;
+        return .{ .source = source, .body_owner = owner, .x_64 = x, .y_64 = y, .width_64 = width_64, .exact_fractional_width = fractional, .height = height };
+    }
+
+    /// The fixed width and height are eligible for the normal detached
+    /// layout directly. Do not send a real fractional width through the
+    /// auto/shrink-to-fit branch or substitute a rounded integer width.
+    pub fn detachFractionalWidth(self: RootFractionalOpaque, block: layout.Block, margin: layout.Margins) Error!layout.Block {
+        const authored = block.fractional_width orelse return error.UnsupportedFractionalPosition;
+        if (!self.exact_fractional_width or block.id != self.source or authored.unit != .px or
+            (authored.resolve(0) catch return error.UnsupportedFractionalPosition) != self.width_64 or
+            block.content_width != null or block.relative_width != null or block.content_height != self.height or
+            block.relative_height != null or !std.meta.eql(margin, layout.Margins{}) or
+            !std.meta.eql(block.auto_margin, layout.AutoMargins{}))
+            return error.UnsupportedFractionalPosition;
+        var detached = block;
+        detached.margin = .{};
+        return detached;
     }
 
     /// Used after existing detached absolute layout. This only replaces the
@@ -56,16 +84,24 @@ pub const RootFractionalOpaque = struct {
     pub fn place(self: RootFractionalOpaque, current_body: RootBody, original: *layout.Box, opt: layout.Options) Error!void {
         const unit = layout.subpixels_per_px;
         if (!std.meta.eql(current_body, self.body_owner) or original.id != self.source or
-            original.actionable or original.line_count != 0 or original.continuations != null or original.horizontal != null or
+            original.actionable or original.line_count != 0 or original.continuations != null or
             original.precise != null or original.rect.x != 0 or original.rect.y != 0 or
-            original.rect.width != self.width or original.rect.height != self.height or
-            @as(u64, self.x_64) + @as(u64, self.width) * unit > @as(u64, opt.width) * unit or
+            original.rect.height != self.height or
+            @as(u64, self.x_64) + self.width_64 > @as(u64, opt.width) * unit or
             @as(u64, self.y_64) + @as(u64, self.height) * unit > @as(u64, layout.max_document_height) * unit)
             return error.UnsupportedFractionalPosition;
+        if (self.exact_fractional_width) {
+            const measured = original.horizontal orelse return error.UnsupportedFractionalPosition;
+            if (measured.x_px64 != 0 or measured.width_px64 != self.width_64 or measured.content_px64 != self.width_64 or
+                !std.meta.eql(measured.project(layout.VerticalGeometry.fromRect(original.rect)), original.rect))
+                return error.UnsupportedFractionalPosition;
+        } else if (original.horizontal != null or original.rect.width * unit != self.width_64) {
+            return error.UnsupportedFractionalPosition;
+        }
         const v: layout.VerticalGeometry = .{ .y_64 = self.y_64, .height_64 = self.height * unit };
-        const h: layout.HorizontalGeometry = .{ .x_px64 = self.x_64, .width_px64 = self.width * unit, .content_px64 = self.width * unit };
+        const h: layout.HorizontalGeometry = .{ .x_px64 = self.x_64, .width_px64 = self.width_64, .content_px64 = self.width_64 };
         original.rect = h.project(v);
-        original.horizontal = if (self.x_64 % unit == 0) null else h;
+        original.horizontal = if (self.x_64 % unit == 0 and self.width_64 % unit == 0) null else h;
         original.precise = v.optional();
         const shown = layout.clipVertical(original.rect, original.precise, opt.height, opt.scroll_y);
         original.visible = if (shown) |part| part.rect else null;
@@ -529,4 +565,27 @@ test "direct-body passive absolute stores exact CSS px64 and only snaps projecte
     try std.testing.expect(RootFractionalOpaque.bind(5, owner, .{ .length_percentage = .{ .px = 2.5, .percent = 0.5 } }, .{ .px = 5 }, 5, 8) == null);
     try std.testing.expect(RootFractionalOpaque.bind(5, owner, .{ .px = 2 }, .{ .px = 5 }, 5, 8) == null);
     try std.testing.expect(RootFractionalOpaque.bind(5, owner, .{ .auto = {} }, .{ .px = 5 }, 5, 8) == null);
+}
+
+test "detached passive fractional width remains typed and snaps after the actual source offset" {
+    const owner: RootBody = .implied_standards;
+    const authored: layout.FractionalWidth = .{ .significand = 575, .scale = 1, .unit = .px };
+    const box: layout.Block = .{ .id = 5, .text = "", .fractional_width = authored, .content_height = 8 };
+    const p = RootFractionalOpaque.bindFractionalWidth(5, owner, .{ .length_percentage = .{ .px = 64.5, .percent = 0 } }, .{ .px = 4 }, authored, 8).?;
+    const detached = try p.detachFractionalWidth(box, .{});
+    try std.testing.expect(detached.content_width == null);
+    try std.testing.expectEqualDeep(authored, detached.fractional_width.?);
+    var reversed = authored;
+    reversed.unit = .percent;
+    try std.testing.expect(RootFractionalOpaque.bindFractionalWidth(5, owner, .{ .px = 64 }, .{ .px = 4 }, reversed, 8) == null);
+    try std.testing.expectError(error.UnsupportedFractionalPosition, p.detachFractionalWidth(box, .{ .left = 1 }));
+    const opt: layout.Options = .{ .width = 200, .height = 100, .outer = 0, .padding = 0, .gap = 0 };
+    var result: [1]layout.Box = undefined;
+    var no_lines: [0]layout.Line = .{};
+    _ = try layout.layout(&.{detached}, opt, &result, &no_lines);
+    const u = layout.subpixels_per_px;
+    try std.testing.expectEqual(57 * u + u / 2, result[0].horizontal.?.width_px64);
+    try p.place(owner, &result[0], opt);
+    try std.testing.expectEqual(64 * u + u / 2, result[0].horizontal.?.x_px64);
+    try std.testing.expectEqual(layout.Rect{ .x = 65, .y = 4, .width = 57, .height = 8 }, result[0].rect);
 }

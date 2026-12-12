@@ -99,6 +99,39 @@ pub fn place(s: Input) !Used {
     return out;
 }
 
+pub fn placeResponsive(grid_source: u16, cells: g.Placement, tracks: []const g.Slice, source: []const Column, row_gap: u32, pad_top: u32, pad_bottom: u32) !Used {
+    if (grid_source == 0 or source.len == 0 or source.len > 8 or cells.rows == 0 or cells.rows > 8 or
+        cells.columns != tracks.len or row_gap > 128 * 64 or pad_top > 128 * 64 or pad_bottom > 128 * 64) return hold;
+    var out: Used = .{ .columns = undefined, .count = @intCast(source.len), .row_block64 = 0, .block64 = 0, .support = .{ .top64 = 0, .bottom64 = 0 }, .action_count = 0 };
+    var heights: [8]u32 = @splat(0);
+    var offsets: [8]u32 = @splat(0);
+    var previous = grid_source;
+    for (source, cells.cells[0..source.len], out.columns[0..source.len]) |c, cell, *target| {
+        if (c.source <= previous or c.parent != grid_source or cell.column >= tracks.len or cell.row >= cells.rows or
+            c.before64 > 128 * 64 or c.natural_block64 == 0 or c.natural_block64 > 4096 * 64 or
+            c.inline_support64 == 0 or c.inline_support64 > tracks[cell.column].size or c.support.top64 < -128 * 64 or
+            c.support.bottom64 < c.support.top64 or c.support.bottom64 > 4224 * 64) return hold;
+        target.* = tracks[cell.column];
+        heights[cell.row] = @max(heights[cell.row], c.before64 + c.natural_block64);
+        previous = c.source;
+        out.action_count += c.action_count;
+    }
+    for (heights[0..cells.rows], offsets[0..cells.rows], 0..) |height, *at, i| {
+        if (height == 0) return hold;
+        if (i != 0) out.row_block64 += row_gap;
+        at.* = out.row_block64;
+        out.row_block64 += height;
+    }
+    out.block64 = pad_top + out.row_block64 + pad_bottom;
+    for (source, cells.cells[0..source.len]) |c, cell| {
+        const at: i32 = @intCast(pad_top + offsets[cell.row] + c.before64);
+        out.support.top64 = @min(out.support.top64, at + c.support.top64);
+        out.support.bottom64 = @max(out.support.bottom64, at + c.support.bottom64);
+    }
+    out.support.bottom64 = @max(out.support.bottom64, @as(i32, @intCast(out.block64)));
+    return out;
+}
+
 pub fn provesNoInitialAperture(s: Used, document_top64: i64, aperture_bottom64: i64, scroll64: i64, fresh: bool) bool {
     if (!fresh or scroll64 != 0 or aperture_bottom64 <= 0 or document_top64 < 0 or document_top64 > 32768 * 64) return false;
     return document_top64 + s.support.top64 >= aperture_bottom64;

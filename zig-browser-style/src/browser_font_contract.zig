@@ -87,6 +87,7 @@ pub const TextMetricsProvider = struct {
     /// Conservative enrolled-face head vertical support, physical px64.
     /// Not alignment, concealment, or substitute glyph positions.
     archive_ink_vertical_support: ?*const fn (*const anyopaque, u32, f64) ?[2]u32 = null,
+    archive_pre_fragment_inline_64: ?*const fn (*const anyopaque, FontRequest) ?u32 = null,
     archive_pre_inline_upper: ?*const fn (*const anyopaque, FontRequest) ?u32 = null,
 };
 

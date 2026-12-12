@@ -6,6 +6,27 @@ pub const Rect = preview.Rect;
 pub const Edges = preview.Edges;
 pub const Error = error{ UnprovedListGeometry, StaleListMeasurement };
 
+/// Same-source measured title and detail bands, not paint or hit grants.
+pub const Caption = struct {
+    source: u16,
+    epoch: u32,
+    offer: i32,
+    minimum: i32,
+    bands: [2]Band,
+    pub const Band = struct {
+        count: u8 = 0,
+        advances: [8]i32 = @splat(0),
+        fn block(b: Band, offer: i32, strut: i32) Error!i32 {
+            if (b.count == 0 or b.count > b.advances.len) return error.UnprovedListGeometry;
+            for (b.advances, 0..) |width, i| if (i < b.count) {
+                if (!positive(width) or width > offer) return error.UnprovedListGeometry;
+            } else if (width != 0) return error.UnprovedListGeometry;
+            const h = std.math.mul(i32, strut, b.count) catch return error.UnprovedListGeometry;
+            if (!positive(h)) return error.UnprovedListGeometry;
+            return h;
+        }
+    };
+};
 pub const Row = struct {
     source: u16,
     art_source: u16,
@@ -18,6 +39,7 @@ pub const Row = struct {
     thumbnail_block: i32,
     label_max: i32,
     label_struts: [2]i32,
+    wrapped: ?Caption = null,
     label_gap: i32,
     action_inline: i32,
     action_block: i32,
@@ -94,8 +116,17 @@ pub fn place(input: Input, rows: []const Row, out: []UsedRow) Error!Used {
         const label_inline = w - row.art_inline - row.action_inline - 2 * row.gap;
         // This scope needs proof of no flex min-content clamp or wrap; do
         // not pretend the max-content labels fit when a line needs breaking.
-        if (label_inline < row.label_max) return guard;
-        const label_block = row.label_struts[0] + row.label_gap + row.label_struts[1];
+        if (!positive(label_inline)) return guard;
+        const bands = if (row.wrapped) |c| measured: {
+            if (c.source != row.label_source or !positive(c.minimum) or c.minimum > row.label_max or c.minimum > label_inline)
+                return guard;
+            if (c.epoch != input.live_epoch or c.offer != label_inline) return error.StaleListMeasurement;
+            break :measured [2]i32{ try c.bands[0].block(label_inline, row.label_struts[0]), try c.bands[1].block(label_inline, row.label_struts[1]) };
+        } else strict: {
+            if (label_inline < row.label_max) return guard;
+            break :strict row.label_struts;
+        };
+        const label_block = bands[0] + row.label_gap + bands[1];
         const block = @max(art_block, label_block, row.action_block);
         const art_y = try centered(y, block, art_block);
         const label_x = x + row.art_inline + row.gap;
@@ -111,8 +142,8 @@ pub fn place(input: Input, rows: []const Row, out: []UsedRow) Error!Used {
             },
             .label = .{ .x = label_x, .y = label_y, .w = label_inline, .h = label_block },
             .lines = .{
-                .{ .x = label_x, .y = label_y, .w = label_inline, .h = row.label_struts[0] },
-                .{ .x = label_x, .y = label_y + row.label_struts[0] + row.label_gap, .w = label_inline, .h = row.label_struts[1] },
+                .{ .x = label_x, .y = label_y, .w = label_inline, .h = bands[0] },
+                .{ .x = label_x, .y = label_y + bands[0] + row.label_gap, .w = label_inline, .h = bands[1] },
             },
             .button = .{ .x = label_x + label_inline + row.gap, .y = try centered(y, block, row.action_block), .w = row.action_inline, .h = row.action_block },
         };

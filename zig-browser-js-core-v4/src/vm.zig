@@ -3951,7 +3951,7 @@ const Parser = struct {
             else
                 (try self.intrinsicPrototypeReference(name, target.members)) orelse return error.MissingBinding;
             property = if (target.calls == 0)
-                try self.memberAssignmentReference(base, target.members, active, true)
+                try self.memberAssignmentReference(base, target.members, active, .class_assignment)
             else if (try self.callingMemberReference(base, target.members, target.calls, active)) |resolved|
                 .{ .property = resolved }
             else
@@ -4185,6 +4185,7 @@ const Parser = struct {
         try self.enter();
         defer self.depth -= 1;
         self.member_this = null;
+        if (try self.memberUpdateHead()) |head| return self.updateMember(head, active);
         const tok = try self.advance();
         return switch (tok.kind) {
             .null => self.valuePostfix(.null, active),
@@ -4370,6 +4371,81 @@ const Parser = struct {
         // Other references need a general Reference Record. Do not evaluate a
         // member read and then claim deletion succeeded by deleting a value.
         return error.UnsupportedSyntax;
+    }
+
+    const MemberUpdateHead = struct {
+        op: Kind,
+        prefix_form: bool,
+        groups: usize,
+        members: usize,
+        base_this: bool,
+    };
+
+    fn memberUpdateHead(self: *const Parser) Error!?MemberUpdateHead {
+        var look = self.tokens;
+        var token = self.tok;
+        const prefix_form = token.kind == .inc or token.kind == .dec;
+        const prefix_op = token.kind;
+        if (prefix_form) token = try look.next();
+        var groups: usize = 0;
+        while (token.kind == .lparen) : (groups += 1) {
+            if (groups >= max_depth) return error.DepthLimit;
+            token = try look.next();
+        }
+        if (token.kind != .name and token.kind != .this) return null;
+        const base_this = token.kind == .this;
+        token = try look.next();
+        const members = try scanMembers(&look, &token);
+        if (members == 0) return null;
+        for (0..groups) |_| {
+            if (token.kind != .rparen) return null;
+            token = try look.next();
+        }
+        if (!prefix_form and ((token.kind != .inc and token.kind != .dec) or token.newline_before)) return null;
+        if (prefix_form and (token.kind == .dot or token.kind == .optional_dot or token.kind == .lbracket or token.kind == .lparen or
+            ((token.kind == .inc or token.kind == .dec) and !token.newline_before)))
+            return null;
+        return .{ .op = if (prefix_form) prefix_op else token.kind, .prefix_form = prefix_form, .groups = groups, .members = members, .base_this = base_this };
+    }
+
+    fn updateMember(self: *Parser, head: MemberUpdateHead, active: bool) Error!Value {
+        if (head.groups + self.depth > max_depth) return error.DepthLimit;
+        self.depth += head.groups;
+        defer self.depth -= head.groups;
+        if (head.prefix_form) _ = try self.need(head.op);
+        for (0..head.groups) |_| _ = try self.need(.lparen);
+        const name = (try self.need(if (head.base_this) .this else .name)).bytes;
+        if (!head.base_this) self.noteArgumentsReference(name);
+        const base: Value = if (!active) .undefined else if (head.base_this)
+            (try self.materializeThis()) orelse return error.UnsupportedSyntax
+        else if (self.implicitArgumentsName(name))
+            try self.implicitArgumentValue()
+        else if (self.findBinding(name)) |i|
+            try self.bindingValue(i)
+        else if (self.declarations.findFunction(name)) |fun|
+            .{ .callable = try self.closure(fun, true) }
+        else
+            (try self.intrinsicPrototypeReference(name, head.members)) orelse return self.raiseNative(.ReferenceError);
+        const member_ref = try self.memberAssignmentReference(base, head.members, active, .property_update);
+        for (0..head.groups) |_| _ = try self.need(.rparen);
+        if (!head.prefix_form) _ = try self.need(head.op);
+        if (!active) return .undefined;
+        const ref = member_ref orelse return error.InvalidSyntax;
+        const old = try self.propertyGet(try ref.resolve(self));
+        const numeric = if (old == .object) try self.hostedOrdinaryPrimitive(old, .number) else old;
+        if (numeric == .callable) return error.UnsupportedSyntax;
+        var before: Value = numeric;
+        const after: Value = if (numeric == .bigint) blk: {
+            const store = &self.state.bigints;
+            break :blk .{ .bigint = try bigint_core.apply(store, if (head.op == .inc) .add else .sub, try store.get(numeric.bigint), bigint_core.one, &self.budget) };
+        } else blk: {
+            before = .{ .number = try toNumber(numeric) };
+            break :blk .{ .number = if (head.op == .inc) before.number + 1 else before.number - 1 };
+        };
+        // Chromium re-coerces a computed object key at Put after numeric
+        // conversion. Do not re-evaluate the base or key expression.
+        try self.propertySet(try ref.resolve(self), after);
+        return if (head.prefix_form) after else before;
     }
 
     fn update(self: *Parser, name: []const u8, op: Kind, prefix_form: bool, active: bool) Error!Value {
@@ -9841,9 +9917,12 @@ const Parser = struct {
         }
     }
 
+    const MemberReferenceTiming = enum { eager, class_assignment, property_update };
+
     const AssignmentReference = union(enum) {
         property: Property,
         class_computed: struct { receiver: CallableRef, name_value: Value },
+        update_computed: struct { receiver: Value, name_value: Value },
 
         fn resolve(self: AssignmentReference, parser: *Parser) Error!Property {
             return switch (self) {
@@ -9852,6 +9931,7 @@ const Parser = struct {
                 // evaluation of the LHS. An observable object key is
                 // re-coerced on Put after an earlier Get (binary/logical).
                 .class_computed => |raw| parser.classPropertyReference(raw.receiver, try parser.propertyKey(raw.name_value)),
+                .update_computed => |raw| parser.ownedPropertyReference(raw.receiver, try parser.propertyKey(raw.name_value)),
             };
         }
     };
@@ -9898,44 +9978,61 @@ const Parser = struct {
     }
 
     fn memberReference(self: *Parser, base: Value, count: usize, active: bool) Error!?Property {
-        const ref = (try self.memberAssignmentReference(base, count, active, false)) orelse return null;
+        const ref = (try self.memberAssignmentReference(base, count, active, .eager)) orelse return null;
         return try ref.resolve(self);
     }
 
-    fn memberAssignmentReference(self: *Parser, base: Value, count: usize, active: bool, defer_class_key: bool) Error!?AssignmentReference {
+    fn ownedPropertyReference(self: *Parser, receiver: Value, key: heap.Key) Error!Property {
+        if (receiver == .callable and isClassCallable(receiver.callable))
+            return self.classPropertyReference(receiver.callable, key);
+        const owner = if (receiver == .object) receiver.object else if (receiver == .callable)
+            (try self.reflectFunctionProperties(receiver.callable)) orelse return error.UnsupportedSyntax
+        else if (receiver == .symbol)
+            try self.symbolPrototype()
+        else if (receiver == .number or receiver == .boolean)
+            (try self.wrapperPrototype(receiver)).?
+        else
+            return error.UnsupportedSyntax;
+        const managed = receiver == .callable and (fullyBackedOrdinaryCallable(receiver.callable) or
+            receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null);
+        const property: Property = .{
+            .object = owner,
+            .key = key,
+            .primitive_receiver = if (receiver == .symbol or receiver == .number or receiver == .boolean) receiver else null,
+            .callable_receiver = if (managed) receiver.callable else null,
+        };
+        if (receiver == .callable and !managed) {
+            if (try self.locateProperty(property, false)) |found| if (found.accessor) return error.UnsupportedSyntax;
+        }
+        return property;
+    }
+
+    fn memberAssignmentReference(self: *Parser, base: Value, count: usize, active: bool, timing: MemberReferenceTiming) Error!?AssignmentReference {
         var receiver = base;
         for (0..count) |i| {
             try self.charge(active);
             const final = i + 1 == count;
-            if (active and final and defer_class_key and receiver == .callable and isClassCallable(receiver.callable) and self.tok.kind == .lbracket)
+            if (active and final and timing == .class_assignment and receiver == .callable and isClassCallable(receiver.callable) and self.tok.kind == .lbracket)
                 return try self.computedClassAssignmentReference(receiver.callable);
+            if (active and timing == .property_update) {
+                if (receiver == .undefined or receiver == .null) {
+                    if (try self.eat(.lbracket)) {
+                        _ = try self.sequenceExpression(true);
+                        _ = try self.need(.rbracket);
+                    }
+                    // The computed expression runs, but ToObject fails before
+                    // converting its result to a property key.
+                    return self.raiseNativeException(.TypeError);
+                }
+                if (final and try self.eat(.lbracket)) {
+                    const key_value = try self.sequenceExpression(true);
+                    _ = try self.need(.rbracket);
+                    return .{ .update_computed = .{ .receiver = receiver, .name_value = key_value } };
+                }
+            }
             const key = try self.nextPropertyKey(active);
             if (!active) continue;
-            if (receiver == .callable and isClassCallable(receiver.callable)) {
-                const property = try self.classPropertyReference(receiver.callable, key);
-                if (final) return .{ .property = property };
-                receiver = try self.propertyGet(property);
-                continue;
-            }
-            const owner = if (receiver == .object) receiver.object else if (receiver == .callable)
-                (try self.reflectFunctionProperties(receiver.callable)) orelse return error.UnsupportedSyntax
-            else if (receiver == .symbol)
-                try self.symbolPrototype()
-            else if (receiver == .number or receiver == .boolean)
-                (try self.wrapperPrototype(receiver)).?
-            else
-                return error.UnsupportedSyntax;
-            const managed = receiver == .callable and (fullyBackedOrdinaryCallable(receiver.callable) or
-                receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null);
-            const property: Property = .{
-                .object = owner,
-                .key = key,
-                .primitive_receiver = if (receiver == .symbol or receiver == .number or receiver == .boolean) receiver else null,
-                .callable_receiver = if (managed) receiver.callable else null,
-            };
-            if (receiver == .callable and !managed) {
-                if (try self.locateProperty(property, false)) |found| if (found.accessor) return error.UnsupportedSyntax;
-            }
+            const property = try self.ownedPropertyReference(receiver, key);
             if (final) return .{ .property = property };
             receiver = try self.propertyGet(property);
         }

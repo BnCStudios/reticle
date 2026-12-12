@@ -1,6 +1,6 @@
 const std = @import("std");
 const index = @import("byte_index.zig");
-const token = @import("tokenizer.zig");
+const meta = @import("html_meta_prescan.zig");
 const multibyte = @import("japanese_bytes.zig");
 const iso2022jp = @import("iso2022jp.zig");
 const simplified_chinese = @import("gb18030.zig");
@@ -8,7 +8,8 @@ const Allocator = std.mem.Allocator;
 pub const Encoding = index.Encoding;
 pub const InvalidMode = enum { replace, fatal };
 pub const Provenance = enum { bom, transport, meta_prescan, xml_prescan, fallback };
-pub const max_prescan = 1024;
+pub const max_prescan = meta.unconditional_bytes;
+pub const MetaProfile = enum { bounded_portable, chromium_158_top_level };
 const replacement: u21 = 0xfffd;
 
 pub const DecodedDocument = struct {
@@ -20,6 +21,7 @@ pub const Options = struct {
     transport_label: ?[]const u8 = null,
     fallback: Encoding = .@"windows-1252",
     max_decoded_bytes: usize = 1024 * 1024,
+    meta_profile: MetaProfile = .bounded_portable,
 };
 
 pub fn resolveLabel(raw: []const u8) ?Encoding {
@@ -64,7 +66,7 @@ pub fn decode(a: Allocator, bytes: []const u8, encoding: Encoding, ignore_bom: b
 /// prescan of declarations, then caller's chosen fallback. This does not run
 /// parser-time reload, load resources, or inherit encoding from another frame.
 pub fn decodeDocument(a: Allocator, bytes: []const u8, options: Options) !DecodedDocument {
-    const choice = choose(bytes, options);
+    const choice = try documentChoice(bytes, options);
     const text = try decodePayload(a, bytes[choice.skip..], choice.encoding, .replace, options.max_decoded_bytes);
     return .{ .utf8 = text, .encoding = choice.encoding, .provenance = choice.provenance };
 }
@@ -72,6 +74,11 @@ pub fn decodeDocument(a: Allocator, bytes: []const u8, options: Options) !Decode
 const Choice = struct { encoding: Encoding, provenance: Provenance, skip: usize = 0 };
 
 fn choose(bytes: []const u8, options: Options) Choice {
+    std.debug.assert(options.meta_profile == .bounded_portable);
+    return documentChoice(bytes, options) catch unreachable;
+}
+
+fn documentChoice(bytes: []const u8, options: Options) !Choice {
     const unicode = [_]Encoding{ .@"utf-8", .@"utf-16le", .@"utf-16be" };
     for (unicode) |encoding| {
         const count = matchingBom(bytes, encoding);
@@ -84,7 +91,11 @@ fn choose(bytes: []const u8, options: Options) Choice {
     }
     const prefix = bytes[0..@min(bytes.len, max_prescan)];
     if (utf16XmlSignature(prefix)) |encoding| return .{ .encoding = encoding, .provenance = .xml_prescan };
-    if (metaPrescan(prefix)) |encoding| return .{ .encoding = encoding, .provenance = .meta_prescan };
+    const hint: ?Encoding = switch (options.meta_profile) {
+        .bounded_portable => meta.portable(prefix, resolveLabel),
+        .chromium_158_top_level => try meta.chromiumTopLevel(bytes, resolveLabel),
+    };
+    if (hint) |encoding| return .{ .encoding = encoding, .provenance = .meta_prescan };
     if (xmlLabel(prefix)) |encoding| return .{ .encoding = encoding, .provenance = .xml_prescan };
     return .{ .encoding = options.fallback, .provenance = .fallback };
 }
@@ -270,94 +281,6 @@ const Decoded = struct {
     }
 };
 
-fn metaPrescan(bytes: []const u8) ?Encoding {
-    // A bounded, speculative HTML scan. Do not mistake text resembling
-    // markup in a text element for an encoding declaration. This doesn't
-    // model tree-time encoding restart, namespace scope or fetches.
-    // Preserve the existing policy for raw declaration attribute values.
-    var scan: token.Tokenizer = .{ .source = bytes };
-    while (scan.next()) |item| {
-        if (item.kind != .start_tag) continue;
-        const name = item.value;
-        if (token.htmlTextMode(name, false)) |mode| scan.enterText(mode, name);
-        if (token.eq(name, "meta")) {
-            if (metaLabel(item.attributes)) |encoding| return switch (encoding) {
-                .@"utf-16le", .@"utf-16be" => .@"utf-8",
-                .@"x-user-defined" => .@"windows-1252",
-                else => encoding,
-            };
-        }
-    }
-    return null;
-}
-
-const RawAttr = struct { name: []const u8, value: []const u8 };
-fn rawAttr(raw: []const u8, i: *usize) ?RawAttr {
-    while (i.* < raw.len and (token.whitespace(raw[i.*]) or raw[i.*] == '/')) i.* += 1;
-    if (i.* == raw.len) return null;
-    const start = i.*;
-    i.* += 1;
-    while (i.* < raw.len and !token.whitespace(raw[i.*]) and raw[i.*] != '/' and raw[i.*] != '=') i.* += 1;
-    const attr = raw[start..i.*];
-    while (i.* < raw.len and token.whitespace(raw[i.*])) i.* += 1;
-    if (i.* == raw.len or raw[i.*] != '=') return .{ .name = attr, .value = "" };
-    i.* += 1;
-    while (i.* < raw.len and token.whitespace(raw[i.*])) i.* += 1;
-    if (i.* == raw.len) return .{ .name = attr, .value = "" };
-    const quo = raw[i.*];
-    if (quo == '\'' or quo == '"') {
-        i.* += 1;
-        const begin = i.*;
-        while (i.* < raw.len and raw[i.*] != quo) i.* += 1;
-        const val = raw[begin..i.*];
-        if (i.* < raw.len) i.* += 1;
-        return .{ .name = attr, .value = val };
-    }
-    const begin = i.*;
-    while (i.* < raw.len and !token.whitespace(raw[i.*])) i.* += 1;
-    return .{ .name = attr, .value = raw[begin..i.*] };
-}
-fn metaLabel(raw: []const u8) ?Encoding {
-    var source: ?[]const u8 = null;
-    var content: ?[]const u8 = null;
-    var pragma: ?bool = null;
-    var i: usize = 0;
-    while (rawAttr(raw, &i)) |v| {
-        if (source == null and token.eq(v.name, "charset")) source = v.value;
-        if (content == null and token.eq(v.name, "content")) content = v.value;
-        if (pragma == null and token.eq(v.name, "http-equiv")) pragma = token.eq(v.value, "content-type");
-    }
-    const enc = if (source) |label|
-        resolveLabel(label)
-    else if ((pragma orelse false) and content != null)
-        if (contentLabel(content.?)) |label| resolveLabel(label) else null
-    else
-        null;
-    return if (enc != null and enc.? != .replacement) enc else null;
-}
-
-fn contentLabel(s: []const u8) ?[]const u8 {
-    var i: usize = 0;
-    while (s.len - i >= "charset".len) : (i += 1) {
-        if (!token.eq(s[i..][0.."charset".len], "charset")) continue;
-        var end = i + "charset".len;
-        while (end < s.len and token.whitespace(s[end])) end += 1;
-        if (end == s.len or s[end] != '=') continue;
-        end += 1;
-        while (end < s.len and token.whitespace(s[end])) end += 1;
-        if (end == s.len) return null;
-        if (s[end] == '"' or s[end] == '\'') {
-            const q = s[end];
-            end += 1;
-            const terminator = std.mem.indexOfScalarPos(u8, s, end, q) orelse return null;
-            return s[end..terminator];
-        }
-        const start = end;
-        while (end < s.len and !token.whitespace(s[end]) and s[end] != ';') end += 1;
-        return s[start..end];
-    }
-    return null;
-}
 
 test "UTF-8 reconsumes malformed continuation and UTF-16 preserves following unit" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -486,4 +409,44 @@ test "bounded meta prescan does not mistake raw or RCDATA text for declarations"
     const never = choose("<plaintext>" ++ sample, .{});
     try std.testing.expectEqual(Encoding.@"windows-1252", never.encoding);
     try std.testing.expectEqual(Provenance.fallback, never.provenance);
+}
+
+test "top-level profile preserves complete metatags at the browser head cutoff only" {
+    const late = @as([990]u8, @splat(' '));
+    const inside = "<!doctype html><head>" ++ late ++ "                  <meta charset=windows-1251>";
+    const closed = "<!doctype html><head></head>";
+    const meta_open = "<meta charset=windows-1251>";
+    const at_1023 = closed ++ @as([1023 - closed.len]u8, @splat(' ')) ++ meta_open;
+    const at_1024 = closed ++ @as([1024 - closed.len]u8, @splat(' ')) ++ meta_open;
+    const current: Options = .{ .meta_profile = .chromium_158_top_level };
+    for ([_][]const u8{ inside, at_1023 }) |source| {
+        try std.testing.expectEqual(Encoding.@"windows-1251", (try documentChoice(source, current)).encoding);
+        try std.testing.expectEqual(Encoding.@"windows-1252", choose(source, .{}).encoding);
+    }
+    try std.testing.expectEqual(Encoding.@"windows-1252", (try documentChoice(at_1024, current)).encoding);
+    const after_bogus = "<head><bogus>";
+    const outside = after_bogus ++ @as([1024 - after_bogus.len]u8, @splat(' ')) ++ meta_open;
+    try std.testing.expectEqual(Encoding.@"windows-1252", (try documentChoice(outside, current)).encoding);
+}
+
+test "top-level reference labels respect tokenizer context, input authority and output bounds" {
+    const current: Options = .{ .meta_profile = .chromium_158_top_level };
+    try std.testing.expectEqual(Encoding.@"windows-1251", (try documentChoice("<meta charset='&#119;indows-1251'>", current)).encoding);
+    try std.testing.expectEqual(Encoding.@"windows-1251", (try documentChoice("<meta http-equiv='content&#45;type' content='text/html; charset&#61;windows-1251'>", current)).encoding);
+    for ([_][]const u8{
+        "<meta charset='&unknown;indows-1251'>",
+        "<!-- <meta charset=windows-1251> -->",
+        "<title><meta charset=windows-1251></title>",
+        "<script><meta charset=windows-1251></script>",
+        "<style><meta charset=windows-1251></style>",
+        "<a title='<meta charset=windows-1251>'>",
+        "<meta http-equiv=inert content='charset=windows-1251'>",
+    }) |source| try std.testing.expectEqual(Encoding.@"windows-1252", (try documentChoice(source, current)).encoding);
+    var transport = current;
+    transport.transport_label = "windows-1252";
+    try std.testing.expectEqual(Provenance.transport, (try documentChoice("<meta charset=windows-1251>", transport)).provenance);
+    try std.testing.expectEqual(Provenance.bom, (try documentChoice("\xef\xbb\xbf<meta charset=windows-1251>", transport)).provenance);
+    var small = current;
+    small.max_decoded_bytes = 1;
+    try std.testing.expectError(error.DecodedInputTooLarge, decodeDocument(std.testing.allocator, "abc", small));
 }

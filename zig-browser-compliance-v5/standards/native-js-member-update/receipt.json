@@ -1,0 +1,79 @@
+{
+  "published_source_base": "8ea8914b1664d1e021ac6c6b69ffaeff17c8e2d9",
+  "predecessor_relative_path": "../native-js-class-static-reference/receipt.json",
+  "predecessor_sha256": "9332b80f7507bf303646007c109550441e3ddb486949c0d51288d69d47c85028",
+  "base_vm_sha256": "2dae549fb3655f18ce6ea3dbe7e4ce21cfe961205be1feaf1b11d424bbc118c3",
+  "candidate_vm_sha256": "fc74534d2efaa128832380cfb3a3e2558145b3b9fe03e9bbeeaa36f545b7cfb4",
+  "baseline_harness_sha256": "a7fe92ad5877d317900d3224ca375cca9d705bdd639f0f5bec7353918ef57629",
+  "candidate_harness_sha256": "62bb51046be7abaa6f1de2bc0b3a938f6633d83770f7dad4abde6b8f8c62c147",
+  "published_predecessor_harness_sha256": "d45a577cd1d6532c7e4f5cb58f27b0332e5cdd658ce4b73d28f108293c27d499",
+  "baseline_bridge_modes": 782,
+  "baseline_bridge_superseded": 174,
+  "test262_source_commit": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "chromium_revision": "@03768130ff041b65ae5b9ec12e4f1902756ffb44",
+  "toolchain": {
+    "zig_version": "0.17.1",
+    "zig_sha256": "58959f01285c05a74276f09327b551d42ed6006bf325a78dc661a024e314987b",
+    "flags": [
+      "-O",
+      "ReleaseSafe",
+      "-fno-llvm",
+      "-fno-lld",
+      "-fstrip"
+    ],
+    "target": "Linux x86-64 native ELF64 little-endian"
+  },
+  "pinned_inventory": {
+    "js_Test262": [
+      12172,
+      53832
+    ]
+  },
+  "original_subset": {
+    "originals": 104,
+    "positive_originals": 70,
+    "parse_negative_originals": 34,
+    "modes": 170
+  },
+  "retained_originals": 12156,
+  "retained_modes": 24063,
+  "retained_diagnostic_changes": 0,
+  "implemented_behavior": {
+    "originals": 16,
+    "modes": 32
+  },
+  "already_passing_independently_validated": {
+    "originals": 0,
+    "modes": 0
+  },
+  "uncredited_controls": {
+    "exact_unchanged_syntax_negative": 30,
+    "held_new_target": 4,
+    "computed_key_spec_vs_chromium": 4
+  },
+  "authored_controls": {
+    "cases": 10,
+    "assertions": 41
+  },
+  "scope": "Named and this member prefix/postfix semantics with ordinary and computed property receptors; no site count, new call-result grammar, arbitrary super/private/optional update, or negative credits.",
+  "artifact_sha256": {
+    "MEMBER_UPDATE.md": "6c63c0f33e65d8db6217bebb7e383f5c3d1f07d3f906431da075e40208cb318d",
+    "authored.json": "23ec5773da79aa27adf2398bfae78b4445f6b2ca850977be57c29caf903e2b7f",
+    "authored.py": "099ca08945ab55e8fee39b36dc2208f4189454e96b8efa653bc242710b3ba679",
+    "baseline-modules.sha256": "6992b4736a7f80cd5ee22ffe71605c06f13787182305c59b1d9f9ace9d291d8e",
+    "candidate-modules.sha256": "3b2f81914ecb1ff3d918c38de1a02edae56a9577d95b7b72ccb726b6aad20114",
+    "chromium-classic-modes.json": "801626a0cfbab5ad2e599221995b3174141fd9832d6e46459fe541a0dcd9e753",
+    "computed-key-spec-conflict.json": "b1bde4ceff76ddda649299ee4319c07947948999959429d81805f643a77ddc23",
+    "exact-original-modes.json.gz": "0bb462cfc67173a0d9764f9751912e18e35520e8f111d949ef573c50fd6b5ef5",
+    "full-family.txt": "907574aa38bb44f33e260c3d36b88ac555cb2e94a5115cb102151cba494a70de",
+    "member-update-new-behavior.txt": "9b57159a3132247fa5b93aa8b7cd2e630224c8e48ca84748f1a96d6be68e7b0c",
+    "modes.py": "70476435fac4ada561e4ea82c490870fb26b64dec3ead7f7c201452968857e0d",
+    "negative-controls-uncredited.txt": "b691856fa184a0a990a69092ed438707fa4a2e9dd2a26afda1483da0fc74ec83",
+    "positive-uncredited.txt": "57a2e4d87c252a9d78846d90ea5ed2b24c5c6a766518b57cfe334e630baa2dc9",
+    "rebuilt-baseline-modes.json.gz": "4724de3f90c058dbdad5f67fd187cd3c8e4a1533e672912d8f3243330bcf326a",
+    "retention.json": "9d377c7a1787ce2c86e549c7ddf13ad86b93a9c63d67573eb952d08b785117e5",
+    "static-to-member-update.patch.gz": "9ecb285abbf30e7af6f9462a8b790338c3522a863862cfbfa47101bbee4b8362",
+    "verify_receipt.py": "d4740e15a5e37dbe2c1e1155ed54b50ec65bc8d82b4ae561624199294a4375c9"
+  }
+}

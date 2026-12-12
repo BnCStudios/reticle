@@ -1,0 +1,47 @@
+{
+  "parent_commit": "8ea8914b1664d1e021ac6c6b69ffaeff17c8e2d9",
+  "parent_tree": "4a1749ac1ffa2e5795e6995b32fc778e34b00fa2",
+  "candidate_native_sha256": "0a59fead78589c7a6a4623c50ae281b76ca6ad8fdc38240c0d8cf2e5f5c91216",
+  "pinned_css_inventory": [
+    3048,
+    40514
+  ],
+  "pinned_javascript_inventory": [
+    12172,
+    53832
+  ],
+  "pinned_html_tree_inventory": [
+    1956,
+    1973
+  ],
+  "css_originals": [
+    "/css/css-gaps/flex/flex-gap-decorations-045.html",
+    "/css/css-gaps/flex/flex-gap-decorations-059.html",
+    "/css/css-gaps/flex/flex-gap-decorations-061.html"
+  ],
+  "http_charset_reftest_pixels_credited": 0,
+  "http_charset_decoder_gains": [
+    "after-1kb.html",
+    "after-head-in-1kb-crlf.html",
+    "after-head-in-1kb.html",
+    "ncr.html"
+  ],
+  "historical_regressions_byte_identical": 2067,
+  "original_site_count": [
+    2,
+    10
+  ],
+  "ordinary_offline_defaults": 1,
+  "ordinary_ten_normalized_unchanged": true,
+  "tailwind_refusal": "UnsupportedFlexContainer",
+  "bootstrap_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+  "react_1024_svg_sha256": "91eb70513144d0b0cc57befd195f916a4002e223991d8ece954554598ae79ecd",
+  "react_1024_pinned_outcomes": 41,
+  "react_1024_rgb_pixels": 819200,
+  "react_1024_exact_pixels": 694466,
+  "react_1024_at_most_one_per_channel": 803580,
+  "react_1280_raw_sha256": "ae08bbe0279548cc9ce6b652e92bbbabcf4aeb2c14ba9ed31a8008773d5c84ba",
+  "history_limit_canceled_click_requests": 0,
+  "classic_linked_journey_states": 10,
+  "classic_linked_loopback_requests": 28
+}

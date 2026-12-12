@@ -1,0 +1,239 @@
+{
+  "native_sha256": "0a59fead78589c7a6a4623c50ae281b76ca6ad8fdc38240c0d8cf2e5f5c91216",
+  "native_json_sha256": "ae08bbe0279548cc9ce6b652e92bbbabcf4aeb2c14ba9ed31a8008773d5c84ba",
+  "svg_sha256": "e7840346d8e055199485ebf7a8caa075148350e00d3846038061801dbc513e06",
+  "requests": [
+    [
+      "/",
+      200
+    ],
+    [
+      "/_next/static/css/60bf68a92a5cf55a.css",
+      200
+    ],
+    [
+      "/.zig-offline-react-v1/sha256-80f275678dcda105556f8123c309d95f729aee5c03771fa5d7d7f84564ad50b7",
+      404
+    ],
+    [
+      "/images/home/conf2021/cover.svg",
+      404
+    ],
+    [
+      "/images/home/conf2021/andrew.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/lauren.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/juan.jpg",
+      404
+    ],
+    [
+      "/.zig-offline-react-v1/sha256-39e5f235ee30fc11fdf068d3b4c9dc7efc23d75189894003d191d443c823c8d5",
+      404
+    ],
+    [
+      "/images/uwu.png",
+      404
+    ],
+    [
+      "/images/home/conf2021/rick.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/shruti.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/shaundai.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/aakansha.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/brian.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/xuan.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/rachel.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/debbie.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/sarah.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/linton.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/delba.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/robert.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/eric.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/steven.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/roman.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/daishi.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/diego.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/tafu.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/lyle.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2021/helen.jpg",
+      404
+    ],
+    [
+      "/images/home/conf2019/cover.svg",
+      404
+    ],
+    [
+      "/images/home/community/react_conf_fun.webp",
+      404
+    ],
+    [
+      "/images/home/community/react_india_sunil.webp",
+      404
+    ],
+    [
+      "/images/home/community/react_conf_hallway.webp",
+      404
+    ],
+    [
+      "/images/home/community/react_india_hallway.webp",
+      404
+    ],
+    [
+      "/images/home/community/react_conf_elizabet.webp",
+      404
+    ],
+    [
+      "/images/home/community/react_india_selfie.webp",
+      404
+    ],
+    [
+      "/images/home/community/react_conf_nat.webp",
+      404
+    ],
+    [
+      "/images/home/community/react_india_team.webp",
+      404
+    ],
+    [
+      "/images/brand/react-foundation-light.svg",
+      404
+    ],
+    [
+      "/images/brand/react-foundation-dark.svg",
+      404
+    ],
+    [
+      "/images/meta-gradient.png",
+      404
+    ]
+  ],
+  "body_height": 9293,
+  "initial_viewport": [
+    1280,
+    800
+  ],
+  "atomic_refusals": {
+    "scroll": {
+      "exit": 2,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "width": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "dark": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "unproved_wide_with_narrow_lease": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "unproved_1023": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "wrong_phase_scroll": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "wrong_phase_dark": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "wrong_phase_scripts": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "missing_roster": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 0
+    },
+    "wrong_outcome": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 41
+    },
+    "changed_original_bytes": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_count": 2,
+      "stderr": "Archive stock fallback catalog: 0 of 38 exact unavailable descriptors\nCSS admission did not certify the frame: UnprovedArchiveFontFallback\nzig-styled-browser: UnprovedArchiveFontFallback\n"
+    }
+  },
+  "stack_bytes": [
+    8388608,
+    8388608
+  ],
+  "exact_1280_return_after_narrow_attempt": true
+}

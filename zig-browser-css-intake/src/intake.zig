@@ -206,6 +206,7 @@ pub const InitialSelectionProof = programmatic_document.InitialSelection;
 pub const InitialFileControlProof = programmatic_document.InitialFileControls;
 pub const NativeInputParts = cascade.NativeInputParts;
 pub const Preferences = struct {
+    react_archive_desktop_1024: bool = false,
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
     scroll_behavior: ScrollBehaviorAdmission = .reject,
@@ -367,15 +368,28 @@ pub const OwnedLineScrollClip = struct {
     viewport: step_code.Rect,
 };
 
-/// Late prepared-source witness. Only a genuine native Plan-backed
-/// source anchor may receive it; no surrogate/appended paint box can.
+/// Late prepared-source witness. A native same-source anchor retains
+/// its cleared clip, stacking owner, and already admitted viewport.
 pub const SameOwnerRoundedInset = struct {
+    pub const Aperture = enum(u1) {
+        desktop_1280,
+        archive_desktop_1024,
+
+        pub fn matches(self: Aperture, width: u32, height: u32) bool {
+            return height == 800 and width == switch (self) {
+                .desktop_1280 => @as(u32, 1280),
+                .archive_desktop_1024 => @as(u32, 1024),
+            };
+        }
+    };
+
     source: u32,
     parent_source: u32,
     owner_slot: usize,
     parent_slot: usize,
     rank: i64,
     effect: enum { primary_fill, secondary_inset },
+    aperture: Aperture,
 };
 
 pub const ExteriorPairFootprint = @import("exterior_pair_footprint.zig");
@@ -2703,7 +2717,7 @@ fn bindRootFractionalOpaque(doc: dom.Document, body: ?usize, owner: positioned.R
         place.root_static_inline != null or place.inline_static_block_start or place.owned_auto_port != null or
         place.position != .absolute or place.level != null or !isAutoPositionInset(place.right) or !isAutoPositionInset(place.bottom) or
         !zeroRowMargins(plan.style) or !layoutAutoMarginsEmpty(block.*) or block.text.len != 0 or block.rtl_containing or
-        block.kind != .text or block.relative_width != null or block.relative_height != null or block.fractional_width != null or
+        block.kind != .text or block.relative_width != null or block.relative_height != null or
         block.aspect_ratio != null or block.min_width != null or block.max_width != null or block.min_height != null or
         block.max_height != null or block.stretch.any() or block.flex_overflow != .visible or
         plan.style.display != null and plan.style.display != .block or hasPhysicalBorder(plan.style) or
@@ -2718,7 +2732,12 @@ fn bindRootFractionalOpaque(doc: dom.Document, body: ?usize, owner: positioned.R
         if (!isDescendant(doc, next, plan.id - 1)) break;
         if (child.kind != .text or dom.trim(child.value).len != 0) return null;
     }
-    return positioned.RootFractionalOpaque.bind(plan.id, owner, place.left, place.top, block.content_width orelse return null, block.content_height orelse return null);
+    const height = block.content_height orelse return null;
+    if (block.fractional_width) |width| {
+        if (block.content_width != null or block.intrinsic_width != null or block.percent_padding.any()) return null;
+        return positioned.RootFractionalOpaque.bindFractionalWidth(plan.id, owner, place.left, place.top, width, height);
+    }
+    return positioned.RootFractionalOpaque.bind(plan.id, owner, place.left, place.top, block.content_width orelse return null, height);
 }
 
 fn layoutAutoMarginsEmpty(block: layout.Block) bool {
@@ -4137,7 +4156,10 @@ const BodyFlow = struct {
                 }
                 const auto_x = isAutoPositionInset(placement.left) or isAutoPositionInset(placement.right);
                 const auto_y = isAutoPositionInset(placement.top) or isAutoPositionInset(placement.bottom);
-                const spec = try positioned.sizeAbsolute(block, opt.padding, containing, .{ .before = l, .after = r }, .{ .before = t, .after = b }, auto_x, auto_y, margin);
+                const spec = if (fractional_opaque != null and fractional_opaque.?.exact_fractional_width)
+                    try fractional_opaque.?.detachFractionalWidth(block, margin)
+                else
+                    try positioned.sizeAbsolute(block, opt.padding, containing, .{ .before = l, .after = r }, .{ .before = t, .after = b }, auto_x, auto_y, margin);
                 var local = opt;
                 local.width = containing.width;
                 local.containing_height = containing.height;
@@ -7701,6 +7723,7 @@ const ArchivedPreview = @import("archived_contained_preview.zig").Bound(struct {
     pub const resolveMargin = ArchivedPreviewRoot.resolveMargin;
     pub const rowPadding = ArchivedPreviewRoot.rowPadding;
     pub const rowStyleBase = ArchivedPreviewRoot.rowStyleBase;
+    pub const exactReactInitial = ArchivedPreviewRoot.exactReactInitial;
     pub const sizeContainer = ArchivedPreviewRoot.sizeContainer;
     pub const soleInlineGraphicChild = ArchivedPreviewRoot.soleInlineGraphicChild;
     pub const stages = ArchivedPreviewRoot.stages;
@@ -7723,12 +7746,18 @@ const ArchivedContainedSiblings = ArchivedPreview.OwnedContainedSiblings;
 
 fn exactReactInitial(prefs: Preferences, options: layout.Options) bool {
     const capture = prefs.offline_images orelse return false;
+    if (prefs.react_archive_desktop_1024 and (prefs.reference_runtime != .chromium_158_linux_headless_stock or
+        prefs.body_geometry != .standards_block_fixture or prefs.motion != .no_preference or
+        prefs.owned_link_revision != null or prefs.owned_root_scroll or prefs.owned_keyboard_focus != null or
+        prefs.owned_parent_href != null or prefs.plain_root_wheel or prefs.plain_root_programmatic or
+        prefs.programmatic_document != null or prefs.recovered_parser_live_dom or
+        prefs.authored_container_generation != null or prefs.linked_container_generation != null)) return false;
     return capture.verified and capture.envelope == .react_terminal_v1 and
         !prefs.navigation_links and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
-        prefs.scroll_behavior == .static_fixed_offset and
-        prefs.initial_pointer_outside and prefs.initial_focus == .fresh_scripts_off and
-        prefs.fragmentless_initial_snapshot and prefs.color == .light and
-        options.scroll_y == 0 and options.width == 1280 and options.height == 800;
+        prefs.scroll_behavior == .static_fixed_offset and prefs.initial_pointer_outside and
+        prefs.initial_focus == .fresh_scripts_off and prefs.fragmentless_initial_snapshot and prefs.color == .light and
+        options.scroll_y == 0 and options.height == 800 and
+        options.width == (if (prefs.react_archive_desktop_1024) @as(u32, 1024) else 1280);
 }
 
 const OwnedCommunity = struct {
@@ -8454,7 +8483,7 @@ const OwnedUpgradeSection = struct {
             (sizing.flex_basis orelse .auto) == .auto and (sizing.flex_grow orelse 0) == 0 and
             (sizing.position orelse .static) == .static and zeroRowMargins(sizing) and !hasPhysicalBorder(sizing);
     }
-    fn card(x: p.Scope, owner: u16, root: u16, enclosing: cascade.Computed, offer64: u32) !flow.News {
+    fn card(x: p.Scope, owner: u16, root: u16, enclosing: cascade.Computed, offer64: u32, responsive: bool, row64: u32) !flow.News {
         const physical = try x.subject(root, enclosing);
         const root_s = physical.style;
         if ((root_s.flex_grow orelse 0) != 1 or root_s.flex_basis == null or root_s.flex_basis.? != .percent or
@@ -8484,7 +8513,29 @@ const OwnedUpgradeSection = struct {
             offer64 <= (pd.left + pd.right) * 64)
             return hold;
         const available = offer64 - (pd.left + pd.right) * 64;
-        const title = try @import("bounded_long_prose.zig").place(community.Shaper{ .provider = x.provider, .computed = &heading }, try community.oneText(x.doc, head), available, try s.authoredStrut(heading));
+        const shaper = community.Shaper{ .provider = x.provider, .computed = &heading };
+        const text = try community.oneText(x.doc, head);
+        const bound = if (responsive) guarded: {
+            const h = heading.style;
+            const carrier = heading_carrier.style;
+            if ((h.white_space orelse .normal) != .normal or (h.overflow_wrap orelse .normal) != .normal and (h.overflow_wrap orelse .normal) != .break_word or
+                h.min_width != null or h.max_width != null or h.width != null or h.flex_basis == null or h.flex_basis.? != .percent or h.flex_basis.?.percent != 0 or
+                (h.flex_grow orelse 0) != 1 or (h.flex_shrink orelse 1) != 1 or !zeroIntrinsicPadding(h) or hasPhysicalBorder(h) or
+                (h.overflow_x orelse .visible) != .visible or (h.overflow_y orelse .visible) != .visible or
+                !cascade.MarginLength.isZero(h.margin_left) or !cascade.MarginLength.isZero(h.margin_right) or
+                (carrier.flex_direction orelse .row) != .row or (carrier.flex_wrap orelse .nowrap) != .nowrap or
+                !zeroIntrinsicPadding(carrier) or hasPhysicalBorder(carrier) or
+                (root_s.order orelse 0) != 0 or root_s.width != null or root_s.max_width != null) return hold;
+            const minimum = try @import("bounded_long_prose.zig").minContent(shaper, text);
+            if (root_s.min_width) |m| {
+                if (m != .percent or @as(u64, row64) * m.percent > @as(u64, offer64) * 100) return hold;
+            } else {
+                const metadata = try newsMetadataUpper(x, footer_parts[0], foot_material);
+                if (@max(metadata, minimum) + (pd.left + pd.right) * 64 > offer64) return hold;
+            }
+            break :guarded @max(available, minimum);
+        } else available;
+        const title = try @import("bounded_long_prose.zig").place(shaper, text, bound, try s.authoredStrut(heading));
         // The metadata's alternate sibling is real, but contains no
         // text after trimming. Preserve it as a non-contributing source.
         if (@as(usize, footer_parts[1]) + 1 < x.doc.nodes.len and isDescendant(x.doc, @as(usize, footer_parts[1]) + 1, footer_parts[1])) return hold;
@@ -8499,7 +8550,35 @@ const OwnedUpgradeSection = struct {
             .action_and_text_preserved = true,
         };
     }
-    noinline fn measure(x: p.Scope, q: Roster, root: cascade.Computed, width64: u32) !u32 {
+    noinline fn newsMetadataUpper(x: p.Scope, metadata_source: u16, metadata: cascade.Computed) !u32 {
+        const ms = metadata.style;
+        if (ms.display != .flex or (ms.flex_direction orelse .row) != .row or (ms.flex_wrap orelse .nowrap) != .nowrap or
+            !zeroIntrinsicPadding(ms) or hasPhysicalBorder(ms) or !zeroRowMargins(ms) or ms.width != null or ms.max_width != null or ms.min_width != null)
+            return hold;
+        var graphic: ?u16 = null;
+        var label: ?[]const u8 = null;
+        for (x.doc.nodes[@as(usize, metadata_source) + 1 ..], @as(usize, metadata_source) + 1..) |n, at| {
+            if (!isDescendant(x.doc, at, metadata_source)) break;
+            if (n.parent != metadata_source) continue;
+            if (n.kind == .element) {
+                if (graphic != null or label != null or !dom.eq(n.value, "svg")) return hold;
+                graphic = @intCast(at);
+            } else {
+                const text = dom.trim(n.value);
+                if (text.len == 0) continue;
+                if (graphic == null or label != null) return hold;
+                label = text;
+            }
+        }
+        const icon_css = try x.subject(graphic orelse return hold, metadata);
+        const w = icon_css.style.width orelse return hold;
+        if (w != .px or w.px == 0 or w.px > 128 or !zeroIntrinsicPadding(icon_css.style) or
+            hasPhysicalBorder(icon_css.style) or !zeroRowMargins(icon_css.style) or hasTranslation(icon_css.style)) return hold;
+        const run = try ArchivedContainedIntro.shape(x.provider, metadata, label orelse return hold);
+        return (w.px + ms.flexGridColumnGap()) * 64 + run.width;
+    }
+
+    noinline fn measure(x: p.Scope, q: Roster, root: cascade.Computed, width64: u32, responsive: bool) !u32 {
         const stack = try x.subject(q.stack, root);
         const wrap = try x.subject(q.wrap, stack);
         const row = try x.subject(q.row, wrap);
@@ -8543,9 +8622,13 @@ const OwnedUpgradeSection = struct {
             grid.style.flex_direction != .row or grid.style.flex_wrap != .wrap or
             !zeroIntrinsicPadding(grid.style) or hasPhysicalBorder(grid.style)) return hold;
         const gap = grid.style.flexGridColumnGap() * 64;
-        if (right_w <= gap or (right_w - gap) % 2 != 0) return hold;
+        if (right_w <= gap or (!responsive and (right_w - gap) % 2 != 0)) return hold;
+        const residual = right_w - gap;
         var measured: [4]flow.News = undefined;
-        for (cast_cards, &measured) |c, *out| out.* = try card(x, q.cols[1], c, grid, (right_w - gap) / 2);
+        for (cast_cards, &measured, 0..) |c, *out, ordinal| {
+            const offer = if (ordinal % 2 == 0) residual / 2 else residual - residual / 2;
+            out.* = try card(x, q.cols[1], c, grid, offer, responsive, right_w);
+        }
         const news_margin = try resolveMargin(news_title.style.margin_top, 0, null);
         const used_block = try flow.upgrade(try p.outer(root, stack, q.root, q.stack, width64), .{
             .source = q.row,
@@ -8643,7 +8726,7 @@ const OwnedTerminalSection = struct {
             },
             .upgrade => |u| b: {
                 try verifyNoUnownedResources(x.doc, x.indexes, u.root);
-                break :b OwnedUpgradeSection.measure(x, u, subroot, width64);
+                break :b OwnedUpgradeSection.measure(x, u, subroot, width64, prefs.react_archive_desktop_1024);
             },
             .community => |c| (try OwnedCommunity.measure(x.owned, x.scratch, x.doc, x.indexes, x.sheet, x.shell, c, subroot, width64, prefs)).section_block64,
         };
@@ -8834,7 +8917,7 @@ const InitialSectionsPosition = struct {
     fn bind(doc: dom.Document, plans: []const Plan, loc: []const positioned.Placement, f: *const RenderOwnerFrontier, prefs: Preferences, options: layout.Options) !InitialSectionsPosition {
         const capture = prefs.offline_images orelse return hold;
         if (plans.len != loc.len or f.initial_footer == null or f.owned_preview_count != f.owned_previews.len or
-            f.terminal_count != f.terminal.len or options.scroll_y != 0 or options.width != 1280 or options.height != 800 or
+            f.terminal_count != f.terminal.len or !exactReactInitial(prefs, options) or
             !prefs.initial_pointer_outside or prefs.initial_focus != .fresh_scripts_off or prefs.navigation_links or
             !prefs.fragmentless_initial_snapshot or !capture.verified or capture.envelope != .react_terminal_v1)
             return heldAt(1, f.owned_preview_count, f.terminal_count);
@@ -9298,7 +9381,7 @@ noinline fn collectExactArchivedIntro(ctx: *const RenderOwnerContext, frontier: 
         else => return err,
     };
     if (tail.source != local.source_children[2] or tail.block == 0) return error.UnsupportedContainedIntroRoster;
-    const editor = ArchivedContainedSiblings.editor(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, parent, local.source_children[1], states[parent].computed, prefs.text_metrics.?, local.offer, host.flex_row orelse return error.UnsupportedContainedDemoEditor) catch |err| switch (err) {
+    const editor = ArchivedContainedSiblings.editor(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, parent, local.source_children[1], states[parent].computed, prefs.text_metrics.?, local.offer, host.flex_row orelse return error.UnsupportedContainedDemoEditor, prefs.react_archive_desktop_1024) catch |err| switch (err) {
         error.UnsupportedContainedSiblingSource, error.UnsupportedContainedIntroSource => return error.UnsupportedContainedDemoEditor,
         else => return err,
     };
@@ -11029,9 +11112,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const is_flow_root = style.display == .flow_root or (hidden_bfc and !clipped_control_label and rounded_svg_child == null) or paint_containment;
                     if (frontier.terminal_count == frontier.terminal.len and frontier.initial_footer == null and
                         fixed_stock_interaction and trusted and standards_body and !prefs.navigation_links and
-                        options.scroll_y == 0 and options.width == 1280 and options.height == 800 and
-                        prefs.initial_pointer_outside and prefs.initial_focus == .fresh_scripts_off and
-                        prefs.fragmentless_initial_snapshot and !generated.active() and generated.first_letter == null and
+                        exactReactInitial(prefs, options) and !generated.active() and generated.first_letter == null and
                         doc.nodes[i].parent != null and dom.eq(doc.nodes[doc.nodes[i].parent.?].value, "main"))
                     {
                         if (OwnedInitialFooter.identify(doc, @intCast(i))) |r| {
@@ -11055,7 +11136,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             } else return error.UnprovedInitialFooter;
                             const x: OwnedPlatformSection.Scope = .{ .owned = proof_storage.allocator(), .scratch = allocator, .doc = doc, .indexes = indexes, .sheet = sheet, .shell = implied_shell, .provider = prefs.text_metrics orelse return error.UnprovedInitialFooter };
                             const w = options.width * 64;
-                            const used = OwnedInitialFooter.measure(x, @intCast(i), r, computed, w, images) catch |e| {
+                            const used = OwnedInitialFooter.measure(x, @intCast(i), r, computed, w, images, prefs.react_archive_desktop_1024) catch |e| {
                                 archive_trace("Footer exact ordinary source={d} refused={s}\n", .{ i, @errorName(e) });
                                 return e;
                             };
@@ -11081,7 +11162,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (contained_column) |contained| {
                         if (frontier.isolation_host_count == frontier.isolation_hosts.len or !is_flex or is_grid or position != .static)
                             return error.UnsupportedContainmentScope;
-                        if (frontier.owned_preview_count == 4 and options.width == 1280 and options.height == 800 and
+                        if (frontier.owned_preview_count == 4 and exactReactInitial(prefs, options) and
                             prefs.initial_pointer_outside and prefs.initial_focus == .fresh_scripts_off and
                             prefs.fragmentless_initial_snapshot and frontier.terminal_count < frontier.terminal.len)
                         {
@@ -12166,7 +12247,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!is_flex or is_grid or !flex_item or !dom.eq(tag, "div") or
                             !fixed_stock_interaction or !fixed_capture_attributes or !authenticated_archive or
                             !standards_body or receipt == null or prefs.navigation_links or options.scroll_y != 0 or
-                            options.width != 1280 or options.height != 800 or !trusted or container_stage != null or
+                            (options.width != 1280 and !exactReactInitial(prefs, options)) or options.height != 800 or !trusted or container_stage != null or
                             state.owner != null or state.within_flex_item or unproved_direction or
                             generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0)
                             break :cta;
@@ -12302,7 +12383,6 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // Recognize the real first nested intro before refusing its unsettled containing roster.
                         // There is deliberately no synthetic width, child suppression, or renderer output here.
                         if (exactReactInitial(prefs, options) and fixed_stock_interaction and trusted and fixed_capture_attributes and authenticated_archive and
-                            options.scroll_y == 0 and options.width == 1280 and options.height == 800 and
                             !prefs.navigation_links and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                             flex_item and !is_grid and !unproved_direction and
                             !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and dom.eq(tag, "div"))
@@ -15508,15 +15588,21 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 block.flex_precise_text = true;
         }
     }
-    const fractional_document = for (blocks[0..frontier.count]) |block| {
-        if (block.fractional_width != null) break true;
+    const fractional_document = for (blocks[0..frontier.count], placements[0..frontier.count]) |block, placement| {
+        // Pure absolute source-owned px sizing remains detached. It does
+        // not turn a normal, percentage, sticky, or flex width into an
+        // otherwise-admitted fractional document.
+        if (block.fractional_width != null and !(if (placement.root_fractional_opaque) |owned| owned.exact_fractional_width else false))
+            break true;
     } else false;
     if (fractional_document) {
         if (!standards_body or receipt == null or (!prefs.initial_pointer_outside and !any_sticky) or
             prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock)
             return error.UnsupportedFractionalWidthScope;
-        for (plans[0..frontier.count], blocks[0..frontier.count], 0..) |plan, block, i| {
-            if (hasTranslation(plan.style) or (any_positioned and block.fractional_width != null and sticky_flex_owners[i] == null and !block.fractional_track_leaf))
+        for (plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], 0..) |plan, block, placement, i| {
+            const owned_width = if (placement.root_fractional_opaque) |owned| owned.exact_fractional_width else false;
+            if (hasTranslation(plan.style) or (any_positioned and block.fractional_width != null and
+                !owned_width and sticky_flex_owners[i] == null and !block.fractional_track_leaf))
                 return error.UnsupportedFractionalWidthScope;
         }
     }
@@ -17057,7 +17143,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (seen != 1) return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
     }
     if (frontier.paired_anchor) |stage| {
-        fixed_owned_count += try stage.publish(next, doc, plans[0..frontier.count], options, fixed_stock_interaction, prefs.navigation_links, fixed_owned_paints[fixed_owned_count..]);
+        const aperture: SameOwnerRoundedInset.Aperture = if (prefs.react_archive_desktop_1024 and exactReactInitial(prefs, options)) .archive_desktop_1024 else .desktop_1280;
+        fixed_owned_count += try stage.publish(next, doc, plans[0..frontier.count], options, fixed_stock_interaction, prefs.navigation_links, aperture, fixed_owned_paints[fixed_owned_count..]);
     }
     // No later ad-hoc suffix may describe paint inside a separately
     // certified containment context without its own scoped material proof.
@@ -18911,9 +18998,9 @@ const PairedAnchorPaintStage = struct {
         return .{ .x = h.x_px64, .y = v.y_64, .w = h.width_px64, .h = v.height_64 };
     }
 
-    fn publish(self: *const PairedAnchorPaintStage, frame: *Frame, doc: dom.Document, plans: []const Plan, options: layout.Options, fixed: bool, links: bool, ledger: []FixedOwnedPaint) !usize {
+    fn publish(self: *const PairedAnchorPaintStage, frame: *Frame, doc: dom.Document, plans: []const Plan, options: layout.Options, fixed: bool, links: bool, aperture: SameOwnerRoundedInset.Aperture, ledger: []FixedOwnedPaint) !usize {
         const rejected = error.UnsupportedInsetShadowScope;
-        if (!fixed or links or options.scroll_y != 0 or options.width != 1280 or options.height != 800 or
+        if (!fixed or links or options.scroll_y != 0 or !aperture.matches(options.width, options.height) or
             self.parent >= self.marker or self.marker >= plans.len or ledger.len < 2 or frame.result.boxes_written + 2 > frame.boxes.len)
             return rejected;
         const marker = frame.boxes[self.marker];
@@ -19004,7 +19091,7 @@ const PairedAnchorPaintStage = struct {
                 .inset_shadow = self.insets[ordinal],
                 .radii = member.radii,
                 .used_padding = member.pads,
-                .same_owner_rounded_inset = .{ .source = leaf.owner.id, .parent_source = mp.id, .owner_slot = at, .parent_slot = self.marker, .rank = marker.paint_order, .effect = if (ordinal == 0) .primary_fill else .secondary_inset },
+                .same_owner_rounded_inset = .{ .source = leaf.owner.id, .parent_source = mp.id, .owner_slot = at, .parent_slot = self.marker, .rank = marker.paint_order, .effect = if (ordinal == 0) .primary_fill else .secondary_inset, .aperture = aperture },
             };
             try appendControlLabel(frame, at, leaf.owner.id, member, leaf.line.x, leaf.line.y, baseline);
             if (frame.lines[frame.boxes[at].geometry.first_line].font.?.advance_64 != leaf.line.w) return rejected;
@@ -19144,6 +19231,9 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
         if (entry.paired_cta) {
             const item = boxes[entry.icon];
             const token = item.same_owner_rounded_inset orelse return archiveIsolationTrace(fixed_owned, @src());
+            if (proof) |scope| {
+                if (!token.aperture.matches(scope.width, scope.height)) return archiveIsolationTrace(fixed_owned, @src());
+            } else if (token.aperture != .desktop_1280) return archiveIsolationTrace(fixed_owned, @src());
             if (entry.bounded_absolute or item.intrinsic_overlay or token.owner_slot != entry.icon or token.parent_slot != entry.owner or
                 token.source != item.source_node or token.parent_source != boxes[entry.owner].source_node or token.rank != item.paint_order or
                 item.geometry.line_count != 1 or item.opacity != 1 or
@@ -26656,4 +26746,15 @@ test "source attachment publishes the entire native packet or keeps prior prefix
     try std.testing.expect(!out.boxes[2].geometry.actionable);
     try std.testing.expectError(error.AttachmentOutsidePaintScope, out.appendPassiveAttachment(a, doc, 1, 2, 1, 40 * 64, 30 * 64, &batch, opt));
     try std.testing.expectEqual(@as(usize, 4), out.result.boxes_written);
+}
+
+test "paired native paint cannot reuse a different viewport witness" {
+    const stock: SameOwnerRoundedInset.Aperture = .desktop_1280;
+    const narrow: SameOwnerRoundedInset.Aperture = .archive_desktop_1024;
+    try std.testing.expect(stock.matches(1280, 800));
+    try std.testing.expect(!stock.matches(1024, 800));
+    try std.testing.expect(narrow.matches(1024, 800));
+    try std.testing.expect(!narrow.matches(1023, 800));
+    try std.testing.expect(!narrow.matches(1280, 800));
+    try std.testing.expect(!narrow.matches(1024, 799));
 }

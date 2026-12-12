@@ -4021,6 +4021,25 @@ fn gridCanOverflow(template: GridTemplate, children: []const Block) bool {
 /// existing native liberal placement branch, but prove each fixed
 /// passive border box really fits its own solved grid area before the
 /// rule painter can use that branch. No viewport/track clipping guess.
+/// The content box can be wider than the actual occupied tracks. A
+/// track-owned rule still ends at the last solved track, not at the
+/// containing content box edge. This lane proves start-aligned, monotone,
+/// nonempty tracks entirely inside the box. Overhanging tracks and
+/// an unrepresented leading origin keep their dedicated future proof.
+fn underfilledGridGapAxis(policy: GapRuleGeometry.Snap, tracks: []const GapRuleGeometry.Track, extent: u32, host_size: u32) LayoutError!u32 {
+    if (tracks.len == 0 or extent == host_size) return host_size;
+    if (policy != .chromium_dpr1_opaque_rect or extent > host_size or extent % subpixels_per_px != 0 or tracks[0].start_64 != 0)
+        return error.UnsupportedGapDecorationGeometry;
+    var prior_end: u32 = 0;
+    for (tracks) |track| {
+        if (track.size_64 == 0 or track.start_64 < prior_end or track.start_64 > extent or track.size_64 > extent - track.start_64)
+            return error.UnsupportedGapDecorationGeometry;
+        prior_end = track.start_64 + track.size_64;
+    }
+    if (prior_end != extent) return error.UnsupportedGapDecorationGeometry;
+    return extent;
+}
+
 fn gapRuleFixedChildFits(child: Block, area: grid.Rect) bool {
     if (!child.grid_overflow_leaf or child.replaced_line != null or child.replaced_block_height_64 != null or
         child.replaced_column_height_64 != null or child.owned_grid_nested_content != null or
@@ -4165,15 +4184,16 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
             return error.UnsupportedGapDecorationGeometry;
         const content_height = model.boxHeight64(extent.height) catch return error.UnsupportedGapDecorationGeometry;
         const inset_y = model.content_inset.vertical() * subpixels_per_px;
-        if (content_height < inset_y or (columns.len != 0 and extent.width != width_64) or
-            (rows.len != 0 and extent.height != content_height - inset_y)) return error.UnsupportedGapDecorationGeometry;
+        if (content_height < inset_y) return error.UnsupportedGapDecorationGeometry;
         var row_tracks_solved: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
         var col_tracks_solved: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
         for (col_tracks_solved[0..columns.len], column_geometry[0..columns.len]) |*target, slot|
             target.* = .{ .start_64 = slot.offset, .size_64 = slot.size };
         for (row_tracks_solved[0..rows.len], y_axis[0..rows.len]) |*target, slot|
             target.* = .{ .start_64 = slot.offset, .size_64 = slot.size };
-        try stage.install(row_tracks_solved[0..rows.len], col_tracks_solved[0..columns.len], .{ .inline_64 = width_64, .block_64 = content_height - inset_y }, gapRuleOffset(model));
+        const inline_size = try underfilledGridGapAxis(stage.snap, col_tracks_solved[0..columns.len], extent.width, width_64);
+        const block_size = try underfilledGridGapAxis(stage.snap, row_tracks_solved[0..rows.len], extent.height, content_height - inset_y);
+        try stage.install(row_tracks_solved[0..rows.len], col_tracks_solved[0..columns.len], .{ .inline_64 = inline_size, .block_64 = block_size }, gapRuleOffset(model));
     }
     if (extent.height > max_document_height * subpixels_per_px) return error.UnsupportedGridScope;
     if (!allow_overflow and (extent.width > model.content_width * subpixels_per_px or
@@ -9183,4 +9203,25 @@ test "decorated Grid recognizes a bounds proof rather than a permission to overf
     changed = example;
     changed.percent_padding.left = 10;
     try std.testing.expect(!gapRuleFixedChildFits(changed, area));
+}
+
+test "start-aligned settled Grid gaps use occupied tracks inside the available aperture" {
+    const u = subpixels_per_px;
+    const normal = [_]GapRuleGeometry.Track{
+        .{ .start_64 = 0, .size_64 = 100 * u },
+        .{ .start_64 = 110 * u, .size_64 = 100 * u },
+        .{ .start_64 = 220 * u, .size_64 = 100 * u },
+    };
+    const stock: GapRuleGeometry.Snap = .chromium_dpr1_opaque_rect;
+    try std.testing.expectEqual(320 * u, try underfilledGridGapAxis(stock, &normal, 320 * u, 1280 * u));
+    try std.testing.expectEqual(320 * u, try underfilledGridGapAxis(.integral_only, &normal, 320 * u, 320 * u));
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, underfilledGridGapAxis(.integral_only, &normal, 320 * u, 1280 * u));
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, underfilledGridGapAxis(stock, &normal, 320 * u, 120 * u));
+    var wrong = normal;
+    wrong[0].start_64 = u;
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, underfilledGridGapAxis(stock, &wrong, 320 * u, 1280 * u));
+    wrong = normal;
+    wrong[1].size_64 = 0;
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, underfilledGridGapAxis(stock, &wrong, 320 * u, 1280 * u));
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, underfilledGridGapAxis(stock, &normal, 324 * u, 1280 * u));
 }
