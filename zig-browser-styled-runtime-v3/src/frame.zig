@@ -11,6 +11,7 @@ const dotted_fit = @import("dotted_fit.zig");
 const std = @import("std");
 const cascade = @import("cascade");
 const recovered = @import("recovered_page.zig");
+const browser_tree = @import("browser_tree");
 const static_xhtml = @import("static_xhtml_page.zig");
 const intake = @import("intake");
 const layout = @import("layout");
@@ -23,6 +24,7 @@ const Instance = burin.instance.Instance;
 const Kind = burin.instance.Kind;
 
 pub const document_byte_limit = intake.max_input;
+pub const parser_live_document_byte_limit = recovered.max_live_bytes;
 pub const stylesheet_byte_limit = intake.stylesheet_byte_limit;
 pub const certified_stylesheet_byte_limit = intake.certified_stylesheet_byte_limit;
 pub const max_captured_linked_stylesheets = intake.max_captured_linked_stylesheets;
@@ -83,7 +85,7 @@ pub fn snapshotWithPreferences(allocator: std.mem.Allocator, source: []const u8,
 }
 
 pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
-    return snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, null, output);
+    return snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, null, null, output);
 }
 
 pub const OwnedScrollCertificate = @import("owned_scroll_extent.zig").Certified;
@@ -91,12 +93,20 @@ pub const OwnedScrollCertificate = @import("owned_scroll_extent.zig").Certified;
 pub fn ownedScrollSnapshot(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: StylesheetLoader, receipt: *Certification, fonts: *const TrustedFonts, output: *std.Io.Writer) !OwnedScrollCertificate {
     if (!preferences.owned_root_scroll) return error.UnsupportedOwnedScrollScope;
     var certificate: OwnedScrollCertificate = undefined;
-    try snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, &certificate, output);
+    try snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, &certificate, null, output);
     return certificate;
 }
 
-fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, scroll_certificate: ?*OwnedScrollCertificate, output: *std.Io.Writer) !void {
+/// Paint a local initial frame using the live, connected parser tree.
+pub fn snapshotRecoveredParserLive(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, receipt: *Certification, executor: browser_tree.ParserTreeExecutor, output: *std.Io.Writer) !void {
+    return snapshotImpl(allocator, source, options, prefs, null, receipt, null, null, executor, output);
+}
+
+fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, scroll_certificate: ?*OwnedScrollCertificate, executor: ?browser_tree.ParserTreeExecutor, output: *std.Io.Writer) !void {
     var prefs = preferences;
+    if (prefs.recovered_parser_live_dom != (executor != null)) return error.InvalidStageTree;
+    if (executor != null and (loader != null or fonts != null or scroll_certificate != null or prefs.recovered_static_xhtml))
+        return error.InvalidStageTree;
     if (fonts) |registered| {
         if (prefs.body_geometry != .standards_block_fixture or receipt == null)
             return error.UncertifiedTrustedFontProfile;
@@ -106,7 +116,14 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
     const page = try allocator.create(intake.Frame);
     defer allocator.destroy(page);
     page.* = .{};
-    if (prefs.recovered_static_xhtml) {
+    if (executor) |live| {
+        try recovered.prepareLive(allocator, source, options, prefs, receipt orelse return error.InvalidStageTree, page, live);
+        // The parser realm and tree no longer exist. Do not publish any
+        // actionable box that could outlive this one-shot local frame.
+        for (page.boxes[0..page.result.boxes_written]) |box| {
+            if (box.geometry.actionable or box.control) return error.UnsupportedParserLiveAction;
+        }
+    } else if (prefs.recovered_static_xhtml) {
         if (loader != null or prefs.recovered_static_html) return error.InvalidStageTree;
         try static_xhtml.prepare(allocator, source, options, prefs, receipt orelse return error.InvalidStageTree, page);
     } else if (prefs.recovered_static_html) {

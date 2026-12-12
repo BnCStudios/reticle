@@ -3,11 +3,16 @@
 //! consumers on the same bindings instead of making a second browser host.
 const std = @import("std");
 
+pub const MutationPolicy = enum { observation, local_styled };
+
 pub fn Adapter(comptime browser: type, comptime vm: type) type {
     return struct {
         const Self = @This();
         state: vm.State = .{},
         invoked: bool = false,
+        mutation_policy: MutationPolicy = .observation,
+
+        const Invocation = struct { tree: browser.ScriptTree, policy: MutationPolicy };
 
         pub fn run(ctx: *anyopaque, script: []const u8, tree: browser.ScriptTree) !void {
             const self: *Self = @ptrCast(@alignCast(ctx));
@@ -15,7 +20,7 @@ pub fn Adapter(comptime browser: type, comptime vm: type) type {
             // reentrant document.write are modeled together.
             if (self.invoked) return error.UnsupportedCrossScriptDomRealm;
             self.invoked = true;
-            var borrowed = tree;
+            var borrowed: Invocation = .{ .tree = tree, .policy = self.mutation_policy };
             _ = try self.state.run(script, .{ .ctx = &borrowed, .parser_dom = .{
                 .ctx = &borrowed,
                 .root = root,
@@ -30,8 +35,17 @@ pub fn Adapter(comptime browser: type, comptime vm: type) type {
         }
 
         fn borrow(ctx: *anyopaque) browser.ScriptTree {
-            const tree: *browser.ScriptTree = @ptrCast(@alignCast(ctx));
-            return tree.*;
+            return invocation(ctx).tree;
+        }
+
+        fn invocation(ctx: *anyopaque) *Invocation {
+            return @ptrCast(@alignCast(ctx));
+        }
+
+        fn localAttribute(name: []const u8) bool {
+            return std.ascii.eqlIgnoreCase(name, "id") or std.ascii.eqlIgnoreCase(name, "class") or
+                std.ascii.eqlIgnoreCase(name, "role") or std.ascii.startsWithIgnoreCase(name, "data-") or
+                std.ascii.startsWithIgnoreCase(name, "aria-");
         }
 
         fn id(node: ?browser.ScriptNode) ?u16 {
@@ -53,13 +67,21 @@ pub fn Adapter(comptime browser: type, comptime vm: type) type {
             return borrow(ctx).getAttribute(@fromBackingInt(node), name);
         }
         fn setAttribute(ctx: *anyopaque, node: u16, name: []const u8, value: []const u8) !void {
-            return borrow(ctx).setAttribute(@fromBackingInt(node), name, value);
+            const scope = invocation(ctx);
+            if (scope.policy == .local_styled and !localAttribute(name)) return error.UnsupportedParserLiveAttribute;
+            return scope.tree.setAttribute(@fromBackingInt(node), name, value);
         }
         fn remove(ctx: *anyopaque, node: u16) !void {
-            return borrow(ctx).remove(@fromBackingInt(node));
+            const scope = invocation(ctx);
+            const handle: browser.ScriptNode = @fromBackingInt(node);
+            if (scope.policy == .local_styled and scope.tree.documentElement() == handle)
+                return error.UnsupportedParserLiveRootMutation;
+            return scope.tree.remove(handle);
         }
         fn appendToDocument(ctx: *anyopaque, node: u16) !void {
-            return borrow(ctx).appendDocumentElement(@fromBackingInt(node));
+            const scope = invocation(ctx);
+            if (scope.policy == .local_styled) return error.UnsupportedParserLiveRootMutation;
+            return scope.tree.appendDocumentElement(@fromBackingInt(node));
         }
     };
 }

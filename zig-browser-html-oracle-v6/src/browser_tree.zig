@@ -134,6 +134,26 @@ pub fn parseChromiumDom(allocator: Allocator, source: []const u8, limits: Limits
     return (try projectedDocumentWithPolicy(allocator, source, limits, false, .chromium)).rows;
 }
 
+pub const LiveDomProjection = struct {
+    document: DomProjection,
+    scripts_executed: usize,
+};
+
+/// Connected HTML rows from the very same parser transaction which executed
+/// the native script callback. Spans are in the unchanged input; mutable
+/// attribute values are not source evidence. This grants no loader access.
+pub fn parseLiveDom(allocator: Allocator, source: []const u8, limits: Limits, executor: ParserTreeExecutor) !LiveDomProjection {
+    var builder = try buildDocumentWithScripts(allocator, source, limits, true, false, false, .enabled, .{ .tree = executor });
+    defer builder.deinit();
+    var rows: std.ArrayList(DomRow) = .empty;
+    errdefer rows.deinit(allocator);
+    if (builder.document_root) |root| try builder.flattenDom(root, null, &rows, 0, false);
+    return .{
+        .document = .{ .mode = builder.document_mode, .rows = try rows.toOwnedSlice(allocator) },
+        .scripts_executed = builder.parser_scripts_run,
+    };
+}
+
 fn projectedDocumentWithPolicy(allocator: Allocator, source: []const u8, limits: Limits, include_template_contents: bool, policy: TextPolicy) !DomProjection {
     var b = try buildDocumentWithPolicy(allocator, source, limits, true, false, false, .disabled, null, policy);
     defer b.deinit();

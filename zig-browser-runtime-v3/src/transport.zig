@@ -1,6 +1,7 @@
 const std = @import("std");
 const client = @import("client");
 const wire = @import("http_wire");
+pub const conditional_response = @import("conditional_response.zig");
 
 pub const fixture_path = "/fixture";
 const body_cap: usize = 16 * 1024;
@@ -484,6 +485,58 @@ const ExactResourceSink = struct {
         }
         if (!content_type) return error.UnprovedBackgroundImageMediaType;
         if (!content_length) return error.UnprovedBackgroundImageOutcome;
+        return &self.writer;
+    }
+};
+
+pub const ConditionalKind = enum { stylesheet };
+pub const ConditionalDelivery = struct {
+    result: conditional_response.Result,
+    body: []const u8,
+};
+
+/// Opt-in transport for literal loopback journeys. The original 200-only
+/// endpoints, pinned capture paths, redirect rules and budgets stay intact.
+pub noinline fn fetchConditionalLocal(io: std.Io, port: u16, path: []const u8, kind: ConditionalKind, prior: ?conditional_response.Prior, body: []u8) !ConditionalDelivery {
+    if (port < 1024) return error.InvalidPort;
+    if (!validDocumentPath(path) or std.mem.startsWith(u8,path,foreign_route_prefix))
+        return error.InvalidDocumentPath;
+    const media: []const u8 = switch (kind) { .stylesheet => "text/css" };
+    var host_buf: [21]u8=undefined;
+    const host=try std.fmt.bufPrint(&host_buf,"127.0.0.1:{d}",.{port});
+    var request_scratch:[8192]u8=undefined;
+    var header_scratch:[wire.header_bytes_max]u8=undefined;
+    var sink=ConditionalSink{.writer=.fixed(body),.media=media,.prior=prior};
+    const tags=if(sink.prior) |*candidate| candidate.validator.value() else "";
+    const response=client.requestHttp1(io,.{.ip_v4=.{127,0,0,1},.port=port},.{
+        .method=.GET,.path=path,.host=host,
+        .headers = if (prior == null) &.{.{.name="Accept",.value=media}} else
+            &.{.{.name="Accept",.value=media},.{.name="If-None-Match",.value=tags}},
+        .ssrf_policy=.{.allow_loopback=true},.enforce_ssrf=true,
+        .read_timeout_ms=operation_ms,.write_timeout_ms=operation_ms,.total_timeout_ms=total_ms,.idle_timeout_ms=idle_ms,
+        .max_body_bytes=body.len,.keep_alive=false,
+        .response_sink=.{.ctx=&sink,.selectWriter=ConditionalSink.select},
+    },&request_scratch,&header_scratch) catch |err| switch(err) {
+        error.PayloadTooLarge => return error.StylesheetLimit,
+        else => return err,
+    };
+    const bytes=sink.writer.buffered();
+    const result=sink.result orelse return error.IncompleteDocument;
+    if (response.streamed_bytes != bytes.len or ((result == .not_modified) and bytes.len != 0))
+        return error.IncompleteDocument;
+    return .{.body=bytes,.result=result};
+}
+
+const ConditionalSink = struct {
+    writer: std.Io.Writer,
+    media: []const u8,
+    prior: ?conditional_response.Prior,
+    result: ?conditional_response.Result = null,
+    fn select(raw:*anyopaque,head:*const client.ResponseHead) anyerror!*std.Io.Writer {
+        const self:*ConditionalSink=@ptrCast(@alignCast(raw));
+        if (head.status >= 300 and head.status < 400 and head.status != 304) return error.RedirectNotAllowed;
+        self.result=try conditional_response.classify(head.status,head.parsed.headers[0..head.parsed.header_count],
+            head.initial_body.len,head.parsed.content_length,self.media,self.prior);
         return &self.writer;
     }
 };

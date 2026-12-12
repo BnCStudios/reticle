@@ -23,7 +23,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -78,6 +78,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var linked_container_first_frame = false;
     var standards_body_flow = false;
     var recover_static_html = false;
+    var parser_live_dom = false;
     var use_static_xhtml = false;
     var font_regular: ?[]const u8 = null;
     var font_bold: ?[]const u8 = null;
@@ -87,6 +88,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var fixture_block_flow = false;
     var use_stable_view = false;
     var local_journey = false;
+    var revalidate_local = false;
     var owned_routes: owned_journey.Routes = .{};
     const Activation = struct { generation: u32, id: []const u8 };
     var activations: [8]Activation = undefined;
@@ -271,6 +273,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--recover-static-html") and !recover_static_html) {
             recover_static_html = true;
             i += 1;
+        } else if (std.mem.eql(u8, args[i], "--parser-live-dom") and !parser_live_dom) {
+            parser_live_dom = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--static-xhtml") and !use_static_xhtml) {
             use_static_xhtml = true;
             i += 1;
@@ -294,6 +299,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 1;
         } else if (std.mem.eql(u8, args[i], "--local-journey") and !local_journey) {
             local_journey = true;
+            i += 1;
+        } else if (std.mem.eql(u8, args[i], "--revalidate-local") and !revalidate_local) {
+            revalidate_local = true;
             i += 1;
         } else if (i + 4 < args.len and (std.mem.eql(u8, args[i], "--owned-inline-route") or std.mem.eql(u8, args[i], "--owned-static-route"))) {
             try owned_routes.add(std.mem.eql(u8, args[i], "--owned-inline-route"), args[i + 1 .. i + 5]);
@@ -330,6 +338,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     if (owned_routes.history_restoration == .auto_scroll and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
         return error.UnsupportedOwnedScrollRestoration;
     if ((owned_routes.count != 0 or owned_routes.parent != null) and !local_journey) return error.InvalidViewportArgument;
+    if (revalidate_local and (!local_journey or owned_routes.count != 0 or owned_routes.parent != null or
+        parser_live_dom or recover_static_html or use_static_xhtml or http_html_bytes or
+        capture_origin != null or capture_route_count != 0 or foreign_count != 0 or image_digest != null))
+        return error.InvalidRevalidatedJourneyScope;
     if ((owned_routes.parent != null or owned_routes.classic != null or owned_routes.click_events or owned_routes.scroll_profile) and owned_routes.count == 0) return error.InvalidViewportArgument;
     if (local_journey) {
         if (std.mem.eql(u8, args[1], "snapshot") or saw_scroll or use_scripted_view or use_stable_view or count != 0 or
@@ -342,6 +354,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         options.gap = 0;
     }
     const from_stdin = std.mem.eql(u8, args[1], "snapshot");
+    if (parser_live_dom and (!from_stdin or !recover_static_html or document_path != null or
+        font_regular != null or ahem_css != null or local_journey or capture_origin != null))
+        return error.InvalidViewportArgument;
     const captured_recovery = recover_static_html and !from_stdin and http_html_bytes and capture_origin != null and
         document_path != null and capture_route_count != 0 and foreign_count == 0 and !expanded_capture_css_budget;
     if (capture_css_imports and !captured_recovery) return error.InvalidViewportArgument;
@@ -502,6 +517,16 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         return error.InvalidViewportArgument;
     const path = document_path orelse transport.fixture_path;
     if (local_journey) {
+        const Cache = @import("conditional_journey.zig").Store;
+        const conditional = if (revalidate_local) cache: {
+            const owner = try init.gpa.create(Cache);
+            owner.* = .{};
+            break :cache owner;
+        } else null;
+        defer if (conditional) |owner| {
+            owner.deinit();
+            init.gpa.destroy(owner);
+        };
         var host: JourneyHost = .{
             .allocator = init.gpa,
             .io = init.io,
@@ -514,6 +539,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             },
             .fonts = if (fonts) |*faces| faces else unreachable,
             .owned_routes = owned_routes,
+            .conditional = conditional,
         };
         return runJourney(&host, port.?, path);
     }
@@ -524,12 +550,13 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const html = if (port == null) blk: {
         var read_buffer: [4096]u8 = undefined;
         var stdin = std.Io.File.stdin().reader(init.io, &read_buffer);
-        owned = stdin.interface.allocRemaining(init.gpa, .limited(paint.document_byte_limit + 1)) catch |err| switch (err) {
+        const byte_limit: usize = if (parser_live_dom) paint.parser_live_document_byte_limit else paint.document_byte_limit;
+        owned = stdin.interface.allocRemaining(init.gpa, .limited(byte_limit + 1)) catch |err| switch (err) {
             error.StreamTooLong => return error.InputLimit,
             else => return err,
         };
         errdefer init.gpa.free(owned);
-        if (owned.len > paint.document_byte_limit) return error.InputLimit;
+        if (owned.len > byte_limit) return error.InputLimit;
         break :blk owned;
     } else blk: {
         owned = try init.gpa.alloc(u8, paint.document_byte_limit);
@@ -633,11 +660,12 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .scroll_behavior = if (fixed_first_frame or sticky_scroll_snapshot) .static_fixed_offset else .reject,
             .initial_pointer_outside = fixed_first_frame,
             // This CLI branch never restores history, accepts a fragment,
-            // dispatches input, or runs page scripts.
+            // dispatches input. The live parser profile has no focus proof.
             .initial_focus = if (fixed_first_frame) .fresh_scripts_off else .unproved,
             .fragmentless_initial_snapshot = fragmentless_snapshot,
             .body_geometry = if (standards_body_flow) .standards_block_fixture else .legacy,
             .recovered_static_html = recover_static_html,
+            .recovered_parser_live_dom = parser_live_dom,
             .recovered_static_xhtml = use_static_xhtml,
             .pinned_ahem = if (ahem) |*registration| registration else null,
             .capture_sheet_budget = capture_route_count != 0 or foreign_count != 0,
@@ -650,7 +678,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
             .archive_class_reference = if (stock_fonts != null and (stock_profile == .tailwind or stock_profile == .vercel)) htmlReference else null,
         };
-        paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
+        const result = if (parser_live_dom)
+            @import("parser_live_snapshot.zig").snapshot(init.gpa, html, options, prefs, &receipt, &snapshot.writer)
+        else
+            paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer);
+        result catch |err| {
             if (certify_static) {
                 if (image_capture) |scope| if (scope.verified) {
                     var available: usize = 0;
@@ -720,14 +752,19 @@ const JourneyHost = struct {
     prefs: paint.Preferences,
     fonts: *const paint.TrustedFonts,
     owned_routes: owned_journey.Routes,
+    conditional: ?*@import("conditional_journey.zig").Store = null,
 
     fn prepare(self: *JourneyHost, path: []const u8, port: u16) !journey.Prepared {
         if (self.owned_routes.count != 0)
             return owned_journey.prepare(self.allocator, self.io, port, path, self.owned_routes, self.options, self.prefs, self.fonts);
         const bytes = try self.allocator.alloc(u8, paint.document_byte_limit);
         defer self.allocator.free(bytes);
+        // The measured Chromium reload always reacquires the top-level
+        // document without a validator. Only authored stylesheet GETs are
+        // eligible for conditional transport in this separate profile.
+        if (self.conditional) |cache| try cache.open(self.allocator, port, path);
         const html = try transport.fetchDocumentAt(self.io, port, path, bytes);
-        var assets: LocalStylesheets = .{ .io = self.io, .allocator = self.allocator, .port = port, .document_path = path };
+        var assets: LocalStylesheets = .{ .io = self.io, .allocator = self.allocator, .port = port, .document_path = path, .conditional = if (self.conditional) |cache| cache else null };
         defer assets.deinit();
         var snapshot: std.Io.Writer.Allocating = .init(self.allocator);
         defer snapshot.deinit();
@@ -832,17 +869,21 @@ fn runJourney(host: *JourneyHost, port: u16, path: []const u8) !void {
     defer session.deinit();
     var out_buffer: [8192]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(host.io, &out_buffer);
-    try writeJourneyView(&stdout.interface, try session.open(path, host, JourneyHost.prepare));
+    const initial = try session.open(path, host, JourneyHost.prepare);
+    if (host.conditional) |cache| cache.publish();
+    try writeJourneyView(&stdout.interface, initial);
     var line_buffer: [1024]u8 = undefined;
     var stdin = std.Io.File.stdin().reader(host.io, &line_buffer);
     while (try stdin.interface.takeDelimiter('\n')) |line| {
         const state = executeJourneyCommand(host, &session, line) catch |err| {
+            if (host.conditional) |cache| cache.deferDiscard();
             const still = session.view().?;
             try std.json.Stringify.value(.{ .@"error" = @errorName(err), .revision = still.revision, .path = still.path }, .{}, &stdout.interface);
             try stdout.interface.writeByte('\n');
             try stdout.interface.flush();
             continue;
         };
+        if (host.conditional) |cache| cache.publish();
         try writeJourneyView(&stdout.interface, state);
     }
 }
@@ -942,6 +983,7 @@ const LocalStylesheets = struct {
     capture_routes: []const []const u8 = &.{},
     foreign_sheets: []const transport.ForeignStylesheet = &.{},
     scratch: ?[]u8 = null,
+    conditional: ?*@import("conditional_journey.zig").Store = null,
 
     fn deinit(self: *LocalStylesheets) void {
         if (self.scratch) |owned| self.allocator.free(owned);
@@ -990,6 +1032,13 @@ const LocalStylesheets = struct {
 
     fn loadSameOrigin(self: *LocalStylesheets, href: []const u8, remaining: usize, observe_encoding: bool) !paint.StylesheetResponse {
         const scratch = try self.buffer(remaining);
+        if (self.conditional) |cache| {
+            if (self.capture_origin != null or self.capture_routes.len != 0 or self.foreign_sheets.len != 0 or observe_encoding)
+                return error.InvalidRevalidatedJourneyScope;
+            var normalized: [513]u8 = undefined;
+            const exact = try transport.capturedStylesheetPath(self.document_path, null, href, &normalized);
+            return .{ .body = try cache.get(self.io, .stylesheet, exact, scratch) };
+        }
         if (self.capture_routes.len == 0 and self.foreign_sheets.len == 0)
             return self.fetchSameOrigin(self.document_path, self.capture_origin, href, scratch, observe_encoding);
         var storage: [513]u8 = undefined;

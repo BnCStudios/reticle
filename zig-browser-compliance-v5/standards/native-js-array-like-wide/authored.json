@@ -1,0 +1,218 @@
+{
+  "exact_high_index_reads_and_callback_receiver": {
+    "native": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "db462f243873e35f60e77269acf04e5953ca916f450f8d942e82f886e38a68c3",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 9
+    }
+  },
+  "high_pop_get_delete_and_length_set_order": {
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "8beda81b9b8826ee7a8c9770e22fe293b99cc7f9f8d5f7458307dd53437024d5",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 6
+    }
+  },
+  "high_append_uses_set_and_keeps_exact_named_key": {
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "b55e0a00181fc49fce331262218d5614c3971a4ef5cb677cf98b25ded418d52d",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 6
+    }
+  },
+  "overflow_precedes_writes_but_follows_observable_input_coercion": {
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "f821d7b4ca00999c53df7668f7ab2ca1bfeb8657611b185faad8932636cb2aac",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 6
+    }
+  },
+  "slice_high_window_inherits_values_preserves_holes": {
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "d34b2b265ca4d7eaa057fe5da2b759de96d86779ff5335ac7b0272e69c1499e1",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 6
+    }
+  },
+  "copywithin_backward_and_named_index_canonical_split": {
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "b1260b453e7e6724fcbaf60b6e0b8f4f67dc213fafdf87a2c56cd55fa4f7ebd9",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 7
+    }
+  },
+  "splice_small_tail_retains_order_and_bounds": {
+    "native": {
+      "error_name": null,
+      "assertions": 10,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "45b8b09c917451b7799199f5d0c2302eb33d6ff74d8304abcd7fa547e8f2d469",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 10
+    }
+  },
+  "actual_array_keeps_exotic_length_and_named_push_side_effect": {
+    "native": {
+      "error_name": null,
+      "assertions": 4,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "2f7fec9e8da19aacedf22c26516f7b7dc5dea1633211e523cbc20b426b637e26",
+    "baseline": {
+      "error_name": "InvalidArrayLength",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 4
+    }
+  },
+  "backed_callable_same_receivers_for_reads_and_writes": {
+    "native": {
+      "error_name": null,
+      "assertions": 12,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "dd87222e12276c97e2cbe0b7f96efd0ac7a56cd0edbcd41745091904433ecb7b",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 12
+    }
+  },
+  "early_range_failure_before_source_get_or_callback": {
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "fb484778c7bdd1c79431a3d8ea548c8542ea3b3ac237f8977d488fc651308638",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 5
+    }
+  },
+  "negative_infinity_length_and_signed_zero_offset": {
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "c76f8120c618bfbce44e7061b9bb1f51fd955f0205a7922745f64c0026a74a8a",
+    "baseline": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "chromium": {
+      "count": 7
+    }
+  },
+  "abrupt_first_high_get_halts_without_scanning": {
+    "native": {
+      "error_name": null,
+      "assertions": 5,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "608ae91e88f91e97f4dc4ce26ebb59c2eb399da55dd98cc23f674389cf156ada",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 5
+    }
+  }
+}

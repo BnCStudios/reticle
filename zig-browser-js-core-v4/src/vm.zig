@@ -6,6 +6,7 @@ pub const OwnedDomProperties = owned_dom.Properties;
 pub const OwnedClickRoute = owned_dom.Route;
 const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
+const array_like_index = @import("array_like_index.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
 const wrapper_intrinsics = @import("wrapper_intrinsics.zig");
@@ -5428,8 +5429,8 @@ const Parser = struct {
         return .{ .object = iterator };
     }
 
-    fn arrayIterationIndexKey(index: u64) Error!heap.Key {
-        if (index < std.math.maxInt(u32)) return .{ .index = @intCast(index) };
+    fn arrayLikeIndexKey(index: u64) Error!heap.Key {
+        if (array_like_index.exoticIndex(index)) |narrow| return .{ .index = narrow };
         var name: [16]u8 = undefined;
         return heap.Key.fromAscii(std.fmt.bufPrint(&name, "{d}", .{index}) catch unreachable);
     }
@@ -5448,7 +5449,7 @@ const Parser = struct {
         cursor.index = index + 1;
         const index_value: Value = .{ .number = @floatFromInt(index) };
         if (cursor.kind == .keys) return index_value;
-        const value = try self.propertyGet(.{ .object = owner, .key = try arrayIterationIndexKey(index) });
+        const value = try self.propertyGet(.{ .object = owner, .key = try arrayLikeIndexKey(index) });
         return if (cursor.kind == .values) value else try self.makeArray(&.{ index_value, value }, false);
     }
 
@@ -10055,13 +10056,13 @@ const Parser = struct {
             return .{ .object = output.ref };
         }
         if (source == .callable) {
-            const owner: ArrayReadOwner = .{ .callable = source.callable };
+            const owner: ArrayLikeOwner = .{ .callable = source.callable };
             const length = try self.readArrayLikeLength(owner);
             if (length > 4294967295) {
                 if (allocator != null) return error.UnsupportedSyntax;
                 return self.raiseNative(.RangeError);
             }
-            const snapshot: u32 = @intFromFloat(length);
+            const snapshot: u32 = @intCast(length);
             const output = try self.createFromDestination(allocator, snapshot);
             for (0..snapshot) |index| {
                 const element = (try self.readArrayElement(owner, @intCast(index))) orelse .undefined;
@@ -10958,14 +10959,15 @@ const Parser = struct {
     }
 
     fn arrayLikeLength(self: *Parser, receiver: heap.Ref) Error!f64 {
-        const raw = try self.propertyGet(.{ .object = receiver, .key = try heap.Key.fromAscii("length") });
-        return @min(@max(0, try self.arrayInteger(raw)), 9007199254740991);
+        return @floatFromInt(try self.readArrayLikeLength(.{ .object = receiver }));
+    }
+
+    fn arrayClampWide(self: *Parser, value: Value, length: u64) Error!u64 {
+        return array_like_index.clamp(try self.arrayInteger(value), length);
     }
 
     fn arrayClamp(self: *Parser, value: Value, length: u32) Error!u32 {
-        const n = try self.arrayInteger(value);
-        const end: f64 = @floatFromInt(length);
-        return @intFromFloat(if (n < 0) @max(end + n, 0) else @min(n, end));
+        return @intCast(try self.arrayClampWide(value, length));
     }
 
     fn putElement(self: *Parser, owner: heap.Ref, index: u32, value: ?Value) Error!void {
@@ -10977,7 +10979,11 @@ const Parser = struct {
     }
 
     fn arrayElement(self: *Parser, receiver: heap.Ref, index: u32) Error!?Value {
-        const property: Property = .{ .object = receiver, .key = .{ .index = index } };
+        return self.arrayKeyValue(receiver, .{ .index = index });
+    }
+
+    fn arrayKeyValue(self: *Parser, receiver: heap.Ref, key: heap.Key) Error!?Value {
+        const property: Property = .{ .object = receiver, .key = key };
         if (try self.state.objects.boxedPrimitive(receiver)) |boxed| {
             if (boxed == .string) {
                 if (try stringOwnDescriptor(boxed.string, property.key)) |own| return own.value;
@@ -11220,11 +11226,11 @@ const Parser = struct {
         return .{ .object = result.ref };
     }
 
-    const ArrayReadOwner = union(enum) {
+    const ArrayLikeOwner = union(enum) {
         object: heap.Ref,
         callable: CallableRef,
 
-        fn receiver(self: ArrayReadOwner) Value {
+        fn receiver(self: ArrayLikeOwner) Value {
             return switch (self) {
                 .object => |ref| .{ .object = ref },
                 .callable => |ref| .{ .callable = ref },
@@ -11232,39 +11238,81 @@ const Parser = struct {
         }
     };
 
-    fn readArrayElement(self: *Parser, source: ArrayReadOwner, index: u32) Error!?Value {
+    fn readArrayElement(self: *Parser, source: ArrayLikeOwner, index: u64) Error!?Value {
+        const key = try arrayLikeIndexKey(index);
         return switch (source) {
-            .object => |object| self.arrayElement(object, index),
-            .callable => |ref| self.callablePropertyValue(ref, .{ .index = index }),
+            .object => |object| self.arrayKeyValue(object, key),
+            .callable => |ref| self.callablePropertyValue(ref, key),
         };
     }
 
-    fn readArrayLikeLength(self: *Parser, source: ArrayReadOwner) Error!f64 {
-        if (source == .object) return self.arrayLikeLength(source.object);
-        const size = (try self.callablePropertyValue(source.callable, try heap.Key.fromAscii("length"))) orelse .undefined;
-        return @min(@max(0, try self.arrayInteger(size)), 9007199254740991);
+    fn readArrayLikeLength(self: *Parser, source: ArrayLikeOwner) Error!u64 {
+        const key = try heap.Key.fromAscii("length");
+        const raw = switch (source) {
+            .object => |object| try self.propertyGet(.{ .object = object, .key = key }),
+            .callable => |callee| (try self.callablePropertyValue(callee, key)) orelse .undefined,
+        };
+        return array_like_index.length(try self.arrayInteger(raw));
+    }
+
+    fn supportsArrayGenericWindow(method: ArrayMember) bool {
+        return switch (method) {
+            .map,
+            .filter,
+            .reduce,
+            .reduceRight,
+            .every,
+            .some,
+            .forEach,
+            .find,
+            .findIndex,
+            .findLast,
+            .findLastIndex,
+            .at,
+            .includes,
+            .indexOf,
+            .lastIndexOf,
+            .join,
+            .slice,
+            .push,
+            .pop,
+            .shift,
+            .unshift,
+            .reverse,
+            .fill,
+            .copyWithin,
+            .splice,
+            .toSpliced,
+            .toReversed,
+            .with,
+            => true,
+            else => false,
+        };
     }
 
     fn arrayMethodOnValue(self: *Parser, receiver: Value, method: ArrayMember, args: []const Value) Error!Value {
         if (receiver != .callable) return self.arrayMember(try self.arrayReceiver(receiver), method, args);
-        if (!fullyBackedOrdinaryCallable(receiver.callable)) return error.UnsupportedSyntax;
-        switch (method) {
-            .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex, .at, .includes, .indexOf, .lastIndexOf, .join, .slice => {},
-            else => return error.UnsupportedSyntax,
-        }
-        const reading: ArrayReadOwner = .{ .callable = receiver.callable };
-        const n = try self.readArrayLikeLength(reading);
-        if (n > 4294967295) return error.UnsupportedSyntax;
-        const length: u32 = @intFromFloat(n);
+        if (!fullyBackedOrdinaryCallable(receiver.callable) or !supportsArrayGenericWindow(method)) return error.UnsupportedSyntax;
+        const owner: ArrayLikeOwner = .{ .callable = receiver.callable };
+        return self.arrayGenericWindow(owner, method, try self.readArrayLikeLength(owner), args);
+    }
+
+    /// Methods whose positional algorithms are generic across ordinary
+    /// array-like objects and function objects. Each traversal is charged;
+    /// wide length does not commit to a wide traversal.
+    fn arrayGenericWindow(self: *Parser, owner: ArrayLikeOwner, method: ArrayMember, length: u64, args: []const Value) Error!Value {
         const first: Value = if (args.len != 0) args[0] else .undefined;
         const second: Value = if (args.len > 1) args[1] else .undefined;
         return switch (method) {
-            .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex => self.arrayCallbacks(reading, method, length, args),
-            .at => self.arrayAt(reading, length, first),
-            .includes, .indexOf, .lastIndexOf => self.arraySearch(reading, method, length, first, second, args.len),
-            .join => self.arrayJoin(reading, length, first),
-            .slice => self.arraySlice(reading, length, first, second),
-            else => unreachable,
+            .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex => self.arrayCallbacks(owner, method, length, args),
+            .at => self.arrayAt(owner, length, first),
+            .includes, .indexOf, .lastIndexOf => self.arraySearch(owner, method, length, first, second, args.len),
+            .join => self.arrayJoin(owner, length, first),
+            .slice => self.arraySlice(owner, length, first, second),
+            .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin => self.genericArrayMutation(owner, method, length, args),
+            .splice, .toSpliced => self.arraySplice(owner, method == .toSpliced, true, length, args),
+            .toReversed, .with => self.arrayDenseCopy(owner, method, length, first, second),
+            else => error.UnsupportedSyntax,
         };
     }
 
@@ -11289,20 +11337,23 @@ const Parser = struct {
                 .at, .indexOf, .lastIndexOf, .includes, .slice, .join, .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex, .toSpliced, .toReversed, .with, .toSorted, .flat, .flatMap, .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin, .splice, .sort => {},
                 else => return error.UnsupportedSyntax,
             }
-            const n = try self.arrayLikeLength(receiver);
-            if (n > 4294967295) return error.UnsupportedSyntax;
-            break :blk @as(u32, @intFromFloat(n));
+            const n = try self.readArrayLikeLength(.{ .object = receiver });
+            if (n > array_like_index.max_array_length) return self.arrayGenericWindow(.{ .object = receiver }, method, n, args);
+            break :blk @as(u32, @intCast(n));
         };
-        if (generic_mutation) switch (method) {
-            .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin => return self.genericArrayMutation(receiver, method, length, args),
+        const object_owner: ArrayLikeOwner = .{ .object = receiver };
+        const actual_growth_overflows = is_array and (method == .push or method == .unshift) and
+            @as(u64, length) + args.len > array_like_index.max_array_length;
+        if (generic_mutation or actual_growth_overflows) switch (method) {
+            .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin => return self.genericArrayMutation(object_owner, method, length, args),
             else => {},
         };
         const first: Value = if (args.len > 0) args[0] else .undefined;
         const second: Value = if (args.len > 1) args[1] else .undefined;
         switch (method) {
             .keys, .values, .entries => unreachable,
-            .splice, .toSpliced => return self.arraySplice(receiver, method == .toSpliced, generic_mutation, length, args),
-            .toReversed, .with => return self.arrayDenseCopy(receiver, method, length, first, second),
+            .splice, .toSpliced => return self.arraySplice(object_owner, method == .toSpliced, generic_mutation, length, args),
+            .toReversed, .with => return self.arrayDenseCopy(object_owner, method, length, first, second),
             .sort, .toSorted => return self.arraySort(receiver, method == .toSorted, generic_mutation, length, first),
             .flat, .flatMap => return self.arrayFlat(receiver, method, length, first, second),
             .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex => return self.arrayCallbacks(.{ .object = receiver }, method, length, args),
@@ -11389,152 +11440,175 @@ const Parser = struct {
         }
     }
 
-    fn genericSet(self: *Parser, receiver: heap.Ref, key: heap.Key, value: Value) Error!void {
-        if (!try self.reflectSet(.{ .object = receiver, .key = key }, value, .{ .object = receiver }))
-            return self.raiseNativeException(.TypeError);
-    }
-
     fn genericElement(self: *Parser, receiver: heap.Ref, index: u32, value: ?Value) Error!void {
-        const key: heap.Key = .{ .index = index };
-        if (value) |present| return self.genericSet(receiver, key, present);
-        if (try self.boxedStringOwn(receiver, key) or !try self.deleteOwn(receiver, key))
-            return self.raiseNativeException(.TypeError);
+        return self.writeArrayElement(.{ .object = receiver }, index, value);
     }
 
     fn genericLength(self: *Parser, receiver: heap.Ref, length: u32) Error!void {
-        return self.genericSet(receiver, try heap.Key.fromAscii("length"), .{ .number = @floatFromInt(length) });
+        return self.writeArrayLength(.{ .object = receiver }, length);
     }
 
-    fn genericArrayMutation(self: *Parser, receiver: heap.Ref, method: ArrayMember, length: u32, args: []const Value) Error!Value {
+    fn arrayStorageOwner(self: *Parser, source: ArrayLikeOwner) Error!heap.Ref {
+        return switch (source) {
+            .object => |ref| ref,
+            .callable => |ref| (try self.reflectFunctionProperties(ref)) orelse return error.UnsupportedSyntax,
+        };
+    }
+
+    fn writeArrayKey(self: *Parser, source: ArrayLikeOwner, key: heap.Key, value: Value) Error!void {
+        const actual = source.receiver();
+        const owner = try self.arrayStorageOwner(source);
+        if (!try self.reflectSet(ordinaryStorageReference(actual, owner, key), value, actual))
+            return self.raiseNativeException(.TypeError);
+    }
+
+    fn writeArrayElement(self: *Parser, source: ArrayLikeOwner, index: u64, value: ?Value) Error!void {
+        const key = try arrayLikeIndexKey(index);
+        if (value) |present| return self.writeArrayKey(source, key, present);
+        const owner = try self.arrayStorageOwner(source);
+        if (try self.boxedStringOwn(owner, key) or !try self.deleteOwn(owner, key))
+            return self.raiseNativeException(.TypeError);
+    }
+
+    fn writeArrayLength(self: *Parser, source: ArrayLikeOwner, length: u64) Error!void {
+        return self.writeArrayKey(source, try heap.Key.fromAscii("length"), .{ .number = @floatFromInt(length) });
+    }
+
+    fn genericArrayMutation(self: *Parser, source: ArrayLikeOwner, method: ArrayMember, length: u64, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         const second: Value = if (args.len > 1) args[1] else .undefined;
         const third: Value = if (args.len > 2) args[2] else .undefined;
         switch (method) {
             .push, .unshift => {
-                const extra: u32 = @intCast(args.len);
-                const new_length = std.math.add(u32, length, extra) catch return error.UnsupportedSyntax;
+                const extra: u64 = @intCast(args.len);
+                const new_length = array_like_index.grow(length, extra) orelse return self.raiseNative(.TypeError);
                 if (method == .unshift and extra != 0) {
                     var i = length;
                     while (i != 0) {
                         i -= 1;
                         try self.charge(true);
-                        try self.genericElement(receiver, i + extra, try self.arrayElement(receiver, i));
+                        try self.writeArrayElement(source, i + extra, try self.readArrayElement(source, i));
                     }
                 }
                 const offset = if (method == .push) length else 0;
                 for (args, 0..) |value, i| {
                     try self.charge(true);
-                    try self.genericElement(receiver, offset + @as(u32, @intCast(i)), value);
+                    try self.writeArrayElement(source, offset + @as(u64, @intCast(i)), value);
                 }
-                try self.genericLength(receiver, new_length);
+                try self.writeArrayLength(source, new_length);
                 return .{ .number = @floatFromInt(new_length) };
             },
             .pop, .shift => {
                 if (length == 0) {
-                    try self.genericLength(receiver, 0);
+                    try self.writeArrayLength(source, 0);
                     return .undefined;
                 }
-                const removed = (try self.arrayElement(receiver, if (method == .pop) length - 1 else 0)) orelse .undefined;
+                const removed = (try self.readArrayElement(source, if (method == .pop) length - 1 else 0)) orelse .undefined;
                 if (method == .shift) {
-                    for (1..length) |i| {
+                    var i: u64 = 1;
+                    while (i < length) : (i += 1) {
                         try self.charge(true);
-                        try self.genericElement(receiver, @intCast(i - 1), try self.arrayElement(receiver, @intCast(i)));
+                        try self.writeArrayElement(source, i - 1, try self.readArrayElement(source, i));
                     }
                 }
-                try self.genericElement(receiver, length - 1, null);
-                try self.genericLength(receiver, length - 1);
+                try self.writeArrayElement(source, length - 1, null);
+                try self.writeArrayLength(source, length - 1);
                 return removed;
             },
             .reverse => {
-                for (0..length / 2) |pair| {
+                var lower: u64 = 0;
+                while (lower < length / 2) : (lower += 1) {
                     try self.charge(true);
-                    const lower: u32 = @intCast(pair);
                     const upper = length - lower - 1;
-                    const left = try self.arrayElement(receiver, lower);
-                    const right = try self.arrayElement(receiver, upper);
+                    const left = try self.readArrayElement(source, lower);
+                    const right = try self.readArrayElement(source, upper);
                     if (left == null and right != null) {
-                        try self.genericElement(receiver, lower, right);
-                        try self.genericElement(receiver, upper, null);
+                        try self.writeArrayElement(source, lower, right);
+                        try self.writeArrayElement(source, upper, null);
                     } else if (left != null and right == null) {
-                        try self.genericElement(receiver, lower, null);
-                        try self.genericElement(receiver, upper, left);
+                        try self.writeArrayElement(source, lower, null);
+                        try self.writeArrayElement(source, upper, left);
                     } else if (left != null) {
-                        try self.genericElement(receiver, lower, right);
-                        try self.genericElement(receiver, upper, left);
+                        try self.writeArrayElement(source, lower, right);
+                        try self.writeArrayElement(source, upper, left);
                     }
                 }
             },
             .fill => {
-                const begin = try self.arrayClamp(second, length);
-                const finish = if (third == .undefined) length else try self.arrayClamp(third, length);
+                const begin = try self.arrayClampWide(second, length);
+                const finish = if (third == .undefined) length else try self.arrayClampWide(third, length);
                 var i = begin;
                 while (i < finish) : (i += 1) {
                     try self.charge(true);
-                    try self.genericElement(receiver, i, first);
+                    try self.writeArrayElement(source, i, first);
                 }
             },
             .copyWithin => {
-                const target = try self.arrayClamp(first, length);
-                const begin = try self.arrayClamp(second, length);
-                const finish = if (third == .undefined) length else try self.arrayClamp(third, length);
+                const target = try self.arrayClampWide(first, length);
+                const begin = try self.arrayClampWide(second, length);
+                const finish = if (third == .undefined) length else try self.arrayClampWide(third, length);
                 const count = @min(finish -| begin, length - target);
                 const backward = begin < target and target - begin < count;
-                for (0..count) |i| {
+                var i: u64 = 0;
+                while (i < count) : (i += 1) {
                     try self.charge(true);
-                    const offset: u32 = if (backward) count - @as(u32, @intCast(i)) - 1 else @intCast(i);
-                    try self.genericElement(receiver, target + offset, try self.arrayElement(receiver, begin + offset));
+                    const offset = if (backward) count - i - 1 else i;
+                    try self.writeArrayElement(source, target + offset, try self.readArrayElement(source, begin + offset));
                 }
             },
             else => unreachable,
         }
-        return .{ .object = receiver };
+        return source.receiver();
     }
 
-    fn arraySplice(self: *Parser, receiver: heap.Ref, copy: bool, previously_generic: bool, length: u32, args: []const Value) Error!Value {
+    fn arraySplice(self: *Parser, source: ArrayLikeOwner, copy: bool, previously_generic: bool, length: u64, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
-        const begin = try self.arrayClamp(first, length);
+        const begin = try self.arrayClampWide(first, length);
         const available = length - begin;
-        const deleting: u32 = switch (args.len) {
+        const deleting: u64 = switch (args.len) {
             0 => 0,
             1 => available,
             else => @intFromFloat(@min(@max(try self.arrayInteger(args[1]), 0), @as(f64, @floatFromInt(available)))),
         };
         const items = if (args.len > 2) args[2..] else &[_]Value{};
-        const insert: u32 = @intCast(items.len);
+        const insert: u64 = @intCast(items.len);
         const objects = &self.state.objects;
-        const new_len = std.math.add(u32, length - deleting, insert) catch {
-            if (try objects.kind(receiver) != .array) return error.UnsupportedSyntax;
-            return self.raiseNative(.RangeError);
-        };
-        const result: ArrayDestination = if (copy) .{ .ref = try objects.create(.array), .fresh = true } else try self.createSpeciesArray(receiver, deleting);
+        const new_len = array_like_index.grow(length - deleting, insert) orelse return self.raiseNative(.TypeError);
+        const result_len = if (copy) new_len else deleting;
+        if (result_len > array_like_index.max_array_length) return self.raiseNative(.RangeError);
+        const result: ArrayDestination = if (copy)
+            .{ .ref = try objects.create(.array), .fresh = true }
+        else
+            try self.readArrayDestination(source, @intCast(deleting));
         // Live coercion and species getters may alter writable bits or
         // change the actual prototype before any indexed splice mutation.
         if (copy) {
-            for (0..new_len) |n| {
+            var i: u64 = 0;
+            while (i < new_len) : (i += 1) {
                 try self.charge(true);
-                const i: u32 = @intCast(n);
                 const value: Value = if (i < begin)
-                    (try self.arrayElement(receiver, i)) orelse .undefined
+                    (try self.readArrayElement(source, i)) orelse .undefined
                 else if (i < begin + insert)
-                    items[i - begin]
+                    items[@intCast(i - begin)]
                 else
-                    (try self.arrayElement(receiver, i - insert + deleting)) orelse .undefined;
-                try self.defineArrayDestination(result, i, value);
+                    (try self.readArrayElement(source, i - insert + deleting)) orelse .undefined;
+                try self.defineArrayDestination(result, @intCast(i), value);
             }
         } else {
-            _ = try self.appendArrayRange(result, receiver, begin, begin + deleting, 0);
-            try self.setArrayDestinationLength(result, deleting);
-            const generic = previously_generic or !try objects.plainArrayMutation(receiver) or !try self.plainIndexedPrototype(receiver);
+            try self.copyArrayWindow(result, source, begin, begin + deleting);
+            try self.setArrayDestinationLength(result, @intCast(deleting));
+            const generic = previously_generic or source != .object or new_len > array_like_index.max_array_length or
+                !try objects.plainArrayMutation(source.object) or !try self.plainIndexedPrototype(source.object);
             const remaining = length - begin - deleting;
             if (insert != deleting) {
-                for (0..remaining) |seq| {
+                var step: u64 = 0;
+                while (step < remaining) : (step += 1) {
                     try self.charge(true);
-                    const step: u32 = @intCast(seq);
                     const offset = if (insert > deleting) remaining - step - 1 else step;
-                    const value = try self.arrayElement(receiver, begin + deleting + offset);
+                    const value = try self.readArrayElement(source, begin + deleting + offset);
                     if (generic) {
-                        try self.genericElement(receiver, begin + insert + offset, value);
-                    } else try self.putElement(receiver, begin + insert + offset, value);
+                        try self.writeArrayElement(source, begin + insert + offset, value);
+                    } else try self.putElement(source.object, @intCast(begin + insert + offset), value);
                 }
             }
             if (generic and new_len < length) {
@@ -11542,37 +11616,35 @@ const Parser = struct {
                 while (i > new_len) {
                     i -= 1;
                     try self.charge(true);
-                    try self.genericElement(receiver, i, null);
+                    try self.writeArrayElement(source, i, null);
                 }
             }
             for (items, 0..) |value, n| {
-                const index = begin + @as(u32, @intCast(n));
+                const index = begin + @as(u64, @intCast(n));
                 if (generic) {
-                    try self.genericElement(receiver, index, value);
-                } else try self.putElement(receiver, index, value);
+                    try self.writeArrayElement(source, index, value);
+                } else try self.putElement(source.object, @intCast(index), value);
             }
             if (generic) {
-                try self.genericLength(receiver, new_len);
-            } else try objects.setLength(receiver, new_len);
+                try self.writeArrayLength(source, new_len);
+            } else try objects.setLength(source.object, @intCast(new_len));
         }
         return .{ .object = result.ref };
     }
 
-    fn arrayDenseCopy(self: *Parser, receiver: heap.Ref, method: ArrayMember, length: u32, first: Value, second: Value) Error!Value {
-        const index: ?u32 = if (method == .with) blk: {
-            const relative = try self.arrayInteger(first);
-            const end: f64 = @floatFromInt(length);
-            const real = if (relative < 0) end + relative else relative;
-            if (real < 0 or real >= end) return self.raiseNative(.RangeError);
-            break :blk @intFromFloat(real);
-        } else null;
+    fn arrayDenseCopy(self: *Parser, source: ArrayLikeOwner, method: ArrayMember, length: u64, first: Value, second: Value) Error!Value {
+        const index: ?u64 = if (method == .with)
+            array_like_index.at(try self.arrayInteger(first), length) orelse return self.raiseNative(.RangeError)
+        else
+            null;
+        if (length > array_like_index.max_array_length) return self.raiseNative(.RangeError);
         const result = try self.state.objects.create(.array);
-        for (0..length) |n| {
+        var i: u64 = 0;
+        while (i < length) : (i += 1) {
             try self.charge(true);
-            const i: u32 = @intCast(n);
             const from = if (method == .toReversed) length - i - 1 else i;
-            const value = if (index == i) second else (try self.arrayElement(receiver, from)) orelse .undefined;
-            try self.state.objects.put(result, .{ .index = i }, value);
+            const value = if (index == i) second else (try self.readArrayElement(source, from)) orelse .undefined;
+            try self.state.objects.put(result, .{ .index = @intCast(i) }, value);
         }
         return .{ .object = result };
     }
@@ -11666,23 +11738,18 @@ const Parser = struct {
         return .{ .object = result.ref };
     }
 
-    fn arrayAt(self: *Parser, source: ArrayReadOwner, length: u32, first: Value) Error!Value {
-        const end: f64 = @floatFromInt(length);
-        const n = try self.arrayInteger(first);
-        const index = if (n < 0) end + n else n;
-        if (index < 0 or index >= end) return .undefined;
-        return (try self.readArrayElement(source, @intFromFloat(index))) orelse .undefined;
+    fn arrayAt(self: *Parser, source: ArrayLikeOwner, length: u64, first: Value) Error!Value {
+        const index = array_like_index.at(try self.arrayInteger(first), length) orelse return .undefined;
+        return (try self.readArrayElement(source, index)) orelse .undefined;
     }
 
-    fn arraySearch(self: *Parser, source: ArrayReadOwner, method: ArrayMember, length: u32, first: Value, second: Value, argc: usize) Error!Value {
+    fn arraySearch(self: *Parser, source: ArrayLikeOwner, method: ArrayMember, length: u64, first: Value, second: Value, argc: usize) Error!Value {
         const not_found: Value = if (method == .includes) .{ .boolean = false } else .{ .number = -1 };
         if (length == 0) return not_found;
         const end: f64 = @floatFromInt(length);
         const backward = method == .lastIndexOf;
         const n: f64 = if (backward and argc < 2) end - 1 else try self.arrayInteger(second);
-        const initial = if (n < 0) end + n else n;
-        if ((backward and initial < 0) or (!backward and initial >= end)) return not_found;
-        var index: u32 = @intFromFloat(@min(@max(initial, 0), end - 1));
+        var index = array_like_index.firstSearch(n, length, backward) orelse return not_found;
         while (index < length) {
             try self.charge(true);
             const value = try self.readArrayElement(source, index);
@@ -11703,35 +11770,42 @@ const Parser = struct {
         return not_found;
     }
 
-    fn readArrayDestination(self: *Parser, source: ArrayReadOwner, length: u32) Error!ArrayDestination {
+    fn readArrayDestination(self: *Parser, source: ArrayLikeOwner, length: u32) Error!ArrayDestination {
         return switch (source) {
             .object => |ref| self.createSpeciesArray(ref, length),
             .callable => self.createPlainArrayDestination(length),
         };
     }
 
-    fn arraySlice(self: *Parser, source: ArrayReadOwner, length: u32, first: Value, second: Value) Error!Value {
-        const begin = try self.arrayClamp(first, length);
-        const finish = if (second == .undefined) length else try self.arrayClamp(second, length);
-        const result = try self.readArrayDestination(source, finish -| begin);
-        if (source == .object) {
-            _ = try self.appendArrayRange(result, source.object, begin, finish, 0);
-        } else {
-            var index = begin;
-            while (index < finish) : (index += 1) {
-                try self.charge(true);
-                if (try self.readArrayElement(source, index)) |value|
-                    try self.defineArrayDestination(result, index - begin, value);
-            }
+    fn copyArrayWindow(self: *Parser, result: ArrayDestination, source: ArrayLikeOwner, begin: u64, finish: u64) Error!void {
+        if (begin >= finish) return;
+        if (source == .object and finish <= array_like_index.max_array_length) {
+            _ = try self.appendArrayRange(result, source.object, @intCast(begin), @intCast(finish), 0);
+            return;
         }
-        try self.setArrayDestinationLength(result, finish -| begin);
+        var index = begin;
+        while (index < finish) : (index += 1) {
+            try self.charge(true);
+            if (try self.readArrayElement(source, index)) |value|
+                try self.defineArrayDestination(result, @intCast(index - begin), value);
+        }
+    }
+
+    fn arraySlice(self: *Parser, source: ArrayLikeOwner, length: u64, first: Value, second: Value) Error!Value {
+        const begin = try self.arrayClampWide(first, length);
+        const finish = if (second == .undefined) length else try self.arrayClampWide(second, length);
+        const width = finish -| begin;
+        if (width > array_like_index.max_array_length) return self.raiseNative(.RangeError);
+        const result = try self.readArrayDestination(source, @intCast(width));
+        try self.copyArrayWindow(result, source, begin, finish);
+        try self.setArrayDestinationLength(result, @intCast(width));
         return .{ .object = result.ref };
     }
 
-    fn arrayJoin(self: *Parser, source: ArrayReadOwner, length: u32, first: Value) Error!Value {
+    fn arrayJoin(self: *Parser, source: ArrayLikeOwner, length: u64, first: Value) Error!Value {
         const separator = if (first == .undefined) try String.init(",") else try self.jsString(first);
         var output: String = .{};
-        var i: u32 = 0;
+        var i: u64 = 0;
         while (i < length) : (i += 1) {
             try self.charge(true);
             if (i != 0) try output.append(separator.slice());
@@ -11743,7 +11817,7 @@ const Parser = struct {
         return .{ .string = output };
     }
 
-    fn arrayCallbacks(self: *Parser, source: ArrayReadOwner, method: ArrayMember, length: u32, args: []const Value) Error!Value {
+    fn arrayCallbacks(self: *Parser, source: ArrayLikeOwner, method: ArrayMember, length: u64, args: []const Value) Error!Value {
         if (args.len == 0 or args[0] != .callable) return self.raiseNative(.TypeError);
         const ref = args[0].callable;
         if (ref.epoch != 0) {
@@ -11756,11 +11830,15 @@ const Parser = struct {
         const visits_holes = method == .find or method == .findIndex or method == .findLast or method == .findLastIndex;
         const second: Value = if (args.len > 1) args[1] else .undefined;
         var accumulated: ?Value = if (reducing and args.len > 1) second else null;
-        const result = if (method == .map or method == .filter) try self.readArrayDestination(source, if (method == .map) length else 0) else null;
+        if (method == .map and length > array_like_index.max_array_length) return self.raiseNative(.RangeError);
+        const result = if (method == .map or method == .filter)
+            try self.readArrayDestination(source, if (method == .map) @intCast(length) else 0)
+        else
+            null;
         var written: u32 = 0;
-        for (0..length) |step| {
+        var offset: u64 = 0;
+        while (offset < length) : (offset += 1) {
             try self.charge(true);
-            const offset: u32 = @intCast(step);
             const i = if (backward) length - offset - 1 else offset;
             const present = try self.readArrayElement(source, i);
             if (!visits_holes and present == null) continue;
@@ -11777,7 +11855,7 @@ const Parser = struct {
             const arguments = [_]Value{ value, index, receiver };
             const returned = try self.callFunction(ref, &arguments, second);
             switch (method) {
-                .map => try self.defineArrayDestination(result.?, i, returned),
+                .map => try self.defineArrayDestination(result.?, @intCast(i), returned),
                 .filter => if (returned.truthy()) {
                     try self.defineArrayDestination(result.?, written, value);
                     written += 1;

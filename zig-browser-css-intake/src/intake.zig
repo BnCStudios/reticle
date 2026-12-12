@@ -244,6 +244,9 @@ pub const Preferences = struct {
     /// has granted its exact closed edge. No transport authority here.
     owned_parent_href: ?struct { document_sha256: [32]u8, raw: []const u8 } = null,
     recovered_static_html: bool = false,
+    /// Local initial DOM with one executed parser-inserted classic script.
+    /// Does not admit scripts-off selector proofs or any resource loader.
+    recovered_parser_live_dom: bool = false,
     recovered_static_xhtml: bool = false,
     pinned_ahem: ?*const AhemRegistration = null,
     /// Certified replay host has separately allowlisted the capture paths.
@@ -3446,7 +3449,7 @@ fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: 
 }
 
 pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
-    if (prefs.recovered_static_html or prefs.recovered_static_xhtml or
+    if (prefs.recovered_static_html or prefs.recovered_static_xhtml or prefs.recovered_parser_live_dom or
         (loader != null and loader.?.load_recovered_import != null)) return error.InvalidStageTree;
     if (prefs.html_character_reference != null and
         (prefs.linked_css_byte_input == .legacy or receipt == null or loader == null or
@@ -3533,6 +3536,10 @@ pub fn buildCertifiedRecoveredTree(allocator: std.mem.Allocator, source: []const
 }
 
 pub fn buildCertifiedRecoveredTreeWithCapture(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: []const TreeAttrs, options: layout.Options, prefs: Preferences, capture: ?StylesheetLoader, receipt: *Certification, out: *Frame) !void {
+    if (prefs.recovered_parser_live_dom and (capture != null or !prefs.recovered_static_html or
+        prefs.pinned_ahem != null or prefs.capture_faces != null or prefs.offline_images != null or
+        prefs.capture_sheet_budget or prefs.expanded_capture_css_budget))
+        return error.InvalidStageTree;
     if (capture) |authority| {
         if (!prefs.recovered_static_html or !prefs.capture_sheet_budget or prefs.linked_css_byte_input == .legacy or
             prefs.html_character_reference != null or authority.load_anonymous_capture != null) return error.InvalidStageTree;
@@ -3551,7 +3558,9 @@ pub fn buildCertifiedRecoveredTreeWithCapture(allocator: std.mem.Allocator, sour
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.document_sha256 = std.fmt.bytesToHex(digest, .lower);
-    receipt.scope = if (prefs.recovered_static_xhtml)
+    receipt.scope = if (prefs.recovered_parser_live_dom)
+        "static-css-admission-v1/standards-body/live-parser-inline-dom"
+    else if (prefs.recovered_static_xhtml)
         (if (prefs.text_metrics == null)
             "static-css-admission-v1/standards-body/static-xhtml"
         else
@@ -9570,6 +9579,14 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
         }
         if (!state.hidden and node.kind == .element) {
             const tag = node.value;
+            if (prefs.recovered_parser_live_dom and isAny(tag, &.{ "head", "style", "script" })) {
+                // Keep real selector/child topology; only elide genuinely
+                // non-rendered nodes. Author CSS can make script text visible.
+                var pseudo: GeneratedBoxes = .{};
+                const host = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &pseudo, null);
+                if ((host.style.display orelse .none) != .none or pseudo.active() or pseudo.first_letter != null)
+                    return error.UnsupportedParserLiveMetadataDisplay;
+            }
             if (receipt != null and attrs == null and dom.eq(tag, "template")) {
                 // A stylesheet may override the UA's display:none on the
                 // host. Its contents remain disconnected, but the resulting

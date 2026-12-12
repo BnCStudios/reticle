@@ -52,6 +52,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout
 }
 
 pub fn prepareWithCapture(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: intake.Preferences, capture: ?intake.StylesheetLoader, receipt: *intake.Certification, page: *intake.Frame) !void {
+    if (prefs.recovered_parser_live_dom) return error.InvalidStageTree;
     // Conservative byte prefilter also sees dropped or inert tokens.
     // The only external authority is an explicit same-origin CSS capture.
     for ([_][]const u8{ "<script", "<noscript", "<template", "<iframe", "<object", "<embed", "<frameset", "<base" }) |deny| {
@@ -62,6 +63,39 @@ pub fn prepareWithCapture(allocator: std.mem.Allocator, source: []const u8, opti
     defer arena.deinit();
     const a = arena.allocator();
     const parsed = try recovered_html.parseDomWithMode(a, source, .{ .bytes = intake.max_input, .nodes = intake.max_snapshot_nodes, .depth = 64 });
+    return prepareProjection(allocator, a, source, parsed, options, prefs, capture, receipt, page);
+}
+
+/// Executes only the explicitly selected, local classic-inline parser host.
+/// No remote/captured/staged stylesheet authority is reachable from here.
+pub fn prepareLive(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: intake.Preferences, receipt: *intake.Certification, page: *intake.Frame, executor: recovered_html.ParserTreeExecutor) !void {
+    if (!prefs.recovered_static_html or !prefs.recovered_parser_live_dom) return error.InvalidStageTree;
+    try validateLiveSource(source);
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const live = try recovered_html.parseLiveDom(a, source, .{ .bytes = max_live_bytes, .nodes = 4096, .depth = 64 }, executor);
+    if (live.scripts_executed != 1) return error.UnsupportedParserLiveScriptCount;
+    return prepareProjection(allocator, a, source, live.document, options, prefs, null, receipt, page);
+}
+
+pub const max_live_bytes = 64 * 1024;
+
+fn validateLiveSource(source: []const u8) !void {
+    if (source.len > max_live_bytes) return error.InputTooLarge;
+    if (std.mem.indexOfScalar(u8, source, 0) != null) return error.UnsupportedRecoveredDocumentScope;
+    // Conservative input policy also sees detached elements and discarded
+    // tokens. Unlike the static branch, one admitted classic script may run.
+    for ([_][]const u8{
+        "<noscript", "<template", "<iframe",   "<frame",  "<object", "<embed",  "<base",  "<link",
+        "<meta",     "<img",      "<picture",  "<source", "<audio",  "<video",  "<track", "<input",
+        "<button",   "<select",   "<textarea", "<form",   "<dialog", "<canvas", "<svg",   "<math",
+    }) |deny| {
+        if (std.ascii.findIgnoreCase(source, deny) != null) return error.UnsupportedRecoveredDocumentScope;
+    }
+}
+
+fn prepareProjection(allocator: std.mem.Allocator, a: std.mem.Allocator, source: []const u8, parsed: recovered_html.DomProjection, options: layout.Options, prefs: intake.Preferences, capture: ?intake.StylesheetLoader, receipt: *intake.Certification, page: *intake.Frame) !void {
     if (parsed.mode != .standards) {
         receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "StandardsDoctypeRequired" };
         return error.UncertifiedStylesheet;
@@ -79,6 +113,9 @@ pub fn prepareWithCapture(allocator: std.mem.Allocator, source: []const u8, opti
         }
         const props = try a.alloc(cascade.Attribute, row.attributes.len);
         for (row.attributes, props) |attr, *prop| {
+            if (prefs.recovered_parser_live_dom and (std.ascii.eqlIgnoreCase(attr.name, "hidden") or
+                std.ascii.eqlIgnoreCase(attr.name, "contenteditable") or std.ascii.eqlIgnoreCase(attr.name, "tabindex") or
+                std.ascii.eqlIgnoreCase(attr.name, "autofocus"))) return error.UnsupportedParserLiveAttribute;
             if (attr.namespace != null or std.ascii.startsWithIgnoreCase(attr.name, "on") or
                 std.ascii.eqlIgnoreCase(attr.name, "src") or std.ascii.eqlIgnoreCase(attr.name, "srcset") or
                 std.ascii.eqlIgnoreCase(attr.name, "srcdoc") or
