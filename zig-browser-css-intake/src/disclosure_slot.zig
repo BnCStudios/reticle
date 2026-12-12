@@ -6,10 +6,26 @@ const std = @import("std");
 const dom = @import("dom");
 const input = @import("indexed_source.zig");
 
-pub const Owner = struct { summary: u16, open: bool };
+pub const Owner = struct { summary: u16, open: bool, plain_children: bool = false };
 const Pending = struct { summary: ?u16 = null, open: bool };
+pub const StandaloneFlowRole = enum { none, wrapper, primary };
+
 pub const Proof = struct {
     owners: []const ?Owner,
+    authority: Authority = .legacy_vector,
+
+    pub fn standaloneFlowRole(self: Proof, node: dom.Node, index: usize) StandaloneFlowRole {
+        if (self.authority != .standalone_named or index >= self.owners.len or node.kind != .element) return .none;
+        if (self.owners[index] != null) return .wrapper;
+        if (self.isPrimary(node, index)) return .primary;
+        return .none;
+    }
+
+    pub fn standalonePlainChildren(self: Proof, index: usize) bool {
+        if (self.authority != .standalone_named or index >= self.owners.len) return false;
+        return if (self.owners[index]) |own| own.plain_children else false;
+    }
+
     pub fn isPrimary(self: Proof, node: dom.Node, index: usize) bool {
         const p = node.parent orelse return false;
         if (p >= self.owners.len) return false;
@@ -45,7 +61,7 @@ fn prepareWithAuthority(a: std.mem.Allocator, doc: dom.Document, indexes: []cons
         maybe_details = true;
         break;
     };
-    if (!maybe_details) return .{ .owners = try a.alloc(?Owner, 0) };
+    if (!maybe_details) return .{ .owners = try a.alloc(?Owner, 0), .authority = authority };
     const pending = try a.alloc(?Pending, doc.nodes.len);
     defer a.free(pending);
     @memset(pending, null);
@@ -103,9 +119,33 @@ fn prepareWithAuthority(a: std.mem.Allocator, doc: dom.Document, indexes: []cons
             // A synthetic UA fallback summary is not a source-backed owner.
             .summary = own.summary orelse return error.UnprovedDetailsContentSlots,
             .open = own.open,
+            .plain_children = authority == .standalone_named,
         } else null;
     }
-    return .{ .owners = owners };
+    if (authority == .standalone_named) {
+        // One linear direct-parent census; no per-child recrawl or new
+        // node-parallel allocation. Closed children stay source-owned but
+        // cannot create ordinary layout claims. Open direct text needs
+        // anonymous flow geometry, which is a separate owner.
+        for (doc.nodes, 0..) |child, i| {
+            const parent = child.parent orelse continue;
+            if (parent >= i) return error.UnprovedDetailsContentSlots;
+            if (owners[parent]) |*own| {
+                if (!own.open and own.summary != i) continue;
+                if (child.kind == .text) {
+                    if (dom.trim(child.value).len != 0) own.plain_children = false;
+                } else if (own.summary != i and !ordinaryTextBlock(child.value)) own.plain_children = false;
+            }
+        }
+    }
+    return .{ .owners = owners, .authority = authority };
+}
+
+pub fn ordinaryTextBlock(tag: []const u8) bool {
+    for ([_][]const u8{ "p", "h1", "h2", "h3", "h4", "h5", "h6" }) |name| {
+        if (dom.eq(name, tag)) return true;
+    }
+    return false;
 }
 
 fn comparableName(value: []const u8) bool {
@@ -150,16 +190,28 @@ test "passive named details admit one authored open per exact name" {
     try std.testing.expectError(error.UnprovedDetailsContentSlots, prepare(a, .{ .nodes = &nodes }, &indexes));
     const proof = try prepareNamedStatic(a, .{ .nodes = &nodes }, &indexes);
     defer a.free(proof.owners);
-    try std.testing.expectEqual(Owner{ .summary = 1, .open = true }, proof.owners[0].?);
-    try std.testing.expectEqual(Owner{ .summary = 5, .open = false }, proof.owners[3].?);
-    try std.testing.expectEqual(Owner{ .summary = 9, .open = true }, proof.owners[8].?);
+    try std.testing.expectEqual(Owner{ .summary = 1, .open = true, .plain_children = true }, proof.owners[0].?);
+    try std.testing.expectEqual(Owner{ .summary = 5, .open = false, .plain_children = true }, proof.owners[3].?);
+    try std.testing.expectEqual(Owner{ .summary = 9, .open = true, .plain_children = true }, proof.owners[8].?);
     try std.testing.expect(proof.owners[10].?.open and proof.owners[12].?.open);
     try std.testing.expect(!proof.suppressOrdinaryChild(nodes[2], 2));
     try std.testing.expect(proof.suppressOrdinaryChild(nodes[4], 4));
     try std.testing.expect(proof.isPrimary(nodes[5], 5));
+    try std.testing.expectEqual(StandaloneFlowRole.wrapper, proof.standaloneFlowRole(nodes[3], 3));
+    try std.testing.expectEqual(StandaloneFlowRole.primary, proof.standaloneFlowRole(nodes[5], 5));
+    try std.testing.expectEqual(StandaloneFlowRole.none, proof.standaloneFlowRole(nodes[6], 6));
+    try std.testing.expect(proof.standalonePlainChildren(3));
     try std.testing.expect(!proof.isPrimary(nodes[6], 6));
     try std.testing.expect(proof.suppressOrdinaryChild(nodes[6], 6));
     try std.testing.expect(proof.suppressOrdinaryChild(nodes[7], 7));
+
+    // Same flow shape with an ordinary open direct text child is not
+    // this lane. It must not be flattened into a selected summary run.
+    nodes[2] = .{ .kind = .text, .parent = 0, .value = "unowned direct text" };
+    const recounted = try prepareNamedStatic(a, .{ .nodes = &nodes }, &indexes);
+    defer a.free(recounted.owners);
+    try std.testing.expect(!recounted.standalonePlainChildren(0));
+    try std.testing.expectEqual(@as(usize, 4), @sizeOf(Owner));
 }
 
 test "passive named details retain duplicate and unproved group refusals" {

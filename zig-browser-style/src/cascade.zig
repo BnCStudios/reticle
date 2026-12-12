@@ -714,6 +714,17 @@ pub const Style = struct {
         return .{ style.border_top_left_radius orelse .{}, style.border_top_right_radius orelse .{}, style.border_bottom_right_radius orelse .{}, style.border_bottom_left_radius orelse .{} };
     }
 
+    /// Resolved four physical sides are authoritative when present.
+    /// A zero-width typed edge still retains its CSS style/currentColor.
+    /// Geometry callers must not confuse the record with a used border.
+    pub fn hasUsedBorder(style: *const Style) bool {
+        if (style.borders) |borders| {
+            for (borders.edges) |edge| if (edge.width != 0) return true;
+            return false;
+        }
+        return (style.border_width orelse 0) != 0;
+    }
+
     pub fn hasCornerPaint(style: Style) bool {
         return !PaintRadius.squareAll(style.paintRadii()) or
             (style.background_color != null and style.background_clip != null and style.background_clip != .border_box);

@@ -1,0 +1,73 @@
+{
+  "active_tailwind": {
+    "exact_requests": 3,
+    "frame_emitted": false,
+    "original_badge_owners_collected": 1,
+    "prior_multicode_prose_retained": 2,
+    "reason": "UnsupportedFlexItem",
+    "route": "https://tailwindcss.com/docs/installation/using-vite",
+    "stdout_bytes": 0,
+    "viewport": [
+      1280,
+      800
+    ]
+  },
+  "baseline_sha256": "f96e89b77d46cb49f70a15df1bb57a09686805599aab6f59b09f308177e5d1e1",
+  "new_original_credit": 0,
+  "original_site_first_frames": [
+    2,
+    10
+  ],
+  "parent": "26b0dcfe3a3e7328688eacdc31bd9d9060ee710a",
+  "parent_tree": "5128241bb4fc1244cdac5a9c32617c66c018267f",
+  "passive_disclosure": {
+    "authored_inputs": 6,
+    "chromium_background_bands_exact": true,
+    "distinct_source_certificates": true,
+    "interactive_or_font_pixel_parity": false,
+    "native_frames": 2,
+    "native_svg_equal_between_authored_pair": true,
+    "native_viewport": [
+      320,
+      260
+    ],
+    "scope_refusals": 4,
+    "visible_text_rows_each": 9
+  },
+  "receipts": {
+    "compile": "2a97db512ca98b67f99a2f4bdf6bbedc23916a7d0ebbc1434970285aefb6aab9",
+    "core": "6241a7bb99f4d3d1081d1110c321764d08bf78b5120834df1fc10be80d79f55f",
+    "disclosure": "ed03b5a5e4675a91e3229ebb40597f30900e95831834cdc4bdc0c4ca0b5f773b",
+    "extended": "3949d44ac2ece8dd88d1781a0411e910eeb639f6ec2ed53b3a4fcb063d36a878",
+    "legacy": "cb93e8f0f47e0b1f2eb3058a5cb38e33ec2cc6de42418f2297f6eddab9db4abf",
+    "strict_react": "c332c04dd7d4efa2475a1e9a977ed750507ae5a00c37d9e6a8fd97c2a20f1d60",
+    "tailwind_active": "252e64481a93715c6d1e6df9822d9b0413633ec5a3495ff802d4528294f24261"
+  },
+  "renderer_sha256": "84179f4db556e0a6622099c375359177489528f34e5222b6b391c7cd98b818a0",
+  "retention": {
+    "all_frozen_outcomes": 10,
+    "extended_cohorts": 7,
+    "legacy_tailwind_profiles": 2,
+    "prior_css_no_drift": 2067,
+    "strict_react_raw_artifacts": 4,
+    "strict_runtime": 17
+  },
+  "scope": "Static named disclosure paint with typed inherited upright text and ordinary flow. Separate badge proof treats actual zero used border widths as borderless while retaining declared styles.",
+  "source_projection_sha256": "4deaf60de1e7f1b394a40b9aecb8a642ef97751873bfef0320eea158aa4162c9",
+  "stack_soft_hard_bytes": [
+    8388608,
+    8388608
+  ],
+  "verified_css_originals": [
+    3064,
+    40514
+  ],
+  "verified_html_tree_cases": [
+    1956,
+    1973
+  ],
+  "verified_js_originals": [
+    12273,
+    53832
+  ]
+}

@@ -8,6 +8,7 @@ const joint_linked_images = @import("joint_linked_images.zig");
 const list_item_flow = @import("list_item_flow.zig");
 const empty_flex_leaf = @import("empty_flex_leaf.zig");
 const disclosure_slot = @import("disclosure_slot.zig");
+const inherited_upright_text = @import("inherited_upright_text.zig");
 const passive_disclosure_admission = @import("passive_disclosure_admission.zig");
 const grouped_mask_source = @import("grouped_mask_source.zig");
 const collector = @import("container_collector.zig");
@@ -2589,9 +2590,7 @@ fn resolveBorderEdges(borders: cascade.Borders, current: cascade.Color) BorderEd
 }
 
 fn hasPhysicalBorder(style: cascade.Style) bool {
-    if (style.borders) |borders| return borders.get(.top).width != 0 or borders.get(.right).width != 0 or
-        borders.get(.bottom).width != 0 or borders.get(.left).width != 0;
-    return (style.border_width orelse 0) != 0;
+    return style.hasUsedBorder();
 }
 
 const grid_projection = @import("grid_projection.zig");
@@ -15811,6 +15810,26 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         cascade.Color{ .r = 128, .g = 128, .b = 128 }
                     else
                         state.color;
+                    const passive_disclosure_block = disclosure: {
+                        const slots = cursor.disclosures orelse break :disclosure false;
+                        const role = slots.standaloneFlowRole(node, i);
+                        if (role == .none or !trusted or !fixed_stock_interaction or !standards_body or unproved_direction or
+                            !computed.display_authored or style.display != .block or position != .static or flex_item or grid_item or
+                            is_float or clear or is_flow_root or is_multicol or !fixedSubtreeStyle(style) or style.z_index != null or state.button or state.hidden or node_attrs.hidden or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            !inherited_upright_text.preserves(&state.computed, &computed))
+                            break :disclosure false;
+                        switch (role) {
+                            .wrapper => break :disclosure box_direct_body and state.owner == null and slots.standalonePlainChildren(i),
+                            .primary => {
+                                const parent = node.parent orelse break :disclosure false;
+                                const owner = state.owner orelse break :disclosure false;
+                                break :disclosure plans[owner].id == @as(u32, parent) + 1 and
+                                    slots.standalonePlainChildren(parent) and hasOnlyInlineChildren(doc, i);
+                            },
+                            .none => unreachable,
+                        }
+                    };
                     const parent_ws = state.ws;
                     state.ws = style.white_space orelse if (dom.eq(tag, "pre")) .pre else state.ws;
                     state.computed = computed;
@@ -16151,6 +16170,18 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const parent_tag = if (node.parent) |parent| doc.nodes[parent].value else break :parent null;
                         const owner_style = plans[owner].style;
                         if ((owner_style.float orelse .none) != .none) break :parent null;
+                        const passive_disclosure_parent = held: {
+                            const slots = cursor.disclosures orelse break :held false;
+                            const parent = node.parent orelse break :held false;
+                            if (plans[owner].id != @as(u32, parent) + 1 or
+                                slots.standaloneFlowRole(doc.nodes[parent], parent) != .wrapper or
+                                !slots.standalonePlainChildren(parent) or
+                                !fixed_stock_interaction or !fixedSubtreeStyle(style) or
+                                is_float or clear or is_flow_root or is_multicol or flex_item or grid_item or
+                                (style.display orelse .block) != .block)
+                                break :held false;
+                            break :held passive_disclosure_block or ordinary_heading or dom.eq(tag, "p");
+                        };
                         if (!standards_body or unproved_direction or state.button or (button and !container_button) or flex_item or (state.within_flex_item and !ordinary_flex_descendant) or
                             position.outOfFlow() or (if (owned_auto_port != null or (frontier.fixed_subtree_node != null and plans[owner].id == frontier.fixed_subtree_node.? + 1))
                             false
@@ -16160,7 +16191,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
                             hasTranslation(style) or hasTranslation(owner_style) or
                             generated.active() or cursor.generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
-                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list and plans[owner].owned_auto_column_gap == null and tab_role == .none) or (owner_style.display != null and owner_style.display != .block) or
+                            (!normalBlockTag(parent_tag) and !passive_disclosure_parent and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list and plans[owner].owned_auto_column_gap == null and tab_role == .none) or (owner_style.display != null and owner_style.display != .block) or
                             !(normalBlockTag(tag) or ordinary_heading or dom.eq(tag, "p") or style.display == .block or marker_free_item) or
                             marginIsNegative(style.margin_bottom))
                             break :parent null;
@@ -16173,7 +16204,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and card_grid_text == null and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and !passive_disclosure_block and card_grid_text == null and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
