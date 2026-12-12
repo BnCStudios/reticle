@@ -25,6 +25,38 @@ pub fn consumeReference(input: []const u8, mode: Mode, scratch: *[8]u8) ?Referen
     return .{ .consumed = 1 + ref.name.len, .utf8_len = @intCast(ref.value.len) };
 }
 
+/// Identify the original byte prefix that emits only ASCII-whitespace
+/// character tokens in data state. A newline reference is not input CRLF,
+/// and a nonspace reference must be reprocessed with its original bytes.
+pub fn dataWhitespacePrefix(input: []const u8) usize {
+    var at: usize = 0;
+    while (at < input.len) {
+        switch (input[at]) {
+            ' ', '\t', '\r', '\n', 0x0c => at += 1,
+            '&' => {
+                var value: [8]u8 = undefined;
+                const ref = consumeReference(input[at..], .data, &value) orelse break;
+                if (ref.utf8_len != 1) break;
+                switch (value[0]) {
+                    ' ', '\t', '\r', '\n', 0x0c => at += ref.consumed,
+                    else => break,
+                }
+            },
+            else => break,
+        }
+    }
+    return at;
+}
+
+test "data whitespace prefix consumes full refs but never joins or decodes twice" {
+    const prefix = " \r\n&#32;&Tab;&#xA;&#13;";
+    for ([_][]const u8{ "tail", "&amp;#10;", "&#xA0;", "&#x0;", "&#xD800;", "&Tab", "\x00", "&#38;Tab;" }) |tail| {
+        const input = try std.mem.concat(std.testing.allocator, u8, &.{ prefix, tail });
+        defer std.testing.allocator.free(input);
+        try std.testing.expectEqual(prefix.len, dataWhitespacePrefix(input));
+    }
+    try std.testing.expectEqual(prefix.len, dataWhitespacePrefix(prefix));
+}
 /// Owns the returned bytes. Applies HTML newline normalization. Character
 /// references are interpreted in data, RCDATA, and attribute text, never raw text.
 pub fn decode(allocator: std.mem.Allocator, input: []const u8, mode: Mode) std.mem.Allocator.Error![]u8 {

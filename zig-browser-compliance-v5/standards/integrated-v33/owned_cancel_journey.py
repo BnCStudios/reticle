@@ -29,11 +29,18 @@ body.addEventListener('click', e=>{
        e.currentTarget===body && e.target===link) link.href='nested/alternate.html';
 });
 """
+REPAINT = """
+const link=document.getElementById('target');
+let first=true;
+link.addEventListener('click',e=>{
+  if(first){first=false;e.preventDefault();link.textContent='Confirmed';link.href='nested/alternate.html';}
+});
+"""
 STALE = """let previous; document.addEventListener('click',e=>{
     if(previous===undefined){previous=e;e.preventDefault();} else {previous.preventDefault();}
 });"""
 MUTATE = """const link=document.getElementById('target');
-document.addEventListener('click',e=>{link.textContent='Refused';e.preventDefault();});"""
+document.addEventListener('click',e=>{link.textContent='';e.preventDefault();});"""
 
 WRONG_RECEIVER = """document.addEventListener('click',e=>{
     const stop=e.preventDefault;
@@ -48,8 +55,8 @@ def launch(args, port, assets):
     ]
 
 
-def compare(args, browser):
-    with fixture("<script>" + SOURCE + "</script>") as (port, requests, assets):
+def compare(args, browser, source, repaints):
+    with fixture("<script>" + source + "</script>") as (port, requests, assets):
         origin = f"http://127.0.0.1:{port}"
         with browser.new_context(service_workers="block", viewport={"width": 450, "height": 240}, device_scale_factor=1) as ctx:
             ctx.route("**/*", lambda route: route.continue_() if route.request.method == "GET" and route.request.url in {origin + path for path in assets} else route.abort())
@@ -78,10 +85,14 @@ def compare(args, browser):
             initial = receive(child)
             native = [rendered_link(initial)]
             canceled = command(child, initial, "click", **point)
-            check(canceled["revision"] == initial["revision"] + 1 and canceled["frame"] == initial["frame"] and
+            check(canceled["revision"] == initial["revision"] + 1 and (canceled["frame"] != initial["frame"]) == repaints and
                   not canceled["back"] and not canceled["forward"] and requests == [START, CSS], canceled)
             check(command(child, initial, "click", **point).get("error") == "StaleRevision", "old activation can replay")
-            native.append(rendered_link(canceled))
+            painted = rendered_link(canceled)
+            if repaints:
+                check(painted["link"][:2] == ["Confirmed", "nested/alternate.html"] and
+                      painted["link"][2] == native[0]["link"][2] and canceled["frame"]["svg"] != initial["frame"]["svg"], painted)
+            native.append(painted)
             current = command(child, canceled, "activate", id=canceled["frame"]["actions"][0]["id"])
             for op in ("back", "forward"):
                 native.append(rendered_link(current))
@@ -97,7 +108,7 @@ def compare(args, browser):
 def controls(args):
     result = {}
     for name, code, error in (("stale_event_cannot_affect_new_turn", STALE, "HostRejected"),
-                              ("canceled_visible_mutation_never_publishes", MUTATE, "UnpublishedCanceledMutation"),
+                              ("unpaintable_canceled_mutation_never_publishes", MUTATE, "UnsupportedOwnedLinkProjection"),
                               ("wrong_receiver_cannot_cancel", WRONG_RECEIVER, "ScriptThrow")):
         with fixture("<script>" + code + "</script>") as (port, requests, assets):
             with subprocess.Popen(launch(args, port, assets) + ["--owned-click-event"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
@@ -126,7 +137,8 @@ def main():
         browser = p.chromium.launch(executable_path=args.chromium, chromium_sandbox=True, headless=True)
         cdp = browser.new_browser_cdp_session()
         check(cdp.send("Browser.getVersion")["revision"] == REVISION, "Chromium revision mismatch")
-        report = {"scope": "one authenticated action with explicit event authority", "case": compare(args, browser),
+        report = {"scope": "one authenticated action with explicit event authority", "case": compare(args, browser, SOURCE, False),
+                  "repaint": compare(args, browser, REPAINT, True),
                   "native_sha256": digest(Path(args.native).read_bytes()), "chromium_sha256": CHROME,
                   "font_sha256": FONT, "controls": controls(args)}
     Path(args.output).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")

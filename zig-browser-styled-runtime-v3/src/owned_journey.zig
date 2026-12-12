@@ -6,6 +6,7 @@ const journey = @import("journey_http.zig");
 const ParentEdge = @import("owned_parent_edge.zig").Edge;
 const transport = @import("transport");
 const paint = @import("painter");
+const owned_frame = @import("owned_frame.zig");
 const layout = @import("layout");
 
 const Digest = [32]u8;
@@ -83,24 +84,9 @@ const ScriptLoader = struct {
     }
 };
 
-const Sheet = struct {
-    document: journey.Path,
-    route: []const u8,
-    bytes: []const u8,
-    read: bool = false,
-
-    fn load(ptr: *anyopaque, href: []const u8, remaining: usize) ![]const u8 {
-        const self: *Sheet = @ptrCast(@alignCast(ptr));
-        const route = try self.document.resolve(href);
-        if (self.read or self.bytes.len > remaining or !equal(route.slice(), self.route))
-            return error.UnlistedOwnedStylesheet;
-        self.read = true;
-        return self.bytes;
-    }
-};
-
 const Owner = struct {
     document: *inline_doc.Document,
+    projection: owned_frame.Policy,
     tried: bool = false,
 
     fn cleanup(ptr: *anyopaque) void {
@@ -122,11 +108,15 @@ const Owner = struct {
         const href = try self.document.copyText(old.href);
         const new = try self.document.click(old.generation, old.anchor_tag);
         if (new.canceled) {
-            // A retained frame may only represent an unchanged visible DOM.
-            // A canceled turn that needs repaint is not published by this profile.
-            if (!equal(text.slice(), new.text) or !equal(href.slice(), new.href)) return error.UnpublishedCanceledMutation;
+            if (equal(text.slice(), new.text) and equal(href.slice(), new.href)) {
+                self.tried = false;
+                return .canceled;
+            }
+            // Render and certify the changed DOM/projected action together
+            // from the same held source and font inputs, without a fetch.
+            const visual = try self.projection.renderDocument(self.document, new);
             self.tried = false;
-            return .canceled;
+            return .{ .repaint = visual };
         }
         return .{ .navigate = new.href };
     }
@@ -143,15 +133,14 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
     defer a.free(css_storage);
     const css = try transport.fetchStylesheetAt(io, port, path, entry.css, css_storage);
     if (css.len == 0 or !equal(&digest(css), &entry.css_sha)) return error.InvalidOwnedJourneyStylesheet;
-    var sheet: Sheet = .{ .document = try journey.Path.absolute(path), .route = entry.css, .bytes = css };
+
     var effective = prefs;
     const parent = if (routes.parent) |edge| (if (equal(path, edge.source)) edge else null) else null;
     if (parent) |edge| {
         if (entry.inline_script) return error.InvalidOwnedParentEdge;
         effective.owned_parent_href = .{ .document_sha256 = entry.document_sha, .raw = edge.href };
     }
-    var owner: ?*Owner = null;
-    errdefer if (owner) |value| Owner.cleanup(value);
+    const policy: owned_frame.Policy = .{ .options = options, .prefs = effective, .fonts = fonts, .sheet_path = entry.css };
 
     if (entry.inline_script) {
         const value = try a.create(Owner);
@@ -168,53 +157,18 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
             a.destroy(value);
             return err;
         };
-        value.* = .{ .document = page };
-        owner = value;
-        const revision = try page.revision();
-        effective.owned_link_revision = .{
-            .document_sha256 = revision.document,
-            .tag_start = revision.anchor_tag.start,
-            .tag_end = revision.anchor_tag.end,
-            .id = revision.id,
-            .label = revision.text,
-            .href = revision.href,
-        };
+        value.* = .{ .document = page, .projection = policy };
+        errdefer Owner.cleanup(value);
+        const visual = try policy.renderDocument(page, try page.revision());
+        return .{ .frame_json = visual.frame_json, .links = visual.links, .owner = .{ .ctx = value, .destroy = Owner.cleanup, .dispatch = Owner.dispatch } };
     }
-
-    var out: std.Io.Writer.Allocating = .init(a);
-    defer out.deinit();
-    var receipt: paint.Certification = .{};
-    try paint.snapshotWithTrustedFonts(a, response.body, options, effective, .{ .ctx = &sheet, .load = Sheet.load }, &receipt, fonts, &out.writer);
-    if (!sheet.read) return error.UnlistedOwnedStylesheet;
-    return prepareFrame(a, &out, if (owner) |value| .{ .ctx = value, .destroy = Owner.cleanup, .dispatch = Owner.dispatch } else null, parent);
+    const visual = try policy.render(a, try journey.Path.absolute(path), response.body, css, null, parent);
+    return .{ .frame_json = visual.frame_json, .links = visual.links };
 }
 
 pub fn prepareFrame(a: std.mem.Allocator, snapshot: *std.Io.Writer.Allocating, owner: ?journey.Owner, parent: ?ParentEdge) !journey.Prepared {
-    if (snapshot.written().len > journey.max_frame_bytes) return error.NavigationFrameLimit;
-    // Same snapshot for display and the visible-frame action admission.
-    const Row = struct {
-        id: u32,
-        href: ?[]const u8 = null,
-        rect: journey.HitRect,
-        vertical_64: ?journey.VerticalGeometry = null,
-    };
-    const parsed = try std.json.parseFromSlice(struct { actions: []Row }, a, snapshot.written(), .{ .ignore_unknown_fields = true });
-    defer parsed.deinit();
-    var links: journey.LinkSet = .{};
-    for (parsed.value.actions) |action| {
-        if (action.href) |href| {
-            var hit = action.rect;
-            hit.vertical_64 = action.vertical_64;
-            const transport_path = if (parent) |edge| matched: {
-                if (!equal(href, edge.href)) return error.InvalidOwnedParentEdge;
-                break :matched edge.target;
-            } else href;
-            try links.addHit(action.id, transport_path, hit);
-        }
-    }
-    if ((owner != null or parent != null) and (links.count != 1 or parsed.value.actions.len != 1))
-        return error.UnsupportedOwnedLinkProjection;
-    return .{ .frame_json = try snapshot.toOwnedSlice(), .links = links, .owner = owner };
+    const result = try owned_frame.fromSnapshot(a, snapshot, owner != null, parent);
+    return .{ .frame_json = result.frame_json, .links = result.links, .owner = owner };
 }
 
 fn equal(left: []const u8, right: []const u8) bool {

@@ -132,7 +132,10 @@ pub const LinkSet = struct {
     }
 };
 
-pub const OwnedActivation = union(enum) { navigate: []const u8, canceled };
+/// An independently rendered frame and exactly its action map. Transfer
+/// only these bytes on repaint; keep the current entry and realm unchanged.
+pub const VisualRevision = struct { frame_json: []u8, links: LinkSet };
+pub const OwnedActivation = union(enum) { navigate: []const u8, canceled, repaint: VisualRevision };
 
 pub const Owner = struct {
     ctx: *anyopaque,
@@ -185,8 +188,8 @@ pub const Session = struct {
         self.* = undefined;
     }
 
-    /// Returned slices are borrowed until navigation drops their entry, or
-    /// the Session is deinitialized. Every travel publishes a fresh revision.
+    /// Borrow slices until the next mutating call or deinit. Serialize the
+    /// view before accepting another command. Travel publishes a new revision.
     pub fn view(self: *const Session) ?View {
         if (self.count == 0) return null;
         const entry = &self.history[self.index];
@@ -223,6 +226,14 @@ pub const Session = struct {
             .navigate => |href| href,
             .canceled => {
                 self.revision += 1;
+                return self.view().?;
+            },
+            .repaint => |next| {
+                const previous = entry.page.frame_json;
+                entry.page.frame_json = next.frame_json;
+                entry.page.links = next.links;
+                self.revision += 1;
+                self.allocator.free(previous);
                 return self.view().?;
             },
         } else link;

@@ -78,6 +78,8 @@ pub fn build(b: *std.Build) void {
     b.step("test-nested-grid-ownership", "Verify whole-grid source binding and atomic measurement").dependOn(&b.addRunArtifact(steps_test).step);
     inline for (.{
         .{ "test-source-attributes", "src/source_attributes.zig", "Check raw and recovered source attributes" },
+        .{ "test-selector-topology", "src/selector_topology.zig", "Check selector membership and ancestry witnesses" },
+        .{ "test-linked-guard-inventory", "src/linked_guard_inventory.zig", "Check linked scoped-guard class and attribute authority" },
         .{ "test-document-scope", "src/document_scope.zig", "Check static document projection" },
     }) |owner| {
         const leaf = b.createModule(.{ .root_source_file = b.path(owner[1]), .target = target, .optimize = optimize });
@@ -95,6 +97,20 @@ pub fn build(b: *std.Build) void {
     }
     const description_test = b.addTest(.{ .root_module = description, .use_llvm = backend, .use_lld = backend });
     b.step("test-linked-grid-description", "Verify source-bound heading and linked prose sizing").dependOn(&b.addRunArtifact(description_test).step);
+    inline for (.{
+        .{ "test-linked-grid-code", "src/owned_steps_code.zig", "Verify source-bound preformatted panel sizing", true },
+        .{ "test-preformatted-row", "src/preformatted_row.zig", "Verify bounded physical inline row padding", false },
+        .{ "test-measured-inline", "src/mixed_collect.zig", "Verify measured inline and generated marker source ownership", true },
+    }) |owner| {
+        const leaf = b.createModule(.{ .root_source_file = b.path(owner[1]), .target = target, .optimize = optimize });
+        if (owner[3]) inline for (.{ "dom", "cascade" }) |dependency| {
+            leaf.addImport(dependency, module.import_table.get(dependency).?);
+        };
+        const suite = b.addTest(.{ .root_module = leaf, .use_llvm = backend, .use_lld = backend });
+        const check = b.step(owner[0], owner[2]);
+        check.dependOn(&b.addRunArtifact(suite).step);
+        test_step.dependOn(check);
+    }
     const picture_attributes = b.createModule(.{
         .root_source_file = b.path("src/picture_source_attributes.zig"),
         .target = target,

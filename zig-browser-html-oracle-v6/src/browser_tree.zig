@@ -1076,15 +1076,16 @@ const Builder = struct {
         if (t.kind == .text and t.mode == .data and (self.phase == .before_head or
             self.phase == .after_head or self.phase == .head and self.current() == self.head.?))
         {
-            const stripped = std.mem.trimStart(u8, t.value, " \t\r\n\x0c");
-            const count = t.value.len - stripped.len;
+            // These insertion modes act on *character tokens*, not
+            // tokenizer spelling; a whitespace reference stays in phase.
+            const count = refs.dataWhitespacePrefix(t.value);
             if (count != 0) {
                 if (self.phase != .before_head) {
                     var prefix = t;
                     prefix.value = t.value[0..count];
                     try self.addText(prefix);
                 }
-                t.value = stripped;
+                t.value = t.value[count..];
                 if (t.value.len == 0) return;
             }
         }

@@ -223,6 +223,14 @@ fn proveCappedParagraphLines(a_: std.mem.Allocator, provider: TextMetricsProvide
 
 pub const CaptureFaceSink = viewport_media.CaptureFaceSink;
 const source_attributes = @import("source_attributes.zig");
+const indexed_source = @import("indexed_source.zig");
+const NodeInfo = indexed_source.NodeInfo;
+const styleTag = indexed_source.styleTag;
+const linked_guard_inventory = @import("linked_guard_inventory.zig");
+const CaptureClassInventory = linked_guard_inventory.CaptureClassInventory;
+const hasScopedGuardText = linked_guard_inventory.hasScopedGuardText;
+const captureClassInventory = linked_guard_inventory.captureClassInventory;
+const Presence = @import("selector_topology.zig").Presence;
 const Attrs = source_attributes.Attrs;
 const Opening = source_attributes.Opening;
 const whitespace = source_attributes.whitespace;
@@ -879,13 +887,6 @@ fn emptyCanvasFallback(doc: dom.Document, source: usize, style: cascade.Style, g
 fn inert(tag: []const u8) bool {
     return isAny(tag, &.{ "template", "iframe", "object", "svg", "math", "noscript", "canvas", "script", "textarea", "title" });
 }
-
-const NodeInfo = struct {
-    attrs: Attrs = .{},
-    classes: [cascade.max_element_classes][]const u8 = undefined,
-    element: ?cascade.Element = null,
-    first_legend: ?usize = null,
-};
 
 // Walk only the already-built immutable HTML tree; a foreignObject
 // boundary exits the SVG namespace and must not receive the path exception.
@@ -2844,105 +2845,7 @@ fn mapVisualText(bytes: []u8, transform: cascade.TextTransform, turkic: bool, pr
     };
 }
 
-fn styleTag(source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, index: usize, decoded: ?*AttributeBuffer) !Opening {
-    if (parsed) |nodes| return .{ .attrs = nodes[index].attrs, .after = 0 };
-    if (decoded) |sink| {
-        sink.used = 0;
-        sink.decoded_used = 0;
-    }
-    return opening(source, doc.nodes[index].value, decoded);
-}
-
 const author_layers = @import("layer_plan.zig");
-
-const CaptureClassInventory = struct {
-    names: std.StringHashMapUnmanaged(void) = .empty,
-    attr_names: std.StringHashMapUnmanaged(void) = .empty,
-    attrs_verified: bool = false,
-
-    fn hasAttribute(ptr: *const anyopaque, name: []const u8) bool {
-        const self: *const CaptureClassInventory = @ptrCast(@alignCast(ptr));
-        if (!self.attrs_verified or name.len > 64) return true;
-        var folded: [64]u8 = undefined;
-        return self.attr_names.contains(std.ascii.lowerString(&folded, name));
-    }
-
-    fn contains(ptr: *const anyopaque, name: []const u8) bool {
-        const self: *const CaptureClassInventory = @ptrCast(@alignCast(ptr));
-        return self.names.contains(name);
-    }
-};
-
-fn hasScopedGuardText(sheets: []const []const u8) bool {
-    for (sheets) |sheet| if (std.ascii.findIgnoreCase(sheet, "@container") != null or
-        std.ascii.findIgnoreCase(sheet, "@starting-style") != null) return true;
-    return false;
-}
-
-// In the legacy UTF-8 capture lane, exact semicolon-terminated ASCII
-// entities may be decoded for the negative class certificate alone. Any
-// unknown or ambiguous entity suppresses the entire absence capability.
-fn decodeLinkedGuardClasses(scratch: std.mem.Allocator, raw: []const u8) ![]const u8 {
-    const out = try scratch.alloc(u8, raw.len);
-    var count: usize = 0;
-    var at: usize = 0;
-    while (at < raw.len) {
-        if (raw[at] == '&') {
-            const entity = try asciiEntity(raw[at..]) orelse return error.UnsupportedAttributeSyntax;
-            out[count] = entity.byte;
-            at += entity.consumed;
-        } else {
-            out[count] = raw[at];
-            at += 1;
-        }
-        count += 1;
-    }
-    return out[0..count];
-}
-
-fn captureClassInventory(scratch: std.mem.Allocator, source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, decoded: ?*AttributeBuffer, starting_state: bool) !?CaptureClassInventory {
-    var result: CaptureClassInventory = .{ .attrs_verified = starting_state };
-    var storage: [128]cascade.Attribute = undefined;
-    var scan: AttributeBuffer = .{ .storage = &storage, .decoded = &.{}, .raw_name_inventory = true };
-    for (doc.nodes, 0..) |node, i| {
-        if (node.kind != .element) continue;
-        if (result.attrs_verified) scan.used = 0;
-        const sink = if (result.attrs_verified) &scan else decoded;
-        const tag = styleTag(source, doc, parsed, i, sink) catch inventory: {
-            // Attribute state is additive. Bounded raw proof failures must
-            // not alter availability of the existing class-only inventory.
-            if (!result.attrs_verified) return null;
-            result.attrs_verified = false;
-            break :inventory styleTag(source, doc, parsed, i, decoded) catch return null;
-        };
-        if (result.attrs_verified) for (storage[0..scan.used]) |attr| {
-            if (attr.name.len > 64) continue; // no bounded selector refers to it
-            var folded: [64]u8 = undefined;
-            const key = std.ascii.lowerString(&folded, attr.name);
-            if (result.attr_names.contains(key)) continue;
-            if (result.attr_names.count() >= 1024) {
-                result.attrs_verified = false;
-                break;
-            }
-            try result.attr_names.put(scratch, try scratch.dupe(u8, key), {});
-        };
-        const raw_classes = tag.attrs.classes orelse continue;
-        const classes = if ((decoded == null or result.attrs_verified) and std.mem.indexOfScalar(u8, raw_classes, '&') != null)
-            (decodeLinkedGuardClasses(scratch, raw_classes) catch return null)
-        else
-            raw_classes;
-        var words = std.mem.tokenizeAny(u8, classes, " \t\r\n\x0c");
-        while (words.next()) |name| {
-            if (name.len > 160) continue; // no admitted selector can spell it
-            var folded: [160]u8 = undefined;
-            const key = std.ascii.lowerString(&folded, name);
-            if (result.names.contains(key)) continue;
-            if (result.names.count() >= 8192) return null;
-            try result.names.put(scratch, try scratch.dupe(u8, key), {});
-        }
-    }
-    return result;
-}
 
 const InitialKeyframes = @import("initial_keyframes.zig");
 
@@ -3434,169 +3337,6 @@ pub fn buildTreeWithStyles(allocator: std.mem.Allocator, doc: dom.Document, attr
     }
     try buildDocument(allocator, "", doc, attrs, options, .{}, loader, null, out);
 }
-
-const Presence = struct {
-    nodes: []const NodeInfo,
-    topology: ?dom.Document = null,
-    archive_marker_topology: ?dom.Document = null,
-    tags: certified.TypeAnchors,
-    source: []const u8,
-    classes: std.StringHashMapUnmanaged(void) = .empty,
-    ids: std.StringHashMapUnmanaged(void) = .empty,
-    classes_unknown: bool = false,
-    ids_unknown: bool = false,
-    recovered: bool = false,
-
-    fn add(allocator: std.mem.Allocator, map: *std.StringHashMapUnmanaged(void), unknown: *bool, value: []const u8, full_decoding: bool) !void {
-        if (unknown.* or value.len == 0) return;
-        if ((!full_decoding and std.mem.indexOfScalar(u8, value, '&') != null) or map.count() >= 8192) {
-            // Unhandled character references and the budget ceiling can
-            // only prevent a proof. They cannot make an anchor absent.
-            unknown.* = true;
-            return;
-        }
-        try map.put(allocator, value, {});
-    }
-
-    fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8, recovered: bool, control_anchors: bool, explicit_closed_anchors: bool, complete_class_decoder: bool) !Presence {
-        var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromScopedStaticHtml(source, control_anchors, explicit_closed_anchors), .source = source, .recovered = recovered };
-        for (nodes) |node| {
-            const element = node.element orelse continue;
-            for (element.classes) |class| try add(allocator, &self.classes, &self.classes_unknown, class, complete_class_decoder);
-            if (element.id) |id| try add(allocator, &self.ids, &self.ids_unknown, id, false);
-        }
-        return self;
-    }
-
-    fn markerAncestryPossible(ptr: *const anyopaque, class: []const u8, list: []const u8) bool {
-        return descendantAncestryPossible(ptr, class, list, "li");
-    }
-
-    fn descendantAncestryPossible(ptr: *const anyopaque, class: []const u8, intermediate: []const u8, subject: []const u8) bool {
-        const self: *const Presence = @ptrCast(@alignCast(ptr));
-        const doc = self.archive_marker_topology orelse return true;
-        if (self.nodes.len != doc.nodes.len or self.recovered) return true;
-        var budget: usize = 64 * 4096;
-        for (self.nodes, 0..) |node, i| {
-            const element = node.element orelse continue;
-            if (!dom.eq(element.tag, subject)) continue;
-            var parent = doc.nodes[i].parent;
-            var found_list = false;
-            while (parent) |j| : (parent = doc.nodes[j].parent) {
-                if (budget == 0) return true;
-                budget -= 1;
-                const ancestor = self.nodes[j];
-                const element_above = ancestor.element orelse continue;
-                if (found_list) {
-                    if (std.mem.indexOfScalar(u8, ancestor.attrs.classes orelse "", '&') != null) return true;
-                    for (element_above.classes) |cl| if (std.ascii.eqlIgnoreCase(cl, class)) return true;
-                }
-                if (dom.eq(element_above.tag, intermediate)) found_list = true;
-            }
-        }
-        return false;
-    }
-
-    fn matchesQuietBoundedClasses(ptr: *const anyopaque, chain: @import("selector_reach.zig").BoundedChain) bool {
-        const self: *const Presence = @ptrCast(@alignCast(ptr));
-        // Necessary condition only: every class conjunction occurs on
-        // some element. Never assume the legacy tree's parent or adjacency
-        // relationships, and never inspect form checkedness here.
-        for (chain.parts[0..chain.count]) |part| {
-            const found = for (self.nodes) |node| {
-                const element = node.element orelse continue;
-                for (part.classes[0..part.class_count]) |name| {
-                    for (element.classes) |value| {
-                        if (std.ascii.eqlIgnoreCase(name, value)) break;
-                    } else break;
-                } else break true;
-            } else false;
-            if (!found) return false;
-        }
-        return true;
-    }
-
-    fn matchesBoundedChain(ptr: *const anyopaque, chain: @import("selector_reach.zig").BoundedChain) bool {
-        const self: *const Presence = @ptrCast(@alignCast(ptr));
-        const doc = self.topology orelse return true;
-        // A previous element stays under the same parent. A direct child
-        // step never searches higher or crosses a non-element tree root.
-        for (self.nodes, 0..) |node, i| {
-            if (node.element == null) continue;
-            var element = &self.nodes[i].element.?;
-            var parent = doc.nodes[i].parent;
-            var remaining = chain.count;
-            while (remaining != 0) {
-                remaining -= 1;
-                const part = chain.parts[remaining];
-                if (!matchesChainPart(element.*, part)) break;
-                switch (part.relation) {
-                    .root => return true,
-                    .adjacent => element = element.previous_element orelse break,
-                    .child => {
-                        const p = parent orelse break;
-                        if (self.nodes[p].element == null) break;
-                        element = &self.nodes[p].element.?;
-                        parent = doc.nodes[p].parent;
-                    },
-                }
-            }
-        }
-        return false;
-    }
-
-    fn matchesChainPart(element: cascade.Element, part: @import("selector_reach.zig").BoundedChain.Part) bool {
-        for (part.classes[0..part.class_count]) |name| {
-            for (element.classes) |value| {
-                if (std.ascii.eqlIgnoreCase(name, value)) break;
-            } else return false;
-        }
-        // Unmodeled radios/options are possible matches, not false.
-        if (part.state == .checked) return element.checked or element.checked_unproved;
-        return true;
-    }
-
-    fn containsAttributeName(ptr: *const anyopaque, name: []const u8) bool {
-        const self: *const Presence = @ptrCast(@alignCast(ptr));
-        return certified.staticHtmlMayContainAttribute(self.source, name);
-    }
-
-    fn quietNoListAttribute(_: *const anyopaque, name: []const u8) bool {
-        // Only [list] may use the distinct quiet-host proof. The legacy
-        // broader attribute absence callback retains its own scope.
-        return !std.ascii.eqlIgnoreCase(name, "list");
-    }
-
-    fn containsExactAttribute(ptr: *const anyopaque, name: []const u8, value: []const u8) bool {
-        const self: *const Presence = @ptrCast(@alignCast(ptr));
-        for (self.nodes) |node| {
-            const element = node.element orelse continue;
-            for (element.attributes) |attribute| {
-                if (!std.ascii.eqlIgnoreCase(attribute.name, name)) continue;
-                // A character reference not understood by the source
-                // parser can only remove certainty, never prove absence.
-                if (std.mem.indexOfScalar(u8, attribute.value, '&') != null or std.mem.eql(u8, attribute.value, value)) return true;
-            }
-        }
-        return false;
-    }
-
-    fn recoveredContainsTag(self: *const Presence, value: []const u8) bool {
-        for (self.nodes) |node| if (node.element) |element| {
-            if (std.ascii.eqlIgnoreCase(element.tag, value)) return true;
-        };
-        return false;
-    }
-
-    fn contains(ptr: *const anyopaque, kind: certified.Kind, value: []const u8) bool {
-        const self: *const Presence = @ptrCast(@alignCast(ptr));
-        return switch (kind) {
-            .tag => self.tags.couldContain(value) or (self.recovered and self.recoveredContainsTag(value)),
-            .class => self.classes_unknown or self.classes.contains(value),
-            .id => self.ids_unknown or self.ids.contains(value),
-        };
-    }
-};
 
 const dashboard_abbreviation_rule =
     "abbr[title]{-webkit-text-decoration:underline dotted;text-decoration:underline dotted;" ++
@@ -7225,7 +6965,7 @@ const OwnedContainedSiblings = struct {
     };
     const Row = struct {
         source: u16,
-        strut: u32,
+        geometry: @import("preformatted_row.zig").Row,
         has_terminal_break: bool,
     };
     const Editor = struct {
@@ -7365,9 +7105,18 @@ const OwnedContainedSiblings = struct {
         const el = indexes[row].element orelse return hold;
         if (!dom.eq(el.tag, "div") or !OwnedContainedIntro.sourceAttrs(el, false) or !hasClass(el, "cm-line")) return hold;
         const cs = try naturalShape(owned, scratch, doc, indexes, sheet, shell, row, base);
-        if (!try sameCodeLine(cs, base, strut) or !zeroIntrinsicPadding(cs.style) or !zeroRowMargins(cs.style) or
+        if (!try sameCodeLine(cs, base, strut) or !zeroRowMargins(cs.style) or
             !OwnedContainedIntro.normalBlockStyle(cs.style) or cs.style.width != null or cs.style.min_height != null or cs.style.max_height != null)
             return hold;
+        const padding = rowPadding(cs.style) catch return hold;
+        const geometry = @import("preformatted_row.zig").Row.measured(
+            strut,
+            padding.left,
+            padding.right,
+            padding.top,
+            padding.bottom,
+            percentagePaddingFor(cs.style).any(),
+        ) catch return hold;
         var bracket = false;
         var text = false;
         var i: usize = @as(usize, row) + 1;
@@ -7402,7 +7151,7 @@ const OwnedContainedSiblings = struct {
             }
         }
         if (!text) return hold;
-        return .{ .source = row, .strut = strut, .has_terminal_break = bracket };
+        return .{ .source = row, .geometry = geometry, .has_terminal_break = bracket };
     }
 
     noinline fn editor(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, parent: u16, source: u16, inherited: cascade.Computed, provider: TextMetricsProvider, offer: layout.ContainedColumnOffer, owner_row: layout.FlexRow) !Editor {
@@ -7488,7 +7237,7 @@ const OwnedContainedSiblings = struct {
             if (child.parent != current) continue;
             if (child.kind != .element or count == rows.len or (count != 0 and !rows[count - 1].has_terminal_break)) return hold;
             rows[count] = try codeRow(owned, scratch, doc, indexes, sheet, shell, @intCast(i), code, strut);
-            block += rows[count].strut;
+            block += rows[count].geometry.block_64;
             count += 1;
         }
         if (count == 0 or rows[count - 1].has_terminal_break) return hold;

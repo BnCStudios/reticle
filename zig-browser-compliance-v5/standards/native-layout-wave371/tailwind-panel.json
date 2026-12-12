@@ -1,0 +1,20 @@
+{
+  "source": 870,
+  "offer": 30566,
+  "natural_block": 7424,
+  "header_block": 1792,
+  "rows": [
+    [
+      885,
+      17804,
+      1280
+    ],
+    [
+      894,
+      7013,
+      1280
+    ]
+  ],
+  "absolute_control": 876,
+  "native_page_frame": false
+}

@@ -37,6 +37,11 @@ checks distinct source versus recovered attributes and template/noscript
 projection without linking layout. These owners do not authorize resources,
 extend the source parser or publish frame receipts.
 
+For selector evidence, `zig build test-selector-topology test-linked-guard-inventory`
+separates bounded selector membership and actual ancestry from the
+independent linked CSS guard inventory. Both borrow indexed source and
+prove only within the capture-scoped evidence supplied by their caller.
+
 `src/intake.zig` still authorizes resources and frame-specific projections,
 walks the document, records the receipt and publishes the completed frame.
 

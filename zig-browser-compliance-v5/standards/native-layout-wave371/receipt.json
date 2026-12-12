@@ -1,0 +1,69 @@
+{
+  "archived_original_scripts_off_frames": [
+    1,
+    10
+  ],
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "evidence_sha256": {
+    "arc-retention": "6880af34c1c93e1bf8a47eb6d87b80630c65b9259a0b71fc8e6eaa48239e1ead",
+    "arc-ten": "704d3631e488336b72f8477bb9bae5b5fa616ac095a58e86e87bfbe741830ab7",
+    "arc-visual": "9d4354d7cdeca82e2e6716c740eb1f202fa08f25af6e192a23ae90ea3ed08fe7",
+    "head-characters": "7d0eb0e30dbf8c24a09edfcf917c42625ded419c412097fc71ba2733811dd02d",
+    "html-retention": "eaf856bbf230205b93fcf1701b908fc94191228620a06c82232178b9194065cc",
+    "mixed-inline-tailwind": "646ce264130e5e96f51cfc180a7d5ce5f9b91c565b911736baa1391f34f28a08",
+    "owned-cancel-journey": "308efd7068e6ece7fee689c670c2517cf6a7ed2c5e2179219df7eefe14103095",
+    "owned-click-phases": "065ce48de006ae9c71e6d5972c88ac8202bf9275f13a019534c5c5c833dd76ae",
+    "owned-inline-journey": "ec4e34d406900d2cdc97e20c0f17d2579fec6a0ccf70587c8dc7262343ab6c3e",
+    "owned-parent-journey": "43329d3c8ba9740e2bb3582c36d93fc778621109edf052ee1b35e6ded0cef15f",
+    "product-journey": "27d0dadf960ff654e83aa3a06e921fb8e52292cebbe498af688428a8d7dd9e1e",
+    "react-row-probe": "07006db539053a0bad48c0a76199c547b7d483a93c430af23ea5ae9ecf8481cb",
+    "selector-differential": "1af2d4c4737353c267406b894cc21682de0caa4a3f6d7235364ed323448e09eb",
+    "tailwind-panel": "fb55c32ea2af93c7261b2f28fafc4a668d7e683caa911f11a70b243d481e9327"
+  },
+  "html_cli_sha256": "a89ba6e0c2005d87502bcbeec779160937afcb2f8b6fb6b241da9d0590a6d3ec",
+  "html_tree_authored_match": {
+    "fixed": 117,
+    "matched": 242,
+    "raw_nul_differences_not_claimed": 21,
+    "retained": 1956
+  },
+  "isolated_layout": {
+    "react_original_row_geometry_pairs": 24,
+    "tailwind_exact_code_ranges": 6,
+    "tailwind_exact_generated_markers": 12,
+    "tailwind_exact_line_widths": 9,
+    "tailwind_measured_pre_panels": 1,
+    "tailwind_mixed_paragraphs": 4
+  },
+  "local_cancel_repaint": {
+    "canceled_requests": 0,
+    "controls": {
+      "stale_event_cannot_affect_new_turn": true,
+      "unpaintable_canceled_mutation_never_publishes": true,
+      "wrong_receiver_cannot_cancel": true
+    },
+    "matching_states": 5,
+    "requests": 8
+  },
+  "pinned_ledger_unchanged": {
+    "css": [
+      3018,
+      40514
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js_Test262": [
+      10373,
+      53832
+    ]
+  },
+  "renderer_sha256": "99942f8dced29405480019bc127115a84d729f2cfc784ce6c9857e66dd573ee0",
+  "retained_frames_and_refusals": 2067,
+  "selector_extraction": {
+    "decision_sets_identical": 480,
+    "decisions_per_case": 10
+  },
+  "staged_parent": "7f0dba491ff50c4437029bfa01c829710273553d"
+}

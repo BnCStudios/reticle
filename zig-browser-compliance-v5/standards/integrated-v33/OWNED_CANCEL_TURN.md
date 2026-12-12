@@ -15,15 +15,19 @@ When the default link action is canceled and no projected label or href
 changes, the revision advances, the frame and history remain unchanged,
 and the realm retains JS state for the next independent activation. There
 is no destination resolution or fetch on a canceled turn. A cancellation
-with a changed projected label or href fails closed and consumes the
-realm: the previous committed frame is preserved but the profile does
-not yet publish a repaint on a canceled turn. Legacy failure behavior is
-unchanged.
+with a changed projected label or href reruns the ordinary painter on the
+same authenticated HTML/CSS, registered font inputs and newly staged
+mutation, without doing I/O. It publishes only when the whole new frame
+and its action map certify together. A failed repaint keeps the previous
+frame and history and consumes the realm rather than letting the user
+dispatch again against stale displayed geometry.
 
 `trace-owned-cancel-journey` verifies real clicks on the unchanged local
-fixture in pinned Chromium and the installed browser, including a first
-click with no request, a second click affected by retained JS state, and
-Back/Forward. Native controls verify stale revisions, invalid event receivers
+fixtures in pinned Chromium and the installed browser, with and without
+a visible mutation. Each has a canceled click with no request, a second
+click affected by retained JS state, and Back/Forward. The visible case
+asserts exact action label, href, geometry and color and verifies that the
+native SVG was repainted. It does not claim screenshot pixel parity. Native controls verify stale revisions, invalid event receivers
 and cross-turn handles, unchanged old capability, and unpublished mutations.
 The same set of pre-authorized static destination routes is used throughout.
 This is not general Event or site compliance.
