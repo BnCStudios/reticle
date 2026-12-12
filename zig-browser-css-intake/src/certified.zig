@@ -358,7 +358,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
         }
         if (escaped and css_profile.archiveEscapes()) {
             var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
-            if (cascade.singleArchiveEscapedClass(selector, &decoded)) |class| {
+            if (cascade.singleArchiveEscapedClassFor(selector, &decoded, selector_profile)) |class| {
                 if (!index.contains(index.ctx, .class, class)) {
                     receipt.rules_proven_absent += 1;
                     if (receipt.absent_count < receipt.absent.len) {
@@ -1604,4 +1604,45 @@ test "owned SVG inline mask authenticates its unique slice and holds competing r
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOwnedInline(allocator, allocator, css, &.{ &actual, &actual }, index, &receipt, null, .portable, null, .linked, witness));
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOwnedInline(allocator, allocator, "mask{all:inherit!important}", &.{&actual}, index, &receipt, null, .portable, null, .linked, witness));
+}
+
+test "pinned Unicode class absence never discards an active string marker or alternate selector" {
+    const literal = ".list-\\[\\'▲\\'\\]";
+    const spelling = ".list-\\[\\'\\25b2 \\'\\]";
+    const style = "{list-style-type:\"▲\"}";
+    const Seen = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "list-['▲']"));
+        }
+    };
+    var live = false;
+    const proof: Index = .{ .ctx = &live, .contains = Seen.contains };
+    var certificate: Receipt = .{};
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var decoded: [128]u8 = undefined;
+    try std.testing.expect(cascade.singleArchiveEscapedClassFor(literal, &decoded, .portable) == null);
+    try std.testing.expectEqualStrings("list-['▲']", cascade.singleArchiveEscapedClassFor(literal, &decoded, .chromium_158_linux_headless_stock).?);
+    try std.testing.expectEqualStrings("list-['▲']", cascade.singleArchiveEscapedClassFor(spelling, &decoded, .chromium_158_linux_headless_stock).?);
+    try std.testing.expect(cascade.singleArchiveEscapedClassFor(literal ++ ",p", &decoded, .chromium_158_linux_headless_stock) == null);
+    try std.testing.expect(cascade.singleArchiveEscapedClassFor(literal ++ " p", &decoded, .chromium_158_linux_headless_stock) == null);
+    try std.testing.expect(cascade.singleArchiveEscapedClassFor(literal ++ "[", &decoded, .chromium_158_linux_headless_stock) == null);
+    const profile = .chromium_158_linux_headless_stock;
+    const projected = try projectLayeredWithOffsets(a, a, literal ++ style ++ "p{color:red}", &.{}, proof, &certificate, null, profile, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("p{color:red}", projected);
+    try std.testing.expectEqual(@as(usize, 1), certificate.rules_proven_absent);
+    certificate = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, literal ++ style, &.{}, proof, &certificate, null, .portable, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), certificate.rules_proven_absent);
+    certificate = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, literal ++ ",p" ++ style, &.{}, proof, &certificate, null, profile, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), certificate.rules_proven_absent);
+    live = true;
+    for ([_][]const u8{ literal ++ style, spelling ++ style }) |css| {
+        certificate = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, proof, &certificate, null, profile, null, .archive_certified_linked));
+        try std.testing.expectEqual(@as(usize, 0), certificate.rules_proven_absent);
+    }
 }

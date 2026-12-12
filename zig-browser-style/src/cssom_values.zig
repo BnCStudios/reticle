@@ -7878,6 +7878,20 @@ pub fn scrollMarkerGroup(raw: []const u8, computed: bool) Fault!Serial {
     return result;
 }
 
+/// Borrow exact color-component tokens for the native scrollbar material.
+pub fn scrollbarColorParts(raw: []const u8) Fault!?[2][]const u8 {
+    var storage: [8][]const u8 = undefined;
+    const tokens = storage[0..try tokenList(raw, &storage)];
+    if (tokens.len == 1 and same(tokens[0], "auto")) return null;
+    if (tokens.len != 2) return error.Invalid;
+    for (tokens) |part| switch (@import("color_cssom.zig").specified(part)) {
+        .valid => {},
+        .invalid => return error.Invalid,
+        .unsupported => return error.Unsupported,
+    };
+    return .{ tokens[0], tokens[1] };
+}
+
 pub fn specified(property: []const u8, value: []const u8) Answer {
     if (same(property, "scroll-marker-group")) return .{ .valid = scrollMarkerGroup(value, false) catch |err| return switch (err) {
         error.Invalid => .invalid,

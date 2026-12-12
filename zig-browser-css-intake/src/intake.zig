@@ -21,6 +21,7 @@ const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
 pub const SourceAttachment = @import("source_attachment.zig");
 const used_transform = @import("used_transform.zig");
+const owned_scrollbar_chrome = @import("owned_scrollbar_chrome.zig");
 const pending_background = @import("pending_background_capture.zig");
 const positioned_svg_origin = @import("positioned_svg_origin.zig");
 const independent_svg_opacity = @import("independent_svg_opacity.zig");
@@ -537,6 +538,7 @@ pub const Frame = struct {
     // are separate from viewport-clipped ordinary layout action boxes.
     scale_paint: cascade.ScalePaint.Store = .{},
     touch_policy: ?TouchPolicyCapture = null,
+    retained_scrollbar_chrome: ?owned_scrollbar_chrome.Store = null,
     backdrops: BackdropLedger = .{},
     badge_source_paint: ?BadgeSourcePaint = null,
     result: layout.Result = .{ .boxes_written = 0, .lines_written = 0, .document_height = 0 },
@@ -1353,6 +1355,8 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
                     if (cascade.isFitHeight(generated.style.height)) return error.UnsupportedUsedIntrinsicBlockSize;
                     if (generated.style.scale) |scale| if (scale == .ratios) return error.UnprovedScaleSourcePaint;
                     if (generated.style.touch_action != null) return error.UnsupportedActiveGesture;
+                    if (generated.style.scrollbar_width != null or generated.style.scrollbar_gutter != null)
+                        return error.UnprovedScrollbarProfile;
                     if (generated.style.appearance != null) return error.UnsupportedAuthorAppearanceScope;
                     if (generated.style.text_overflow == .ellipsis) return error.UnsupportedTextOverflowScope;
                     if (sizeContainer(generated.style)) return error.UnprovenContainerFrame;
@@ -6657,6 +6661,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         try cascade.parseCompactInto(compiler_source, source_profile, sheet, proof_storage.allocator())
     else
         try cascade.parseInto(compiler_source, source_profile, sheet);
+    if (sheet.has_scrollbar_appearance and (!fixed_stock_interaction or attrs != null or candidate != null or
+        prefs.initial_focus != .fresh_scripts_off or !prefs.initial_pointer_outside or
+        (prefs.linked_container_generation orelse 0) == 0 or prefs.owned_link_revision != null or prefs.navigation_links or
+        prefs.plain_root_programmatic or prefs.plain_root_wheel or prefs.owned_root_scroll or
+        prefs.owned_keyboard_focus != null or options.scroll_y != 0))
+        return error.UnprovedScrollbarProfile;
     if (sheet.has_touch_action) {
         _ = try cascade.TouchAction.Initial.seal(
             prefs.linked_container_generation orelse 0,
@@ -7752,6 +7762,7 @@ fn transferSpecializedFrame(out: *Frame, next: *const Frame, sheet: *const casca
     // Specialized emitters do not own transform/touch policy state.
     if (sheet.has_author_scale) return error.UnprovedScaleSourcePaint;
     if (sheet.has_touch_action) return error.UnsupportedActiveGesture;
+    if (sheet.has_scrollbar_appearance) return error.UnprovedScrollbarProfile;
     transferRenderFrame(out, next);
 }
 
@@ -15034,6 +15045,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     if (prefs.owned_keyboard_focus) |scope|
         try owned_keyboard.certify(scope, prepared.owned_keyboard_count, next, options);
     try @import("owned_scale_capture.zig").publish(doc, states, plans[0..frontier.count], placements[0..frontier.count], next, options, fixed_stock_interaction);
+    if (prepared.sheet.has_scrollbar_appearance)
+        next.retained_scrollbar_chrome = try owned_scrollbar_chrome.capture(doc, states, prefs.linked_container_generation orelse 0);
     if (prepared.sheet.has_touch_action) {
         var capture: TouchPolicyCapture = .{ .frame = try cascade.TouchAction.Initial.seal(
             prefs.linked_container_generation orelse 0,

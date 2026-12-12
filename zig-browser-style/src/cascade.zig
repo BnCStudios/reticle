@@ -341,6 +341,7 @@ pub const TransformOrigin = @import("transform_origin.zig");
 pub const IndependentScale = @import("independent_scale.zig");
 pub const ScalePaint = @import("scaled_paint_group.zig");
 pub const TouchAction = @import("touch_action.zig");
+pub const Scrollbar = @import("scrollbar_appearance.zig");
 pub const AxisExchange = @import("axis_exchange.zig");
 pub const SvgLab = @import("svg_vector_lab.zig").Lab;
 pub const SvgFill = union(enum) { none, current_color, rgb: Color, vector_lab: SvgLab };
@@ -489,6 +490,9 @@ pub const Style = struct {
     translate: ?Translate.Value = null,
     scale: ?cssom_values.ScaleFactors = null,
     touch_action: ?TouchAction.Value = null,
+    scrollbar_width: ?Scrollbar.Width = null,
+    scrollbar_gutter: ?Scrollbar.Gutter = null,
+    scrollbar_color: ?Scrollbar.Material = null,
     top: ?Offset = null,
     right: ?Offset = null,
     bottom: ?Offset = null,
@@ -1183,6 +1187,7 @@ const Declarations = struct {
     author_font_reset: bool = false,
     has_touch_action: bool = false,
     has_author_scale: bool = false,
+    has_scrollbar_appearance: bool = false,
     edge_sequence: [edge_fields.len]u16 = @splat(0),
     source_declaration: u16 = 0,
     initial_transition_count: u8 = 0,
@@ -1374,6 +1379,7 @@ pub const Program = struct {
     has_passive_intrinsic_height: bool = false,
     has_touch_action: bool = false,
     has_author_scale: bool = false,
+    has_scrollbar_appearance: bool = false,
     font_viewport: ?FontViewport = null,
     font_zero: ?FontZeroMeasure = null,
     ahem_x_height: ?AhemXHeight = null,
@@ -1489,7 +1495,7 @@ pub const Program = struct {
     /// author display, ordinary hidden state, and known HTML semantics.
     /// Feature guards cannot rely on the old raw [hidden] skip.
     pub fn proveIntrinsicHeightUse(self: *const Program, element: Element, result: Computed) ParseError!void {
-        if (result.style.display == .none or (!self.has_passive_intrinsic_height and !isFitHeight(result.style.height))) return;
+        if (result.style.display == .none or (!self.has_passive_intrinsic_height and !self.has_scrollbar_appearance and !isFitHeight(result.style.height))) return;
         if (element.attr("hidden")) |hidden| {
             if (!result.display_authored and result.style.display == null and !element.xml_names and
                 element.html_dir_values == .folded and !std.ascii.eqlIgnoreCase(hidden, "until-found"))
@@ -1768,6 +1774,10 @@ pub const Program = struct {
             defer scratch_allocator.destroy(work);
             const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
             try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy);
+            // Inline values need the same generation-scoped frame consumer;
+            // they cannot individually introduce a feature outside that scope.
+            if (work.declarations.has_scrollbar_appearance and !self.has_scrollbar_appearance)
+                return error.UnsupportedProperty;
             const resolved = try self.computeTargetWithScratch(null, element, ancestors, &work.declarations, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
             if (!only_display) try self.proveIntrinsicHeightUse(element, resolved);
             return resolved;
@@ -1811,7 +1821,7 @@ pub const Program = struct {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
-        var out: Style = .{ .fill = parent.style.fill, .stroke = parent.style.stroke, .stroke_width = parent.style.stroke_width, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .cursor = parent.style.cursor, .list_style = parent.style.list_style, .list_style_position = parent.style.list_style_position, .visibility = parent.style.visibility };
+        var out: Style = .{ .fill = parent.style.fill, .stroke = parent.style.stroke, .stroke_width = parent.style.stroke_width, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .cursor = parent.style.cursor, .scrollbar_color = parent.style.scrollbar_color, .list_style = parent.style.list_style, .list_style_position = parent.style.list_style_position, .visibility = parent.style.visibility };
         if (self.declaration_policy == .integral_svg_mask and target == null and element.nameEqual(element.tag, "mask")) {
             for (element.attributes) |attr| if (std.mem.eql(u8, attr.name, "mask-type")) {
                 out.svg_mask_type = parseLonghand("svg_mask_type", attr.value) catch null;
@@ -2453,9 +2463,15 @@ const max_archive_class_proof_source = 2048;
 /// Only a full, single valid class selector may be projected by decoded
 /// class-token absence; never infer absence from a substring or malformed list.
 pub fn singleArchiveEscapedClass(source: []const u8, buffer: []u8) ?[]const u8 {
+    return singleArchiveEscapedClassFor(source, buffer, .portable);
+}
+
+/// Browser-qualified tokenization grants absence proof only, never
+/// compilation or permission to consume paint for a matching live node.
+pub fn singleArchiveEscapedClassFor(source: []const u8, buffer: []u8, profile: SelectorParseProfile) ?[]const u8 {
     if (source.len < 2 or source[0] != '.') return null;
     var i: usize = 1;
-    const ident_bytes = boundedEscapedClassIdent(source, &i, @min(buffer.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    const ident_bytes = boundedEscapedClassIdentFor(source, &i, @min(buffer.len, max_archive_class_proof_bytes), max_archive_class_proof_source, profile == .chromium_158_linux_headless_stock) catch return null;
     if (i != source.len) return null;
     return decodeClassProofToken(ident_bytes, buffer);
 }
@@ -4109,6 +4125,11 @@ fn cornerIndex(comptime field: []const u8) ?usize {
 fn isScopedPaint(comptime field: []const u8) bool {
     return cornerIndex(field) != null or std.mem.eql(u8, field, "background_clip") or std.mem.eql(u8, field, "background_attachment");
 }
+fn scrollbarField(comptime field: []const u8) bool {
+    return std.mem.eql(u8, field, "scrollbar_width") or std.mem.eql(u8, field, "scrollbar_gutter") or
+        std.mem.eql(u8, field, "scrollbar_color");
+}
+
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?UnderlineLength) return .auto;
     if (comptime @FieldType(Style, field) == ?FontLigatures or @FieldType(Style, field) == ?FontVariations) return .normal;
@@ -4180,7 +4201,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "background_attachment")) return .scroll;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
     if (comptime std.mem.eql(u8, field, "scale")) return .none;
-    if (comptime std.mem.eql(u8, field, "touch_action")) return .auto;
+    if (comptime std.mem.eql(u8, field, "touch_action") or scrollbarField(field)) return .auto;
     return null;
 }
 
@@ -4374,6 +4395,9 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         TransformOrigin.Value => try TransformOrigin.Value.parse(value),
         cssom_values.ScaleFactors => cssom_values.computedScaleFactors(value, .{}) catch return error.UnsupportedValue,
         TouchAction.Value => TouchAction.Value.parse(value) catch return error.UnsupportedValue,
+        Scrollbar.Width => Scrollbar.width(value) catch return error.UnsupportedValue,
+        Scrollbar.Gutter => Scrollbar.gutter(value) catch return error.UnsupportedValue,
+        Scrollbar.Material => Scrollbar.material(value, .{}) catch return error.UnsupportedValue,
         Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) Translate.list(value) catch (AxisExchange.Transform.parse(value) catch return error.UnsupportedValue).typed() else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
@@ -5692,12 +5716,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
         if (comptime std.mem.eql(u8, field, "pointer_events")) return parent.style.pointer_events;
+        if (comptime std.mem.eql(u8, field, "scrollbar_color")) return parent.style.scrollbar_color;
         if (comptime std.mem.eql(u8, field, "list_style")) return parent.style.list_style;
         if (comptime std.mem.eql(u8, field, "list_style_position")) return parent.style.list_style_position;
         if (comptime std.mem.eql(u8, field, "appearance")) return .none;
         if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
         if (color_inherits) |flag| flag.* = true;
-        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate") or std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action")) return initialLonghand(field);
+        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate") or std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action") or scrollbarField(field)) return initialLonghand(field);
         return invalid;
     };
     if (comptime @FieldType(Style, field) == ?ClipPath) {
@@ -5741,12 +5766,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (std.ascii.eqlIgnoreCase(value, "unset")) {
         if (comptime std.mem.eql(u8, field, "pointer_events")) return parent.style.pointer_events;
+        if (comptime std.mem.eql(u8, field, "scrollbar_color")) return parent.style.scrollbar_color;
         if (comptime std.mem.eql(u8, field, "list_style")) return parent.style.list_style;
         if (comptime std.mem.eql(u8, field, "list_style_position")) return parent.style.list_style_position;
         if (comptime std.mem.eql(u8, field, "appearance")) return .none;
         if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
         if (color_inherits) |flag| flag.* = true;
-        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate") or std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action")) return initialLonghand(field);
+        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate") or std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action") or scrollbarField(field)) return initialLonghand(field);
         return invalid;
     }
     if (deferred == .list_shorthand) {
@@ -5963,6 +5989,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             return parseLonghand(field, value) catch (Grid.List.parseComputed(value, bases.rem) catch return error.UncertifiedComputedValue);
     }
     if (comptime std.mem.eql(u8, field, "touch_action")) return TouchAction.Value.parse(value) catch .auto;
+    if (comptime scrollbarField(field)) {
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return initialLonghand(field);
+        // Complex palette values stay held, never silently lowered to auto.
+        if (comptime std.mem.eql(u8, field, "scrollbar_color"))
+            return Scrollbar.material(value, .{ .scheme = used_scheme }) catch return error.UncertifiedComputedValue;
+        return parseLonghand(field, value) catch return initialLonghand(field);
+    }
     if (comptime std.mem.eql(u8, field, "scale")) {
         return cssom_values.computedScaleFactors(value, .{}) catch |err| return switch (err) {
             error.Invalid => .none,
@@ -6287,7 +6320,10 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
-    if (comptime std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action")) {
+    if (comptime std.mem.eql(u8, field, "scrollbar_color")) {
+        if (std.ascii.eqlIgnoreCase(value, "unset")) return declarations.putInherit(field, index, important);
+    }
+    if (comptime std.mem.eql(u8, field, "scale") or std.mem.eql(u8, field, "touch_action") or scrollbarField(field)) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
@@ -7620,9 +7656,12 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         // The compact standalone scope does not certify CSS-wide rollback
         // or all across otherwise unimplemented SVG properties.
         if (policy == .integral_svg_mask and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
-        if ((std.ascii.eqlIgnoreCase(name, "scale") or std.ascii.eqlIgnoreCase(name, "touch-action")) and
+        const scrollbar = std.ascii.eqlIgnoreCase(name, "scrollbar-width") or std.ascii.eqlIgnoreCase(name, "scrollbar-gutter") or
+            std.ascii.eqlIgnoreCase(name, "scrollbar-color");
+        if ((std.ascii.eqlIgnoreCase(name, "scale") or std.ascii.eqlIgnoreCase(name, "touch-action") or scrollbar) and
             policy != .capture_passive_block_fit)
             return error.UnsupportedProperty;
+        if (scrollbar) declarations.has_scrollbar_appearance = true;
         if (std.ascii.eqlIgnoreCase(name, "touch-action")) declarations.has_touch_action = true;
         if (std.ascii.eqlIgnoreCase(name, "scale")) declarations.has_author_scale = true;
         if (policy == .capture_passive_block_fit and !contains_var and std.ascii.eqlIgnoreCase(name, "height") and
@@ -8015,6 +8054,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_passive_intrinsic_height = false;
     program.has_touch_action = false;
     program.has_author_scale = false;
+    program.has_scrollbar_appearance = false;
     program.font_viewport = null;
     program.font_zero = null;
     program.ahem_x_height = null;
@@ -8061,6 +8101,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         if (isFitHeight(declarations.style.height)) program.has_passive_intrinsic_height = true;
         program.has_touch_action = program.has_touch_action or declarations.has_touch_action;
         program.has_author_scale = program.has_author_scale or declarations.has_author_scale;
+        program.has_scrollbar_appearance = program.has_scrollbar_appearance or declarations.has_scrollbar_appearance;
         var selected_layer: ?u5 = null;
         if (marks) |layers| {
             for (program.selectorView()[selectors.start..selectors.end]) |sel| {
