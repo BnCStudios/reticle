@@ -2907,7 +2907,44 @@ fn bindRootBorderBand(doc: dom.Document, body: ?usize, owner: positioned.RootBod
 /// direct Grid leaves; exact raster separation is required after layout.
 const GridBorderPlane = enum { all_auto, numeric_spans };
 
-fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []const layout.Block, placements: []const positioned.Placement, lane: GridBorderPlane) bool {
+/// Source identities are still in the normal formatting/rendering arrays.
+/// This roster names only the boxes excluded from the rule intersection
+/// proof because their source *and* their eventual used box have no ink.
+const RootGridEmptySiblingWitness = struct {
+    slots: std.StaticBitSet(layout.max_blocks) = .empty,
+};
+
+fn isPassiveRootBorderPlaneSibling(doc: dom.Document, body: ?usize, plan: Plan, block: layout.Block, place: positioned.Placement) bool {
+    if (plan.id == 0 or plan.id > doc.nodes.len or plan.id != block.id or !isDirectBodyChild(doc, plan.id - 1, body) or
+        doc.nodes[plan.id - 1].kind != .element or !normalBlockTag(doc.nodes[plan.id - 1].value) or
+        place.position != .static or place.parent != null or place.level != null or place.static_position_parent != null or
+        plan.generated or plan.anonymous_body or plan.navigation_href != null or plan.positioned_parent != null or
+        plan.svg_picture != null or plan.replaced_block_size != null or plan.inline_svg_line != null or
+        plan.flow_root or plan.paint_containment or plan.auto_visibility or plan.first_letter != null or
+        plan.style.outline_style != null or plan.style.border_image_source != null or hasPhysicalBorder(plan.style) or
+        plan.style.background_color != null or hasBackgroundImage(plan.style) or
+        (plan.style.mix_blend_mode orelse .normal) != .normal or plan.style.animation_effect == .possible or
+        !rowStyleBase(plan.style) or !ordinaryGridHolderPaint(plan.style) or !zeroIntrinsicPadding(plan.style) or
+        !zeroRowMargins(plan.style) or !layoutAutoMarginsEmpty(block) or !std.meta.eql(block.margin, layout.Margins{}) or
+        !std.meta.eql(block.percent_margin, layout.Margins{}) or !std.meta.eql(block.padding orelse layout.Insets{}, layout.Insets{}) or
+        block.text.len != 0 or block.kind != .text or block.font != null or block.flow_parent != null or
+        block.floating != null or block.flex_item or block.grid_item != null or block.grid_template != null or
+        block.flex_row != null or block.columns != null or block.gap_rule_stage != null or
+        block.content_width != null or block.content_height != null or block.min_width != null or block.max_width != null or
+        block.min_height != null or block.max_height != null or block.relative_width != null or block.relative_height != null or
+        block.fractional_width != null or block.intrinsic_width != null or block.stretch.any() or block.percent_padding.any() or
+        block.border_width != 0 or block.border_edges != null or block.flex_overflow != .visible or
+        (plan.style.display != null and plan.style.display != .block))
+        return false;
+    for (doc.nodes[plan.id..], plan.id..) |child, next| {
+        if (!isDescendant(doc, next, plan.id - 1)) break;
+        if (child.kind != .text or dom.trim(child.value).len != 0) return false;
+    }
+    return true;
+}
+
+fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []const layout.Block, placements: []const positioned.Placement, lane: GridBorderPlane, empty_siblings: ?*RootGridEmptySiblingWitness) bool {
+    var pending: RootGridEmptySiblingWitness = .{};
     var stripes: usize = 0;
     var cells: usize = 0;
     var hosts: usize = 0;
@@ -2916,6 +2953,12 @@ fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []con
     for (plans, blocks, placements, 0..) |plan, block, place, i| {
         if (place.root_border_band != null) {
             stripes += 1;
+            continue;
+        }
+        if (lane == .numeric_spans and empty_siblings != null and hosts == 1 and
+            isPassiveRootBorderPlaneSibling(doc, body, plan, block, place))
+        {
+            pending.slots.set(i);
             continue;
         }
         if (place.position != .static or plan.id == 0 or plan.id > doc.nodes.len or block.id != plan.id or
@@ -2971,8 +3014,12 @@ fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []con
         numeric_lines = numeric_lines or !all_auto;
         translucent = translucent or alpha != 1;
     }
-    return stripes != 0 and cells != 0 and translucent and
+    const complete = stripes != 0 and cells != 0 and translucent and
         (lane == .all_auto or (hosts == 1 and numeric_lines));
+    if (complete) if (empty_siblings) |witness| {
+        witness.* = pending;
+    };
+    return complete;
 }
 
 fn positiveGridSpanLines(lines: layout.grid.AuthoredLines) bool {
@@ -3313,8 +3360,17 @@ fn authorizePassiveRootGridOverhang(
     };
 }
 
-fn verifyDisjointRootGridBorderPlane(blocks: []const layout.Block, placements: []const positioned.Placement, geometry: []const layout.Box) !void {
+fn verifyDisjointRootGridBorderPlane(blocks: []const layout.Block, placements: []const positioned.Placement, geometry: []const layout.Box, empty_siblings: RootGridEmptySiblingWitness) !void {
     const unit = layout.subpixels_per_px;
+    for (blocks, placements, geometry, 0..) |record, place, used, i| {
+        if (!empty_siblings.slots.isSet(i)) continue;
+        if (record.id != used.id or place.position != .static or used.actionable or used.rect.height != 0 or
+            used.visible != null or used.visible_precise != null or used.line_count != 0 or
+            used.precise != null or used.column_decoration != null or used.column_bands != null or used.continuations != null)
+            return error.UnsupportedPositionScope;
+        if (used.horizontal) |h| if (h.x_px64 != used.rect.x * unit or h.width_px64 != used.rect.width * unit)
+            return error.UnsupportedPositionScope;
+    }
     for (placements, geometry) |place, box| {
         const band = place.root_border_band orelse continue;
         const stroke = try band.documentPaint(box);
@@ -3329,6 +3385,31 @@ fn verifyDisjointRootGridBorderPlane(blocks: []const layout.Block, placements: [
             if (clippedContainedRect(stroke, item.rect) != null) return error.UnsupportedPositionScope;
         }
     }
+}
+
+test "empty Grid scene siblings are retained and checked against their used box and source identity" {
+    const authored = [_]layout.Block{.{ .id = 81, .text = "" }};
+    const static = [_]positioned.Placement{.{}};
+    var witness: RootGridEmptySiblingWitness = .{};
+    witness.slots.set(0);
+    const marker: layout.Box = .{
+        .id = 81,
+        .rect = .{ .x = 8, .y = 320, .width = 700, .height = 0 },
+        .visible = null,
+        .first_line = 0,
+        .line_count = 0,
+        .actionable = false,
+    };
+    try verifyDisjointRootGridBorderPlane(&authored, &static, &.{marker}, witness);
+    var candidate = marker;
+    candidate.rect.height = 1;
+    try std.testing.expectError(error.UnsupportedPositionScope, verifyDisjointRootGridBorderPlane(&authored, &static, &.{candidate}, witness));
+    candidate = marker;
+    candidate.id = 82;
+    try std.testing.expectError(error.UnsupportedPositionScope, verifyDisjointRootGridBorderPlane(&authored, &static, &.{candidate}, witness));
+    candidate = marker;
+    candidate.actionable = true;
+    try std.testing.expectError(error.UnsupportedPositionScope, verifyDisjointRootGridBorderPlane(&authored, &static, &.{candidate}, witness));
 }
 
 fn layoutAutoMarginsEmpty(block: layout.Block) bool {
@@ -16405,9 +16486,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         prefs.reference_runtime == .chromium_158_linux_headless_stock and !prepared.authenticated_archive and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.recovered_parser_live_dom and
         frontier.body_flow != null and frontier.root_viewport_overflow_visible;
-    const ordinary_border_plane = any_positioned and ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], .all_auto);
+    var numeric_plane_empty_siblings: RootGridEmptySiblingWitness = .{};
+    const ordinary_border_plane = any_positioned and ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], .all_auto, null);
     const numeric_span_border_plane = any_positioned and !ordinary_border_plane and checked_stock_gap_root and
-        ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], .numeric_spans);
+        ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], .numeric_spans, &numeric_plane_empty_siblings);
     const disjoint_root_grid_border_plane = ordinary_border_plane or numeric_span_border_plane;
     if (checked_stock_gap_root and !any_positioned and options.scroll_y == 0)
         authorizeRootIntrinsicGridSpans(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count]);
@@ -16718,7 +16800,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     try validateGridSpanRulePlane(blocks[0..frontier.count], geometry[0..frontier.count]);
     try validateRootIntrinsicGridSpans(blocks[0..frontier.count], geometry[0..frontier.count], options.width);
     if (disjoint_root_grid_border_plane)
-        try verifyDisjointRootGridBorderPlane(blocks[0..frontier.count], placements[0..frontier.count], geometry[0..frontier.count]);
+        try verifyDisjointRootGridBorderPlane(blocks[0..frontier.count], placements[0..frontier.count], geometry[0..frontier.count], numeric_plane_empty_siblings);
     if (checked_stock_gap_root)
         next.grid_solid_cell_scene = bindGridSolidCellScene(blocks[0..frontier.count], geometry[0..frontier.count], numeric_span_border_plane);
     // Translate used border-box geometry after normal flow and positioned
