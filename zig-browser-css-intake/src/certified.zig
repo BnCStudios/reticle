@@ -197,7 +197,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
     const owned_mask: ?svg_mask_inline.Witness = if (binding) |w| switch (w) {
         .standalone => |owner| owner,
         .linked_definition => |definition| def: {
-            if (css_profile != .container_certified_linked or offsets == null or
+            if (!css_profile.linkedContainers() or offsets == null or
                 definition.epoch.generation == 0 or std.mem.allEqual(u8, &definition.source_transcript, 0))
                 return error.UncertifiedStylesheet;
             break :def definition.owner;
@@ -260,7 +260,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
         (if (css_profile == .integral_svg_mask)
             cascade.checkIntegralSvgMaskInline(raw)
         else if (css_profile.certifiedLinked())
-            cascade.checkCertifiedCaptureInline(raw, css_profile.archiveEscapes())
+            cascade.checkLinkedCaptureInline(raw, css_profile.archiveEscapes(), css_profile == .container_certified_linked_synthesis)
         else
             cascade.checkInline(raw)) catch |err| {
             receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };

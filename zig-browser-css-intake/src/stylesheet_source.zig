@@ -128,8 +128,8 @@ pub const Budget = struct {
             .load = load,
             .admitted = admitted,
         };
-        if (identity) |path| return walker.collect(body, &.{path});
-        try walker.collect(body, &.{});
+        if (identity) |path| return walker.collect(body, &.{path}, conditions.linked_css_byte_input);
+        try walker.collect(body, &.{}, conditions.linked_css_byte_input);
     }
 };
 
@@ -141,7 +141,7 @@ const ImportWalk = struct {
     load: *const fn (*anyopaque, ?[]const u8, []const u8, usize) anyerror!ImportSheet,
     admitted: *std.ArrayList([]const u8),
 
-    fn collect(self: ImportWalk, body: []const u8, stack: []const []const u8) !void {
+    fn collect(self: ImportWalk, body: []const u8, stack: []const []const u8, environment: ByteInput) !void {
         const prefs = self.conditions;
         var tail: usize = 0;
         while (try css_imports.parsePrefix(body, &tail)) |rule| {
@@ -161,11 +161,13 @@ const ImportWalk = struct {
             const remote = try self.load(self.ctx, if (stack.len != 0) stack[stack.len - 1] else null, rule.href, ceiling);
             for (stack) |identity| if (std.mem.eql(u8, identity, remote.path)) return error.StylesheetImportCycle;
             const child = try self.budget.copyResponse(self.scratch, remote.body, ceiling, null);
-            const start = try linkedCssPreamble(child, prefs.linked_css_byte_input);
+            // A child can select a stronger UTF-8 encoding, but that
+            // environment belongs to its subtree, not the next sibling.
+            const projected = try encoding.project(child, environment, false);
             var next: [5][]const u8 = undefined;
             @memcpy(next[0..stack.len], stack);
             next[stack.len] = remote.path;
-            try self.collect(child[start..], next[0 .. stack.len + 1]);
+            try self.collect(child[projected.preamble_bytes..], next[0 .. stack.len + 1], projected.import_environment);
         }
         if (tail != body.len) try self.admitted.append(self.scratch, body[tail..]);
     }

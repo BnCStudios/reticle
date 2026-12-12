@@ -174,6 +174,7 @@ const AnimationDelay = struct {
     }
 };
 pub const FontLigatures = enum { normal, none };
+pub const FontSynthesis = @import("font_synthesis.zig");
 pub const FontFeatures = @import("font_feature_settings.zig").Settings;
 pub const FontNumeric = enum { normal, tabular };
 pub const FontVariations = enum { normal };
@@ -528,6 +529,9 @@ pub const Style = struct {
     color: ?Color = null,
     font_variant_ligatures: ?FontLigatures = null,
     font_variant_numeric: ?FontNumeric = null,
+    font_synthesis_weight: ?FontSynthesis.Mode = null,
+    font_synthesis_style: ?FontSynthesis.Mode = null,
+    font_synthesis_small_caps: ?FontSynthesis.Mode = null,
     font_feature_settings: ?FontFeatures = null,
     font_variation_settings: ?FontVariations = null,
     font_size: ?f64 = null,
@@ -581,6 +585,15 @@ pub const Style = struct {
     object_fit: ?ObjectFit = null,
     box_sizing: ?BoxSizing = null,
 
+    pub fn authoredSynthesis(self: *const Style) ?FontSynthesis.Policy {
+        if (self.font_synthesis_weight == null and self.font_synthesis_style == null and self.font_synthesis_small_caps == null)
+            return null;
+        return .{
+            .weight = self.font_synthesis_weight orelse .auto,
+            .style = self.font_synthesis_style orelse .auto,
+            .small_caps = self.font_synthesis_small_caps orelse .auto,
+        };
+    }
     pub fn hasColumns(style: Style) bool {
         return (style.column_count orelse .auto) == .integer or (style.column_width orelse .auto) == .px;
     }
@@ -1193,8 +1206,12 @@ pub fn checkInline(raw: []const u8) ParseError!void {
 }
 
 pub fn checkCertifiedCaptureInline(raw: []const u8, archive: bool) ParseError!void {
+    return checkLinkedCaptureInline(raw, archive, false);
+}
+
+pub fn checkLinkedCaptureInline(raw: []const u8, archive: bool, synth: bool) ParseError!void {
     var custom: [max_declarations]vars.Input = undefined;
-    _ = try parseDeclarationsWithStorageFor(raw, if (archive) &custom else null, false, max_compact_ordinary_declarations, false, false, .capture);
+    _ = try parseDeclarationsWithStorageFor(raw, if (archive) &custom else null, false, max_compact_ordinary_declarations, false, false, if (synth) .capture_synthesis else .capture);
 }
 
 pub fn checkIntegralSvgMaskInline(raw: []const u8) ParseError!void {
@@ -1913,6 +1930,11 @@ pub const Program = struct {
             out.font_variant_ligatures = parent.style.font_variant_ligatures;
         if (!priorities[comptime fieldIndex("font_variant_numeric")].present)
             out.font_variant_numeric = parent.style.font_variant_numeric;
+        inline for (synthesis_axes) |axis| {
+            const field = axis[1];
+            if (!priorities[comptime fieldIndex(field)].present)
+                @field(out, field) = @field(parent.style, field);
+        }
         if (!priorities[comptime fieldIndex("font_feature_settings")].present)
             out.font_feature_settings = parent.style.font_feature_settings;
         if (!priorities[comptime fieldIndex("font_variation_settings")].present)
@@ -6573,7 +6595,53 @@ fn provablyInvalidCaptureDeclaration(name: []const u8, value: []const u8) bool {
     return cssom_values.specified(name, value) == .invalid;
 }
 
-const DeclarationPolicy = enum { legacy, capture, integral_svg_mask, neutral_grayscale_probe };
+const synthesis_axes = .{
+    .{ "weight", "font_synthesis_weight", "font-synthesis-weight" },
+    .{ "style", "font_synthesis_style", "font-synthesis-style" },
+    .{ "small_caps", "font_synthesis_small_caps", "font-synthesis-small-caps" },
+};
+const DeclarationPolicy = enum {
+    legacy,
+    capture,
+    capture_synthesis,
+    integral_svg_mask,
+    neutral_grayscale_probe,
+    fn checkedCapture(self: DeclarationPolicy) bool {
+        return self == .capture or self == .capture_synthesis;
+    }
+};
+
+fn parseScopedSynthesis(declarations: *Declarations, name: []const u8, value: []const u8, important: bool, contains_var: bool, policy: DeclarationPolicy) ParseError!bool {
+    if (std.ascii.eqlIgnoreCase(name, "font-synthesis")) {
+        if (policy != .capture_synthesis or contains_var) return error.UnsupportedProperty;
+        const parsed = FontSynthesis.parseShorthand(value) catch return error.UnsupportedValue;
+        inline for (synthesis_axes) |axis| {
+            const field = axis[1];
+            const slot = comptime fieldIndex(field);
+            switch (parsed) {
+                .inherit => declarations.putInherit(field, slot, important),
+                .initial => declarations.put(field, slot, FontSynthesis.Mode.auto, important),
+                .literal => |v| declarations.put(field, slot, @field(v, axis[0]), important),
+            }
+        }
+        return true;
+    }
+    inline for (synthesis_axes) |axis| {
+        if (std.ascii.eqlIgnoreCase(name, axis[2])) {
+            if (policy != .capture_synthesis or contains_var) return error.UnsupportedProperty;
+            const field = axis[1];
+            const slot = comptime fieldIndex(field);
+            const parsed = FontSynthesis.parseLonghand(value) catch return error.UnsupportedValue;
+            switch (parsed) {
+                .inherit => declarations.putInherit(field, slot, important),
+                .initial => declarations.put(field, slot, FontSynthesis.Mode.auto, important),
+                .literal => |v| declarations.put(field, slot, v, important),
+            }
+            return true;
+        }
+    }
+    return false;
+}
 
 fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) ParseError!Declarations {
     var declarations: Declarations = undefined;
@@ -7182,7 +7250,7 @@ noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8,
     var matched = false;
     inline for (style_fields, 0..) |field, index| {
         const css_name = comptime cssName(field);
-        if (comptime std.mem.eql(u8, field, "svg_mask_type") or std.mem.eql(u8, field, "svg_mask_mode") or std.mem.eql(u8, field, "neutral_filter")) continue;
+        if (comptime std.mem.eql(u8, field, "svg_mask_type") or std.mem.eql(u8, field, "svg_mask_mode") or std.mem.eql(u8, field, "neutral_filter") or std.mem.startsWith(u8, field, "font_synthesis_")) continue;
         if (std.ascii.eqlIgnoreCase(name, css_name)) {
             try putLonghand(declarations, field, index, value, deferred, important);
             matched = true;
@@ -7264,6 +7332,7 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         if (value.len == 0) return error.InvalidSyntax;
         if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
+        if (try parseScopedSynthesis(declarations, name, value, important, contains_var, policy)) continue;
         if (policy == .neutral_grayscale_probe and std.ascii.eqlIgnoreCase(name, "filter")) {
             const field = "neutral_filter";
             const slot = comptime fieldIndex(field);
@@ -7307,9 +7376,9 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         // The compact standalone scope does not certify CSS-wide rollback
         // or all across otherwise unimplemented SVG properties.
         if (policy == .integral_svg_mask and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
-        if (try parseOrdinaryFront(declarations, name, value, deferred, important, containers, standard_adjust, first_frame_transitions, policy == .capture)) continue;
+        if (try parseOrdinaryFront(declarations, name, value, deferred, important, containers, standard_adjust, first_frame_transitions, policy.checkedCapture())) continue;
         if (try parseOrdinaryLayout(declarations, name, value, deferred, important)) continue;
-        if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, policy == .capture)) continue;
+        if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, policy.checkedCapture())) continue;
         try parseOrdinaryLonghand(declarations, name, value, deferred, important);
     }
     if (custom_storage) |storage| declarations.compact_custom = storage[0..declarations.custom_count];
@@ -7522,6 +7591,7 @@ pub const SourceProfile = enum {
     linked,
     container_inline,
     container_certified_linked,
+    container_certified_linked_synthesis,
     certified_linked,
     history_free_certified_linked,
     archive_certified_linked,
@@ -7535,8 +7605,11 @@ pub const SourceProfile = enum {
     fn historyFree(profile: SourceProfile) bool {
         return profile == .history_free_certified_linked or profile == .archive_history_free_certified_linked or profile == .archive_initial_history_free_certified_linked;
     }
+    pub fn linkedContainers(profile: SourceProfile) bool {
+        return profile == .container_certified_linked or profile == .container_certified_linked_synthesis;
+    }
     pub fn archiveEscapes(profile: SourceProfile) bool {
-        return profile == .container_certified_linked or profile == .archive_certified_linked or profile == .archive_history_free_certified_linked or profile.isTimelineFreeArchive();
+        return profile.linkedContainers() or profile == .archive_certified_linked or profile == .archive_history_free_certified_linked or profile.isTimelineFreeArchive();
     }
     fn isTimelineFreeArchive(profile: SourceProfile) bool {
         return profile == .archive_initial_certified_linked or profile == .archive_initial_history_free_certified_linked;
@@ -7649,7 +7722,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_synthesis) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -7683,7 +7756,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const close = boundary.close;
         const selectors = try parseSelectors(program, trim(rest[0..open]), if (profile.certifiedLinked()) max_certified_capture_selector_list else max_selector_list, profile);
         const body = rest[open + 1 .. close];
-        const containers = profile == .container_inline or profile == .container_certified_linked;
+        const containers = profile == .container_inline or profile.linkedContainers();
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
         const declarations = parseDeclarationsWithStorageFor(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) catch |err| switch (err) {
             error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) else return err,

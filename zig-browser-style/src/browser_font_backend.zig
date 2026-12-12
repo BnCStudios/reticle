@@ -136,6 +136,7 @@ pub const CapturedFonts = struct {
     }
 
     fn select(self: *const CapturedFonts, req: font_contract.FontRequest) ?u32 {
+        if (req.synthesis != null) return null; // This roster's style matching is not proved.
         // No general shaping or synthesis is asserted. One non-space
         // ASCII scalar per text run avoids contextual substitution and
         // pair kerning. The fallback list cannot mask an unknown face.
@@ -861,6 +862,7 @@ pub const FontSet = struct {
     /// can consume signed spacing; all other stock callers reject it.
     fn selectStockFace(self: *const FontSet, req: font_contract.FontRequest) ?stock_fallback.Id {
         const host = self.stock orelse return null;
+        if (req.synthesis) |context| if (!context.upright()) return null;
         if (!host.source.finished() or req.allow_latin or req.allow_ahem or
             !std.math.isFinite(req.font_px) or
             req.font_px < 8 or req.font_px > 96 or req.font_px != @floor(req.font_px) or
@@ -1245,16 +1247,26 @@ fn fixed(px: f64) u32 {
 }
 
 fn registeredFace(req: font_contract.FontRequest, has_bold: bool, has_ahem: bool) ?u32 {
+    // The pinned local roster contains only explicit real upright faces.
+    // Suppressing synthesis may choose the regular face for a heavier
+    // requested CSS weight; do not rewrite the CSS/computed weight itself.
+    // Native italic/caps rosters use other guarded selection paths.
+    const weight_none = if (req.synthesis) |context| context.policy.weight == .none else false;
+    if (req.synthesis) |context| if (!context.allowsOnlyUpright() or req.allow_ahem) return null;
+    const weight = if (!has_bold and weight_none and std.math.isFinite(req.weight) and req.weight > 500 and req.weight <= 1000)
+        @as(f64, 400)
+    else
+        req.weight;
     // Explicitly chosen mapping for this host profile only; not an OS lookup.
     if (req.family) |stack| {
-        if (stack.isDefault()) return registeredWeight(req.weight, has_bold);
+        if (stack.isDefault()) return registeredWeight(weight, has_bold);
         var earlier_unbound = false;
         var i: usize = 0;
         while (stack.at(i)) |family| : (i += 1) {
             switch (family) {
                 .name => |name| {
                     if (std.ascii.eqlIgnoreCase(name, "Noto Sans"))
-                        return registeredWeight(req.weight, has_bold);
+                        return registeredWeight(weight, has_bold);
                     if (std.ascii.eqlIgnoreCase(name, "Ahem")) {
                         // Do not silently substitute another face for a named
                         // Ahem request, and do not skip a potentially usable
@@ -1265,7 +1277,7 @@ fn registeredFace(req: font_contract.FontRequest, has_bold: bool, has_ahem: bool
                     }
                 },
                 .generic => |g| switch (g) {
-                    .system_ui, .sans_serif, .ui_sans_serif => return registeredWeight(req.weight, has_bold),
+                    .system_ui, .sans_serif, .ui_sans_serif => return registeredWeight(weight, has_bold),
                     else => {},
                 },
             }
@@ -1273,5 +1285,5 @@ fn registeredFace(req: font_contract.FontRequest, has_bold: bool, has_ahem: bool
         }
         return null;
     }
-    return registeredWeight(req.weight, has_bold);
+    return registeredWeight(weight, has_bold);
 }

@@ -1,9 +1,34 @@
 //! Byte prefix recognition before linked stylesheet tokenization.
 const std = @import("std");
 
-pub const ByteInput = enum { legacy, utf8_document, other_document_encoding };
+pub const ByteInput = enum {
+    legacy,
+    /// UTF-8 selected by the referring document or an importing sheet.
+    utf8_document,
+    other_document_encoding,
+};
+
+pub const Projection = struct {
+    preamble_bytes: usize,
+    import_environment: ByteInput,
+};
 
 const EncodingError = error{UnsupportedStylesheetEncoding};
+
+/// Turn a validated response into an input view and select the fallback to
+/// pass to its own imports. A raw ASCII sheet decoded using a legacy
+/// environment is still a legacy-encoded CSS sheet for this purpose.
+/// Neither the route nor the authorization of its raw bytes lives here.
+pub fn project(raw: []const u8, environment: ByteInput, explicit_utf8: bool) EncodingError!Projection {
+    const offset = try preambleWithTransport(raw, environment, explicit_utf8);
+    return .{
+        .preamble_bytes = offset,
+        .import_environment = if (environment == .other_document_encoding and (offset != 0 or explicit_utf8))
+            .utf8_document
+        else
+            environment,
+    };
+}
 
 pub fn preamble(raw: []const u8, profile: ByteInput) EncodingError!usize {
     return preambleWithTransport(raw, profile, false);
@@ -99,4 +124,27 @@ test "transport proof does not recognize a malformed or excessive CSS preamble" 
         "@charset \"" ++ @as([65]u8, @splat('x')) ++ "\";p{}",
     };
     for (malformed) |raw| try std.testing.expectError(error.UnsupportedStylesheetEncoding, preambleWithTransport(raw, .other_document_encoding, true));
+}
+
+test "stylesheet encoding proof projects only its own descendant environment" {
+    const declaration = "@charset \"UTF-8\";";
+    const bom = "\xef\xbb\xbf";
+    const ascii = "@import 'nested.css';";
+    const leaf = ".café { color: red }";
+    inline for ([_][]const u8{ declaration, bom, bom ++ declaration }) |marker| {
+        const root = try project(marker ++ ascii, .other_document_encoding, false);
+        try std.testing.expectEqual(marker.len, root.preamble_bytes);
+        try std.testing.expectEqual(ByteInput.utf8_document, root.import_environment);
+        const relay = try project(ascii, root.import_environment, false);
+        const imported = try project(leaf, relay.import_environment, false);
+        try std.testing.expectEqual(@as(usize, 0), imported.preamble_bytes);
+        try std.testing.expectEqual(ByteInput.utf8_document, imported.import_environment);
+        try std.testing.expectError(error.UnsupportedStylesheetEncoding, project("@charset \"windows-1252\";" ++ leaf, relay.import_environment, false));
+    }
+    const legacy = try project(ascii, .other_document_encoding, false);
+    try std.testing.expectEqual(ByteInput.other_document_encoding, legacy.import_environment);
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, project(leaf, legacy.import_environment, false));
+
+    const legacy_mode = try project(declaration ++ ascii, .legacy, false);
+    try std.testing.expectEqual(ByteInput.legacy, legacy_mode.import_environment);
 }

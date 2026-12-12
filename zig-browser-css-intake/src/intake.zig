@@ -1491,6 +1491,7 @@ const AtomicInlineStage = struct {
                     .weight = weightFor(computed),
                     .text = label,
                     .ligatures = style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&computed.style),
                     .features = usedFontFeatures(computed),
                     .measure_positioned_inline_ink = true,
                 }, out.draw[0..out.len]) orelse return error.UnsupportedAtomicInlineScope;
@@ -3053,9 +3054,12 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (matches) {
             if (image_transcript) |*transcript| transcript.append(body);
             var start: usize = 0;
+            var import_environment = prefs.linked_css_byte_input;
             if (link) {
                 const encoding = @import("stylesheet_encoding.zig");
-                start = try encoding.preambleWithTransport(body, prefs.linked_css_byte_input, explicit_utf8);
+                const projected = try encoding.project(body, prefs.linked_css_byte_input, explicit_utf8);
+                start = projected.preamble_bytes;
+                import_environment = projected.import_environment;
             }
             if (loader != null and loader.?.load_recovered_import != null) {
                 if (has_base) return error.UnsupportedStylesheetPolicy;
@@ -3065,7 +3069,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     .motion = prefs.motion,
                     .color = prefs.color,
                     .reference_runtime = prefs.reference_runtime,
-                    .linked_css_byte_input = prefs.linked_css_byte_input,
+                    .linked_css_byte_input = import_environment,
                 }, loader.?, loaded_identity, &admitted);
             } else {
                 try admitted.append(scratch, body[start..]);
@@ -4326,6 +4330,7 @@ fn compatibleTextRun(owner: cascade.Computed, descendant: cascade.Computed) !voi
         !std.meta.eql(owner.style.font_family, descendant.style.font_family) or
         (owner.style.font_variant_ligatures orelse .normal) != (descendant.style.font_variant_ligatures orelse .normal) or
         !std.meta.eql(usedFontFeatures(owner), usedFontFeatures(descendant)) or
+        !std.meta.eql(owner.style.authoredSynthesis(), descendant.style.authoredSynthesis()) or
         !std.meta.eql(owner.style.line_height, descendant.style.line_height))
         return error.UnsupportedMixedFontRun;
 }
@@ -4394,6 +4399,7 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
             false,
         .allow_ahem = allow_ahem,
         .ligatures = computed.style.font_variant_ligatures orelse .normal,
+        .synthesis = font_contract.uprightSynthesis(&computed.style),
         .features = usedFontFeatures(computed),
     }) orelse return if (has_latin) error.UnsupportedText else error.UnsupportedFontFamilyMetrics;
     if (contains_break) {
@@ -6292,7 +6298,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // holds during flattening. This scope grants no transition sampler.
     const timeline_free_archive = authenticated_archive and fixed_stock_interaction and initial_keyframes and
         candidate == null and options.scroll_y == 0 and !prefs.recovered_static_html and !prefs.recovered_static_xhtml;
-    const certified_capture_profile: cascade.SourceProfile = if (linked_plan != null)
+    const joint_definition = if (joint_group) |group|
+        joint_linked_images.definition(group, doc, indexes[group.group.mask].attrs.style)
+    else
+        null;
+    const certified_capture_profile: cascade.SourceProfile = if (joint_definition != null)
+        .container_certified_linked_synthesis
+    else if (linked_plan != null)
         .container_certified_linked
     else if (authenticated_archive)
         if (timeline_free_archive)
@@ -6317,10 +6329,6 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             false;
     const owned_inline_mask = if (mask_base and !mask_cascade_owned and std.ascii.findIgnoreCase(source, "mask-type") != null)
         maskInlineOwner(doc, indexes)
-    else
-        null;
-    const joint_definition = if (joint_group) |group|
-        joint_linked_images.definition(group, doc, indexes[group.group.mask].attrs.style)
     else
         null;
     const mask_binding: ?certified.MaskOwner = if (joint_definition) |definition| .{ .linked_definition = definition } else if (owned_inline_mask) |owner| .{ .standalone = owner } else null;
@@ -6722,7 +6730,7 @@ const OwnedContainedIntro = struct {
         if (bytes.len == 0 or bytes.len > max_text or !usedFontFeatures(cs).isNormal() or
             (cs.style.font_variant_ligatures orelse .normal) != .normal or (cs.style.letter_spacing orelse 0) != 0)
             return hold;
-        const request: FontRequest = .{ .text = bytes, .family = cs.style.font_family, .font_px = cs.font_px, .weight = weightFor(cs) };
+        const request: FontRequest = .{ .text = bytes, .family = cs.style.font_family, .font_px = cs.font_px, .weight = weightFor(cs), .synthesis = font_contract.uprightSynthesis(&cs.style) };
         if (bytes.len == 1) {
             const face = provider.resolve(provider.ctx, request) orelse return hold;
             const advance = face.advance(bytes[0]);
@@ -12384,6 +12392,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     .font_px = strut.font_px,
                     .weight = weightFor(strut),
                     .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
                     .features = usedFontFeatures(strut),
                     .text = text,
                 }, positions) orelse return error.UnsupportedIntrinsicInlineSize;
@@ -12457,6 +12466,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     .font_px = strut.font_px,
                     .weight = weightFor(strut),
                     .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
                     .features = usedFontFeatures(strut),
                     .text = text,
                     .measure_positioned_inline_ink = true,
@@ -12483,6 +12493,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     .weight = weightFor(strut),
                     .text = text,
                     .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
                     .features = usedFontFeatures(strut),
                     .measure_outline_run_ink = true,
                 }, positions) orelse return error.UnsupportedInlineBandScope;
@@ -12519,6 +12530,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     .font_px = strut.font_px,
                     .weight = weightFor(strut),
                     .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
                     .features = usedFontFeatures(strut),
                     .text = text,
                     .measure_outline_run_ink = true,
@@ -12563,6 +12575,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     .weight = weightFor(strut),
                     .letter_spacing_px = strut.style.letter_spacing orelse 0,
                     .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
                     .features = usedFontFeatures(strut),
                     .text = text[0..last],
                 };
@@ -12610,6 +12623,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                         .weight = weightFor(strut),
                         .letter_spacing_px = strut.style.letter_spacing orelse 0,
                         .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                        .synthesis = font_contract.uprightSynthesis(&strut.style),
                         .features = usedFontFeatures(strut),
                         .text = text,
                         .measure_clip_ink = plan.clipped_initial_indent != null,
@@ -12736,6 +12750,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     .font_px = computed.font_px,
                     .weight = weightFor(computed),
                     .ligatures = computed.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&computed.style),
                     .features = usedFontFeatures(computed),
                     .letter_spacing_px = computed.style.letter_spacing orelse 0,
                     .text = label,
@@ -14026,6 +14041,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 .family = strut.style.font_family,
                 .font_px = strut.font_px,
                 .weight = weightFor(strut),
+                .synthesis = font_contract.uprightSynthesis(&strut.style),
                 .features = usedFontFeatures(strut),
                 .ligatures = strut.style.font_variant_ligatures orelse .normal,
                 .text = block.text,
@@ -14069,6 +14085,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     .weight = weightFor(strut),
                     .letter_spacing_px = plan.style.letter_spacing orelse 0,
                     .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
                     .features = usedFontFeatures(strut),
                     .text = block.text,
                 }, positions, next.lines[box.first_line..][0..box.line_count], face, summary_wrap);
@@ -15254,7 +15271,7 @@ const StepFonts = struct {
     fn codeTokenShape(self: *const StepFonts, text: []const u8, boundaries: []const u16, pens: []PositionedAsciiGlyph) !layout.TextMetrics {
         const position = self.provider.position_local_code_ascii orelse return error.UnprovedStepsTypography;
         const c = self.code;
-        const f = position(self.provider.ctx, .{ .family = c.style.font_family, .font_px = c.font_px, .weight = weightFor(c), .text = text, .features = usedFontFeatures(c) }, boundaries, pens) orelse return error.UnprovedStepsTypography;
+        const f = position(self.provider.ctx, .{ .family = c.style.font_family, .font_px = c.font_px, .weight = weightFor(c), .text = text, .features = usedFontFeatures(c), .synthesis = font_contract.uprightSynthesis(&c.style) }, boundaries, pens) orelse return error.UnprovedStepsTypography;
         return metricsWithLineHeight(c, f);
     }
     fn codeTokenAdvance(raw: *const anyopaque, text: []const u8) ?u32 {
@@ -20870,6 +20887,7 @@ fn stockControlRunImpl(alloc: std.mem.Allocator, provider: TextMetricsProvider, 
         .letter_spacing_px = computed.style.letter_spacing orelse 0,
         .ligatures = computed.style.font_variant_ligatures orelse .normal,
         .features = features,
+        .synthesis = font_contract.uprightSynthesis(&computed.style),
         .text = label,
     };
     const position = if (glyph_count != label.len) provider.position_single_nbsp orelse return error.UnsupportedControlGroupShaping else provider.position_local_ascii orelse provider.position_ascii orelse return error.UnsupportedControlGroupShaping;

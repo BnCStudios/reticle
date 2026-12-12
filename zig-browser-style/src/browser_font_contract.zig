@@ -22,11 +22,18 @@ pub const FontRequest = struct {
     allow_ahem: bool = false,
     ligatures: cascade.FontLigatures = .normal,
     features: cascade.FontFeatures = .{},
+    // Actual authored policy; placement providers must prove the resulting
+    // real face and cannot replace unsupported synthesis with a fake glyph.
+    synthesis: ?cascade.FontSynthesis.Context = null,
     measure_clip_ink: bool = false,
     measure_outline_run_ink: bool = false,
     measure_positioned_inline_ink: bool = false,
     measure_nominal_vertical_ink: bool = false,
 };
+/// Existing certified typography paths consume upright/normal-caps only.
+pub fn uprightSynthesis(style: *const cascade.Style) ?cascade.FontSynthesis.Context {
+    return if (style.authoredSynthesis()) |policy| .{ .policy = policy } else null;
+}
 pub const PositionedAsciiGlyph = struct {
     layout_advance_64: u32,
     draw_pen_65536: u32,
