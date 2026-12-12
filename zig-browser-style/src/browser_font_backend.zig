@@ -454,6 +454,31 @@ pub const FontSet = struct {
         } };
     }
 
+    fn measureTailwindItalic(raw: *const anyopaque, req: font_contract.FontRequest) ?font_contract.MeasuredArchiveProse {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        if (req.letter_spacing_px != 0 or req.allow_punctuation_fallback or req.features.hasReference() or
+            req.text.len == 0 or req.text.len > stock_fallback.limit) return null;
+        var positions: [stock_fallback.limit]StockItalicGlyph = undefined;
+        const shaped = self.measureStockItalic(req, positions[0..req.text.len]) orelse return null;
+        return .{ .width = shaped.advance, .face = shaped.face };
+    }
+
+    fn measureTailwindPre(raw: *const anyopaque, req: font_contract.FontRequest) ?font_contract.MeasuredArchiveProse {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const host = self.stock orelse return null;
+        if (host.host.profile != .tailwind or !host.source.finished() or !host.source.binding.authenticated or req.font_px != 14 or req.weight != 400 or
+            req.letter_spacing_px != 0 or req.allow_latin or req.allow_ahem or req.allow_punctuation_fallback or req.features.hasReference() or
+            req.ligatures != .normal or req.text.len == 0 or req.text.len > stock_fallback.limit) return null;
+        const id = self.selectStockFace(req) orelse return null;
+        if (id != .mono_regular) return null;
+        var positions: [stock_fallback.limit]StockPreSlot = undefined;
+        var tags: [7][4]u8 = undefined;
+        const advance = host.host.positionMonoPre(id, 14, req.text, req.features.write(&tags), positions[0..req.text.len]) catch return null;
+        var face = self.stockFaceMetrics(id, req.font_px) orelse return null;
+        face.face_id = 0;
+        return .{ .width = advance, .face = face };
+    }
+
     pub fn captureSink(self: *const FontSet) ?font_contract.CaptureFaceSink {
         return if (self.captured) |faces| faces.sink() else if (self.stock) |host| host.sink() else null;
     }
@@ -580,10 +605,11 @@ pub const FontSet = struct {
     }
 
     pub fn provider(self: *const FontSet) font_contract.TextMetricsProvider {
-        if (self.stock != null) return .{
+        if (self.stock) |stock| return .{
             .ctx = self,
             .resolve = resolveStock,
             .position_command_badge = positionStockCommandBadge,
+            .position_tracked_mono_digits = if (stock.host.profile == .tailwind) positionTrackedMonoDigits else null,
             .position_ascii = positionStock,
             .position_single_nbsp = positionStockNbsp,
             .position_latin_prose = positionStockLatinApostrophe,
@@ -594,6 +620,8 @@ pub const FontSet = struct {
             .measure_archive_nonbreaking_prose = measureArchiveNonbreakingProse,
             .archive_ink_vertical_support = archiveInkVerticalSupport,
             .archive_pre_inline_upper = archivePreInlineUpper,
+            .measure_tailwind_ua_italic = if (stock.host.profile == .tailwind and self.stock_italic != null) measureTailwindItalic else null,
+            .measure_tailwind_pre = if (stock.host.profile == .tailwind) measureTailwindPre else null,
             .archive_pre_fragment_inline_64 = archivePreFragmentInline64,
         };
         return .{
@@ -1396,6 +1424,26 @@ pub const FontSet = struct {
         }
         if (right == 0) return null;
         return .{ std.math.cast(u32, upper) orelse return null, std.math.cast(u32, lower) orelse return null, std.math.cast(u32, right) orelse return null };
+    }
+
+    fn positionTrackedMonoDigits(raw: *const anyopaque, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
+        if (req.font_px != 10 or req.weight != 500 or req.letter_spacing_px != 1 or
+            req.ligatures != .normal or req.features.hasReference() or req.features.tabular_explicitly_disabled or
+            output.len != 2 or req.measure_positioned_inline_ink or req.measure_outline_run_ink or
+            req.measure_clip_ink or req.measure_nominal_vertical_ink) return null;
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const id = self.selectStockFace(req) orelse return null;
+        const stock = self.stock orelse return null;
+        if (stock.host.profile != .tailwind or !stock.source.binding.authenticated or id != .mono_regular) return null;
+        var tags: [7][4]u8 = undefined;
+        var slots: [2]stock_fallback.Slot = undefined;
+        _ = stock.host.positionTrackedMonoDigits(id, 10, req.text, req.features.write(&tags), req.letter_spacing_px, &slots) catch return null;
+        const face = self.stockFaceMetrics(id, req.font_px) orelse return null;
+        for (output, slots) |*destination, item| destination.* = .{
+            .layout_advance_64 = item.layout_advance_64,
+            .draw_pen_65536 = item.draw_pen_65536,
+        };
+        return face;
     }
 
     fn positionStock(raw: *const anyopaque, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {

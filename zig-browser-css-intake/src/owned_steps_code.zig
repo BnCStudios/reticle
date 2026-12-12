@@ -6,6 +6,7 @@ const dom = @import("dom");
 const css = @import("cascade");
 const geom = @import("step_code_track.zig");
 const rows = @import("owned_code_rows.zig");
+const own_copy = @import("owned_steps_copy_material.zig");
 
 pub const Winner = struct {
     node: u16,
@@ -14,10 +15,23 @@ pub const Winner = struct {
     wide: ?css.Program.WideBlockInk = null,
 };
 pub const MeasuredText = struct { width: u32, line_height: u32 };
+pub const Progress = struct {
+    pub const Stage = enum { owner, decorated, shell, header, title_cascade, control_cascade, title_shape, pre_cascade, code_cascade, copy_material, row_cascade, tokens_and_scroll };
+    source: u16,
+    stage: Stage = .owner,
+};
+
+fn reached(p: Provider, source: u16, stage: Progress.Stage) u16 {
+    if (p.progress) |trace| trace.* = .{ .source = source, .stage = stage };
+    return source;
+}
+
 pub const Provider = struct {
+    progress: ?*Progress = null,
     ctx: *const anyopaque,
     winner: *const fn (*const anyopaque, u16, css.Computed) anyerror!Winner,
     row_winner: ?*const fn (*const anyopaque, u16, css.Computed) anyerror!Winner = null,
+    active_copy: ?*const fn (*const anyopaque, dom.Document, *const Winner, *const Winner, geom.Rect) anyerror!own_copy.Source = null,
     /// Must accept only the normal stock mono preserving raw token boundaries
     /// for PRE text, without synthetic glyphs or fallback.
     shape: *const fn (*const anyopaque, css.Computed, []const u8) ?MeasuredText,
@@ -39,8 +53,10 @@ pub const Result = struct {
     inline_size: u32,
     header: u16,
     absolute_control: ?u16,
+    copy_material: ?own_copy.Source = null,
     pre: u16,
     code: u16,
+    shell: u16 = 0,
     header_block: u32,
     block_size: u32,
     rows: [16]Row = undefined,
@@ -152,23 +168,30 @@ fn coherent(a: css.Computed, b: css.Computed) bool {
 }
 
 pub fn query(doc: dom.Document, owner: Winner, offer: u32, p: Provider) !Result {
-    return queryImpl(doc, owner, offer, p, .fitted);
+    var out: Result = undefined;
+    try queryInto(doc, owner, offer, p, .fitted, &out);
+    return out;
 }
 
 /// Only for a caller that already proved the normal stock overlay-scrollbar
 /// profile. This does not create scroll state or authority for unknown
 /// environments, and its clips are not publication by themselves.
 pub fn queryWithOverlayScrollbar(doc: dom.Document, owner: Winner, offer: u32, p: Provider) !Result {
-    return queryImpl(doc, owner, offer, p, .stock_overlay);
+    var out: Result = undefined;
+    try queryWithOverlayScrollbarInto(doc, owner, offer, p, &out);
+    return out;
 }
 const ScrollProfile = enum { fitted, stock_overlay };
 
-fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile: ScrollProfile) !Result {
+pub fn queryWithOverlayScrollbarInto(doc: dom.Document, owner: Winner, offer: u32, p: Provider, out: *Result) !void {
+    return queryInto(doc, owner, offer, p, .stock_overlay, out);
+}
+noinline fn queryInto(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile: ScrollProfile, out: *Result) !void {
     if (owner.generated or owner.wide != null or offer == 0 or offer > 32768 * 64) return stop;
     try neutral(owner.computed.style, .block, .normal);
-    const decorated = try child(p, owner, try first(doc, owner.node, "div"));
+    const decorated = try child(p, owner, reached(p, try first(doc, owner.node, "div"), .decorated));
     try neutral(decorated.computed.style, .block, .normal);
-    const shell = try child(p, decorated, try first(doc, decorated.node, "div"));
+    const shell = try child(p, decorated, reached(p, try first(doc, decorated.node, "div"), .shell));
     if (decorated.wide != null or shell.wide != null) return stop;
     const ss = shell.computed.style;
     if (!ordinary(ss, .block, .normal) or ss.min_height != null or (ss.overflow_x orelse .visible) != .visible or (ss.overflow_y orelse .visible) != .visible) return stop;
@@ -176,7 +199,7 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
     const shell_offer = try inside(offer, shell_pad);
     var pair: [2]u16 = undefined;
     if (try children(doc, shell.node, &pair) != 2 or !element(doc, pair[0], "div") or !element(doc, pair[1], "div")) return stop;
-    const header = try child(p, shell, pair[0]);
+    const header = try child(p, shell, reached(p, pair[0], .header));
     const pre_wrap = try child(p, shell, pair[1]);
     try neutral(header.computed.style, .block, .normal);
     try neutral(pre_wrap.computed.style, .block, .normal);
@@ -185,16 +208,17 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
     var hdr_kids: [2]u16 = undefined;
     const hcount = try children(doc, header.node, &hdr_kids);
     if (hcount == 0 or !element(doc, hdr_kids[0], "div")) return stop;
-    const title = try child(p, header, hdr_kids[0]);
+    const title = try child(p, header, reached(p, hdr_kids[0], .title_cascade));
     const ts = title.computed.style;
     if (!ordinary(ts, .block, .normal) or ts.min_height != null or (ts.overflow_x orelse .visible) != .visible or (ts.overflow_y orelse .visible) != .visible) return stop;
-    var control: ?u16 = null;
+    var control: ?Winner = null;
     if (hcount == 2) {
         if (!element(doc, hdr_kids[1], "button")) return stop;
-        const abs_control = try child(p, header, hdr_kids[1]);
+        const abs_control = try child(p, header, reached(p, hdr_kids[1], .control_cascade));
         if (abs_control.computed.style.position != .absolute) return stop;
-        control = abs_control.node;
+        control = abs_control;
     }
+    _ = reached(p, title.node, .title_shape);
     const title_pad = try padding(ts);
     const raw_title = try text(doc, title.node);
     if (raw_title.len == 0 or raw_title.len > 64) return stop;
@@ -207,7 +231,7 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
     if (title_measure.width == 0 or title_measure.width > try inside(shell_offer, title_pad) or title_measure.line_height == 0) return stop;
     const header_block = try std.math.add(u32, title_measure.line_height, title_pad.block());
 
-    var pre = try child(p, pre_wrap, try first(doc, pre_wrap.node, "pre"));
+    var pre = try child(p, pre_wrap, reached(p, try first(doc, pre_wrap.node, "pre"), .pre_cascade));
     // The sparse author cascade omits PRE's UA default. An actual
     // author reset is retained, not overwritten.
     if (pre.computed.style.white_space == null) pre.computed.style.white_space = .pre;
@@ -219,13 +243,33 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
         (ps.justify_content orelse .normal) != .normal) return stop;
     const pre_pad = try padding(ps);
     const code_offer = try inside(shell_offer, pre_pad);
-    const code = try child(p, pre, try first(doc, pre.node, "code"));
+    const code = try child(p, pre, reached(p, try first(doc, pre.node, "code"), .code_cascade));
     const cs = code.computed.style;
     try neutral(cs, .block, .pre);
     if (cs.flex_grow != 1 or cs.flex_shrink != 0 or (cs.flex_basis != null and cs.flex_basis.? != .auto) or !coherent(pre.computed, code.computed) or
         (cs.font_variant_ligatures orelse .normal) != .normal) return stop;
 
-    var out: Result = .{ .source = owner.node, .inline_size = offer, .header = header.node, .absolute_control = control, .pre = pre.node, .code = code.node, .block_size = 0, .header_block = header_block };
+    out.source = owner.node;
+    out.inline_size = offer;
+    out.header = header.node;
+    out.absolute_control = if (control) |*child_control| child_control.node else null;
+    out.copy_material = if (p.active_copy) |attach| capture: {
+        const actual = if (control) |*element_control| element_control else return stop;
+        _ = reached(p, actual.node, .copy_material);
+        break :capture try attach(p.ctx, doc, &header, actual, .{
+            .x = shell_pad.left,
+            .y = shell_pad.top,
+            .w = shell_offer,
+            .h = header_block,
+        });
+    } else null;
+    out.pre = pre.node;
+    out.code = code.node;
+    out.shell = shell.node;
+    out.block_size = 0;
+    out.header_block = header_block;
+    out.count = 0;
+    out.scroll = null;
     var lines: [16]u16 = undefined;
     const count = try children(doc, code.node, &lines);
     if (count == 0) return stop;
@@ -235,6 +279,7 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
     var complete: [16][256]u8 = undefined;
     var common_strut: ?u32 = null;
     for (lines[0..count], 0..) |node, i| {
+        _ = reached(p, node, .row_cascade);
         if (!element(doc, node, "span")) return stop;
         const line = if (profile == .stock_overlay and p.row_winner != null)
             try childWith(p, code, node, p.row_winner.?, true)
@@ -246,6 +291,7 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
             !std.meta.eql(try padding(ls), Edges{ .top = 0, .bottom = 0, .left = 0, .right = 0 }) or
             (ls.overflow_x orelse .visible) != .visible or (ls.overflow_y orelse .visible) != .visible))
             return stop;
+        _ = reached(p, node, .tokens_and_scroll);
         var tokens: [16]u16 = undefined;
         const nt = try children(doc, node, &tokens);
         if (nt == 0 and profile == .fitted) return stop;
@@ -330,7 +376,6 @@ fn queryImpl(doc: dom.Document, owner: Winner, offer: u32, p: Provider, profile:
     }
     out.count = count;
     out.block_size = total;
-    return out;
 }
 
 const ReMeasure = struct {

@@ -206,17 +206,26 @@ pub const StockFaces = struct {
     /// implicit feature toggles. Resolve both script candidates before
     /// admitting any metrics, and require no active kern lookups in either.
     pub fn positionMonoWithoutLigatures(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot) !u32 {
-        return self.positionIdentityMono(id, px, text, enabled, output, true);
+        return self.positionIdentityMono(id, px, text, enabled, output, true, 0);
     }
 
     /// Stock PRE code with normal optional ligatures. Mark-free true
     /// punctuation/space glyphs are allowed only if both live script
     /// tables prove unchanged identity and no positioning pairs.
     pub fn positionMonoPre(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot) !u32 {
-        return self.positionIdentityMono(id, px, text, enabled, output, false);
+        return self.positionIdentityMono(id, px, text, enabled, output, false, 0);
     }
 
-    fn positionIdentityMono(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot, no_optional_ligatures: bool) !u32 {
+    /// A distinct bounded number word, not an expansion of the general
+    /// ASCII-with-tracking path. Both live script tables still have to
+    /// prove actual substitutions/positioning unchanged in this run.
+    pub fn positionTrackedMonoDigits(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, spacing: f64, output: []Slot) !u32 {
+        if (px != 10 or spacing != 1 or text.len != 2 or
+            !std.ascii.isDigit(text[0]) or !std.ascii.isDigit(text[1])) return error.UnsupportedStockFontRun;
+        return self.positionIdentityMono(id, px, text, enabled, output, false, spacing);
+    }
+
+    fn positionIdentityMono(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot, no_optional_ligatures: bool, spacing: f64) !u32 {
         if (self.profile != .tailwind or id != .mono_regular or px < 8 or px > 96 or
             text.len == 0 or text.len > limit or text.len != output.len or
             !std.mem.eql([4]u8, enabled, &.{ "ss02".*, "zero".* })) return error.UnsupportedStockFontRun;
@@ -236,7 +245,7 @@ pub const StockFaces = struct {
         try identity.verifyPinnedStockUnsubstitutedIdentity(font.sfnt, run, enabled, no_optional_ligatures);
         if ((try pair.PairTable.fromPinnedStockMarkFree(font.sfnt, run)).len != 0 or
             (try pair.PairTable.fromDefaultScriptForRun(font.sfnt, run)).len != 0) return error.UnsupportedStockFontRun;
-        return advance.positionLocalTracked(steps[0..text.len], font.view.metrics.units_per_em, px, 0, output);
+        return advance.positionLocalTracked(steps[0..text.len], font.view.metrics.units_per_em, px, spacing, output);
     }
 
     /// Exact single command key token on the separately pinned DejaVu

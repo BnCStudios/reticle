@@ -205,6 +205,44 @@ pub fn build(b: *std.Build) void {
         .use_lld = test_backend,
     });
     material_owners.dependOn(&b.addRunArtifact(material_grid_test).step);
+    const steps_material_owner = b.step("test-original-steps-material", "Check genuine source controls and prior native painter ownership");
+    steps_material_owner.dependOn(material_owners);
+    const copy_material = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/owned_steps_copy_material.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    copy_material.addImport("dom", intake.import_table.get("dom").?);
+    copy_material.addImport("cascade", intake.import_table.get("cascade").?);
+    copy_material.addImport("layout", intake.import_table.get("layout").?);
+    const copy_check = b.addTest(.{
+        .root_module = copy_material,
+        .filters = &.{ "real Copy source keeps the enabled button", "authored Copy calculated top retains" },
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    steps_material_owner.dependOn(&b.addRunArtifact(copy_check).step);
+    inline for (.{
+        .{ "../zig-browser-css-intake/src/ordered_stroke_taps.zig", &[_][]const u8{ "retained device taps keep repeated passes", "a local quarter stroke resolves radii" } },
+        .{ "../zig-browser-css-intake/src/retained_wide_stroke.zig", &[_][]const u8{"the same stable visual source"} },
+        .{ "../zig-browser-css-intake/src/owned_steps_final_aperture.zig", &[_][]const u8{"final aperture borrows its independently measured PRE payload"} },
+        .{ "../zig-browser-css-intake/src/ordinary_relative_grid_offer.zig", &[_][]const u8{"zero-offset relative parent lends inline flow"} },
+        .{ "src/wide_stroke_prefix.zig", &[_][]const u8{"rounded center strip establishes real prior"} },
+    }) |step| {
+        const leaf = b.createModule(.{ .root_source_file = b.path(step[0]), .target = target, .optimize = optimize });
+        leaf.addImport("dom", intake.import_table.get("dom").?);
+        leaf.addImport("layout", intake.import_table.get("layout").?);
+        leaf.addImport("cascade", intake.import_table.get("cascade").?);
+        const suite = b.addTest(.{ .root_module = leaf, .filters = step[1], .use_llvm = test_backend, .use_lld = test_backend });
+        steps_material_owner.dependOn(&b.addRunArtifact(suite).step);
+    }
+    const source_optics = b.addTest(.{
+        .root_module = intake.import_table.get("cascade").?,
+        .filters = &.{ "the actual winning foreground retains independent fractional alpha", "the actual winning foreground retains direct inline or var Lab with real priority" },
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    steps_material_owner.dependOn(&b.addRunArtifact(source_optics).step);
     const layout_owner_gate = b.step("test-document-layout-owner", "Verify counted ordinary scratch, source-order graph, authored layout and old cap");
     const owner_layout_module = intake.import_table.get("layout").?;
     const seams = .{
@@ -240,6 +278,7 @@ pub fn build(b: *std.Build) void {
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
     tests.dependOn(layout_owner_gate);
     tests.dependOn(material_owners);
+    tests.dependOn(&b.addRunArtifact(copy_check).step);
     tests.dependOn(ownership_controls);
     tests.dependOn(&integration.step);
     tests.dependOn(journey_step);

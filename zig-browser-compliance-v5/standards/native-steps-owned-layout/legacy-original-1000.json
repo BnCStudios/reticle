@@ -1,0 +1,23 @@
+{
+  "exit": 1,
+  "explicit_authenticated_italic": false,
+  "hard_and_soft_stack_kib": [
+    8192,
+    8192
+  ],
+  "page_complete": false,
+  "renderer_sha256": "0daab33ed096937cd3725233d70d05cb4827f63ba469027887ee5369b8f5265b",
+  "requests": [
+    "/docs/installation/using-vite",
+    "/_next/static/chunks/017r-ibrf-le-.css",
+    "/_next/static/chunks/0n9_1tq74i09x.css"
+  ],
+  "status": "rejected",
+  "stderr": "Archive stock fallback catalog: 14 of 14 exact unavailable descriptors\nCSS admission did not certify the frame: InputLimit\nCSS admission progress: 1153 rules admitted (3 exact compact), 3971 proven absent; 0 of 0 projected custom declarations retained\nCSS exact archive compiler storage: 1153 rules, 1201 selectors, 1288 compounds\nCSS absent type-selector branches: 1\nCSS initial pointer proof: 163 selector branches pruned in admitted groups\nzig-styled-browser: InputLimit\n",
+  "stdout_bytes": 0,
+  "viewport": [
+    1280,
+    1000
+  ],
+  "visual_judgment": null
+}

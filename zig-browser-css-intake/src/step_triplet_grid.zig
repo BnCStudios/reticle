@@ -57,8 +57,10 @@ const Callback = struct {
     }
 };
 
-pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item) Error!Result {
-    if (members.len == 0 or members.len > max_items or output.len < members.len) return error.Capacity;
+const Authored = struct { leading: u32, sets: []const u8, items: [max_items]grouped.Item = undefined };
+pub const InlineItem = struct { source_id: u32, area_x: u32, area_width: u32, used_x: u32, used_width: u32 };
+fn input(g: Grid, members: []const Source) Error!Authored {
+    if (members.len == 0 or members.len > max_items) return error.Capacity;
     if (members.len % 3 != 0 or g.column_gap > max / 5 or g.row_gap > max or g.inline_size > max)
         return error.UnprovedPlacement;
     var intrinsic: u32 = 0;
@@ -89,8 +91,8 @@ pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item
         }
     }
     const sets: []const u8 = if (g.mode == .adjacent) &.{ 2, 3 } else &.{5};
-    var authored: [max_items]grouped.Item = undefined;
-    for (members, authored[0..members.len]) |source, *out| {
+    var authored: Authored = .{ .leading = intrinsic, .sets = sets };
+    for (members, authored.items[0..members.len]) |source, *out| {
         const lines: grid_tracks.AuthoredLines = switch (source.authored) {
             .auto => .{},
             .span => |n| .{ .column_start = .{ .span = n }, .column_end = .{ .span = n } },
@@ -102,9 +104,26 @@ pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item
             .margin_block = try plus(source.margins.before, source.margins.after),
         };
     }
+    return authored;
+}
+
+pub fn offerInline(g: Grid, members: []const Source, output: []InlineItem) Error!u32 {
+    if (output.len < members.len) return error.Capacity;
+    const authored = try input(g, members);
+    var areas: [max_items]grouped.InlineOffer = undefined;
+    const leading = grouped.offerInline(g.inline_size, g.column_gap, authored.leading, authored.sets, authored.items[0..members.len], &areas) catch return error.UnprovedTrack;
+    var staged: [max_items]InlineItem = undefined;
+    for (members, areas[0..members.len], staged[0..members.len]) |m, a, *slot| slot.* = .{ .source_id = m.id, .area_x = a.x, .area_width = a.width, .used_x = try plus(a.x, m.margins.start), .used_width = a.content };
+    @memcpy(output[0..members.len], staged[0..members.len]);
+    return leading;
+}
+
+pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item) Error!Result {
+    if (output.len < members.len) return error.Capacity;
+    const authored = try input(g, members);
     const cb: Callback = .{ .source = members, .inner = measure };
     var areas: [max_items]grid_tracks.Rect = undefined;
-    const result = grouped.format(g.inline_size, g.column_gap, g.row_gap, intrinsic, sets, authored[0..members.len], .{
+    const result = grouped.format(g.inline_size, g.column_gap, g.row_gap, authored.leading, authored.sets, authored.items[0..members.len], .{
         .ctx = &cb,
         .at = Callback.at,
     }, &areas) catch |err| return switch (err) {

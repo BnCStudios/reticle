@@ -224,6 +224,10 @@ pub const Preferences = struct {
     /// transaction host separately attests a current, issued reservation.
     pending_literal_figure: ?*const PendingLiteralFigureHost = null,
     react_archive_desktop_1024: bool = false,
+    /// The private native snapshot writes into a local paint buffer and
+    /// publishes neither frame nor actions until its retained strokes
+    /// have actually rendered. A direct Frame caller has no such lease.
+    copy_stroke_publication: enum { hold, atomic_native_snapshot } = .hold,
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
     scroll_behavior: ScrollBehaviorAdmission = .reject,
@@ -492,6 +496,8 @@ const Span = struct {
     pending_weight: f64 = 400,
 };
 
+pub const RetainedWideStroke = @import("retained_wide_stroke.zig");
+pub const OrderedStrokeTaps = @import("ordered_stroke_taps.zig");
 pub const SvgViewport = svg_shapes.Band;
 pub const SvgPath = struct {
     shape_hint: cascade.SvgShapeRendering = .auto,
@@ -640,6 +646,7 @@ pub const Frame = struct {
     /// Actual parent/used local SVG placement captured before flattening.
     /// Never sufficient by itself to admit mask, effect or compositing.
     positioned_svg_origins: positioned_svg_origin.Store = .{},
+    retained_wide_strokes: RetainedWideStroke.Store = .{},
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
     // One immutable, bounded authenticated image in the published frame.
     // Render replay never borrows the capture session or reloads the route.
@@ -9988,6 +9995,7 @@ noinline fn certifySeparateOriginalPaint(owned: InitialSectionsPosition, doc: do
 }
 
 const RenderOwnerFrontier = struct {
+    steps_pending: ?*StepsPending = null,
     inline_blend_pending: usize,
     isolation_hosts: [16]usize,
     isolation_host_count: usize,
@@ -10224,6 +10232,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
 
     const frontier = try allocator.create(RenderOwnerFrontier);
     defer allocator.destroy(frontier);
+    frontier.steps_pending = null;
     frontier.inline_blend_pending = inline_blend_pending;
     frontier.isolation_host_count = 0;
     frontier.fixed_subtree_node = null;
@@ -10264,6 +10273,18 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     const cursor = try prepared.proof_storage.allocator().create(RenderOwnerCursor);
     cursor.* = .{};
     while (try collectRenderOwners(&owner_context, frontier, cursor)) {
+        if (cursor.steps_chapter) |stage| {
+            if (@as(usize, stage.source) + 1 != cursor.next or stage.owner >= frontier.count or frontier.steps_pending != null) {
+                archive_trace("Tailwind source collector resume refused source={d} cursor={d} parent_slot={d} live_count={d} existing_measure={any} (not a frame)\n", .{ @as(usize, stage.source) + 1, cursor.next, stage.owner, frontier.count, frontier.steps_pending != null });
+                return error.UnprovedMixedGridSourceOwner;
+            }
+            frontier.steps_pending = try measureAuthoredStepsChapter(&owner_context, stage);
+            cursor.steps_chapter = null;
+            // Re-enter the genuine normal mapper at this same node. The
+            // resolved school of CSS is rechecked; no descendants skipped.
+            cursor.next = stage.source;
+            continue;
+        }
         const pending = &cursor.chapter;
         if (pending.source + 1 != cursor.next or pending.source >= doc.nodes.len)
             return error.UnprovedContainedPreviewSource;
@@ -10275,6 +10296,9 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     }
     const completed = try ownership.complete(cursor.next, frontier.count);
     try finishRenderOwners(&owner_context, frontier, completed);
+    if (frontier.steps_pending) |verified| {
+        try commitFinishedStepsAperture(&owner_context, verified, next);
+    }
     if (prefs.pending_literal_figure != null and next.pending_literal_figure_proof == null)
         return error.UnprovedPendingLiteralFigureSource;
     if (prefs.offline_images) |capture| if (capture.pending_only) |roster| {
@@ -10511,6 +10535,7 @@ noinline fn collectExactArchivedIntro(ctx: *const RenderOwnerContext, frontier: 
 const RenderOwnerCursor = struct {
     const GeneratedScope = struct { index: usize, after: ?cascade.Style };
 
+    steps_chapter: ?StepsChapter = null,
     next: usize = 0,
     body_seen: bool = false,
     detached_root: ?struct { index: usize, style: cascade.Style } = null,
@@ -10525,6 +10550,235 @@ const RenderOwnerCursor = struct {
         state: State,
     } = undefined,
 };
+
+const source_grid_recovery = @import("source_owned_grid_flow.zig");
+const SourceGridHost = struct {
+    pub const Index = NodeInfo;
+    pub const Shell = ImpliedShell;
+    pub const weightFor = recoveredGridWeight;
+    pub const usedFontFeatures = recoveredGridFeatures;
+    pub const metricsWithLineHeight = recoveredGridMetrics;
+    pub const measuredAtomicStrut = recoveredGridStrut;
+    pub const asciiEntity = source_attributes.asciiEntity;
+
+    pub noinline fn resolve(sheet: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, i: u16, inherited: cascade.Computed, arena: std.mem.Allocator, scratch: std.mem.Allocator, shell: Shell) !source_grid_recovery.Resolved {
+        var boxes: GeneratedBoxes = .{};
+        const style = try compute(sheet, doc, indexes, i, inherited, arena, scratch, shell, &boxes, null);
+        if (indexes[i].attrs.hidden and style.style.display != .none) return error.UnprovedHiddenWinner;
+        return .{ .index = i, .computed = style, .generated = boxes.active() or boxes.first_letter != null };
+    }
+    pub noinline fn generated(sheet: *const cascade.Program, element: cascade.Element, parents: []const cascade.Element, style: cascade.Computed, scratch: std.mem.Allocator) !bool {
+        const boxes = try observeGenerated(sheet, element, parents, style, scratch);
+        return boxes.active() or boxes.first_letter != null;
+    }
+};
+const recoveredGridWeight = weightFor;
+const recoveredGridFeatures = usedFontFeatures;
+const recoveredGridMetrics = metricsWithLineHeight;
+const recoveredGridStrut = measuredAtomicStrut;
+const NaturalSteps = @import("steps_natural_flow.zig").WithHost(SourceGridHost);
+
+noinline fn inspectSourceOwnedGrid(ctx: *const RenderOwnerContext, i: u16, parent: usize, progress: *NaturalSteps.Progress) !?source_grid_recovery.Proof {
+    const parent_node = ctx.doc.nodes[i].parent orelse return null;
+    const owner = &ctx.plans[parent];
+    const reader: NaturalSteps.Reader = .{ .doc = ctx.doc, .indexes = ctx.prepared.indexes, .sheet = ctx.prepared.sheet, .shell = ctx.prepared.implied_shell, .arena = ctx.variable_storage.allocator(), .scratch = ctx.allocator };
+    var measured: NaturalSteps.Runtime = undefined;
+    const sizing = if (ctx.prefs.text_metrics) |fonts| scope: {
+        if (fonts.measure_tailwind_ua_italic == null or fonts.measure_tailwind_pre == null) break :scope null;
+        measured = .{ .reader = &reader, .fonts = fonts, .progress = progress };
+        break :scope @as(?source_grid_recovery.Sizer, measured.sizer());
+    } else null;
+    return try source_grid_recovery.prepare(ctx.allocator, ctx.doc, .{ .ctx = &reader, .at = NaturalSteps.Reader.at }, i, .{ .node = parent_node, .plan_slot = parent, .plan_source = owner.id }, &owner.style, ctx.options.width * layout.subpixels_per_px, sizing);
+}
+
+const StepsChapter = struct { source: u16, owner: usize, positioned_source: u32, holder: @import("ordinary_relative_grid_offer.zig").Claim };
+
+const StepsPending = struct {
+    measure: source_grid_recovery.Proof,
+    mixed: @import("verified_mixed_grid_owner.zig").Candidate,
+    actual_slot: ?usize = null,
+};
+
+const StepsEligibility = packed struct {
+    is_grid: bool,
+    unproved_direction: bool,
+    flex_item: bool,
+    grid_item: bool,
+    is_flow_root: bool,
+};
+
+/// Tailwind's optional owner proof is cold, and never transports a
+/// computed Style, grid/list specification, or defaults by value in the
+/// shared ordinary collector. Ordinary React collects under the same
+/// default hard stack as a browser without this optional source lane.
+noinline fn offerTailwindSteps(ctx: *const RenderOwnerContext, frontier: *const RenderOwnerFrontier, cursor: *RenderOwnerCursor, i: usize, style: *const cascade.Style, state: *const State, generated: *const GeneratedBoxes, flags: StepsEligibility) bool {
+    const plans = ctx.plans;
+    if (plans.len != exact_tailwind_plan_limit or !ctx.prepared.trusted or flags.unproved_direction or
+        !flags.is_grid or !stepColumns(style.grid_template_columns) or ctx.prefs.body_geometry != .standards_block_fixture or ctx.receipt == null)
+        return false;
+    const fonts = if (ctx.prefs.text_metrics) |*usable| usable else return false;
+    if (fonts.measure_tailwind_ua_italic == null or fonts.measure_tailwind_pre == null) return false;
+    const owner = state.owner orelse return false;
+    const position_owner = state.positioned_parent orelse return false;
+    if (owner >= frontier.count or position_owner >= frontier.count) return false;
+    const parent = &plans[owner];
+    const requested = @import("ordinary_relative_grid_offer.zig").claim(ctx.doc, .{
+        .parent_source = parent.id,
+        .child_source = @intCast(i + 1),
+        .parent_is_continuous_ordinary_owner = !parent.block and !parent.anonymous_body and
+            !parent.generated and parent.first_letter == null and parent.flex_row == null and
+            parent.grid_template == null and parent.columns == null and !parent.flex_item and parent.navigation_href == null,
+        .child_in_independent_flow = !flags.flex_item and !flags.grid_item and !state.within_flex_item and !flags.is_flow_root,
+        .owned_generation_clear = !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0,
+    }, style, &parent.style) catch return false;
+    cursor.steps_chapter = .{ .source = @intCast(i), .owner = owner, .positioned_source = plans[position_owner].id, .holder = requested };
+    cursor.next = i + 1;
+    return true;
+}
+
+noinline fn resumeTailwindSteps(frontier: *RenderOwnerFrontier, plans: []const Plan, source: usize, state: *const State, style: *const cascade.Style, generated: *const GeneratedBoxes, flags: StepsEligibility) !?*StepsPending {
+    const verified = frontier.steps_pending orelse return null;
+    if (verified.mixed.source != source + 1) return null;
+    const current = state.owner orelse return error.UnprovedMixedGridSourceOwner;
+    const parent = state.positioned_parent orelse return error.UnprovedMixedGridSourceOwner;
+    if (verified.actual_slot != null or current != verified.mixed.live_parent_slot or current >= frontier.count or
+        parent >= frontier.count or plans[parent].id != verified.mixed.position_owner_source or plans[current].id != verified.mixed.parent_source or
+        !flags.is_grid or !@import("ordinary_relative_grid_offer.zig").usesStaticChildPosition(style) or
+        flags.flex_item or flags.grid_item or flags.is_flow_root or generated.active() or generated.first_letter != null)
+        return error.UnprovedMixedGridSourceOwner;
+    return verified;
+}
+
+noinline fn bindTailwindStepsSlot(verified: *StepsPending, plan: *const Plan, owner: usize) !void {
+    const template = if (plan.grid_template) |*shape| shape else return error.UnprovedMixedGridSourceOwner;
+    if (plan.id != verified.mixed.source or plan.flow_parent != verified.mixed.live_parent_slot or
+        !verified.mixed.usesTemplate(template.*))
+        return error.UnprovedMixedGridSourceOwner;
+    verified.actual_slot = owner;
+}
+
+noinline fn measureAuthoredStepsChapter(ctx: *const RenderOwnerContext, stage: StepsChapter) !*StepsPending {
+    const host = try ctx.prepared.proof_storage.allocator().create(StepsPending);
+    var progress: NaturalSteps.Progress = .{ .source = @as(u32, stage.source) + 1 };
+    host.measure = (inspectSourceOwnedGrid(ctx, stage.source, stage.owner, &progress) catch |err| {
+        archive_trace("Tailwind source inline preflight source={d} parent_slot={d} reason={s} (not a frame)\n", .{ @as(u32, stage.source) + 1, stage.owner, @errorName(err) });
+        return err;
+    }) orelse return error.UnprovedSourceGridInline;
+    if (host.measure.natural) |*outcome| switch (outcome.*) {
+        .held => |reason| {
+            archive_trace("Tailwind source natural preflight root={d} source={d} phase={s} completed={d} offers={d} reason={s} (not a frame)\n", .{ @as(u32, stage.source) + 1, progress.source, @tagName(progress.phase), progress.accepted_contributions, host.measure.count, reason });
+            if (progress.code_leaf) |leaf|
+                archive_trace("Tailwind source code preflight owner={d} leaf={d} stage={s} (not a frame)\n", .{ progress.source, @as(u32, leaf.source) + 1, @tagName(leaf.stage) });
+        },
+        .measured => {},
+    } else archive_trace("Tailwind source natural preflight root={d} no authenticated measurement provider (not a frame)\n", .{@as(u32, stage.source) + 1});
+    host.mixed = @import("verified_mixed_grid_owner.zig").prove(ctx.doc, stage.holder, &host.measure, stage.owner, stage.positioned_source) catch |err| {
+        archive_trace("Tailwind source mixed-grid preflight root={d} source={d} parent_slot={d} offers={d} reason={s} (not a frame)\n", .{ @as(u32, stage.source) + 1, progress.source, stage.owner, host.measure.count, @errorName(err) });
+        return err;
+    };
+    host.actual_slot = null;
+    archive_trace("Tailwind real collector root={d} parentslot={d} children={d} panels={d} width64={d} block64={d} (not a frame)\n", .{ host.mixed.source, host.mixed.live_parent_slot, host.mixed.complete_member_count, host.mixed.panel_count, host.mixed.inline_64, host.mixed.final_block_64 });
+    return host;
+}
+
+noinline fn commitFinishedStepsAperture(ctx: *const RenderOwnerContext, owned: *const StepsPending, next: *Frame) !void {
+    const stop = error.UnprovedNestedStepsFrameMaterial;
+    const slot = owned.actual_slot orelse return error.UnprovedMixedGridSourceOwner;
+    const layout_view = try next.owners();
+    if (slot >= layout_view.boxes.len) return error.UnprovedMixedGridSourceOwner;
+    const source = &layout_view.boxes[slot];
+    const anchor = try SourceAttachment.bind(ctx.doc, owned.mixed.source, owned.mixed.parent_source, source.source_node, source.geometry, owned.mixed.inline_64, owned.mixed.final_block_64);
+    const binder = @import("owned_steps_final_aperture.zig");
+    const aperture = try ctx.prepared.proof_storage.allocator().create(binder.Set);
+    try binder.bindInto(anchor.used, &owned.measure, layout_view.boxes, ctx.options, aperture);
+
+    // Atomically authorize exactly what the existing native painter emits.
+    // Explicit HDR/alpha/row background paint is never silently rounded to
+    // RGB, clipped by omission, or reused from a standalone fixture.
+    for (aperture.clips[0..aperture.used_clips]) |*clip| {
+        const row = &layout_view.boxes[clip.row];
+        const owner = &layout_view.boxes[clip.port];
+        if (row.line_scroll_clip != null or row.control or row.background_color != null or
+            row.border_width != 0 or row.border_edges != null or row.exterior_shadow != null or
+            owner.opacity != 1 or owner.hidden_box_paint) return stop;
+        switch (clip.ink.*) {
+            .highlighted => return stop, // Needs owned wide paint under the same real rounded PRE clip.
+            .blank => if (row.geometry.line_count != 0) return stop,
+            .ordinary => {
+                const lines = try layout_view.lineRange(clip.row);
+                if (lines.len != 1 or clip.exact_line_advance_64 == 0 or lines[0].font == null or
+                    lines[0].font.?.advance_64 != clip.exact_line_advance_64 or lines[0].font.?.face_id == 0 or
+                    row.geometry.visible != null and (owner.geometry.visible == null or !std.meta.eql(owner.geometry.visible.?, owner.geometry.rect)))
+                    return stop;
+                // Font and complete authored spans are produced by the
+                // normal painter and not inferred from the measured width.
+                if (next.spans[clip.row].len == 0) return stop;
+            },
+        }
+    }
+    var name_bytes: usize = 0;
+    var wide_strokes: RetainedWideStroke.Store = .{};
+    for (aperture.actions) |copy| {
+        const observed = &layout_view.boxes[copy.slot];
+        const icon = &layout_view.boxes[copy.icon_slot];
+        const expected = &copy.material;
+        const graphic = next.svg_graphics[copy.icon_slot] orelse return stop;
+        if (graphic.count != 1 or graphic.start >= next.svg_path_count) return stop;
+        const actual_path = next.svg_paths[graphic.start];
+        const stroke = actual_path.stroke orelse return stop;
+        if (!std.mem.eql(u8, next.svgPathData(actual_path), expected.original_path) or
+            stroke.width != expected.stroke_width or
+            !std.mem.eql(u8, @tagName(stroke.cap), @tagName(expected.cap)) or
+            !std.mem.eql(u8, @tagName(stroke.join), @tagName(expected.join))) return stop;
+        switch (expected.stroke) {
+            .sdr => |ink| if (!std.meta.eql(stroke.ink, ink)) return stop,
+            .wide => |ink| {
+                // This metadata does not bypass the document paint
+                // authority: the runtime must still prove ordered native
+                // coverage and real prior material for this same event.
+                if (actual_path.fill.a != 0 or actual_path.vector_lab != null or actual_path.oval_index != null or
+                    actual_path.shape_hint != .auto or actual_path.translation.active() or
+                    icon.source_node != @as(u32, expected.icon) + 1 or expected.layer <= 0 or icon.opacity != 1 or
+                    icon.paint_order < observed.paint_order) return stop;
+                try wide_strokes.add(.{
+                    .slot = std.math.cast(u16, copy.icon_slot) orelse return stop,
+                    .node = icon.source_node,
+                    .box_id = icon.geometry.id,
+                    .actual_rank = icon.paint_order,
+                    .visible_initial_ink = icon.geometry.visible != null,
+                    .rect = copy.original_ink_bounds,
+                    .ink = ink,
+                });
+            },
+        }
+        if (copy.viewport_hit) |hit| {
+            const px = (hit.x + hit.width / 2) / 64;
+            const py = (hit.y + hit.height / 2) / 64 - ctx.options.scroll_y;
+            if (next.hit(px, py) != observed.geometry.id) return stop;
+            if (next.clipped_action_name_spans[copy.slot] == null) {
+                name_bytes = std.math.add(usize, name_bytes, expected.name.len) catch return stop;
+            } else if (!std.mem.eql(u8, next.actionName(copy.slot, ""), expected.name)) return stop;
+        }
+    }
+    if (name_bytes > next.clipped_action_names.len - next.clipped_action_name_used) return stop;
+    // Only the same normal native snapshot which consumes all visible
+    // stroke records can keep this private Frame. All raw intake callers
+    // still refuse a measured-only interactive frame.
+    if (wide_strokes.count != 0 and ctx.prefs.copy_stroke_publication != .atomic_native_snapshot)
+        return error.UnprovedWideStepsCopyRaster;
+    next.retained_wide_strokes = wide_strokes;
+
+    for (aperture.clips[0..aperture.used_clips]) |*clip| {
+        if (clip.ink.* == .blank or next.boxes[clip.row].geometry.visible == null) continue;
+        next.boxes[clip.row].line_scroll_clip = .{
+            .port_slot = std.math.cast(u16, clip.port) orelse return stop,
+            .viewport = .{ .x = clip.bounds.x, .y = clip.bounds.y, .w = clip.bounds.width, .h = clip.bounds.height },
+        };
+    }
+    for (aperture.actions) |copy| if (copy.viewport_hit != null and next.clipped_action_name_spans[copy.slot] == null) {
+        try next.appendClippedActionName(copy.slot, copy.material.name);
+    };
+}
 
 noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, cursor: *RenderOwnerCursor) !bool {
     const allocator = ctx.allocator;
@@ -12894,7 +13148,19 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         }
                         break :holder owner;
                     };
+                    const steps_flags: StepsEligibility = .{
+                        .is_grid = is_grid,
+                        .unproved_direction = unproved_direction,
+                        .flex_item = flex_item,
+                        .grid_item = grid_item,
+                        .is_flow_root = is_flow_root,
+                    };
+                    const measured_steps = if (frontier.steps_pending != null)
+                        try resumeTailwindSteps(frontier, plans, i, &state, &style, &generated, steps_flags)
+                    else
+                        null;
                     const grid_holder: ?usize = holder: {
+                        if (measured_steps) |verified| break :holder verified.mixed.live_parent_slot;
                         if (card_owner) |owner| break :holder owner;
                         if (owned_static_normal_flow_grid) |owner| break :holder owner;
                         if (!is_grid or !standards_body or (position != .static and !zero_offset_relative_grid) or flex_item or state.within_flex_item or
@@ -13547,6 +13813,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             // No guessed height, skipped child, or raster publication.
                             return error.UnsupportedContainedDemoPreview;
                         }
+                        // This is the living ordinary mixed-Grid refusal,
+                        // with winning styles and actual current source owner.
+                        // Explicit stock font input authorizes measurement
+                        // only; another page or missing face uses old refusal.
+                        if (offerTailwindSteps(ctx, frontier, cursor, i, &style, &state, &generated, steps_flags))
+                            return true;
                         if (state.owner) |owner| if (plans[owner].owned_auto_column_gap != null)
                             return error.UnsupportedOwnedAutoColumnMember;
                         return error.UnsupportedFlexContainer;
@@ -14508,6 +14780,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (is_grid) {
                             plans[owner].grid_template = try mapGridTemplate(variable_storage.allocator(), style, standards_body and receipt != null and position == .static);
                             plans[owner].flow_parent = grid_holder;
+                            if (measured_steps) |verified| try bindTailwindStepsSlot(verified, &plans[owner], owner);
                             if (card_owner) |carrier| {
                                 const list = plans[carrier].flow_parent.?;
                                 plans[list].owned_grid_card_role = .list;
@@ -14518,7 +14791,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             plans[owner].owned_zero_offset_grid = zero_offset_relative_grid;
                             plans[owner].owned_relative_subgrid = relative_subgrid;
                             plans[owner].owned_static_normal_flow_grid = owned_static_normal_flow_grid != null;
-                            if (zero_offset_relative_grid or owned_static_normal_flow_grid != null)
+                            if (measured_steps == null and (zero_offset_relative_grid or owned_static_normal_flow_grid != null))
                                 plans[owner].grid_template.?.pinned_equal_flex_rounding = true;
                             if (zero_offset_relative_grid or relative_subgrid) state.positioned_parent = owner;
                             if (nested_column_subgrid or centered_grid_child) {

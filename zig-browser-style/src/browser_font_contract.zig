@@ -72,6 +72,7 @@ pub const TextMetricsProvider = struct {
     ahem_x_height_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     font_zero_advance_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     position_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    position_tracked_mono_digits: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     position_decimal_label: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     position_card_single_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     /// Explicit pinned local English/ASCII consumer only; must establish
@@ -110,6 +111,10 @@ pub const TextMetricsProvider = struct {
     archive_ink_vertical_support: ?*const fn (*const anyopaque, u32, f64) ?[2]u32 = null,
     archive_pre_fragment_inline_64: ?*const fn (*const anyopaque, FontRequest) ?u32 = null,
     archive_pre_inline_upper: ?*const fn (*const anyopaque, FontRequest) ?u32 = null,
+    /// Same archived used face and shaping context, measuring only. No
+    /// routable face ID or glyph-paint capability is conveyed by either.
+    measure_tailwind_ua_italic: ?*const fn (*const anyopaque, FontRequest) ?MeasuredArchiveProse = null,
+    measure_tailwind_pre: ?*const fn (*const anyopaque, FontRequest) ?MeasuredArchiveProse = null,
 };
 
 pub const CaptureFaceSink = struct {

@@ -1696,14 +1696,23 @@ pub const Program = struct {
         return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false, .ordinary, null);
     }
 
-    pub const NativeInkScope = enum { ordinary, svg_path, svg_viewport, absolute_plate, wide_block };
+    pub const NativeInkScope = enum { ordinary, svg_path, svg_viewport, absolute_plate, wide_block, explicit_wide_foreground };
     /// A transaction-local carrier for the admitted absolute, childless
     /// paint plate. Never inflate ordinary border drafts or styles with it.
     pub const NativePlateInk = struct {
         background: ?ColorCSSOM.OpaqueSdrSourceOver = null,
         borders: [4]?ColorCSSOM.OpaqueSdrSourceOver = @splat(null),
         wide: ?*WideBlockInk = null,
+        foreground_only: ?*?ColorCSSOM.WideInk = null,
+        exact_clear_background: ?*bool = null,
     };
+
+    fn exactTransparentHex(raw: []const u8) bool {
+        if ((raw.len != 5 and raw.len != 9) or raw[0] != '#' or raw[raw.len - 1] != '0' or
+            (raw.len == 9 and raw[7] != '0')) return false;
+        for (raw[1..]) |digit| if (!std.ascii.isHex(digit)) return false;
+        return true;
+    }
 
     pub const WideBlockInk = struct {
         background: ?ColorCSSOM.WideInk = null,
@@ -1783,6 +1792,28 @@ pub const Program = struct {
         compact_custom: [max_declarations]vars.Input,
     };
 
+    pub const QualifiedSourceForeground = struct {
+        geometry: Computed,
+        foreground: ColorCSSOM.WideInk,
+        no_background_ink: bool,
+    };
+
+    /// A paint owner may observe the actual explicit deferred foreground on
+    /// an already source-qualified control or token. The conventional color
+    /// is absent, not a quantized fallback; the caller cannot send the
+    /// geometry to ordinary CSS paint as if it still owned a foreground.
+    pub fn computeExplicitWideForeground(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!QualifiedSourceForeground {
+        if (element.root or !(element.nameEqual(element.tag, "span") or element.nameEqual(element.tag, "button")))
+            return error.UnsupportedValue;
+        var foreground: ?ColorCSSOM.WideInk = null;
+        var authored_clear = false;
+        var bridge: NativePlateInk = .{ .foreground_only = &foreground, .exact_clear_background = &authored_clear };
+        const actual = try self.computeInlineQualified(element, ancestors, inline_style, parent, allocator, scratch, null, false, .explicit_wide_foreground, &bridge);
+        if (actual.style.color != null or actual.text_color_inherits_parent)
+            return error.UnsupportedValue;
+        return .{ .geometry = actual, .foreground = foreground orelse return error.UnsupportedValue, .no_background_ink = actual.style.background_color == null or authored_clear };
+    }
+
     // Only native render entry points supply independently reclaimable work
     // storage; legacy fixed-buffer callers keep their exact storage budget.
     noinline fn computeWithInlinePreparedForRender(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
@@ -1794,7 +1825,7 @@ pub const Program = struct {
             const work = try scratch_allocator.create(InlineDeclarationScratch);
             defer scratch_allocator.destroy(work);
             const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
-            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy);
+            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy, false);
             // Inline values need the same generation-scoped frame consumer;
             // they cannot individually introduce a feature outside that scope.
             if (work.declarations.has_scrollbar_appearance and !self.has_scrollbar_appearance)
@@ -1804,6 +1835,29 @@ pub const Program = struct {
             return resolved;
         }
         const resolved = try self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, .ordinary, null);
+        if (!only_display) try self.proveIntrinsicHeightUse(element, resolved);
+        return resolved;
+    }
+
+    noinline fn computeInlineQualified(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool, scope: NativeInkScope, bridge: ?*NativePlateInk) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if (inline_style) |raw| {
+            if (ancestors.len > max_ancestors) return error.ElementLimit;
+            try element.validate();
+            for (ancestors) |ancestor| try ancestor.validate();
+            if (raw.len > max_source) return error.SourceLimit;
+            const work = try scratch_allocator.create(InlineDeclarationScratch);
+            defer scratch_allocator.destroy(work);
+            const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
+            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy, scope == .explicit_wide_foreground);
+            // Inline values need the same generation-scoped frame consumer;
+            // they cannot individually introduce a feature outside that scope.
+            if (work.declarations.has_scrollbar_appearance and !self.has_scrollbar_appearance)
+                return error.UnsupportedProperty;
+            const resolved = try self.computeTargetWithScratch(null, element, ancestors, &work.declarations, parent, allocator, scratch_allocator, frontier, only_display, scope, bridge);
+            if (!only_display) try self.proveIntrinsicHeightUse(element, resolved);
+            return resolved;
+        }
+        const resolved = try self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, scope, bridge);
         if (!only_display) try self.proveIntrinsicHeightUse(element, resolved);
         return resolved;
     }
@@ -1999,7 +2053,7 @@ pub const Program = struct {
                 @as(?Borders, .{ .edges = @splat(.{ .color = .{ .rgb = color } }) })
             else
                 null;
-            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, @truncate(parent.wide_color_omissions), &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl, native_plate, css_border_widths);
+            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, @truncate(parent.wide_color_omissions), &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl, if (native_ink == .explicit_wide_foreground) null else native_plate, css_border_widths);
             // New consumers get one consistent edge model, not stale symmetric fallback.
             out.border_width = null;
             out.border_color = null;
@@ -2053,7 +2107,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .archive_local_translation = (element.inspect_archive_local_translation and target == null) or (element.inspect_owned_contained_paint_geometry and (target == .before or target == .after)), .computed_line_height = out.line_height, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .archive_local_translation = (element.inspect_archive_local_translation and target == null) or (element.inspect_owned_contained_paint_geometry and (target == .before or target == .after)), .computed_line_height = out.line_height, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .foreground_only = if (comptime std.mem.eql(u8, field, "color")) if (native_ink == .explicit_wide_foreground) if (native_plate) |bridge| bridge.foreground_only else null else null else null, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -2068,18 +2122,23 @@ pub const Program = struct {
             const ink = out.color orelse parent.style.color orelse systemRgb(.canvas_text, palette);
             switch (specified) {
                 .paint_color => |raw| {
-                    if (std.ascii.eqlIgnoreCase(raw, "transparent")) {
+                    if (std.ascii.eqlIgnoreCase(raw, "transparent") or exactTransparentHex(raw)) {
                         out.background_color = .{ .r = 0, .g = 0, .b = 0, .a = 0 };
-                        background_color_literal_transparent = true;
+                        background_color_literal_transparent = std.ascii.eqlIgnoreCase(raw, "transparent");
+                        if (native_ink == .explicit_wide_foreground) {
+                            if (native_plate) |bridge| if (bridge.exact_clear_background) |known| {
+                                known.* = true;
+                            };
+                        }
                     } else {
                         const paint: ColorPaint = .{ .raw = raw, .scheme = palette, .font_px = font_px };
-                        out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
+                        out.background_color = try backgroundOrNativeLayer(paint, ink, if (native_ink == .explicit_wide_foreground) null else native_plate);
                         retained_background_paint = paint;
                     }
                 },
                 .inherited_paint_color => |paint| {
                     if (parent.wide_color_omissions & 16 != 0) return error.UncertifiedComputedValue;
-                    out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
+                    out.background_color = try backgroundOrNativeLayer(paint, ink, if (native_ink == .explicit_wide_foreground) null else native_plate);
                     retained_background_paint = paint;
                 },
                 .variable => |raw| blk: {
@@ -2088,7 +2147,7 @@ pub const Program = struct {
                     if (std.ascii.eqlIgnoreCase(expansion, "inherit")) {
                         if (parent.wide_color_omissions & 16 != 0) return error.UncertifiedComputedValue;
                         if (parent.background_color_paint) |paint| {
-                            out.background_color = try backgroundOrNativeLayer(paint, ink, native_plate);
+                            out.background_color = try backgroundOrNativeLayer(paint, ink, if (native_ink == .explicit_wide_foreground) null else native_plate);
                             retained_background_paint = paint;
                             break :blk;
                         }
@@ -2096,7 +2155,7 @@ pub const Program = struct {
                     if (ColorCSSOM.isPaintFunction(expansion) and ColorCSSOM.specified(expansion) == .valid) {
                         // The expanded buffer cannot be borrowed into descendants.
                         // Context-dependent expressions require durable parse storage.
-                        out.background_color = try backgroundOrNativeLayer(.{ .raw = expansion, .scheme = palette, .font_px = font_px }, null, native_plate);
+                        out.background_color = try backgroundOrNativeLayer(.{ .raw = expansion, .scheme = palette, .font_px = font_px }, null, if (native_ink == .explicit_wide_foreground) null else native_plate);
                         break :blk;
                     }
                     out.background_color = try resolveDeferred("background_color", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, out.color_scheme, null);
@@ -4622,7 +4681,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, archive_local_translation: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
+const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, archive_local_translation: bool = false, stock_legacy_rgba_foreground: bool = false, foreground_only: ?*?ColorCSSOM.WideInk = null, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -5583,6 +5642,22 @@ fn substitutedMarginComponent(value: []const u8, bases: FontBases) ParseError!?M
     return error.UncertifiedComputedValue;
 }
 
+fn absoluteLabToken(raw: []const u8) bool {
+    const value = trim(raw);
+    return (std.ascii.startsWithIgnoreCase(value, "lab(") or std.ascii.startsWithIgnoreCase(value, "oklab(")) and
+        !ColorCSSOM.isPaintFunction(value);
+}
+
+fn retainWinningWideForeground(out: ?*?ColorCSSOM.WideInk, raw: []const u8, scheme: ColorScheme.Scheme, font_px: f64) bool {
+    const slot = out orelse return false;
+    // Current/inherited pigment is not supplied to this optical parser.
+    // Missing colour channels and unresolved contextual dependencies hold.
+    const exact = ColorCSSOM.resolveWideInk(raw, .{ .scheme = scheme, .font_px = font_px }) orelse return false;
+    if (exact.alpha <= 0 or exact.alpha > 1) return false;
+    slot.* = exact;
+    return true;
+}
+
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "neutral_filter")) {
         if (deferred != .variable) return error.UncertifiedComputedValue;
@@ -5741,6 +5816,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (deferred == .paint_color) {
         if (comptime !std.mem.eql(u8, field, "color")) unreachable;
         const palette = used_scheme orelse scheme_options.browser_default;
+        if (retainWinningWideForeground(bases.foreground_only, deferred.paint_color, palette, bases.em)) return null;
         return try resolvePaintColor(.{ .raw = deferred.paint_color, .scheme = palette, .font_px = bases.em }, parent.style.color orelse systemRgb(.canvas_text, palette), bases.stock_legacy_rgba_foreground);
     }
     if (deferred == .system_color) {
@@ -6010,9 +6086,24 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
                 if (!bases.stock_legacy_rgba_foreground) return error.UnsupportedAlphaColor;
                 return color;
             }
+            if (bases.foreground_only != null and absoluteLabToken(value)) {
+                switch (ColorCSSOM.specified(value)) {
+                    .valid => {
+                        const palette = used_scheme orelse scheme_options.browser_default;
+                        if (retainWinningWideForeground(bases.foreground_only, value, palette, bases.em)) return null;
+                        return error.UncertifiedComputedValue;
+                    },
+                    .invalid => {
+                        if (color_inherits) |flag| flag.* = true;
+                        return invalid;
+                    },
+                    .unsupported => return error.UncertifiedComputedValue,
+                }
+            }
             if (ColorCSSOM.isPaintFunction(value)) switch (ColorCSSOM.specified(value)) {
                 .valid => {
                     const palette = used_scheme orelse scheme_options.browser_default;
+                    if (retainWinningWideForeground(bases.foreground_only, value, palette, bases.em)) return null;
                     return try resolvePaintColor(.{ .raw = value, .scheme = palette, .font_px = bases.em }, parent.style.color orelse systemRgb(.canvas_text, palette), bases.stock_legacy_rgba_foreground);
                 },
                 .invalid => {
@@ -6516,7 +6607,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         if (comptime std.mem.eql(u8, field, "background_color")) {
             // Use the pending winner slot, without changing the used color or
             // the separately retained, inheritable context-dependent paint.
-            if (std.ascii.eqlIgnoreCase(value, "transparent"))
+            if (std.ascii.eqlIgnoreCase(value, "transparent") or Program.exactTransparentHex(value))
                 return declarations.putDeferred(field, index, .{ .paint_color = value }, important);
         }
         if (comptime std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "background_color")) {
@@ -6987,7 +7078,7 @@ fn parseScopedSynthesis(declarations: *Declarations, name: []const u8, value: []
 
 fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) ParseError!Declarations {
     var declarations: Declarations = undefined;
-    try parseDeclarationsIntoFor(&declarations, body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy);
+    try parseDeclarationsIntoFor(&declarations, body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy, false);
     return declarations;
 }
 
@@ -7615,7 +7706,7 @@ noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8,
     if (!matched) return error.UnsupportedProperty;
 }
 
-noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) ParseError!void {
+noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy, retain_qualified_lab: bool) ParseError!void {
     // Compile-time work for the fixed property table; runtime declaration caps are unchanged.
     @setEvalBranchQuota(24000);
     declarations.* = .{};
@@ -7688,6 +7779,16 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         if (value.len == 0) return error.InvalidSyntax;
         if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
+        if (retain_qualified_lab and !deferred and std.ascii.eqlIgnoreCase(name, "color") and absoluteLabToken(value)) {
+            switch (ColorCSSOM.specified(value)) {
+                // Preserve this exact declaration's existing priority and
+                // source-order winner slot; do not rescan losing values.
+                .valid => declarations.putDeferred("color", comptime fieldIndex("color"), .{ .paint_color = value }, important),
+                .invalid => {},
+                .unsupported => return error.UnsupportedValue,
+            }
+            continue;
+        }
         if (try parseScopedSynthesis(declarations, name, value, important, contains_var, policy)) continue;
         if (policy == .neutral_grayscale_probe and std.ascii.eqlIgnoreCase(name, "filter")) {
             const field = "neutral_filter";
@@ -11851,4 +11952,56 @@ test "independent linked literal font synthesis is inherited and the document ho
     try std.testing.expectEqual(partial, scoped.style.authoredSynthesis().?);
     const unowned = try program.computeResolvedWithScratchForRender(.{ .tag = "aside" }, &.{}, null, .{}, a, backing);
     try std.testing.expectEqual(@as(?FontSynthesis.Policy, null), unowned.style.authoredSynthesis());
+}
+
+test "the actual winning foreground retains independent fractional alpha; overrides and inheritance do not mint paint" {
+    // Computed custom properties borrow this transaction's storage.
+    var proof_storage = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer proof_storage.deinit();
+    const a = proof_storage.allocator();
+    const program = try a.create(Program);
+    defer a.destroy(program);
+    try parseInto(
+        ".copy{--tone:white;color:color-mix(in oklab,var(--tone) 50%,transparent);background-color:#0000}.override{color:#000!important}.inherit{color:inherit!important}",
+        .inline_only,
+        program,
+    );
+    const copy = try program.computeExplicitWideForeground(.{ .tag = "button", .classes = &.{"copy"} }, &.{}, null, .{}, a, a);
+    try std.testing.expectEqual(ColorCSSOM.WideInk.ColorSpace.oklab, copy.foreground.space);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), copy.foreground.alpha, 1e-8);
+    try std.testing.expect(copy.geometry.style.color == null and copy.no_background_ink);
+    try std.testing.expectEqual(@as(?Color, .{ .r = 0, .g = 0, .b = 0, .a = 0 }), copy.geometry.style.background_color);
+    const button: Element = .{ .tag = "button", .classes = &.{"copy"} };
+    const nearly = try program.computeExplicitWideForeground(button, &.{}, "background-color:rgb(0 0 0 / .001)", .{}, a, a);
+    try std.testing.expect(!nearly.no_background_ink and nearly.geometry.style.background_color.?.a == 0);
+    const red = try program.computeExplicitWideForeground(button, &.{}, "background-color:red!important", .{}, a, a);
+    try std.testing.expect(!red.no_background_ink);
+    const transparent_red = try program.computeExplicitWideForeground(button, &.{}, "background-color:#ff000000", .{}, a, a);
+    try std.testing.expect(transparent_red.no_background_ink);
+    const text = try program.computeExplicitWideForeground(.{ .tag = "span" }, &.{}, "color:lab(72% 4 -8)", .{}, a, a);
+    try std.testing.expectEqual(ColorCSSOM.WideInk.ColorSpace.lab, text.foreground.space);
+    try std.testing.expectEqual(@as(f64, 1), text.foreground.alpha);
+    try std.testing.expectError(error.UnsupportedValue, program.computeExplicitWideForeground(.{ .tag = "button", .classes = &.{ "copy", "override" } }, &.{}, null, .{}, a, a));
+    try std.testing.expectError(error.UnsupportedValue, program.computeExplicitWideForeground(.{ .tag = "button", .classes = &.{ "copy", "inherit" } }, &.{}, null, .{}, a, a));
+}
+
+test "the actual winning foreground retains direct inline or var Lab with real priority" {
+    var memory = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer memory.deinit();
+    const a = memory.allocator();
+    const sheet = try a.create(Program);
+    try parseInto(".override{color:#000!important}.token{--t:oklab(.7 .01 -.02 /.4);color:var(--t)}", .inline_only, sheet);
+    const plain: Element = .{ .tag = "span" };
+    const higher: Element = .{ .tag = "span", .classes = &.{"override"} };
+    const token: Element = .{ .tag = "span", .classes = &.{"token"} };
+    const winner = try sheet.computeExplicitWideForeground(plain, &.{}, "color:lab(72% 4 -8)!important;color:red", .{}, a, a);
+    try std.testing.expectEqual(ColorCSSOM.WideInk.ColorSpace.lab, winner.foreground.space);
+    try std.testing.expectApproxEqAbs(@as(f64, 72), winner.foreground.components[0], 1e-10);
+    const expanded = try sheet.computeExplicitWideForeground(token, &.{}, null, .{}, a, a);
+    try std.testing.expectEqual(ColorCSSOM.WideInk.ColorSpace.oklab, expanded.foreground.space);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), expanded.foreground.alpha, 1e-9);
+    try std.testing.expectError(error.UnsupportedValue, sheet.computeExplicitWideForeground(higher, &.{}, "color:lab(72% 4 -8)", .{}, a, a));
+    try std.testing.expectError(error.UnsupportedValue, sheet.computeExplicitWideForeground(plain, &.{}, "color:lab(72% 4 -8);color:red!important", .{}, a, a));
+    const ordinary = try sheet.computeResolved(plain, &.{}, "color:lab(72% 4 -8)", .{}, a);
+    try std.testing.expect(ordinary.style.color != null);
 }

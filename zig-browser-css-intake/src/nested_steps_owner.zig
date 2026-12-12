@@ -7,6 +7,7 @@ const grid = @import("step_triplet_grid.zig");
 
 const px64 = 64;
 const cap = 18;
+pub const max_roster = cap;
 pub const Error = error{ UnprovedParent, UnprovedGrid, UnprovedMember, UnprovedPlacement };
 
 /// DOM indices are zero-based; renderer plan identities are one-based.
@@ -288,10 +289,11 @@ const Transaction = struct {
 /// Covers every in-flow direct item or holds the entire result. This returns
 /// local geometry only; it confers no native DOM mutation, raster or input
 /// authority, and never creates a substitute paint record.
-pub fn query(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascade, content: Content, out: []grid.Item) !grid.Result {
+const Inputs = struct { panel: grid.Grid, badges: [cap / 3]Badge = undefined, sources: [cap]grid.Source = undefined };
+fn ownedInputs(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascade) !Inputs {
     if (roster.len < 3 or roster.len > cap or roster.len % 3 != 0 or
         !std.meta.eql(offer.parent, roster.parent) or offer.owner != roster.owner or
-        offer.inline_size == 0 or out.len < roster.len or roster.owner >= doc.nodes.len or
+        offer.inline_size == 0 or roster.owner >= doc.nodes.len or
         doc.nodes[roster.owner].parent != roster.parent.node)
         return error.UnprovedPlacement;
     var end: usize = 0;
@@ -308,9 +310,8 @@ pub fn query(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascad
     }
     if (end != roster.len) return error.UnprovedMember;
 
-    var badges: [cap / 3]Badge = undefined;
-    var sources: [cap]grid.Source = undefined;
-    for (roster.items(), sources[0..roster.len], 0..) |m, *s, i| {
+    var inputs: Inputs = .{ .panel = .{ .inline_size = offer.inline_size, .column_gap = roster.column_gap, .row_gap = roster.row_gap, .mode = roster.mode } };
+    for (roster.items(), inputs.sources[0..roster.len], 0..) |m, *s, i| {
         const expected: grid.Role = switch (i % 3) {
             0 => .badge,
             1 => .description,
@@ -319,8 +320,8 @@ pub fn query(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascad
         };
         if (m.role != expected) return error.UnprovedMember;
         const intrinsic = if (m.role == .badge) held: {
-            badges[i / 3] = try badgeFor(doc, m.node, css);
-            break :held badges[i / 3].inline_size;
+            inputs.badges[i / 3] = try badgeFor(doc, m.node, css);
+            break :held inputs.badges[i / 3].inline_size;
         } else null;
         s.* = .{
             .id = @as(u32, m.node) + 1,
@@ -330,13 +331,20 @@ pub fn query(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascad
             .badge_intrinsic_inline = intrinsic,
         };
     }
-    const tx: Transaction = .{ .badges = badges[0 .. roster.len / 3], .content = content };
-    return grid.format(.{
-        .inline_size = offer.inline_size,
-        .column_gap = roster.column_gap,
-        .row_gap = roster.row_gap,
-        .mode = roster.mode,
-    }, sources[0..roster.len], .{ .ctx = &tx, .at = Transaction.at }, out);
+    return inputs;
+}
+
+pub fn queryInline(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascade, out: []grid.InlineItem) !u32 {
+    if (out.len < roster.len) return error.UnprovedPlacement;
+    const ready = try ownedInputs(roster, doc, offer, css);
+    return grid.offerInline(ready.panel, ready.sources[0..roster.len], out);
+}
+
+pub fn query(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascade, content: Content, out: []grid.Item) !grid.Result {
+    if (out.len < roster.len) return error.UnprovedPlacement;
+    const ready = try ownedInputs(roster, doc, offer, css);
+    const tx: Transaction = .{ .badges = ready.badges[0 .. roster.len / 3], .content = content };
+    return grid.format(ready.panel, ready.sources[0..roster.len], .{ .ctx = &tx, .at = Transaction.at }, out);
 }
 
 const Fixture = struct {

@@ -9,8 +9,10 @@ pub const Measure = struct { ctx: *const anyopaque, at: *const fn (*const anyopa
 pub const LayoutError = g.Error || error{ UnobservedTrackBoundary, MissingMeasurement };
 pub const Result = struct { height: u32, first_track_width: u32 };
 
-pub fn format(available: u32, column_gap: u32, row_gap: u32, leading_auto: u32, sets: []const u8, source: []const Item, measure: Measure, output: []g.Rect) LayoutError!Result {
-    if (source.len == 0 or source.len > g.max_items or output.len < source.len or sets.len == 0 or sets.len >= g.max_tracks)
+pub const InlineOffer = struct { x: u32, width: u32, content: u32 };
+const Located = struct { count: usize, areas: [g.max_items]InlineOffer, rows: [g.max_items]usize, leading: u32 };
+fn placeInline(available: u32, column_gap: u32, leading_auto: u32, sets: []const u8, source: []const Item) LayoutError!Located {
+    if (source.len == 0 or source.len > g.max_items or sets.len == 0 or sets.len >= g.max_tracks)
         return error.Capacity;
 
     var boundaries: [g.max_tracks + 1]usize = undefined;
@@ -32,35 +34,46 @@ pub fn format(available: u32, column_gap: u32, row_gap: u32, leading_auto: u32, 
     var columns: [g.max_tracks]g.Slice = undefined;
     _ = try g.sizeMeasuredLeadingAutoEqualFlex(available, column_gap, leading_auto, sets, &columns);
 
-    var areas: [g.max_items]g.Rect = undefined;
+    var result: Located = .{ .count = located.rows, .areas = undefined, .rows = undefined, .leading = columns[0].size };
     // Finish validating each observable authored edge before any callback.
-    for (source, items[0..source.len], located.cells[0..source.len], areas[0..source.len]) |member, item, cell, *area| {
+    for (source, items[0..source.len], located.cells[0..source.len], result.areas[0..source.len], result.rows[0..source.len]) |member, item, cell, *area, *row| {
         const first = std.mem.indexOfScalar(usize, cuts, cell.column) orelse return error.UnobservedTrackBoundary;
         const last = std.mem.indexOfScalar(usize, cuts, cell.column + item.column_span) orelse return error.UnobservedTrackBoundary;
         const x = columns[first].offset;
         const width = columns[last - 1].offset + columns[last - 1].size - x;
         if (member.margin_inline >= width) return error.MissingMeasurement;
-        area.* = .{ .x = x, .width = width, .y = 0, .height = 0 };
+        area.* = .{ .x = x, .width = width, .content = width - member.margin_inline };
+        row.* = cell.row;
     }
 
+    return result;
+}
+
+pub fn offerInline(available: u32, column_gap: u32, leading_auto: u32, sets: []const u8, source: []const Item, output: []InlineOffer) LayoutError!u32 {
+    if (output.len < source.len) return error.Capacity;
+    const ready = try placeInline(available, column_gap, leading_auto, sets, source);
+    @memcpy(output[0..source.len], ready.areas[0..source.len]);
+    return ready.leading;
+}
+
+pub fn format(available: u32, column_gap: u32, row_gap: u32, leading_auto: u32, sets: []const u8, source: []const Item, measure: Measure, output: []g.Rect) LayoutError!Result {
+    if (output.len < source.len) return error.Capacity;
+    const ready = try placeInline(available, column_gap, leading_auto, sets, source);
     var maxima: [g.max_tracks]u32 = @splat(0);
-    for (source, located.cells[0..source.len], areas[0..source.len], 0..) |member, cell, area, index| {
-        const inner = measure.at(measure.ctx, index, area.width - member.margin_inline) orelse return error.MissingMeasurement;
+    for (source, ready.rows[0..source.len], ready.areas[0..source.len], 0..) |member, row, area, id| {
+        const inner = measure.at(measure.ctx, id, area.content) orelse return error.MissingMeasurement;
         if (inner == 0 or inner > g.max_extent) return error.MissingMeasurement;
-        const contribution = std.math.add(u32, inner, member.margin_block) catch return error.ExtentLimit;
-        maxima[cell.row] = @max(maxima[cell.row], contribution);
+        const block = std.math.add(u32, inner, member.margin_block) catch return error.ExtentLimit;
+        maxima[row] = @max(maxima[row], block);
     }
     var row_tracks: [g.max_tracks]g.Track = undefined;
-    for (row_tracks[0..located.rows], maxima[0..located.rows]) |*track, h|
-        track.* = .{ .fixed = .{ .px_64 = h } };
+    for (row_tracks[0..ready.count], maxima[0..ready.count]) |*track, block|
+        track.* = .{ .fixed = .{ .px_64 = block } };
     var rows: [g.max_tracks]g.Slice = undefined;
-    const height = try g.sizeTracks(.{ .tracks = row_tracks[0..located.rows], .gap = .{ .px_64 = row_gap } }, &rows);
-    for (located.cells[0..source.len], areas[0..source.len]) |cell, *area| {
-        area.y = rows[cell.row].offset;
-        area.height = rows[cell.row].size;
-    }
-    @memcpy(output[0..source.len], areas[0..source.len]);
-    return .{ .height = height, .first_track_width = columns[0].size };
+    const height = try g.sizeTracks(.{ .tracks = row_tracks[0..ready.count], .gap = .{ .px_64 = row_gap } }, &rows);
+    for (ready.areas[0..source.len], ready.rows[0..source.len], output[0..source.len]) |area, row, *out|
+        out.* = .{ .x = area.x, .width = area.width, .y = rows[row].offset, .height = rows[row].size };
+    return .{ .height = height, .first_track_width = ready.leading };
 }
 
 const test_span = g.AuthoredLines{ .column_start = .{ .span = 2 }, .column_end = .{ .span = 2 } };

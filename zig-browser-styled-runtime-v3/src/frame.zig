@@ -160,6 +160,7 @@ pub fn preparePrivateLiteralAperture(allocator: std.mem.Allocator, source: []con
 
 fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, scroll_certificate: ?*OwnedScrollCertificate, executor: ?browser_tree.ParserTreeExecutor, hold_literal: ?*?*intake.Frame, output: *std.Io.Writer) !void {
     var prefs = preferences;
+    prefs.copy_stroke_publication = .hold;
     if (prefs.recovered_parser_live_dom != (executor != null)) return error.InvalidStageTree;
     if (executor != null and (loader != null or fonts != null or scroll_certificate != null or prefs.recovered_static_xhtml))
         return error.InvalidStageTree;
@@ -174,6 +175,11 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
             return error.UncertifiedPassiveDefaultFont;
         prefs.text_metrics = registered.provider();
         prefs.capture_faces = registered.captureSink();
+        if (hold_literal == null and scroll_certificate == null and executor == null and loader != null and
+            !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.navigation_links and
+            prefs.fragmentless_initial_snapshot and prefs.initial_pointer_outside and prefs.initial_focus == .fresh_scripts_off and
+            options.scroll_y == 0 and prefs.text_metrics.?.measure_tailwind_pre != null and prefs.text_metrics.?.measure_tailwind_ua_italic != null)
+            prefs.copy_stroke_publication = .atomic_native_snapshot;
     }
     const page = try allocator.create(intake.Frame);
     var retained = false;
@@ -1078,7 +1084,13 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 }) orelse break :clip null;
                 break :clip OwnedPositionedSvgClip{ .device = device, .slot = box_index, .source = .{ .node = item.source_node, .box_id = box.id } };
             } else null;
+            const wide_stroke = page.retained_wide_strokes.get(box_index);
+            if (wide_stroke) |checked_stroke| {
+                if (checked_stroke.actual_rank != item.paint_order or checked_stroke.node != item.source_node or checked_stroke.box_id != box.id)
+                    return error.UnprovedWideStrokeOwner;
+            }
             const svg_paint: SvgPaint = .{
+                .wide_stroke = wide_stroke,
                 .graphic = graphic,
                 .positioned_clip = positioned_clip,
                 .page = page,
@@ -1325,6 +1337,15 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     if (scale_plan.depth != 0 or scale_plan.next != scale_groups.len) return error.UnprovedScalePaintInterval;
     if (pending_rounded_label != null) return error.UnsupportedRoundedSvgOwner;
     barriers.finish() catch return error.UnsupportedBackdropFilterPaint;
+    // A retained visible wide stroke may not disappear during clip,
+    // draw-event selection, grouping, or conversion to a legacy emitter.
+    for (page.retained_wide_strokes.data[0..page.retained_wide_strokes.count]) |*expected| {
+        var uses: usize = 0;
+        for (events.items) |event| {
+            if (event.material == .svg and event.material.svg.wide_stroke == expected) uses += 1;
+        }
+        if (uses != @intFromBool(expected.visible_initial_ink)) return error.UnprovedWideStrokeOwner;
+    }
     var svg: std.Io.Writer.Allocating = .init(allocator);
     defer svg.deinit();
     if (fonts != null or decorated) {
@@ -1583,6 +1604,7 @@ const OwnedPositionedSvgClip = struct {
 };
 
 const SvgPaint = struct {
+    wide_stroke: ?*const intake.RetainedWideStroke.Entry = null,
     graphic: intake.SvgGraphic,
     page: *const intake.Frame,
     rect: layout.Rect,
@@ -3235,6 +3257,188 @@ fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, optio
     return true;
 }
 
+const wide_stroke_prefix = @import("wide_stroke_prefix.zig");
+
+fn prefixGlyphInk(state: *wide_stroke_prefix.State, fonts: ?*const TrustedFonts, g: OutlinePlacement) !void {
+    const stop = error.UnprovedWideStrokeBackdrop;
+    const face = (fonts orelse return stop).faceAt(g.face_id) orelse return stop;
+    const gid = g.glyph_id orelse try face.glyph(g.byte);
+    const hull = (try face.outlines.designBounds(gid)) orelse return;
+    const factor = g.font_px / @as(f64, @floatFromInt(face.metrics.units_per_em));
+    const x = deviceOffset(g.x_64) + @as(f64, @floatFromInt(g.x_sub64)) / 65536;
+    const y = deviceOffset(g.y_64);
+    const left = x + @as(f64, @floatFromInt(hull.x_min)) * factor;
+    const top = y - @as(f64, @floatFromInt(hull.y_max)) * factor;
+    const width = @as(f64, @floatFromInt(@as(i32, hull.x_max) - hull.x_min)) * factor;
+    const height = @as(f64, @floatFromInt(@as(i32, hull.y_max) - hull.y_min)) * factor;
+    state.unknown(boundedInkRect(left - 1, top - 1, width + 2, height + 2));
+}
+
+fn centreStrips(b: RoundedContour) [2]?wide_stroke_prefix.Rect {
+    for (b.radii) |corner| {
+        if (!std.math.isFinite(corner.x) or !std.math.isFinite(corner.y) or corner.x < 0 or corner.y < 0)
+            return .{ null, null };
+    }
+    const lx = @max(b.radii[0].x, b.radii[3].x);
+    const rx = @max(b.radii[1].x, b.radii[2].x);
+    const ty = @max(b.radii[0].y, b.radii[1].y);
+    const by = @max(b.radii[2].y, b.radii[3].y);
+    return .{
+        wide_stroke_prefix.interior(b.x, b.y, b.w, b.h, .{ @max(1, lx), 1, @max(1, rx), 1 }),
+        wide_stroke_prefix.interior(b.x, b.y, b.w, b.h, .{ 1, @max(1, ty), 1, @max(1, by) }),
+    };
+}
+
+fn provesCentre(tile: wide_stroke_prefix.Rect, contour: RoundedContour) bool {
+    for (centreStrips(contour)) |maybe| if (maybe) |rect| {
+        if (wide_stroke_prefix.contains(rect, tile)) return true;
+    };
+    return false;
+}
+
+fn replayWideStrokePrior(tile: wide_stroke_prefix.Rect, canvas: [4]f32, rects: []const Instance, events: []const PaintEvent, fonts: ?*const TrustedFonts) ![3]u8 {
+    const stop = error.UnprovedWideStrokeBackdrop;
+    var state: wide_stroke_prefix.State = .{ .aperture = tile, .known = if (canvas[3] == 1) toRgb8(canvas) else null };
+    var e: usize = 0;
+    if (rects.len + events.len > 8192) return stop;
+    for (0..rects.len + 1) |i| {
+        while (e < events.len and events[e].before_rect == i) : (e += 1) {
+            const material = events[e].material;
+            switch (material) {
+                .open_group, .open_rounded_svg_group, .open_scroll_glyph_clip => try state.push(false),
+                .open_scale_group => try state.push(true),
+                .close_group, .close_scroll_glyph_clip, .close_scale_group => try state.pop(),
+                .rounded => |p| {
+                    const b = p.outer;
+                    const touched = boundedInkRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2) orelse return stop;
+                    if (p.inner) |hole| {
+                        // The actual writer uses even-odd on this closed
+                        // outer+inner pair. A tile wholly inside both
+                        // exact centers has no possible antialias ink.
+                        if (provesCentre(tile, b) and provesCentre(tile, hole)) continue;
+                        state.unknown(touched);
+                        continue;
+                    }
+                    if (p.color[3] != 1) {
+                        state.unknown(touched);
+                        continue;
+                    }
+                    // Both center strips are wholly inside the actual
+                    // emitted contour, independent of its corner AA.
+                    const vertical, const horizontal = centreStrips(b);
+                    // Try both from the same real entering state. A failed
+                    // first description must not invalidate a valid second.
+                    var vertical_state = state;
+                    if (vertical) |core| vertical_state.coverOpaque(core, touched, toRgb8(p.color)) else vertical_state.unknown(touched);
+                    if (vertical_state.known != null) {
+                        state = vertical_state;
+                    } else if (horizontal) |core| {
+                        state.coverOpaque(core, touched, toRgb8(p.color));
+                    } else state = vertical_state;
+                },
+                .glyph => |g| try prefixGlyphInk(&state, fonts, g),
+                .svg => |g| {
+                    if (g.graphic.cover) {
+                        state.unknown(null);
+                        continue;
+                    }
+                    const x = if (g.horizontal) |h| deviceOffset(h.x_px64) else @as(f64, @floatFromInt(g.rect.x));
+                    const width = if (g.horizontal) |h| deviceOffset(h.width_px64) else @as(f64, @floatFromInt(g.rect.width));
+                    const y = deviceOffset(g.vertical.y_64) - @as(f64, @floatFromInt(g.scroll_y));
+                    state.unknown(boundedInkRect(x - 1, y - 1, width + 2, deviceOffset(g.vertical.height_64) + 2));
+                },
+                .ordered_plate => |p| state.unknown(p.bounds),
+                .pattern_rect => |p| state.unknown(boundedInkRect(deviceOffset(p.x) - 1, deviceOffset(p.y) - 1, deviceOffset(p.w) + 2, deviceOffset(p.h) + 2)),
+                .underline => |p| state.unknown(boundedInkRect(deviceOffset(p.x_64) - 1, @as(f64, @floatFromInt(p.y)) - 1, deviceOffset(p.width_64) + 2, @as(f64, @floatFromInt(p.thickness)) + 2)),
+                .border => |p| {
+                    var min_x = p.points[0].x;
+                    var max_x = min_x;
+                    var min_y = p.points[0].y;
+                    var max_y = min_y;
+                    for (p.points[1..]) |q| {
+                        min_x = @min(min_x, q.x);
+                        max_x = @max(max_x, q.x);
+                        min_y = @min(min_y, q.y);
+                        max_y = @max(max_y, q.y);
+                    }
+                    state.unknown(boundedInkRect(deviceOffset(min_x) - 1, deviceOffset(min_y) - 1, deviceOffset(max_x - min_x) + 2, deviceOffset(max_y - min_y) + 2));
+                },
+                else => state.unknown(null),
+            }
+        }
+        if (i == rects.len) break;
+        switch (backdropRect(rects[i])) {
+            .opaque_integer_rect => |p| state.coverOpaque(p.bounds, p.bounds, p.ink),
+            .unproved => |p| state.unknown(p),
+        }
+    }
+    if (e != events.len) return stop;
+    return state.finish();
+}
+
+/// Unlike CSS/SVG serialized opacity, this path carries the actual
+/// unquantized source from its bound paint event through device strokes to
+/// the exact preceding opaque substrate. Unknown effects, inexact clipping
+/// and unresolved cubic subdivision never fall through to byte-alpha SVG.
+fn writeOwnedWideStroke(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, svg: SvgPaint, rects: []const Instance, events: []const PaintEvent, fonts: ?*const TrustedFonts) !void {
+    const stop = error.UnprovedWideStrokeOwner;
+    const auth = svg.wide_stroke orelse return stop;
+    const g = svg.graphic;
+    const box = auth.rect;
+    if (g.count != 1 or g.start >= svg.page.svg_path_count or svg.scroll_y != 0 or options.scroll_y != 0 or svg.inline_strut or
+        svg.positioned_clip != null or g.owned_inline_root_clip or g.cover or g.rounded_clip_owner != null or
+        g.rounded_followed_by_label != null or g.clipped_label_index != null or
+        @mod(box.x, 64) != 0 or @mod(box.y, 64) != 0 or @mod(box.width, 64) != 0 or @mod(box.height, 64) != 0)
+        return stop;
+    const x = box.x / 64;
+    const y = box.y / 64;
+    const width = box.width / 64;
+    const height = box.height / 64;
+    if (width == 0 or height == 0 or width > 64 or height > 64 or @as(u64, x) + width > options.width or @as(u64, y) + height > options.height or
+        svg.vertical.y_64 != box.y or svg.vertical.height_64 != box.height or
+        (if (svg.horizontal) |h| h.x_px64 != box.x or h.width_px64 != box.width else svg.rect.x != x or svg.rect.width != width) or
+        g.view_box.x != 0 or g.view_box.y != 0 or g.view_box.width != @as(f64, @floatFromInt(width)) or g.view_box.height != @as(f64, @floatFromInt(height)))
+        return stop;
+    const path = svg.page.svg_paths[g.start];
+    const line = path.stroke orelse return stop;
+    if (line.width != 1 or line.cap != .butt or line.join != .miter or path.fill.a != 0 or path.vector_lab != null or
+        path.shape_hint != .auto or path.translation.active() or path.oval_index != null)
+        return stop;
+    var segments: [64]intake.SvgSymbols.PathSegment = undefined;
+    const decoded = try intake.SvgSymbols.decodePath(svg.page.svgPathData(path), &segments);
+    const taps = try allocator.alloc(intake.OrderedStrokeTaps.Tap, 4096);
+    defer allocator.free(taps);
+    const native = try intake.OrderedStrokeTaps.gather(decoded, @intCast(width), @intCast(height), intake.OrderedStrokeTaps.quarterAtOnePhysicalPixel(), taps);
+
+    const tile: backdrop_witness.Rect = .{
+        .left = std.math.cast(i32, x) orelse return stop,
+        .top = std.math.cast(i32, y) orelse return stop,
+        .right = std.math.cast(i32, @as(u64, x) + width) orelse return stop,
+        .bottom = std.math.cast(i32, @as(u64, y) + height) orelse return stop,
+    };
+    const prior = try replayWideStrokePrior(tile, canvas, rects, events, fonts);
+    const source = auth.ink.opaqueSdrSourceOver() orelse return stop;
+    const rgb = try allocator.alloc([3]u8, @as(usize, width) * height);
+    defer allocator.free(rgb);
+    @memset(rgb, prior);
+    for (native) |tap| {
+        const at = @as(usize, tap.y) * width + tap.x;
+        rgb[at] = source.sample(rgb[at], @as(u16, tap.coverage) * 257) orelse return stop;
+    }
+    const png = try conic_png.encodeOpaqueTile(allocator, rgb, width, height);
+    defer allocator.free(png);
+    const encoder = std.base64.standard.Encoder;
+    const b64 = try allocator.alloc(u8, encoder.calcSize(png.len));
+    defer allocator.free(b64);
+    _ = encoder.encode(b64, png);
+    try w.print("<image data-kind=\"native-wide-gamut-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,", .{ x, y, width, height });
+    try w.writeAll(b64);
+    try w.writeAll("\"/>\n");
+    std.debug.print("Tailwind attached wide stroke source={d} box={d} rank={d} device={d},{d},{d},{d} prior={any} ordered_taps={d} (not a complete frame)\n", .{
+        auth.node, auth.box_id, auth.actual_rank, x, y, width, height, prior, native.len,
+    });
+}
+
 fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, rects: []const Instance, placed: []const PaintEvent, fonts: ?*const TrustedFonts, replay: ?*SvgInkReplay) !void {
     try w.print(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {d} {d}\" width=\"{d}\" height=\"{d}\">\n" ++
@@ -3339,6 +3543,11 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("/>\n");
                 },
                 .svg => |entry| {
+                    if (entry.wide_stroke != null) {
+                        if (in_group or in_scroll_clip or replay != null) return error.UnprovedWideStrokeOwner;
+                        try writeOwnedWideStroke(w, allocator, options, canvas, entry, rects[0..i], placed[0..p], fonts);
+                        continue;
+                    }
                     var svg = entry;
                     // This narrow root clip does not supply any nested
                     // overlay, rounded, opacity or filter clip authority.

@@ -25,7 +25,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local | --http-html-bytes] --font-regular FILE [--font-bold FILE] [--owned-passive-default-serif DIGEST_PINNED_FONT_FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD [--capture-tailwind-stock-italic INTER_ITALIC]] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local | --http-html-bytes] --font-regular FILE [--font-bold FILE] [--owned-passive-default-serif DIGEST_PINNED_FONT_FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -57,6 +57,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var capture_absence: ?Absence = null;
     var stock_profile: paint.StockProfile = .tailwind;
     var archive_noto_italic_path: ?[]const u8 = null;
+    var archive_inter_italic_path: ?[]const u8 = null;
     var stock_font_paths: ?[4][]const u8 = null;
     const FontArgs = struct { family: []const u8, weight: u16, style: paint.CapturedFonts.Style, route: []const u8, woff_sha: [32]u8, sfnt_sha: [32]u8, woff_file: []const u8, sfnt_file: []const u8 };
     var font_args: [paint.CapturedFonts.max_faces]FontArgs = undefined;
@@ -135,6 +136,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 3;
         } else if (std.mem.eql(u8, args[i], "--capture-react-stock-italic") and archive_noto_italic_path == null and i + 1 < args.len) {
             archive_noto_italic_path = args[i + 1];
+            i += 2;
+        } else if (std.mem.eql(u8, args[i], "--capture-tailwind-stock-italic") and archive_inter_italic_path == null and i + 1 < args.len) {
+            archive_inter_italic_path = args[i + 1];
             i += 2;
         } else if ((std.mem.eql(u8, args[i], "--capture-tailwind-stock-fonts") or std.mem.eql(u8, args[i], "--capture-react-stock-fonts") or std.mem.eql(u8, args[i], "--capture-vercel-stock-fonts")) and stock_font_paths == null and i + 4 < args.len) {
             if (std.mem.eql(u8, args[i], "--capture-react-stock-fonts")) stock_profile = .react;
@@ -460,6 +464,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             http_html_bytes or font_count != 0 or stock_font_paths != null or capture_origin != null or
             ahem_css != null or font_punctuation_fallback != null or saw_scroll))
         return error.UncertifiedPassiveDefaultFont;
+    if (archive_inter_italic_path != null and
+        (archive_noto_italic_path != null or stock_font_paths == null or stock_profile != .tailwind or
+            from_stdin or saw_scroll or options.scroll_y != 0 or options.width != 1280 or options.height != 800 or
+            (color orelse .light) != .light or (motion orelse .no_preference) != .no_preference))
+        return error.InvalidArchiveFontFallbackArguments;
     var stock_bytes: [4][]u8 = undefined;
     var acquired_stock: usize = 0;
     defer for (stock_bytes[0..acquired_stock]) |blob| init.gpa.free(blob);
@@ -534,6 +543,13 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         if (stock_fonts == null or stock_profile != .react) return error.InvalidArchiveFontFallbackArguments;
         archived_italic = try std.Io.Dir.cwd().readFileAlloc(init.io, path, init.gpa, .limited(1024 * 1024));
         if (fonts) |*set| try set.registerReactNotoItalic(archived_italic.?) else return error.InvalidArchiveFontFallbackArguments;
+    }
+    if (archive_inter_italic_path) |path| {
+        // The validated stock Tailwind profile above pins the archive URL,
+        // original CSS roster and existing reference flags. Font digest
+        // and origin binding are verified by the same host-only provider.
+        archived_italic = try std.Io.Dir.cwd().readFileAlloc(init.io, path, init.gpa, .limited(1024 * 1024));
+        if (fonts) |*set| try set.registerStockItalic(archived_italic.?) else return error.InvalidArchiveFontFallbackArguments;
     }
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
