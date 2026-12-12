@@ -317,6 +317,7 @@ pub const BorderEdges = struct {
 pub const ColumnRule = struct { width: u32, color: cascade.Color };
 pub const GapRulePaint = struct { source: u32, rule: layout.GapRuleGeometry.Rule, color: cascade.Color };
 pub const GapRuleRange = struct { start: u8, count: u8 };
+pub const GridSolidCellScene = struct { source: u32, host_slot: usize, cells: usize };
 const gap_rule_frame_capacity = 96;
 pub const OutlinePaint = struct { width: u32, offset: i32, color: cascade.Color, stroke: cascade.Outline.Stroke };
 
@@ -635,6 +636,9 @@ pub const Frame = struct {
     gap_rules: [gap_rule_frame_capacity]GapRulePaint = undefined,
     gap_rule_grid_overhang: ?struct { source: u32, aperture: layout.GapRuleGeometry.GridOverhang } = null,
     gap_rule_count: u8 = 0,
+    /// Actual one Grid sibling plane proven free of foreign overlapping
+    /// paint, not stock group authority on its own.
+    grid_solid_cell_scene: ?GridSolidCellScene = null,
     card_pixels: [8192]cascade.StaticBackground.IndexedPng.Rgba = undefined,
     card_pixels_used: usize = 0,
     text_color_runs: [max_text_color_runs]TextColorRun = undefined,
@@ -2791,9 +2795,13 @@ fn bindRootBorderBand(doc: dom.Document, body: ?usize, owner: positioned.RootBod
 /// otherwise-held positioned+opacity combination only when the entire
 /// scene is composed of known out-of-flow border bands and ordinary
 /// direct Grid leaves; exact raster separation is required after layout.
-fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []const layout.Block, placements: []const positioned.Placement) bool {
+const GridBorderPlane = enum { all_auto, numeric_spans };
+
+fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []const layout.Block, placements: []const positioned.Placement, lane: GridBorderPlane) bool {
     var stripes: usize = 0;
     var cells: usize = 0;
+    var hosts: usize = 0;
+    var numeric_lines = false;
     var translucent = false;
     for (plans, blocks, placements, 0..) |plan, block, place, i| {
         if (place.root_border_band != null) {
@@ -2811,20 +2819,26 @@ fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []con
             return false;
         const node = doc.nodes[plan.id - 1];
         if (node.kind != .element or !normalBlockTag(node.value)) return false;
-        if (block.grid_template != null) {
+        if (block.grid_template) |grid| {
             if (!isDirectBodyChild(doc, plan.id - 1, body) or plan.style.display != .grid or block.grid_item != null or
                 !rowStyleBase(plan.style) or !ordinaryGridHolderPaint(plan.style) or hasPhysicalBorder(plan.style) or
                 block.gap_rule_stage != null or block.fractional_width != null)
                 return false;
+            if (lane == .numeric_spans and !positiveGridSpanTracks(grid, block)) return false;
+            hosts += 1;
             continue;
         }
         const cell = block.grid_item orelse return false;
         // Grid projection retains all four typed lines even when they are
         // all auto. Presence is not an authored span or named placement.
         const lines = cell.authored orelse layout.grid.AuthoredLines{};
-        if (!std.meta.eql(lines, layout.grid.AuthoredLines{}) or cell.column_start != null or cell.row_start != null or
-            cell.column_span != 1 or cell.row_span != 1 or plan.grid_item == null or hasPhysicalBorder(plan.style) or
-            plan.style.background_color == null or plan.style.background_color.?.a != 255 or
+        const all_auto = std.meta.eql(lines, layout.grid.AuthoredLines{});
+        if (cell.column_start != null or cell.row_start != null or cell.column_span != 1 or cell.row_span != 1 or
+            plan.grid_item == null or plan.style.background_color == null or plan.style.background_color.?.a != 255 or
+            (if (lane == .all_auto)
+                !all_auto or hasPhysicalBorder(plan.style)
+            else
+                !positiveGridSpanLines(lines) or !passiveGridSpanCellMaterial(plan, block)) or
             (plan.style.background_clip orelse .border_box) != .border_box)
             return false;
         const source_parent = node.parent orelse return false;
@@ -2844,9 +2858,151 @@ fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []con
             if (child.kind != .text or dom.trim(child.value).len != 0) return false;
         }
         cells += 1;
+        numeric_lines = numeric_lines or !all_auto;
         translucent = translucent or alpha != 1;
     }
-    return stripes != 0 and cells != 0 and translucent;
+    return stripes != 0 and cells != 0 and translucent and
+        (lane == .all_auto or (hosts == 1 and numeric_lines));
+}
+
+fn positiveGridSpanLines(lines: layout.grid.AuthoredLines) bool {
+    for ([_]layout.grid.Line{ lines.row_start, lines.row_end, lines.column_start, lines.column_end }) |line| switch (line) {
+        .auto, .positive => {},
+        else => return false,
+    };
+    return true;
+}
+
+fn positiveGridSpanTracks(grid: layout.GridTemplate, block: layout.Block) bool {
+    if (grid.subgrid_columns or grid.column_repeat != null or grid.row_repeat != null or
+        grid.align_rows != .start or grid.align_columns != .start or grid.justify_items_at_start or
+        grid.justify_items_at_center or grid.align_items_at_center or grid.mode != .row_sparse or
+        grid.row_gap == 0 or grid.column_gap == 0 or grid.rows.len == 0 or grid.columns.len == 0 or
+        (block.content_width orelse 0) == 0 or (block.content_height orelse 0) == 0 or
+        block.relative_width != null or block.relative_height != null or block.aspect_ratio != null or
+        block.min_width != null or block.max_width != null or block.min_height != null or block.max_height != null)
+        return false;
+    for ([_][]const layout.grid.Track{ grid.rows, grid.columns }) |axis|
+        for (axis) |track| {
+            if (track != .fixed or track.fixed != .px_64 or track.fixed.px_64 == 0 or
+                track.fixed.px_64 % layout.subpixels_per_px != 0)
+                return false;
+        };
+    return true;
+}
+
+fn passiveGridSpanCellMaterial(plan: Plan, block: layout.Block) bool {
+    if (block.grid_inline_self != null or block.grid_block_self != null or block.content_width != null or
+        block.content_height != null or block.relative_width != null or block.relative_height != null or
+        block.fractional_width != null or block.min_width != null or block.max_width != null or block.min_height != null or
+        block.max_height != null or block.intrinsic_width != null or block.aspect_ratio != null or block.stretch.any() or
+        block.replaced_line != null or block.replaced_block_height_64 != null or block.replaced_column_height_64 != null or
+        block.grid_replaced_flex != null or block.grid_flow_contents.len != 0 or plan.first_letter != null) return false;
+    if (plan.border_edges) |edges| {
+        const all = [_]BorderEdge{ edges.top, edges.right, edges.bottom, edges.left };
+        for (all) |edge| if (edge.width != 0 and (edge.width > 128 or edge.style != .solid or
+            edge.color == null or edge.color.?.a != 255)) return false;
+        if (!std.meta.eql(block.border_edges orelse layout.Insets{}, edges.widths())) return false;
+    } else if (hasPhysicalBorder(plan.style) or block.border_width != 0) return false;
+    return true;
+}
+
+/// Admit topology only for one ordinary, start-aligned direct-body Grid
+/// with a complete, passive source roster and native gap rules. Source
+/// matching does not use geometry, colors from references, or HTML names.
+fn authorizeGridSpanRulePlane(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []const layout.Block) void {
+    if (plans.len < 2) return;
+    const owner = plans[0];
+    const first = blocks[0];
+    const grid = first.grid_template orelse return;
+    const stage = first.gap_rule_stage orelse return;
+    if (owner.id == 0 or owner.id > doc.nodes.len or first.id != owner.id or !isDirectBodyChild(doc, owner.id - 1, body) or
+        !normalBlockTag(doc.nodes[owner.id - 1].value) or !positiveGridSpanTracks(grid, first) or
+        !rowStyleBase(owner.style) or !ordinaryGridHolderPaint(owner.style) or
+        !zeroIntrinsicPadding(owner.style) or hasPhysicalBorder(owner.style) or first.percent_padding.any() or
+        owner.style.outline_style != null or owner.style.border_image_source != null or !layoutAutoMarginsEmpty(first) or
+        first.margin.left < 0 or first.margin.right < 0 or first.margin.top < 0 or first.margin.bottom < 0)
+        return;
+    for (plans[1..], blocks[1..]) |plan, block| {
+        if (plan.id == 0 or plan.id > doc.nodes.len or block.id != plan.id or block.kind != .text or block.text.len != 0 or
+            block.gap_rule_stage != null or block.grid_template != null or block.flex_row != null or block.columns != null or
+            block.flow_parent != null or !block.flex_item or block.rtl_containing or block.flex_overflow != .visible or
+            plan.generated or plan.anonymous_body or plan.block or plan.flow_root or plan.owned_grid_flow_root or
+            plan.navigation_href != null or plan.positioned_parent != null or plan.svg_picture != null or plan.inline_svg_line != null or
+            plan.paint_containment or plan.auto_visibility or plan.style.outline_style != null or plan.style.border_image_source != null or
+            plan.style.animation_effect == .possible or (plan.style.mix_blend_mode orelse .normal) != .normal or
+            (plan.style.position orelse .static) != .static or !zeroRowMargins(plan.style) or !layoutAutoMarginsEmpty(block) or
+            !zeroIntrinsicPadding(plan.style) or block.percent_padding.any() or hasBackgroundImage(plan.style) or
+            (plan.style.background_clip orelse .border_box) != .border_box or
+            (if (plan.style.background_color) |bg| bg.a != 255 else false) or !passiveGridSpanCellMaterial(plan, block))
+            return;
+        const node = doc.nodes[plan.id - 1];
+        if (node.kind != .element or !normalBlockTag(node.value) or node.parent == null or @as(u32, node.parent.?) + 1 != owner.id)
+            return;
+        const item = block.grid_item orelse return;
+        if (item.row_start != null or item.column_start != null or item.row_span != 1 or item.column_span != 1 or
+            !positiveGridSpanLines(item.authored orelse layout.grid.AuthoredLines{}))
+            return;
+        const alpha = plan.style.opacity orelse 1;
+        if (!std.math.isFinite(alpha) or alpha <= 0 or alpha > 1) return;
+        var otherwise = plan.style;
+        otherwise.opacity = null;
+        if (!rowStyleBase(otherwise) or !ordinaryGridHolderPaint(otherwise)) return;
+        for (doc.nodes[plan.id..], plan.id..) |child, next| {
+            if (!isDescendant(doc, next, plan.id - 1)) break;
+            if (child.kind != .text or dom.trim(child.value).len != 0) return;
+        }
+    }
+    stage.grid_span_source = .{ .owner = owner.id, .cells = plans.len - 1 };
+}
+
+fn validateGridSpanRulePlane(blocks: []const layout.Block, geometry: []const layout.Box) !void {
+    const u = layout.subpixels_per_px;
+    for (blocks, geometry, 0..) |host, box, slot| {
+        const stage = host.gap_rule_stage orelse continue;
+        if (!stage.grid_span_applied) continue;
+        const source = stage.grid_span_source orelse return error.UnsupportedGapDecorationGeometry;
+        const batch = if (stage.batch) |*b| b else return error.UnsupportedGapDecorationGeometry;
+        if (source.owner != host.id or box.id != host.id or source.cells == 0 or source.cells != geometry.len - slot - 1 or box.precise != null or box.continuations != null or box.actionable)
+            return error.UnsupportedGapDecorationGeometry;
+        if (box.horizontal) |h| if (h.x_px64 != box.rect.x * u or h.width_px64 != box.rect.width * u)
+            return error.UnsupportedGapDecorationGeometry;
+        for (blocks[slot + 1 ..], geometry[slot + 1 ..]) |cell, actual| {
+            if (cell.grid_item == null or cell.id != actual.id or actual.line_count != 0 or actual.actionable or
+                actual.precise != null or actual.continuations != null)
+                return error.UnsupportedGapDecorationGeometry;
+            if (actual.horizontal) |h| if (h.x_px64 != actual.rect.x * u or h.width_px64 != actual.rect.width * u)
+                return error.UnsupportedGapDecorationGeometry;
+            for (batch.rules()) |rule| {
+                if (rule.x_64 % u != 0 or rule.y_64 % u != 0 or rule.width_64 % u != 0 or rule.height_64 % u != 0)
+                    return error.UnsupportedGapDecorationGeometry;
+                const stroke: layout.Rect = .{
+                    .x = box.rect.x + rule.x_64 / u,
+                    .y = box.rect.y + rule.y_64 / u,
+                    .width = rule.width_64 / u,
+                    .height = rule.height_64 / u,
+                };
+                if (clippedContainedRect(stroke, actual.rect) != null)
+                    return error.UnsupportedGapDecorationGeometry;
+            }
+        }
+    }
+}
+
+fn bindGridSolidCellScene(blocks: []const layout.Block, geometry: []const layout.Box, detached_numeric_plane: bool) ?GridSolidCellScene {
+    for (blocks, geometry, 0..) |block, box, slot| {
+        if (block.grid_template == null or block.id != box.id) continue;
+        const owns_normal_spans = if (block.gap_rule_stage) |stage| stage.grid_span_applied else false;
+        if (!owns_normal_spans and !detached_numeric_plane) continue;
+        var after = slot + 1;
+        while (after < blocks.len and blocks[after].grid_item != null) : (after += 1) {
+            if (blocks[after].grid_owner != slot or blocks[after].id != geometry[after].id)
+                return null;
+        }
+        if (after == slot + 1) return null;
+        return .{ .source = block.id, .host_slot = slot, .cells = after - slot - 1 };
+    }
+    return null;
 }
 
 /// Exactly one source-owned normal root Grid may overhang its CSS box.
@@ -15866,15 +16022,18 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         try InitialSectionsPosition.bind(doc, plans[0..frontier.count], placements[0..frontier.count], frontier, prefs, options)
     else
         null;
-    const disjoint_root_grid_border_plane = any_positioned and ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count]);
-    // Match the already checked stock authority of the GapRule Stage.
-    // The ordinary certified CLI has no fixed-pointer first-frame lease.
-    if (standards_body and receipt != null and attrs == null and loader == null and
+    const checked_stock_gap_root = standards_body and receipt != null and attrs == null and loader == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and !prepared.authenticated_archive and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.recovered_parser_live_dom and
-        frontier.body_flow != null and frontier.root_viewport_overflow_visible and
-        (!any_positioned or disjoint_root_grid_border_plane))
-        authorizePassiveRootGridOverhang(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], disjoint_root_grid_border_plane);
+        frontier.body_flow != null and frontier.root_viewport_overflow_visible;
+    const ordinary_border_plane = any_positioned and ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], .all_auto);
+    const numeric_span_border_plane = any_positioned and !ordinary_border_plane and checked_stock_gap_root and
+        ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], .numeric_spans);
+    const disjoint_root_grid_border_plane = ordinary_border_plane or numeric_span_border_plane;
+    if (checked_stock_gap_root and !any_positioned)
+        authorizeGridSpanRulePlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count]);
+    if (checked_stock_gap_root and (!any_positioned or ordinary_border_plane))
+        authorizePassiveRootGridOverhang(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], ordinary_border_plane);
     if (any_positioned) for (plans[0..frontier.count], 0..) |plan, slot| {
         const separately_bound_root = if (separate_positioned_sections) |stage| stage.owns(slot) else false;
         if (plan.generated or plan.columns != null or (plan.flow_root and !separately_bound_root and !(any_sticky and
@@ -16175,8 +16334,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (geometry[i].rect.y != before or geometry[i].precise != null or geometry[i].rect.height != host.intrinsic_height)
             return error.UnsupportedContentVisibilityProximity;
     }
+    try validateGridSpanRulePlane(blocks[0..frontier.count], geometry[0..frontier.count]);
     if (disjoint_root_grid_border_plane)
         try verifyDisjointRootGridBorderPlane(blocks[0..frontier.count], placements[0..frontier.count], geometry[0..frontier.count]);
+    if (checked_stock_gap_root)
+        next.grid_solid_cell_scene = bindGridSolidCellScene(blocks[0..frontier.count], geometry[0..frontier.count], numeric_span_border_plane);
     // Translate used border-box geometry after normal flow and positioned
     // insets; siblings remain laid out at their original in-flow positions.
     for (plans[0..frontier.count], geometry[0..frontier.count], 0..) |plan, *box, i| {

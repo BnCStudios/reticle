@@ -3,6 +3,7 @@ const interrupted_badge = @import("interrupted_badge_paint.zig");
 const svg_viewport_geometry = @import("svg_viewport_geometry.zig");
 const backdrop_witness = @import("backdrop_witness.zig");
 const uniform_backdrop = @import("uniform_backdrop.zig");
+const grid_solid_cells = @import("grid_solid_cells.zig");
 const conic_png = @import("conic_png.zig");
 const native_integral_mask_paint = @import("native_integral_mask_paint.zig");
 const wide_gamut_tile = @import("wide_gamut_tile.zig");
@@ -593,7 +594,15 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             try enqueueScaleInk(&events, allocator, instances.count, page, box_index, owned, scale_groups, options.scroll_y);
             continue;
         }
-        const item = input.boxes[box_index];
+        var item = input.boxes[box_index];
+        if (try grid_solid_cells.project(page, box_index, item, options)) |stock| {
+            // Local paint copy only. The retained frame, authored CSSOM
+            // opacity and actual position/clip are never changed.
+            item.background_color = stock.background;
+            item.border_edges = stock.edges;
+            item.opacity = 1;
+            decorated = true;
+        }
         const box = item.geometry;
         const owned_inset = if (item.same_owner_rounded_inset) |expected|
             try prepareOwnedRoundedInset(page, input.boxes, box_index, expected, options)

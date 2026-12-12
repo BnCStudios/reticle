@@ -4228,9 +4228,16 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
         if (template.subgrid_columns or template.column_repeat != null or template.row_repeat != null or
             leading.columns != 0 or leading.rows != 0 or
             columns.len > GapRuleGeometry.max_slots or rows.len > GapRuleGeometry.max_slots) return error.UnsupportedGapDecorationGeometry;
-        for (selected, children, areas) |placed, child, slot| {
-            if (placed.column_span != 1 or placed.row_span != 1 or
-                (allow_overflow and !gapRuleFixedChildFits(child, slot.area))) return error.UnsupportedGapDecorationGeometry;
+        const has_span = for (selected) |item| {
+            if (item.column_span != 1 or item.row_span != 1) break true;
+        } else false;
+        if (has_span and (stage.grid_span_source == null or tracks_overhang or allow_overflow or
+            template.align_rows != .start or template.align_columns != .start or
+            model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
+            model.inline_px64 != null or model.content_height == null))
+            return error.UnsupportedGapDecorationGeometry;
+        for (children, areas) |child, slot| {
+            if (allow_overflow and !gapRuleFixedChildFits(child, slot.area)) return error.UnsupportedGapDecorationGeometry;
         }
         var y_axis: [grid.max_tracks]grid.Slice = undefined;
         if (rows.len != 0 and try grid.sizeTracks(grid_options.rows, &y_axis) != extent.height)
@@ -4249,7 +4256,15 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
             target.* = .{ .start_64 = slot.offset, .size_64 = slot.size };
         const used_rows = row_tracks_solved[0..rows.len];
         const used_columns = col_tracks_solved[0..columns.len];
-        if (tracks_overhang) {
+        if (has_span) {
+            var spans: [max_blocks]GapRuleGeometry.GridSegments.Span = undefined;
+            for (children, selected, cells, spans[0..children.len]) |child, item, cell, *span|
+                span.* = .{ .source = child.id, .row = cell.row, .column = cell.column, .rows = item.row_span, .columns = item.column_span };
+            try stage.installGridSpanBreaks(host_id, used_rows, used_columns, spans[0..children.len], .{
+                .inline_64 = extent.width,
+                .block_64 = extent.height,
+            }, .{ .inline_64 = width_64, .block_64 = content_height - inset_y });
+        } else if (tracks_overhang) {
             try stage.installGridOverhang(used_rows, used_columns, .{ .inline_64 = extent.width, .block_64 = extent.height }, .{ .inline_64 = width_64, .block_64 = host_height_64 });
         } else {
             const inline_size = try underfilledGridGapAxis(stage.snap, used_columns, extent.width, width_64);

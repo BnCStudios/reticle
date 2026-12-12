@@ -13,7 +13,9 @@ pub const Order = enum { row_over_column, column_over_row };
 /// Device paint policy, not a layout unit or an authored value. Portable
 /// callers keep the previous integral-only route.
 pub const Snap = enum { integral_only, chromium_dpr1_opaque_rect };
-pub const Track = struct { start_64: u32, size_64: u32 };
+pub const GridSegments = @import("grid_gap_segments.zig");
+pub const Track = GridSegments.Track;
+pub const GridSpanSource = struct { owner: u32, cells: usize };
 pub const Size = struct { inline_64: u32, block_64: u32 };
 pub const Offset = struct { inline_64: u32 = 0, block_64: u32 = 0 };
 
@@ -169,6 +171,8 @@ pub const Stage = struct {
     snap: Snap = .integral_only,
     batch: ?Batch = null,
     grid_overhang: ?GridOverhang = null,
+    grid_span_source: ?GridSpanSource = null,
+    grid_span_applied: bool = false,
 
     pub fn install(self: *Stage, rows: []const Track, columns: []const Track, bounds: Size, origin: Offset) Error!void {
         var next: Batch = .{};
@@ -184,6 +188,51 @@ pub const Stage = struct {
         }
         self.batch = next;
         self.grid_overhang = null;
+        self.grid_span_applied = false;
+    }
+
+    pub fn installGridSpanBreaks(self: *Stage, owner: u32, rows: []const Track, columns: []const Track, spans: []const GridSegments.Span, used: Size, host: Size) Error!void {
+        const source = self.grid_span_source orelse return error.UnsupportedGapDecorationGeometry;
+        if (owner != source.owner or spans.len != source.cells or self.snap != .chromium_dpr1_opaque_rect)
+            return error.UnsupportedGapDecorationGeometry;
+        try GridSegments.validateAxis(rows, used.block_64, host.block_64);
+        try GridSegments.validateAxis(columns, used.inline_64, host.inline_64);
+        const occupancy = try GridSegments.Occupancy.fromSpans(rows.len, columns.len, spans);
+        const first: Axis = if (self.order == .row_over_column) .column else .row;
+        const second: Axis = if (first == .column) .row else .column;
+        var batch: Batch = .{};
+        for ([_]Axis{ first, second }) |axis| {
+            const width = self.widths[@backingInt(axis)];
+            if (width == 0) continue;
+            if (width > 128) return error.UnsupportedGapDecorationGeometry;
+            const main = if (axis == .column) columns else rows;
+            const cross = if (axis == .column) rows else columns;
+            const stroke = width * unit;
+            for (main[0 .. main.len - 1], main[1..], 0..) |a, b, gap| {
+                const end = a.start_64 + a.size_64;
+                if (stroke > b.start_64 - end) return error.UnsupportedGapDecorationGeometry;
+                const start = try snapMainStart(@as(i64, end) + b.start_64 - stroke, self.snap);
+                // A zero or oversize device stroke may cross a cell and
+                // depend on its compositing. The span proof grants neither.
+                if (start < end or start > b.start_64 or stroke > b.start_64 - start)
+                    return error.UnsupportedGapDecorationGeometry;
+                const oriented: GridSegments.Axis = if (axis == .column) .column else .row;
+                var buffer: [GridSegments.max_axis_tracks]GridSegments.Interval = undefined;
+                const runs = try occupancy.clearIntervals(oriented, gap, cross, &buffer);
+                if (runs.len > batch.items.len - batch.count) return error.UnsupportedGapDecorationGeometry;
+                for (runs) |part| {
+                    const length = part.end_64 - part.start_64;
+                    batch.items[batch.count] = switch (axis) {
+                        .column => .{ .axis = axis, .x_64 = start, .y_64 = part.start_64, .width_64 = stroke, .height_64 = length },
+                        .row => .{ .axis = axis, .x_64 = part.start_64, .y_64 = start, .width_64 = length, .height_64 = stroke },
+                    };
+                    batch.count += 1;
+                }
+            }
+        }
+        self.batch = batch;
+        self.grid_overhang = null;
+        self.grid_span_applied = true;
     }
 
     pub fn installGridOverhang(self: *Stage, rows: []const Track, columns: []const Track, used: Size, host: Size) Error!void {
@@ -233,6 +282,7 @@ pub const Stage = struct {
         }
         self.batch = next;
         self.grid_overhang = null;
+        self.grid_span_applied = false;
     }
 };
 
@@ -439,4 +489,36 @@ test "Grid track overhang is independent of the host box and uses only actually 
     try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.installGridOverhang(&rows, &columns, used, host));
     try std.testing.expectEqual(proof, stage.grid_overhang.?);
     try std.testing.expectEqualSlices(Rule, before.rules(), stage.batch.?.rules());
+}
+
+test "normal Grid breaks are bounded, ordered and transactional" {
+    const tracks = [_]Track{
+        .{ .start_64 = 0, .size_64 = 50 * unit },
+        .{ .start_64 = 60 * unit, .size_64 = 50 * unit },
+        .{ .start_64 = 120 * unit, .size_64 = 50 * unit },
+        .{ .start_64 = 180 * unit, .size_64 = 50 * unit },
+    };
+    const original = [_]GridSegments.Span{
+        .{ .source = 4, .row = 1, .column = 0, .rows = 1, .columns = 2 },
+        .{ .source = 5, .row = 3, .column = 0, .rows = 1, .columns = 2 },
+    };
+    const actual: Size = .{ .inline_64 = 230 * unit, .block_64 = 230 * unit };
+    const host: Size = .{ .inline_64 = 240 * unit, .block_64 = 230 * unit };
+    var staged: Stage = .{ .widths = .{ 5, 5 }, .snap = .chromium_dpr1_opaque_rect, .grid_span_source = .{ .owner = 3, .cells = 2 } };
+    try staged.installGridSpanBreaks(3, &tracks, &tracks, &original, actual, host);
+    const before = staged.batch.?;
+    try std.testing.expect(staged.grid_span_applied and staged.grid_overhang == null);
+    try std.testing.expectEqualSlices(Rule, &.{
+        .{ .axis = .column, .x_64 = 53 * unit, .y_64 = 0, .width_64 = 5 * unit, .height_64 = 50 * unit },
+        .{ .axis = .column, .x_64 = 53 * unit, .y_64 = 120 * unit, .width_64 = 5 * unit, .height_64 = 50 * unit },
+    }, before.rules()[0..2]);
+    try std.testing.expectEqual(Axis.row, before.rules()[before.count - 1].axis);
+    var collision = original;
+    collision[1].row = 1;
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, staged.installGridSpanBreaks(3, &tracks, &tracks, &collision, actual, host));
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, staged.installGridSpanBreaks(99, &tracks, &tracks, &original, actual, host));
+    staged.widths[0] = 11;
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, staged.installGridSpanBreaks(3, &tracks, &tracks, &original, actual, host));
+    try std.testing.expectEqualSlices(Rule, before.rules(), staged.batch.?.rules());
+    try std.testing.expect(staged.grid_span_applied);
 }
