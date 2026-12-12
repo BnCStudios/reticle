@@ -2867,26 +2867,37 @@ fn ownsDisjointRootGridBorderPlane(doc: dom.Document, body: ?usize, plans: []con
 
 fn positiveGridSpanLines(lines: layout.grid.AuthoredLines) bool {
     for ([_]layout.grid.Line{ lines.row_start, lines.row_end, lines.column_start, lines.column_end }) |line| switch (line) {
-        .auto, .positive => {},
+        .auto, .positive, .span => {},
         else => return false,
     };
     return true;
 }
 
+/// Author inputs can request auto tracks. These are not taken as
+/// positive paint geometry until the actual track solver has returned
+/// a noncollapsed, disjoint placed lattice.
 fn positiveGridSpanTracks(grid: layout.GridTemplate, block: layout.Block) bool {
     if (grid.subgrid_columns or grid.column_repeat != null or grid.row_repeat != null or
         grid.align_rows != .start or grid.align_columns != .start or grid.justify_items_at_start or
         grid.justify_items_at_center or grid.align_items_at_center or grid.mode != .row_sparse or
-        grid.row_gap == 0 or grid.column_gap == 0 or grid.rows.len == 0 or grid.columns.len == 0 or
-        (block.content_width orelse 0) == 0 or (block.content_height orelse 0) == 0 or
+        grid.row_gap == 0 or grid.column_gap == 0 or
+        (block.content_width orelse 1) == 0 or (block.content_height orelse 0) == 0 or
         block.relative_width != null or block.relative_height != null or block.aspect_ratio != null or
         block.min_width != null or block.max_width != null or block.min_height != null or block.max_height != null)
         return false;
-    for ([_][]const layout.grid.Track{ grid.rows, grid.columns }) |axis|
-        for (axis) |track| {
-            if (track != .fixed or track.fixed != .px_64 or track.fixed.px_64 == 0 or
-                track.fixed.px_64 % layout.subpixels_per_px != 0)
-                return false;
+    for ([_][]const layout.grid.Track{ grid.rows, grid.columns, grid.auto_rows, grid.auto_columns }) |axis|
+        for (axis) |track| switch (track) {
+            .auto, .auto_above => {},
+            // A typed 1fr can reach the native positive-gap proof. Its
+            // intrinsic contribution and used breadth still come from layout.
+            // Zero/fractional/overlapping solved geometry is checked there,
+            // never authorized by this authored sizing function.
+            .flex => |fr| if (fr.factor != layout.grid.scale or fr.minimum != .px_64 or
+                (fr.minimum_is_auto and fr.minimum.px_64 != 0))
+                return false,
+            .fixed => |value| if (value != .px_64 or value.px_64 == 0 or value.px_64 % layout.subpixels_per_px != 0)
+                return false,
+            else => return false,
         };
     return true;
 }
@@ -2954,6 +2965,128 @@ fn authorizeGridSpanRulePlane(doc: dom.Document, body: ?usize, plans: []const Pl
         }
     }
     stage.grid_span_source = .{ .owner = owner.id, .cells = plans.len - 1 };
+}
+
+/// The neutral material proof concerns the real authored item, not an
+/// absent layout participant. Retain all of its CSS sizing and geometry.
+fn eligibleIntrinsicSpanningCell(doc: dom.Document, owner: u32, columns: []const layout.grid.Track, plan: Plan, block: layout.Block) ?bool {
+    if (plan.id == 0 or plan.id > doc.nodes.len or plan.id != block.id or block.kind != .text or
+        block.text.len != 0 or block.font != null or block.content_width != null or block.content_height != null or
+        block.flow_parent != null or !block.flex_item or block.rtl_containing or block.flex_overflow != .visible or
+        block.percent_padding.any() or block.relative_width != null or block.relative_height != null or
+        plan.generated or plan.anonymous_body or plan.block or plan.flow_root or plan.owned_grid_flow_root or
+        plan.navigation_href != null or plan.positioned_parent != null or plan.svg_picture != null or plan.inline_svg_line != null or
+        plan.paint_containment or plan.auto_visibility or plan.replaced_block_size != null or plan.first_letter != null or
+        plan.style.outline_style != null or plan.style.border_image_source != null or hasPhysicalBorder(plan.style) or
+        plan.style.animation_effect == .possible or (plan.style.mix_blend_mode orelse .normal) != .normal or
+        (plan.style.position orelse .static) != .static or !zeroRowMargins(plan.style) or !layoutAutoMarginsEmpty(block) or
+        hasBackgroundImage(plan.style) or (plan.style.background_clip orelse .border_box) != .border_box or
+        !rowStyleBase(plan.style) or !ordinaryGridHolderPaint(plan.style) or !passiveGridSpanCellMaterial(plan, block))
+        return null;
+    const node = doc.nodes[plan.id - 1];
+    if (node.kind != .element or !normalBlockTag(node.value) or node.parent == null or @as(u32, node.parent.?) + 1 != owner)
+        return null;
+    const item = block.grid_item orelse return null;
+    if (item.row_start != null or item.column_start != null or item.row_span != 1 or item.column_span != 1 or
+        !positiveGridSpanLines(item.authored orelse layout.grid.AuthoredLines{}))
+        return null;
+    for (doc.nodes[plan.id..], plan.id..) |child, next| {
+        if (!isDescendant(doc, next, plan.id - 1)) break;
+        if (child.kind != .text or dom.trim(child.value).len != 0) return null;
+    }
+    const alpha = if (plan.style.background_color) |bg| bg.a else 0;
+    if (alpha == 0) {
+        const inset = block.padding orelse layout.Insets{};
+        if (inset.left + inset.right == 0) return if (zeroIntrinsicPadding(plan.style)) false else null;
+        const lines = item.authored orelse return null;
+        const axis = layout.grid.resolveGridAxis(lines.column_start, lines.column_end, columns.len);
+        const first = axis.start orelse return null;
+        if (first < 0 or axis.span < 2) return null;
+        const index: usize = @intCast(first);
+        if (index >= columns.len or axis.span > columns.len - index) return null;
+        for (columns[index..][0..axis.span]) |track| {
+            if (track == .flex and track.flex.minimum_is_auto) return true;
+        }
+        return null;
+    }
+    if (alpha != 255 or !zeroIntrinsicPadding(plan.style)) return null;
+    return false;
+}
+
+/// A direct-body Grid can keep its authored box despite logical inline
+/// overhang from an unpainted source item. CSS paint still uses the native
+/// host and boxes. Only exact stock static frame runs use this bounded proof.
+fn authorizeRootIntrinsicGridSpans(doc: dom.Document, body: ?usize, plans: []const Plan, blocks: []layout.Block) void {
+    var cursor: usize = 0;
+    while (cursor < blocks.len) : (cursor += 1) {
+        const host = &blocks[cursor];
+        const grid = if (host.grid_template) |*g| g else continue;
+        const owner = plans[cursor];
+        if (host.gap_rule_stage != null or owner.id == 0 or owner.id > doc.nodes.len or host.id != owner.id or
+            !isDirectBodyChild(doc, owner.id - 1, body) or !normalBlockTag(doc.nodes[owner.id - 1].value) or
+            owner.style.display != .grid or host.flow_parent != null or !rowStyleBase(owner.style) or
+            !ordinaryGridHolderPaint(owner.style) or owner.style.outline_style != null or owner.style.border_image_source != null or
+            hasBackgroundImage(owner.style) or hasPhysicalBorder(owner.style) or !zeroIntrinsicPadding(owner.style) or
+            host.percent_padding.any() or host.content_width == null or
+            host.min_width != null or host.max_width != null or host.min_height != null or host.max_height != null or
+            host.fractional_width != null or !layoutAutoMarginsEmpty(host.*))
+            continue;
+        // This proof is not for Grid Lanes, auto repeats, named/subgrid
+        // axes or content-dependent percentages.
+        if (grid.subgrid_columns or grid.column_repeat != null or grid.row_repeat != null or
+            owner.style.grid_template_areas != null or grid.align_columns != .start or grid.align_rows != .start or
+            grid.justify_items_at_start or grid.justify_items_at_center or grid.align_items_at_center or grid.mode != .row_sparse)
+            continue;
+        const has_auto_flex = for (grid.columns) |t| {
+            if (t == .flex and t.flex.minimum_is_auto) break true;
+        } else false;
+        if (!has_auto_flex) continue;
+        var end = cursor + 1;
+        while (end < blocks.len and blocks[end].flex_item) : (end += 1) {}
+        if (end - cursor <= 1 or end - cursor - 1 > layout.grid.max_items) continue;
+        var marks: [layout.grid.max_items]bool = undefined;
+        var neutral_seen = false;
+        var all_admitted = true;
+        for (plans[cursor + 1 .. end], blocks[cursor + 1 .. end], marks[0 .. end - cursor - 1]) |plan, cell, *mark| {
+            mark.* = eligibleIntrinsicSpanningCell(doc, host.id, grid.columns, plan, cell) orelse {
+                all_admitted = false;
+                break;
+            };
+            neutral_seen = neutral_seen or mark.*;
+        }
+        if (!all_admitted or !neutral_seen) continue;
+        grid.passive_root_intrinsic_span = .{ .owner = host.id, .cells = end - cursor - 1 };
+        const id = host.id;
+        for (blocks[cursor + 1 .. end], marks[0 .. end - cursor - 1]) |*cell, mark| {
+            if (mark) cell.transparent_grid_intrinsic_span_owner = id;
+        }
+    }
+}
+
+/// After normal placement, make sure the neutral logical excess does
+/// not create a new root horizontal scrolling aperture. No hit/action
+/// or ink can be delegated by the neutral cells.
+fn validateRootIntrinsicGridSpans(blocks: []const layout.Block, geometry: []const layout.Box, width: u32) !void {
+    for (blocks, geometry, 0..) |host, box, i| {
+        const scope = if (host.grid_template) |grid| grid.passive_root_intrinsic_span orelse continue else continue;
+        if (box.id != scope.owner or scope.cells > blocks.len - i - 1 or box.precise != null or
+            box.actionable or box.rect.width != (host.content_width orelse return error.UnsupportedGridScope))
+            return error.UnsupportedGridScope;
+        if (box.horizontal) |exact| {
+            if (exact.x_px64 != box.rect.x * layout.subpixels_per_px or exact.width_px64 != box.rect.width * layout.subpixels_per_px)
+                return error.UnsupportedGridScope;
+        }
+        const siblings = blocks[i + 1 ..][0..scope.cells];
+        for (siblings, geometry[i + 1 ..][0..scope.cells]) |cell, actual| {
+            if (cell.id != actual.id or actual.line_count != 0 or actual.actionable or actual.precise != null or
+                actual.continuations != null or @as(u64, actual.rect.x) + actual.rect.width > width)
+                return error.UnsupportedGridScope;
+            if (actual.horizontal) |exact| {
+                if (exact.x_px64 != actual.rect.x * layout.subpixels_per_px or exact.width_px64 != actual.rect.width * layout.subpixels_per_px)
+                    return error.UnsupportedGridScope;
+            }
+        }
+    }
 }
 
 fn validateGridSpanRulePlane(blocks: []const layout.Block, geometry: []const layout.Box) !void {
@@ -16030,6 +16163,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     const numeric_span_border_plane = any_positioned and !ordinary_border_plane and checked_stock_gap_root and
         ownsDisjointRootGridBorderPlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], .numeric_spans);
     const disjoint_root_grid_border_plane = ordinary_border_plane or numeric_span_border_plane;
+    if (checked_stock_gap_root and !any_positioned and options.scroll_y == 0)
+        authorizeRootIntrinsicGridSpans(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count]);
     if (checked_stock_gap_root and !any_positioned)
         authorizeGridSpanRulePlane(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count]);
     if (checked_stock_gap_root and (!any_positioned or ordinary_border_plane))
@@ -16335,6 +16470,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             return error.UnsupportedContentVisibilityProximity;
     }
     try validateGridSpanRulePlane(blocks[0..frontier.count], geometry[0..frontier.count]);
+    try validateRootIntrinsicGridSpans(blocks[0..frontier.count], geometry[0..frontier.count], options.width);
     if (disjoint_root_grid_border_plane)
         try verifyDisjointRootGridBorderPlane(blocks[0..frontier.count], placements[0..frontier.count], geometry[0..frontier.count]);
     if (checked_stock_gap_root)

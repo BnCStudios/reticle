@@ -16,6 +16,9 @@ pub const OwnedGridCard = @import("owned_grid_card.zig");
 pub const GridReplacedFlex = @import("grid_replaced_flex.zig").Fit;
 const subgrid_scene = @import("grid_subgrid_scene.zig");
 const grid_subgrid = @import("grid_subgrid.zig");
+const intrinsic_grid_tracks = @import("grid_intrinsic_tracks.zig");
+const flexible_grid_minimum = @import("grid_flex_minimum.zig");
+const GridNoninkSpan = @import("grid_nonink_span.zig");
 pub const GridItemAlignment = enum { stretch, start, center, end };
 pub const GridTemplate = struct {
     pub const Repeat = grid.AutoRepeat;
@@ -39,6 +42,7 @@ pub const GridTemplate = struct {
     align_items_at_center: bool = false,
     allow_visible_overflow: bool = false,
     passive_root_track_overhang: ?GridOverhangSource = null,
+    passive_root_intrinsic_span: ?GridNoninkSpan.Source = null,
     pinned_equal_flex_rounding: bool = false,
     checked_dual_text_halves: bool = false,
 };
@@ -703,6 +707,7 @@ pub const Block = struct {
     owned_contained_parent: ?u32 = null,
     grid_overflow_leaf: bool = false,
     grid_fractional_paint_leaf: bool = false,
+    transparent_grid_intrinsic_span_owner: ?u32 = null,
     /// A direct Grid item owns separately represented static block flow.
     owned_grid_flow_root: bool = false,
     owned_grid_flow_leaf: bool = false,
@@ -3289,6 +3294,12 @@ fn gridAutoMinimumContribution(child: Block, comptime inline_axis: bool, span: u
         return 0;
     }
 
+    return gridItemIntrinsicOuter(child, inline_axis, inset, preferred, min_px);
+}
+
+/// Shared conversion of a measured/preferred item to the actual outer
+/// axis contribution. Track span affects distribution, not box-sizing.
+fn gridItemIntrinsicOuter(child: Block, comptime inline_axis: bool, inset: u32, preferred: ?u32, min_px: ?u32) LayoutError!u32 {
     const used_min = if (min_px) |px| try widthBound(.{ .px = px }, child.box_sizing, 0, inset) else null;
     const inner_preferred = try innerSize(preferred, child.box_sizing, inset);
     const inner_64 = if (inner_preferred) |size|
@@ -3878,7 +3889,159 @@ fn solveMeasuredMinContentRows(tracks: []grid.Track, available: ?u32, gap: u32, 
     for (tracks, sizes[0..tracks.len]) |*track, size| track.* = .{ .fixed = .{ .px_64 = size } };
 }
 
-fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch: bool, cells: []const grid.Cell, items: []const grid.Item, children: []const Block, completed_inline: []const grid.Slice, opt: Options, comptime inline_axis: bool) LayoutError!void {
+/// A passive empty ordinary item's minimum/min-content/max-content
+/// outer measures coincide on this axis. CSS box edges count once, even
+/// for an item crossing many tracks. No wrapped or replaced content,
+/// containing-block percentages, or unrepresented shrink-to-fit input.
+fn passiveSpanningGridOuter(child: Block, comptime inline_axis: bool) LayoutError!u32 {
+    if (child.kind != .text or child.text.len != 0 or child.font != null or
+        child.owned_intrinsic_action or child.disabled or child.flow_parent != null or
+        child.grid_template != null or child.flex_row != null or child.columns != null or
+        child.aspect_ratio != null or child.stretch.any() or child.flow_root or child.rtl_containing or
+        child.min_width != null or child.max_width != null or child.min_height != null or child.max_height != null or
+        child.relative_width != null or child.relative_height != null or child.fractional_width != null or child.intrinsic_width != null or
+        child.percent_padding.any() or !std.meta.eql(child.percent_margin, Margins{}) or
+        !std.meta.eql(child.margin, Margins{}) or !std.meta.eql(child.auto_margin, AutoMargins{}) or
+        child.grid_inline_self != null or child.grid_block_self != null or child.flex_overflow != .visible or
+        child.floating != null or child.clear_float != .none or child.replaced_line != null or
+        child.inline_grid_line != null or child.replaced_block_height_64 != null or child.replaced_column_height_64 != null or
+        child.terminal_block_height_64 != null or child.owned_initial_block_extent != null or child.grid_replaced_flex != null or
+        child.owned_grid_nested_content != null or child.grid_flow_contents.len != 0 or child.grid_card_text != null or
+        child.clipped_initial_indent != null or child.flex_flow_height_64 != null)
+        return error.UnsupportedGridScope;
+    const padding = child.padding orelse Insets{};
+    const border = child.border_edges orelse Insets.uniform(child.border_width);
+    if (!padding.bounded() or !border.bounded()) return error.InvalidMetrics;
+    const inset = if (inline_axis) padding.horizontal() + border.horizontal() else padding.vertical() + border.vertical();
+    return gridItemIntrinsicOuter(child, inline_axis, inset, if (inline_axis) child.content_width else child.content_height, null);
+}
+
+/// This is a Grid item contribution, not a used box. A span across one or
+/// more flexible tracks suppresses the automatic *inner* minimum. Authored
+/// outer sizes, padding and borders still contribute, and text stays on
+/// the real item for final line layout. A singleton uses its normal
+/// intrinsic measure; an auto-height singleton can measure the completed
+/// inline area instead of silently using zero to size the row.
+fn ordinaryFlexibleGridMinimum(child: Block, count: usize, width_64: ?u32, opt: Options, comptime inline_axis: bool) LayoutError!u32 {
+    if (child.kind != .text or !child.flex_item or child.grid_item == null or child.disabled or
+        child.owned_intrinsic_action or child.flow_parent != null or child.grid_template != null or
+        child.flex_row != null or child.columns != null or child.floating != null or child.clear_float != .none or
+        child.aspect_ratio != null or child.stretch.any() or child.flow_root or child.rtl_containing or
+        child.max_width != null or child.min_height != null or child.max_height != null or
+        child.relative_width != null or child.relative_height != null or child.fractional_width != null or child.intrinsic_width != null or
+        child.percent_padding.any() or !std.meta.eql(child.percent_margin, Margins{}) or
+        !std.meta.eql(child.margin, Margins{}) or !std.meta.eql(child.auto_margin, AutoMargins{}) or
+        child.grid_inline_self != null or child.grid_block_self != null or child.flex_overflow != .visible or
+        child.inline_grid_line != null or child.empty_inline_table_strut != null or child.replaced_line != null or
+        child.replaced_block_height_64 != null or child.replaced_column_height_64 != null or child.ordinary_raster_figure != null or
+        child.owned_grid_nested_content != null or child.grid_replaced_flex != null or child.grid_flow_contents.len != 0 or
+        child.grid_card_text != null or child.owned_ordinary_inline_band or child.grid_heading_margin_after_64 != 0 or
+        child.terminal_block_height_64 != null or child.owned_initial_block_extent != null or child.clipped_initial_indent != null or
+        child.flex_flow_height_64 != null or child.owned_clipped_scrollport or child.fit_auto_scroll or
+        child.blockified_grid_text or child.forced_break)
+        return error.UnsupportedGridScope;
+    const padding = child.padding orelse Insets{};
+    const border = child.border_edges orelse Insets.uniform(child.border_width);
+    if (!padding.bounded() or !border.bounded()) return error.InvalidMetrics;
+    const inset = if (inline_axis) padding.horizontal() + border.horizontal() else padding.vertical() + border.vertical();
+    const preferred = if (inline_axis) child.content_width else child.content_height;
+    const min_px = if (inline_axis) (if (child.min_width) |bound| switch (bound) {
+        .px => |px| px,
+        .percent => return error.UnsupportedGridScope,
+    } else null) else null;
+
+    if (preferred != null or min_px != null)
+        return gridItemIntrinsicOuter(child, inline_axis, inset, preferred, min_px);
+    if (count > 1 or child.text.len == 0)
+        return std.math.mul(u32, inset, subpixels_per_px) catch error.InputLimit;
+    if (inline_axis) return gridItemIntrinsicOuter(child, inline_axis, inset, null, null);
+    return gridNaturalBlockContribution(child, width_64 orelse return error.UnsupportedGridScope, opt);
+}
+
+fn resolveDefiniteOrdinaryGridFlexMinimum(
+    tracks: []const grid.Track,
+    cells: []const grid.Cell,
+    items: []const grid.Item,
+    children: []const Block,
+    scratch: *[grid.max_tracks]grid.Track,
+    allowed: bool,
+    gap_64: u32,
+    inline_tracks: []const grid.Slice,
+    opt: Options,
+    comptime inline_axis: bool,
+) LayoutError![]const grid.Track {
+    if (!allowed or !gridHasAutoMinimum(tracks) or !flexible_grid_minimum.acceptsAxis(tracks))
+        return resolveGridAutoMinimum(tracks, cells, items, children, scratch, inline_axis);
+    if (children.len > grid.max_items or cells.len != items.len or items.len != children.len)
+        return error.UnsupportedGridScope;
+
+    // No new layout semantics for any old accepted axis. Enter the
+    // expanded owner only where a true positive multi-track contribution
+    // is known and the prior singleton-only owner explicitly refused it.
+    var active = false;
+    for (cells, items, children) |cell, item, child| {
+        const first = if (inline_axis) cell.column else cell.row;
+        const span = if (inline_axis) item.column_span else item.row_span;
+        if (span == 0 or first >= tracks.len or span > tracks.len - first) return error.UnsupportedGridScope;
+        if (span == 1 or !gridHasAutoMinimum(tracks[first..][0..span])) continue;
+        _ = gridAutoMinimumContribution(child, inline_axis, span) catch |err| switch (err) {
+            error.UnsupportedGridScope => scope: {
+                const outer = try ordinaryFlexibleGridMinimum(child, span, null, opt, inline_axis);
+                if (outer == 0) return error.UnsupportedGridScope;
+                active = true;
+                break :scope @as(u32, 0);
+            },
+            else => return err,
+        };
+    }
+    if (!active) return resolveGridAutoMinimum(tracks, cells, items, children, scratch, inline_axis);
+    var demands: [grid.max_items]flexible_grid_minimum.Contribution = undefined;
+    var count: usize = 0;
+    for (cells, items, children) |cell, item, child| {
+        const first = if (inline_axis) cell.column else cell.row;
+        const span = if (inline_axis) item.column_span else item.row_span;
+        if (!gridHasAutoMinimum(tracks[first..][0..span])) continue;
+        const width_64: ?u32 = if (inline_axis) null else gridAreaInlineWidth(inline_tracks, cell.column, item.column_span);
+        demands[count] = .{ .first = first, .span = span, .outer_64 = try ordinaryFlexibleGridMinimum(child, span, width_64, opt, inline_axis) };
+        count += 1;
+    }
+    try flexible_grid_minimum.resolve(tracks, demands[0..count], gap_64, scratch);
+    return scratch[0..tracks.len];
+}
+
+fn settlePassiveSpanningGridAxis(tracks: []grid.Track, available: ?u32, gap: u32, stretch: bool, cells: []const grid.Cell, items: []const grid.Item, children: []const Block, comptime inline_axis: bool) LayoutError!void {
+    if (tracks.len > grid.max_tracks or items.len > grid.max_items or children.len != items.len or cells.len != items.len)
+        return error.UnsupportedGridScope;
+    var typing: [grid.max_tracks]intrinsic_grid_tracks.Track = undefined;
+    for (tracks, typing[0..tracks.len]) |track, *out| out.* = switch (track) {
+        .fixed => |value| if (value == .px_64) .{ .fixed = value.px_64 } else return error.UnsupportedGridScope,
+        .auto => .auto,
+        .auto_above => |floor| .{ .auto_above = floor },
+        else => return error.UnsupportedGridScope,
+    };
+    var contributions: [grid.max_items]intrinsic_grid_tracks.Contribution = undefined;
+    var count: usize = 0;
+    for (cells, items, children) |cell, item, child| {
+        const first = if (inline_axis) cell.column else cell.row;
+        const span = if (inline_axis) item.column_span else item.row_span;
+        if (span == 0 or first >= tracks.len or span > tracks.len - first) return error.UnsupportedGridScope;
+        const intrinsic = for (typing[first .. first + span]) |kind| {
+            if (kind != .fixed) break true;
+        } else false;
+        if (!intrinsic) continue;
+        contributions[count] = .{ .first = first, .span = span, .outer_64 = try passiveSpanningGridOuter(child, inline_axis) };
+        count += 1;
+    }
+    var bases: [grid.max_tracks]u32 = undefined;
+    try intrinsic_grid_tracks.settlePassive(typing[0..tracks.len], contributions[0..count], .{
+        .gap_64 = gap,
+        .available_64 = available,
+        .stretch = stretch,
+    }, &bases);
+    for (tracks, bases[0..tracks.len]) |*track, size| track.* = .{ .fixed = .{ .px_64 = size } };
+}
+
+fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch: bool, cells: []const grid.Cell, items: []const grid.Item, children: []const Block, completed_inline: []const grid.Slice, opt: Options, passive_spans_allowed: bool, comptime inline_axis: bool) LayoutError!void {
     for (tracks) |track| if (track == .min_content) {
         if (inline_axis) return error.UnsupportedGridScope;
         return solveMeasuredMinContentRows(tracks, available, gap, stretch, cells, items, children, completed_inline, opt);
@@ -3890,6 +4053,16 @@ fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch:
         count += 1;
     };
     if (count == 0) return;
+    if (passive_spans_allowed) {
+        for (cells, items) |cell, item| {
+            const first = if (inline_axis) cell.column else cell.row;
+            const span = if (inline_axis) item.column_span else item.row_span;
+            if (span == 0 or first >= tracks.len or span > tracks.len - first) return error.UnsupportedGridScope;
+            if (span > 1) for (autos[first .. first + span]) |is_auto| {
+                if (is_auto) return settlePassiveSpanningGridAxis(tracks, available, gap, stretch, cells, items, children, inline_axis);
+            };
+        }
+    }
     for (tracks, autos[0..tracks.len]) |*track, auto| {
         if (auto) {
             const minimum = if (track.* == .auto_above) track.auto_above else 0;
@@ -4106,6 +4279,46 @@ fn settledPassiveTrackOverhang(source: ?GridOverhangSource, host_id: u32, templa
     return true;
 }
 
+fn hasContainedGridInkWithNeutralContributor(
+    host_id: u32,
+    template: GridTemplate,
+    model: BoxModel,
+    authored_columns: []const grid.Track,
+    placed: []const grid.Placed,
+    children: []const Block,
+    selected: []const grid.Item,
+    extent: grid.Extent,
+    allowed: bool,
+) LayoutError!bool {
+    const source = template.passive_root_intrinsic_span orelse return false;
+    if (!allowed or !flexible_grid_minimum.acceptsAxis(authored_columns) or
+        template.align_columns != .start or template.align_rows != .start or
+        template.justify_items_at_start or template.justify_items_at_center or template.align_items_at_center or
+        template.mode != .row_sparse or model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
+        model.inline_px64 != null or model.height_bounds.min != 0 or model.height_bounds.max != null or
+        children.len > grid.max_items or placed.len != children.len or selected.len != children.len)
+        return error.UnsupportedGridScope;
+    const host_height_64 = if (model.content_height) |h| h * subpixels_per_px else extent.height;
+    var cells: [grid.max_items]GridNoninkSpan.Cell = undefined;
+    for (children, selected, placed, cells[0..children.len]) |child, item, used, *out| {
+        if (child.text.len != 0 or child.font != null or child.content_width != null or child.content_height != null or
+            child.min_width != null or child.grid_inline_self != null or child.grid_block_self != null or
+            child.border_width != 0 or child.border_edges != null or child.owned_intrinsic_action)
+            return error.UnsupportedGridScope;
+        // A source-matched neutral item must still be the actual
+        // multi-column contributor touching an authored flexible minimum.
+        const neutral = child.transparent_grid_intrinsic_span_owner != null;
+        if (neutral) {
+            if (child.transparent_grid_intrinsic_span_owner != host_id or item.column_span < 2 or
+                (child.padding orelse Insets{}).horizontal() == 0 or
+                !gridHasAutoMinimum(authored_columns[used.cell.column..][0..item.column_span]))
+                return error.UnsupportedGridScope;
+        } else if (!std.meta.eql(child.padding orelse Insets{}, Insets{})) return error.UnsupportedGridScope;
+        out.* = .{ .id = child.id, .area = used.area, .transparent_spanning_contributor = neutral };
+    }
+    return GridNoninkSpan.isContained(source, host_id, model.exactWidth(), host_height_64, extent, cells[0..children.len]);
+}
+
 fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed, opt: Options, rule_stage: ?*GapRuleGeometry.Stage) LayoutError!PreparedGrid {
     var items: [max_blocks]grid.Item = undefined;
     for (children) |child| {
@@ -4158,10 +4371,12 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
             if (track != .flex) return error.UnsupportedGridScope;
         }
     }
-    try solveGridAutoTracks(col_tracks, width_64, col_gap, template.stretch_columns, cells, selected, children, &.{}, opt, true);
+    const passive_spans_allowed = !template.subgrid_columns and template.column_repeat == null and template.row_repeat == null and
+        leading.rows == 0 and leading.columns == 0 and !template.checked_dual_text_halves;
+    try solveGridAutoTracks(col_tracks, width_64, col_gap, template.stretch_columns, cells, selected, children, &.{}, opt, passive_spans_allowed, true);
     var computed_columns: [grid.max_tracks]grid.Track = undefined;
     var computed_rows: [grid.max_tracks]grid.Track = undefined;
-    const columns = try resolveGridAutoMinimum(col_tracks, cells, selected, children, &computed_columns, true);
+    const columns = try resolveDefiniteOrdinaryGridFlexMinimum(col_tracks, cells, selected, children, &computed_columns, passive_spans_allowed, col_gap, &.{}, opt, true);
     var column_geometry: [grid.max_tracks]grid.Slice = undefined;
     if (template.checked_dual_text_halves) {
         if (!template.pinned_equal_flex_rounding or template.column_repeat != null or
@@ -4204,8 +4419,8 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
         @memcpy(computed_rows[0..settled.len], settled.tracks[0..settled.len]);
         break :measured computed_rows[0..settled.len];
     } else ordinary: {
-        try solveGridAutoTracks(row_tracks, height_64, row_gap, template.stretch_rows, cells, selected, children, column_geometry[0..columns.len], opt, false);
-        break :ordinary try resolveGridAutoMinimum(row_tracks, cells, selected, children, &computed_rows, false);
+        try solveGridAutoTracks(row_tracks, height_64, row_gap, template.stretch_rows, cells, selected, children, column_geometry[0..columns.len], opt, passive_spans_allowed, false);
+        break :ordinary try resolveDefiniteOrdinaryGridFlexMinimum(row_tracks, cells, selected, children, &computed_rows, passive_spans_allowed and height_64 != null, row_gap, column_geometry[0..columns.len], opt, false);
     };
     const grid_options: grid.Options = .{
         .columns = columns_axis,
@@ -4220,6 +4435,7 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
         };
     };
     const host_height_64 = if (height_64) |h| h else extent.height;
+    const quiet_span = try hasContainedGridInkWithNeutralContributor(host_id, template, model, col_tracks, areas, children, selected, extent, passive_spans_allowed and rule_stage == null);
     const tracks_overhang = (extent.width > width_64 or extent.height > host_height_64) and
         settledPassiveTrackOverhang(template.passive_root_track_overhang, host_id, template, model, children, areas, selected, leading.rows, leading.columns);
     if (rule_stage) |stage| {
@@ -4273,7 +4489,7 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
         }
     }
     if (extent.height > max_document_height * subpixels_per_px) return error.UnsupportedGridScope;
-    if (!allow_overflow and !tracks_overhang and (extent.width > model.content_width * subpixels_per_px or
+    if (!allow_overflow and !tracks_overhang and !quiet_span and (extent.width > model.content_width * subpixels_per_px or
         extent.height > (model.content_height orelse max_document_height) * subpixels_per_px))
         return error.UnsupportedGridScope;
     for (areas, 0..) |slot, i| {
@@ -4295,7 +4511,8 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
                 pad.vertical() != 0 or border.vertical() != 0 or child.percent_padding.any())
                 return error.UnsupportedGridScope;
         }
-        for (areas[0..i]) |previous| {
+        for (areas[0..i], children[0..i]) |previous, earlier| {
+            if (quiet_span and (children[i].transparent_grid_intrinsic_span_owner != null or earlier.transparent_grid_intrinsic_span_owner != null)) continue;
             const other = previous.area;
             if (area.x < other.x + other.width and other.x < area.x + area.width and
                 area.y < other.y + other.height and other.y < area.y + area.height)
@@ -7606,6 +7823,34 @@ test "forced break markers split trusted normalized text but are never painted" 
     try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 27 * 64, .max_64 = 27 * 64 }, try intrinsicInlineSize(block));
 }
 
+test "ordinary flexible Grid spans measure outer edges separately from the item's automatic content minimum" {
+    const opt: Options = .{ .width = 430, .height = 160, .outer = 0, .padding = 0, .gap = 0 };
+    const source = [_]grid.Track{
+        .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale, .minimum_is_auto = true } },
+        .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale, .minimum_is_auto = true } },
+        .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale, .minimum_is_auto = true } },
+    };
+    const items = [_]grid.Item{ .{ .column_span = 2 }, .{} };
+    const cells = [_]grid.Cell{ .{ .row = 0, .column = 0 }, .{ .row = 1, .column = 0 } };
+    const font = fixtureProportionalFont();
+    var child = [_]Block{
+        .{ .id = 2, .text = "WWWWWWWWWWWW", .font = &font, .padding = Insets.uniform(2), .content_width = 32, .box_sizing = .border_box, .flex_item = true, .grid_item = items[0] },
+        .{ .id = 3, .text = "", .content_width = 20, .flex_item = true, .grid_item = items[1] },
+    };
+    var slots: [grid.max_tracks]grid.Track = undefined;
+    try std.testing.expectError(error.UnsupportedGridScope, resolveDefiniteOrdinaryGridFlexMinimum(&source, &cells, &items, &child, &slots, false, 0, &.{}, opt, true));
+    var solved = try resolveDefiniteOrdinaryGridFlexMinimum(&source, &cells, &items, &child, &slots, true, 0, &.{}, opt, true);
+    try std.testing.expectEqual(@as(u32, 20 * 64), solved[0].flex.minimum.px_64);
+    try std.testing.expectEqual(@as(u32, 16 * 64), solved[1].flex.minimum.px_64);
+    child[0].content_width = null;
+    try std.testing.expectEqual(@as(u32, 4 * 64), try ordinaryFlexibleGridMinimum(child[0], 2, null, opt, true));
+    solved = try resolveDefiniteOrdinaryGridFlexMinimum(&source, &cells, &items, &child, &slots, true, 10 * 64, &.{}, opt, true);
+    try std.testing.expectEqual(@as(u32, 20 * 64), solved[0].flex.minimum.px_64);
+    try std.testing.expectEqual(@as(u32, 0), solved[1].flex.minimum.px_64);
+    child[0].relative_width = 500_000;
+    try std.testing.expectError(error.UnsupportedGridScope, resolveDefiniteOrdinaryGridFlexMinimum(&source, &cells, &items, &child, &slots, true, 0, &.{}, opt, true));
+}
+
 test "Grid computes singleton fractional auto minima before sharing remaining space" {
     const columns = [_]grid.Track{
         .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale, .minimum_is_auto = true } },
@@ -9340,4 +9585,31 @@ test "visible root Grid track overflow keeps the host height and the normal item
     // A wider item is not made valid by the track-owned overflow fact.
     blocks[3].content_width = 91;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opts, &boxes, &.{}));
+}
+
+test "passive spanning children contribute real outer size to regular auto tracks" {
+    const px = subpixels_per_px;
+    const fixed = [_]grid.Track{ .{ .fixed = .{ .px_64 = 30 * px } }, .{ .fixed = .{ .px_64 = 30 * px } } };
+    const automatic = [_]grid.Track{ .auto, .auto };
+    const opts: Options = .{ .width = 140, .height = 100, .padding = 0, .outer = 0, .gap = 0, .margin_collapse = .{} };
+    var inputs = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 140, .content_height = 64, .grid_template = .{
+            .columns = &automatic,
+            .rows = &fixed,
+            .column_gap = 4,
+            .row_gap = 4,
+            .stretch_columns = false,
+        } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{ .column_start = 0, .row_start = 0, .column_span = 2 }, .content_width = 54, .content_height = 20, .padding = .{ .left = 3, .right = 3 }, .border_edges = .{ .left = 2, .right = 2 } },
+        .{ .id = 3, .text = "", .flex_item = true, .grid_item = .{ .column_start = 1, .row_start = 1 }, .content_width = 16, .content_height = 17 },
+    };
+    var boxes: [inputs.len]Box = undefined;
+    _ = try layout(&inputs, opts, &boxes, &.{});
+    try std.testing.expectEqual(Rect{ .x = 0, .y = 0, .width = 64, .height = 20 }, boxes[1].rect);
+    try std.testing.expectEqual(Rect{ .x = 48, .y = 34, .width = 16, .height = 17 }, boxes[2].rect);
+    const before = boxes;
+    inputs[1].relative_width = 45;
+    inputs[1].content_width = null;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&inputs, opts, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
 }

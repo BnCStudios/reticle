@@ -1,0 +1,106 @@
+{
+  "genuine_original_checks": {
+    "/css/css-gaps/grid/grid-gap-decorations-006.html": {
+      "both_pinned": true,
+      "same_stock_output": true,
+      "same_native_output": true,
+      "both_exact_native_vs_stock": true,
+      "both_old_native_accept": false
+    },
+    "/css/css-gaps/grid/grid-gap-decorations-009.html": {
+      "both_pinned": true,
+      "same_stock_output": true,
+      "same_native_output": false,
+      "both_exact_native_vs_stock": false,
+      "both_old_native_accept": false
+    },
+    "/css/css-gaps/grid/grid-gap-decorations-042.html": {
+      "both_pinned": true,
+      "same_stock_output": true,
+      "same_native_output": false,
+      "both_exact_native_vs_stock": false,
+      "both_old_native_accept": false
+    }
+  },
+  "exact_new_case_full_native_and_stock": {
+    "reference": "/css/css-gaps/grid/grid-gap-decorations-006-ref.html",
+    "sides": [
+      {
+        "git_blob": "4240949163753e05d19d2c64c2384d8fcb8f7b42",
+        "source_sha256": "224ade16dba6fdd9e78c9d8c072b9bb37b4cfd28cc6376a512a369d183251627",
+        "old": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stderr_sha": "fadef76be94323f4bdc746084b3c39fd18864e97ce06ae124cb03121d1409467",
+          "first_diagnostic": "CSS admission did not certify the frame: UnsupportedGridScope"
+        },
+        "new": {
+          "exit": 0,
+          "stdout_bytes": 5396,
+          "stdout_sha": "fbb7cd0d756efd7a10d017d29e72d12dcff2980caece0445c7f1bd42b75ac3c0",
+          "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "first_diagnostic": null,
+          "svg_sha256": "39e7079ff1c50eabc937ccf0fa9169ded15c270973e6a2a92b974eac1d779a95",
+          "certificate_scope": "static-css-admission-v1/standards-body/trusted-typography"
+        },
+        "stock_rgb_sha": "05211098cdfd198bc963b4c01854b8b8153ac70dc79177834d9162078cb98936",
+        "stock_capture_error": null,
+        "pristine_rgb_sha": null,
+        "candidate_rgb_sha": "05211098cdfd198bc963b4c01854b8b8153ac70dc79177834d9162078cb98936",
+        "candidate_rgb_cross_diff": 0
+      },
+      {
+        "git_blob": "f93e09f9aed34431a750de837d7a47010712fb2a",
+        "source_sha256": "4fb9fad7e962450a50ecc8d61df7277c5b4c43229ba1ed1f0e72d733fa1784f5",
+        "old": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stdout_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stderr_sha": "5cf12e7a6b56abdf0d766fcae31e7632e4b1cca3ce838a1eec31603072e97a43",
+          "first_diagnostic": "CSS admission did not certify the frame: UnsupportedPositionScope"
+        },
+        "new": {
+          "exit": 0,
+          "stdout_bytes": 5346,
+          "stdout_sha": "fa2ef5b4309ee09c3c53396c86a747d56fb98a0965e6ecb116e2384efae9d491",
+          "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "first_diagnostic": null,
+          "svg_sha256": "8380d88e89a9ff07cd11ae0f2b451ba6a891225ce95af28f662bd5349a40d383",
+          "certificate_scope": "static-css-admission-v1/standards-body/trusted-typography"
+        },
+        "stock_rgb_sha": "05211098cdfd198bc963b4c01854b8b8153ac70dc79177834d9162078cb98936",
+        "stock_capture_error": null,
+        "pristine_rgb_sha": null,
+        "candidate_rgb_sha": "05211098cdfd198bc963b4c01854b8b8153ac70dc79177834d9162078cb98936",
+        "candidate_rgb_cross_diff": 0
+      }
+    ],
+    "pristine_admitted": false,
+    "candidate_admitted": true,
+    "stock_test_ref_diff": 0,
+    "pristine_test_ref_diff": null,
+    "candidate_test_ref_diff": 0,
+    "documents_and_resources": [
+      [
+        "https://wpt.invalid/css/css-gaps/grid/grid-gap-decorations-006.html",
+        "pinned-4240949163753e05d19d2c64c2384d8fcb8f7b42"
+      ],
+      [
+        "https://wpt.invalid/css/css-gaps/grid/grid-gap-decorations-006-ref.html",
+        "pinned-f93e09f9aed34431a750de837d7a47010712fb2a"
+      ]
+    ],
+    "held_resource": false,
+    "stock_both_captures_available": true
+  },
+  "other_retained_full_matches": [
+    "css/css-gaps/grid/grid-gap-decorations-026.html",
+    "css/css-gaps/grid/grid-gap-decorations-029.html",
+    "css/css-gaps/grid/grid-gap-decorations-030.html",
+    "css/css-gaps/grid/grid-gap-decorations-031.html",
+    "css/css-gaps/grid/grid-gap-decorations-040.html",
+    "css/css-grid/grid-flexible-track-fractional-flex-factor.html",
+    "css/css-gaps/flex/flex-gap-decorations-024.html"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "base_commit": "d04f5fd0edea88024a3f3ccc1f039d215137c039",
+  "base_tree": "017ea38e535ae327b79bdb58b08e9120c3f20768",
+  "source_seal_sha256": "77f152c5c6d1093bfd6e7ba6a064133cc8b63f050872bb56773bcf3ca96ce6a5",
+  "installed_native_sha256": "e8a90d732d0063731bdc7bdaeddc716a0ff911466563af7ba0b90b91bf2583ea",
+  "pinned_chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "strict_stack_bytes": 8388608,
+  "original_css_verified": [
+    3055,
+    40514
+  ],
+  "html_tree_verified": [
+    1956,
+    1973
+  ],
+  "js_verified": [
+    12187,
+    53832
+  ],
+  "original_frames": [
+    2,
+    10
+  ],
+  "all_ten_canonical_decisions_unchanged": true,
+  "render_replays_byte_identical": 2067,
+  "native_original_pairs": 252,
+  "native_wpt_inputs": 491,
+  "stock_pairs": 51,
+  "prior_original_losses": [],
+  "other_guards": [
+    "exact Bootstrap and React at two widths",
+    "parser-live retained",
+    "installed navigation and HTML cases retained"
+  ],
+  "receipts_sha256": {
+    "browser_originals": "1b3c5e6939f9a2c67911fd35e48c8e391fd839badc6056b6bbbc5280cdf60121",
+    "runtime": "bb8f8243709d887bac8975a75092bc0f7c55b306491e25dbf31213711d975596",
+    "native_stock": "bb8a6c19e548b75cbbfae0196e2ca9c6ad013c6326add0b4d169fb8271101eb0",
+    "retained": "7e1b7d57e08426c21c84905a9522a9b8a849c23b750b5b039cf0971e2b4062f7",
+    "targeted": "3e4da8058473b6111802e3c56f5876ef71989bdd4bca8ce7a93f0c1b503e5f34",
+    "stack": "dd3ada5472837ce2b6da11ea5fd721b4c44c7f75775cf795924b3393d975af7d"
+  }
+}
