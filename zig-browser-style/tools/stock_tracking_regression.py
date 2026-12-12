@@ -24,7 +24,7 @@ TAGS = {"Inter": ("cv02", "cv03", "cv04", "cv11"), "DejaVu Sans Mono": ("ss02", 
 PROBE = """
 const std = @import("std");
 const stock = @import("src/stock_font_fallback.zig");
-const Case = struct { face: stock.Id, px: u16, spacing: f64, text: []const u8, features: []const [4]u8 };
+const Case = struct { none: bool, face: stock.Id, px: u16, spacing: f64, text: []const u8, features: []const [4]u8 };
 const cases = [_]Case{
 @CASES@
 };
@@ -36,8 +36,12 @@ test "stock tracking range probe" {
     for (cases, 0..) |item, index| {
         var slots: [stock.limit]stock.Slot = undefined;
         var substitutions: [stock.limit]u16 = undefined;
-        const found = face.positionWithTracking(item.face, item.px, item.text, item.features,
-            item.spacing, slots[0..item.text.len], substitutions[0..item.text.len]) catch |err| {
+        const attempt = if (item.none)
+            face.positionMonoWithoutLigatures(item.face, item.px, item.text, item.features, slots[0..item.text.len])
+        else
+            face.positionWithTracking(item.face, item.px, item.text, item.features,
+                item.spacing, slots[0..item.text.len], substitutions[0..item.text.len]);
+        const found = attempt catch |err| {
             std.debug.print("hold {d} {s}\\n", .{ index, @errorName(err) });
             continue;
         };
@@ -48,7 +52,7 @@ test "stock tracking range probe" {
     }
 }
 """
-RANGES = """cases => cases.map(([family, weight, , , px, spacing, text, features]) => {
+RANGES = """cases => cases.map(([family, weight, , , px, spacing, text, features, none]) => {
     const span = document.createElement('span');
     span.style.cssText = 'position:absolute;left:0;top:0;width:max-content;white-space:nowrap';
     span.style.fontFamily = '"' + family + '"';
@@ -56,6 +60,7 @@ RANGES = """cases => cases.map(([family, weight, , , px, spacing, text, features
     span.style.fontSize = px + 'px';
     span.style.letterSpacing = spacing + 'px';
     span.style.fontFeatureSettings = features.map(tag => '"' + tag + '"').join(', ');
+    if (none) span.style.fontVariantLigatures = 'none';
     span.textContent = text;
     document.body.append(span);
     const widths = [], range = document.createRange();
@@ -90,9 +95,9 @@ def chrome_widths(binary, cases):
 
 def native_widths(zig, fonts, cases, work):
     records = []
-    for _, _, _, face, px, spacing, word, features in cases:
+    for _, _, _, face, px, spacing, word, features, none in cases:
         tags = ",".join(json.dumps(tag) + ".*" for tag in features)
-        records.append(f".{{.face=.{face},.px={px},.spacing={spacing},"
+        records.append(f".{{.none={str(none).lower()},.face=.{face},.px={px},.spacing={spacing},"
                        f".text={json.dumps(word)},.features=&.{{{tags}}}}},")
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         out = Path(tmp)
@@ -119,10 +124,21 @@ def main():
     a = p.parse_args()
     a.work.mkdir(parents=True, exist_ok=True)
     same_fonts(a.fonts)
-    cases = [(*face, px, spacing, word, TAGS[face[0]]) for face, px, spacing, word in
+    cases = [(*face, px, spacing, word, TAGS[face[0]], False) for face, px, spacing, word in
              itertools.product(FACES, (12, 14, 18, 30), (-.75, -.45, 0, .25, 1.2), WORDS)]
-    expected = {i for i, (_, _, _, _, _, spacing, word, _) in enumerate(cases)
+    expected = {i for i, (_, _, _, _, _, spacing, word, _, _) in enumerate(cases)
                 if spacing == 0 or (word.isascii() and word.isalpha())}
+    # Each pseudo and authored run has its own rounding boundary. Cover
+    # printable neutral fragments, mixed punctuation and real code text.
+    code = ("tailwindcss", "@tailwindcss/vite", "@import", "npm run dev", "package.json",
+            "<head>", "ffi", "a0a", "a==>b", "0/0", *map(chr, range(33, 127)))
+    mono = FACES[2]
+    for px, text in itertools.product((8, 12, 14, 18, 30, 96), code):
+        expected.add(len(cases))
+        cases.append((*mono, px, 0, text, TAGS[mono[0]], True))
+    for face, enabled in ((FACES[0], TAGS[mono[0]]), (FACES[3], TAGS[mono[0]]),
+                          (mono, ("ss02",)), (mono, ("zero",)), (mono, ("ss02", "zero", "cv02"))):
+        cases.append((*face, 14, 0, "ffi0", enabled, True))
     reference = chrome_widths(a.chromium.resolve(), cases)
     runs, held = native_widths(a.zig.resolve(), a.fonts, cases, a.work)
     if set(runs) != expected or set(held) != set(range(len(cases))) - expected:

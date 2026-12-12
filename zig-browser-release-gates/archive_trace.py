@@ -16,6 +16,9 @@ import sys
 OID = re.compile(r"[0-9a-f]{40}")
 SHA = re.compile(r"[0-9a-f]{64}")
 NATIVE_ERROR = re.compile(r"^zig-styled-browser: ([A-Za-z][A-Za-z0-9_]{0,79})$", re.M)
+CSS_STAGE = re.compile(
+    r"^CSS admission (?:did not certify the frame: |refused: (?:normalized rule ([0-9]{1,10}), byte ([0-9]{1,10}): )?)"
+    r"([A-Za-z][A-Za-z0-9_]{0,79})$", re.M)
 MAX_RECEIPT_BYTES = 4 * 1024 * 1024
 
 
@@ -52,7 +55,44 @@ def by_url(rows):
     return mapped
 
 
-def profile_pair(link, chrome_hash):
+def submission_error(native):
+    log = native.get("stderr") or ""
+    require(isinstance(log, str), "invalid native stderr")
+    final = NATIVE_ERROR.findall(log)
+    require(len(final) <= 1, "ambiguous native error")
+    # The top-level CLI error may wrap the stylesheet parser/admission reason.
+    styles = CSS_STAGE.findall(log)
+    require(len(styles) <= 1, "ambiguous CSS admission error")
+    diagnostic = None
+    if styles:
+        ordinal, offset, reason = styles[0]
+        diagnostic = {"stage": "css_admission", "reason": reason}
+        if ordinal:
+            diagnostic.update(normalized_rule=int(ordinal), byte_offset=int(offset))
+    return final[0] if final else None, diagnostic
+
+
+def checked_snapshot(native):
+    require(all(isinstance(native.get(k), str) and SHA.fullmatch(native[k])
+                for k in ("png_sha256", "rgb_sha256")), "unsealed native snapshot")
+    integer(native, "actions")
+
+
+def first_request_delta(native, reference):
+    left, right = native.get("requests"), reference.get("requests")
+    for routes in (left, right):
+        require(isinstance(routes, list) and routes and len(routes) <= 4096
+                and all(isinstance(r, str) and r.startswith("/") for r in routes),
+                "invalid linked request trace")
+    for n in range(max(len(left), len(right))):
+        a = left[n] if n < len(left) else None
+        b = right[n] if n < len(right) else None
+        if a != b:
+            return {"index": n, "native": a, "chromium": b}
+    return None
+
+
+def profile_pair(link, chrome_hash, occurrence_count):
     ref = link.get("chromium")
     # An unavailable or differently configured reference can't be a parity result.
     require(isinstance(ref, dict) and ref.get("executable_sha256") == chrome_hash
@@ -60,7 +100,10 @@ def profile_pair(link, chrome_hash):
             and isinstance(ref.get("png_sha256"), str) and SHA.fullmatch(ref["png_sha256"]),
             "missing or wrong Chromium reference")
     responses = link.get("css_response_sha256")
-    require(isinstance(responses, dict) and all(isinstance(x, str) and SHA.fullmatch(x) for x in responses.values()),
+    require(isinstance(responses, dict)
+            and (0 < len(responses) <= occurrence_count if occurrence_count else not responses)
+            and all(isinstance(url, str) and url.startswith("https://")
+                    and isinstance(x, str) and SHA.fullmatch(x) for url, x in responses.items()),
             "missing CSS byte provenance")
 
 
@@ -150,31 +193,44 @@ def compile_trace(revision, release_raw, replay_raw, visual_raw, font_supplement
             result.update(first_evidenced_blocker="missing_stylesheet_pins", next_stage="recover_exact_css", compared_pixels=False)
         else:
             seen_complete += 1
-            profile_pair(link, reference)
+            profile_pair(link, reference, pinned)
             native = link["native"]
+            delta = first_request_delta(native, link["chromium"])
+            result["same_linked_requests"] = delta is None
+            if delta:
+                result["first_linked_request_delta"] = delta
             state = native["status"]
             require(value.get("native") == state, "visual native status differs from linked replay")
             size = integer(native, "stdout_bytes")
             code = integer(native, "exit")
             if state == "rejected":
                 require(code != 0 and size == 0, "rejected output was published or process succeeded")
-                reason = NATIVE_ERROR.search(native.get("stderr") or "")
+                reason, diagnostic = submission_error(native)
                 result.update(first_evidenced_blocker="native_refusal", next_stage="investigate_native_refusal",
-                              engine_error=reason.group(1) if reason else None, compared_pixels=False)
+                              engine_error=reason, compared_pixels=False)
+                if diagnostic:
+                    result["native_diagnostic"] = diagnostic
             elif state == "flat_no_content":
                 require(code == 0 and size > 0, "flat render did not produce a snapshot")
+                checked_snapshot(native)
                 result.update(first_evidenced_blocker="flat_snapshot", next_stage="verify_required_content", compared_pixels=False)
             elif state == "rendered_nonblank":
                 require(code == 0 and size > 0, "nonblank render did not produce a snapshot")
+                checked_snapshot(native)
                 seen_nonblank += 1
                 comp = value.get("comparison") or {}
                 diff = integer(comp, "difference_pixels")
+                require(diff == integer(link, "rgb_difference_pixels"), "pixel difference disagrees across receipts")
                 pixels = integer(comp, "pixel_count", 1)
                 require(diff <= pixels == viewport[0] * viewport[1] and comp.get("nonflat_native") is True,
                         "invalid authored pixel comparison")
-                result.update(first_evidenced_blocker="first_frame_pixel_delta" if diff else None,
-                              next_stage="investigate_pixel_delta" if diff else "scripted_journey_not_tested",
-                              compared_pixels=True, different_pixels=diff, total_pixels=pixels)
+                result.update(compared_pixels=True, different_pixels=diff, total_pixels=pixels)
+                if delta:
+                    result.update(first_evidenced_blocker="linked_request_delta",
+                                  next_stage="investigate_linked_request_delta")
+                else:
+                    result.update(first_evidenced_blocker="first_frame_pixel_delta" if diff else None,
+                                  next_stage="investigate_pixel_delta" if diff else "scripted_journey_not_tested")
             else:
                 raise ValueError(f"unsupported linked native state: {state}")
         if value.get("font_enriched") is True:  # Do not silently replace the primary profile.

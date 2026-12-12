@@ -3671,6 +3671,7 @@ fn certifiedStockChromiumDeclarationSupport(raw: []const u8) viewport_media.Feat
     if (std.mem.indexOfScalar(u8, raw, ':')) |colon| {
         const property = std.mem.trim(u8, raw[0..colon], css_spaces);
         if (isAny(property, &.{ "-moz-tab-size", "-o-tab-size", "-moz-column-gap", "-ms-user-select" })) return .rejected;
+        if (@import("stock_font_support.zig").rejects(property, raw[colon + 1 ..])) return .rejected;
     }
     if (cascade.deferredComparisonQuery(raw)) return .supported;
     return certifiedDeclarationSupport(raw);

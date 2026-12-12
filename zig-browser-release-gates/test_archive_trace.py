@@ -22,8 +22,8 @@ def hashed(x):
 def sample(state="rendered_nonblank", diff=1):
     renderer = {"renderer_sha256": H}
     linked = {"chromium": {"executable_sha256": R, "scripts_enabled": False,
-                           "network_mode": "offline", "png_sha256": H},
-              "native": {"status": state, "exit": 0, "stdout_bytes": 64},
+                           "network_mode": "offline", "png_sha256": H, "requests": ["/", "/style.css"]},
+              "native": {"status": state, "exit": 0, "stdout_bytes": 64, "requests": ["/", "/style.css"]},
               "css_response_sha256": {LINK + "style.css": H}}
     replay = {**renderer, "schema": 1, "chromium_sha256": R,
               "original_document_manifest_sha256": H, "reference_viewport": [2, 3],
@@ -31,10 +31,13 @@ def sample(state="rendered_nonblank", diff=1):
               "results": [{"url": LINK, "main_html_sha256": H, "stylesheet_occurrences": 1,
                            "exact_occurrences": 1, "linked_replay": linked}]}
     row = {"url": LINK, "exact_linked_replay": True, "native": state}
+    if state != "rejected":
+        linked["native"].update(png_sha256=H, rgb_sha256=R, actions=1)
     if state == "rejected":
         linked["native"].update(exit=1, stdout_bytes=0,
                                 stderr="CSS admission refused: UnsupportedProperty\nzig-styled-browser: UncertifiedStylesheet\n")
     if state == "rendered_nonblank":
+        linked["rgb_difference_pixels"] = diff
         row["comparison"] = {"difference_pixels": diff, "pixel_count": 6, "nonflat_native": True}
     visual = {**renderer, "viewport": [2, 3], "native_nonblank_count": replay["nonblank_linked_frames"],
               "pinned_total": 1, "results": [row]}
@@ -164,6 +167,52 @@ class ArchiveTraceTests(unittest.TestCase):
         r, v = sample("rejected")
         r["results"][0]["linked_replay"]["native"]["stdout_bytes"] = 3
         self.rejection(r, v, "published")
+
+    def test_same_pixels_cannot_hide_missing_linked_request(self):
+        r, v = sample(diff=0)
+        r["results"][0]["linked_replay"]["native"]["requests"] = ["/"]
+        trace = compile_trace(G, *pack(r, v))
+        self.assertEqual(trace["blockers"], {"linked_request_delta": 1})
+        row = trace["frontiers"][0]
+        self.assertEqual(row["first_linked_request_delta"], {"index": 1, "native": None, "chromium": "/style.css"})
+        self.assertTrue(row["compared_pixels"])
+        self.assertEqual(trace["native_nonblank"], 1)
+
+    def test_malformed_linked_request_trace_refused(self):
+        r, v = sample()
+        r["results"][0]["linked_replay"]["native"]["requests"] = ["https://example.invalid/"]
+        self.rejection(r, v, "invalid linked request trace")
+
+    def test_comparison_must_match_linked_replay(self):
+        r, v = sample()
+        v["results"][0]["comparison"]["difference_pixels"] = 0
+        self.rejection(r, v, "pixel difference disagrees")
+
+    def test_rendered_and_flat_snapshots_require_hashes(self):
+        for state in ("rendered_nonblank", "flat_no_content"):
+            r, v = sample(state)
+            del r["results"][0]["linked_replay"]["native"]["rgb_sha256"]
+            self.rejection(r, v, "unsealed native snapshot")
+
+    def test_required_css_provenance_cannot_be_empty(self):
+        r, v = sample()
+        r["results"][0]["linked_replay"]["css_response_sha256"] = {}
+        self.rejection(r, v, "missing CSS byte provenance")
+
+    def test_normalized_admission_error_stays_separate_from_cli_error(self):
+        r, v = sample("rejected")
+        r["results"][0]["linked_replay"]["native"]["stderr"] = (
+            "CSS admission refused: normalized rule 4, byte 328: UnsupportedProperty\n"
+            "zig-styled-browser: UncertifiedStylesheet\n")
+        row = compile_trace(G, *pack(r, v))["frontiers"][0]
+        self.assertEqual(row["engine_error"], "UncertifiedStylesheet")
+        self.assertEqual(row["native_diagnostic"], {"stage": "css_admission", "reason": "UnsupportedProperty",
+                                                    "normalized_rule": 4, "byte_offset": 328})
+
+    def test_ambiguous_native_diagnostic_refused(self):
+        r, v = sample("rejected")
+        r["results"][0]["linked_replay"]["native"]["stderr"] += "zig-styled-browser: OtherError\n"
+        self.rejection(r, v, "ambiguous native error")
 
     def test_hash_binding_and_commit_format(self):
         r, t, v = pack(*sample())

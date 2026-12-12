@@ -59,7 +59,12 @@ snapshots, and paired first-frame pixel differences. It verifies the input
 receipts against the already published release receipt. It is a reporting
 step, not a browser run, and a zero exit code means the evidence was
 consistent, **not** that the browser passed. All of these cases leave the
-interactive journey untested. Do not incorporate a secondary font profile
+interactive journey untested. A successful or flat snapshot must name its PNG
+and decoded RGB digests. The same pixel delta must appear in both the archive
+execution and visual receipts. If request traces differ, pixel equality alone
+is not static-frame equivalence. A named CSS admission reason (and its rule/byte
+location, if present) is reported separately from the CLI wrapper error; a
+stale release receipt cannot bind a newer replay. Do not incorporate a secondary font profile
 into the primary comparison as if it ran with the same inputs.
 
 From the repository root, regenerate the wave 359 baseline classification:

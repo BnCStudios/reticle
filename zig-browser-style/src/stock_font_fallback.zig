@@ -191,6 +191,33 @@ pub const StockFaces = struct {
         return self.positionMapped(id, px, glyphs[0..text.len], enabled, spacing, output, replacement);
     }
 
+    /// A complete, independently shaped code fragment, including generated
+    /// ASCII punctuation. No mixed fonts, tracking, synthetic glyphs, or
+    /// implicit feature toggles. Resolve both script candidates before
+    /// admitting any metrics, and require no active kern lookups in either.
+    pub fn positionMonoWithoutLigatures(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot) !u32 {
+        if (self.profile != .tailwind or id != .mono_regular or px < 8 or px > 96 or
+            text.len == 0 or text.len > limit or text.len != output.len or
+            !std.mem.eql([4]u8, enabled, &.{ "ss02".*, "zero".* })) return error.UnsupportedStockFontRun;
+        const font = self.face(id);
+        var glyphs: [limit]u16 = undefined;
+        var steps: [limit]advance.Step = undefined;
+        for (text, 0..) |byte, i| {
+            if (byte < ' ' or byte > '~') return error.UnsupportedStockFontRun;
+            const glyph = font.view.metrics.glyphForCodepoint(byte) orelse return error.UnsupportedStockFontRun;
+            glyphs[i] = glyph;
+            steps[i] = .{
+                .hmtx_advance = font.view.metrics.advanceForGlyph(glyph) orelse return error.UnsupportedStockFontRun,
+                .gpos_delta = 0,
+            };
+        }
+        const run = glyphs[0..text.len];
+        try identity.verifyPinnedStockNoLigatureIdentity(font.sfnt, run, enabled);
+        if ((try pair.PairTable.fromPinnedStockMarkFree(font.sfnt, run)).len != 0 or
+            (try pair.PairTable.fromDefaultScriptForRun(font.sfnt, run)).len != 0) return error.UnsupportedStockFontRun;
+        return advance.positionLocalTracked(steps[0..text.len], font.view.metrics.units_per_em, px, 0, output);
+    }
+
     /// Exact single command key token on the separately pinned DejaVu
     /// Sans Mono face in the authenticated React stock fallback lane.
     /// Caller still owns the native key's CSS, Unicode publication and clip.

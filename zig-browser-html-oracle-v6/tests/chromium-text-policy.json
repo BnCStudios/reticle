@@ -1,0 +1,18 @@
+{
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "chrome_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "b2627056da19e995da85b82fa469c02edbd51330c81ad0e1acc4f466f7f42f90",
+  "reference_splits": {
+    "cases": 17,
+    "compatible": 17,
+    "default_matches_chrome": 9,
+    "receipt_sha256": "2f9d7d5be5d73a8375b4a553dffccdb2567dbb75243e089fc593e02651385473"
+  },
+  "authored": {
+    "cases": 527,
+    "compatible": 527,
+    "default_matches_chrome": 393,
+    "receipt_sha256": "14d465bc0cd8824d2fe1744e99cc252f421f31626b897b6f846095169e605c1e"
+  },
+  "new_credits": 0
+}

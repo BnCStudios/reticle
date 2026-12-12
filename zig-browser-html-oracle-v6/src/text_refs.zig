@@ -28,17 +28,36 @@ pub fn consumeReference(input: []const u8, mode: Mode, scratch: *[8]u8) ?Referen
 /// Owns the returned bytes. Applies HTML newline normalization. Character
 /// references are interpreted in data, RCDATA, and attribute text, never raw text.
 pub fn decode(allocator: std.mem.Allocator, input: []const u8, mode: Mode) std.mem.Allocator.Error![]u8 {
-    return decodeImpl(allocator, input, mode, false);
+    return decodeImpl(allocator, input, mode, .replace);
 }
 
 /// Tree construction may ignore literal NUL character tokens in data.
 /// Do not remove bytes before scanning: that could join a split character
 /// reference and change its interpretation (e.g. &am<NUL>p;).
 pub fn decodeDataIgnoringNulls(allocator: std.mem.Allocator, input: []const u8) std.mem.Allocator.Error![]u8 {
-    return decodeImpl(allocator, input, .data, true);
+    return decodeImpl(allocator, input, .data, .ignore);
 }
 
-fn decodeImpl(allocator: std.mem.Allocator, input: []const u8, mode: Mode, ignore_null: bool) std.mem.Allocator.Error![]u8 {
+const NullPolicy = enum { replace, ignore, chromium_text };
+
+/// Caller has selected HTML data or the initial RCDATA fragment state.
+/// Inspect original bytes, never reference-expanded output. Each backwards
+/// walk examines only the immediately preceding ASCII letters, so disjoint
+/// NULs have disjoint letter runs and total scanning is linear.
+pub fn decodeChromiumText(allocator: std.mem.Allocator, input: []const u8, mode: Mode) std.mem.Allocator.Error![]u8 {
+    std.debug.assert(mode == .data or mode == .rcdata);
+    return decodeImpl(allocator, input, mode, .chromium_text);
+}
+
+fn tagOpenReconsume(before: []const u8, mode: Mode) bool {
+    if (std.mem.endsWith(u8, before, "<")) return true;
+    if (mode != .rcdata) return false;
+    var end = before.len;
+    while (end != 0 and std.ascii.isAlphabetic(before[end - 1])) end -= 1;
+    return std.mem.endsWith(u8, before[0..end], "</");
+}
+
+fn decodeImpl(allocator: std.mem.Allocator, input: []const u8, mode: Mode, null_policy: NullPolicy) std.mem.Allocator.Error![]u8 {
     var output: std.ArrayList(u8) = .empty;
     errdefer output.deinit(allocator);
     var i: usize = 0;
@@ -50,7 +69,8 @@ fn decodeImpl(allocator: std.mem.Allocator, input: []const u8, mode: Mode, ignor
                 if (i < input.len and input[i] == '\n') i += 1;
             },
             0 => {
-                if (!ignore_null) try output.appendSlice(allocator, replacement);
+                if (null_policy == .replace or (null_policy == .chromium_text and tagOpenReconsume(input[0..i], mode)))
+                    try output.appendSlice(allocator, replacement);
                 i += 1;
             },
             '&' => {

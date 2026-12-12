@@ -341,6 +341,22 @@ fn verifyBound(font: []const u8, run: []const u16, local_noto: bool, disable_opt
     try verifyLayout(try table(font, "GPOS"), run, true, local_noto, false, stock, "latn");
 }
 
+/// Optional ligatures are disabled. Prove every explicit feature absent
+/// in the *entire* immutable face, not merely inactive for Latin: a
+/// generated punctuation fragment may resolve to the default script.
+pub fn verifyPinnedStockNoLigatureIdentity(font: []const u8, run: []const u16, enabled: []const [4]u8) Error!void {
+    try verifyBound(font, run, true, true, true);
+    for ([_][]const u8{ "GSUB", "GPOS" }, 0..) |name, i| {
+        const layout = try table(font, name);
+        try verifyLayout(layout, run, i == 1, true, i == 0, true, "DFLT");
+        const features = try off(layout, 6);
+        for (0..try len(features, 0, 6)) |index| {
+            const key = try tag(features, 2 + index * 6);
+            for (enabled) |feature| if (eq(key, &feature)) return error.UnsupportedIdentityTable;
+        }
+    }
+}
+
 /// Complete common-script ASCII run with both permitted script resolutions.
 pub fn verifyPinnedLocalNotoNeutral(font: []const u8, run: []const u16) Error!void {
     try verifyBound(font, run, true, false, false);

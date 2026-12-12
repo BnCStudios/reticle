@@ -28,14 +28,16 @@ fn run(init: std.process.Init) !void {
     const serialize_command: ?SerializeCommand = std.meta.stringToEnum(SerializeCommand, args[1]);
     if (serialize_command) |command| return serializeCli(init, args, command);
     const include_template_contents = std.mem.eql(u8, args[1], "snapshot-fragment-template-contents");
-    const fragment = include_template_contents or std.mem.eql(u8, args[1], "snapshot-fragment");
+    const chrome_fragment = std.mem.eql(u8, args[1], "snapshot-chromium-fragment");
+    const fragment = chrome_fragment or include_template_contents or std.mem.eql(u8, args[1], "snapshot-fragment");
     if (args.len != @as(usize, if (fragment) 4 else 2)) return error.ExpectedSnapshot;
     const context: ?browser.FragmentContext = if (fragment) .{
         .namespace = std.meta.stringToEnum(browser.Namespace, args[2]) orelse return error.InvalidFragmentContext,
         .local_name = args[3],
     } else null;
     const strict = std.mem.eql(u8, args[1], "snapshot-strict");
-    const detailed = fragment or std.mem.eql(u8, args[1], "snapshot-dom");
+    const chrome_document = std.mem.eql(u8, args[1], "snapshot-chromium-dom");
+    const detailed = chrome_document or fragment or std.mem.eql(u8, args[1], "snapshot-dom");
     const scripting_enabled = std.mem.eql(u8, args[1], "snapshot-parse-scripting-enabled");
     const execute_writes = std.mem.eql(u8, args[1], "snapshot-parser-writes");
     const execute_dom = std.mem.eql(u8, args[1], "snapshot-parser-dom");
@@ -69,10 +71,14 @@ fn run(init: std.process.Init) !void {
     }
     if (detailed) {
         const nodes = (if (context) |ctx|
-            if (include_template_contents)
+            if (chrome_fragment)
+                browser.fragmentProjectionWithPolicy(allocator, bytes, limits, ctx, false, .chromium)
+            else if (include_template_contents)
                 browser.parseFragmentDomIncludingTemplateContents(allocator, bytes, limits, ctx)
             else
                 browser.parseFragmentDom(allocator, bytes, limits, ctx)
+        else if (chrome_document)
+            browser.parseChromiumDom(allocator, bytes, limits)
         else
             browser.parseDom(allocator, bytes, limits)) catch |err| {
             if (err == error.OutOfMemory) return err;

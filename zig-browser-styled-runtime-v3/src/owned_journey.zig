@@ -21,6 +21,18 @@ pub const Routes = struct {
     entries: [3]Entry = undefined,
     count: usize = 0,
     parent: ?ParentEdge = null,
+    classic: ?inline_doc.Classic = null,
+
+    pub fn classicScript(self: *Routes, fields: []const []const u8) !void {
+        if (self.classic != null or fields.len != 3) return error.InvalidOwnedScriptRoute;
+        const pin: inline_doc.Classic = .{
+            .path = fields[0],
+            .digest = try parseDigest(fields[1]),
+            .size = std.fmt.parseInt(usize, fields[2], 10) catch return error.InvalidOwnedScriptRoute,
+        };
+        try pin.validate();
+        self.classic = pin;
+    }
 
     pub fn parentEdge(self: *Routes, fields: []const []const u8) !void {
         if (self.parent != null) return error.InvalidOwnedParentEdge;
@@ -50,12 +62,23 @@ pub const Routes = struct {
         }
         for (self.entries[0..self.count]) |entry| {
             if (self.lookup(entry.css) != null) return error.InvalidOwnedJourneyRoster;
+            if (self.classic) |pin| {
+                if (equal(entry.document, pin.path) or equal(entry.css, pin.path)) return error.InvalidOwnedScriptRoute;
+            }
         }
     }
 
     fn lookup(self: Routes, path: []const u8) ?Entry {
         for (self.entries[0..self.count]) |entry| if (equal(entry.document, path)) return entry;
         return null;
+    }
+};
+
+const ScriptLoader = struct {
+    io: std.Io,
+    fn load(ctx: *anyopaque, port: u16, path: []const u8, storage: []u8) ![]const u8 {
+        const self: *ScriptLoader = @ptrCast(@alignCast(ctx));
+        return transport.fetchOwnedClassicAt(self.io, port, path, storage);
     }
 };
 
@@ -121,7 +144,15 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
 
     if (entry.inline_script) {
         const value = try a.create(Owner);
-        const page = inline_doc.Document.create(a, .{ .port = port, .path = path, .document = entry.document_sha, .stylesheet_path = entry.css, .stylesheet = entry.css_sha }, .{ .port = port, .path = path, .document = response.body, .stylesheet_path = entry.css, .stylesheet = css }) catch |err| {
+        var loader = ScriptLoader{ .io = io };
+        const page = inline_doc.Document.create(a, .{
+            .port = port,
+            .path = path,
+            .document = entry.document_sha,
+            .stylesheet_path = entry.css,
+            .stylesheet = entry.css_sha,
+            .external = if (routes.classic) |pin| .{ .pin = pin, .ctx = &loader, .load = ScriptLoader.load } else null,
+        }, .{ .port = port, .path = path, .document = response.body, .stylesheet_path = entry.css, .stylesheet = css }) catch |err| {
             a.destroy(value);
             return err;
         };

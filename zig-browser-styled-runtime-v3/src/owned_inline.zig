@@ -1,4 +1,4 @@
-//! Single-script, explicitly owned local navigation document. No I/O.
+//! Single-script, explicitly owned local navigation document.
 //! The trusted caller supplies separate pins and fetched response bodies
 //! after authenticating loopback transport, MIME, response and byte limits.
 const std = @import("std");
@@ -10,12 +10,32 @@ const max_nodes = 128;
 const max_document = 1024 * 1024;
 const Digest = [32]u8;
 
+/// The owner installs one exact script resource for the authenticated
+/// initial document only. A script tag is never itself authority to load.
+pub const Classic = struct {
+    path: []const u8,
+    digest: Digest,
+    size: usize,
+
+    pub fn validate(self: Classic) !void {
+        _ = try journey.Path.absolute(self.path);
+        if (self.size == 0 or self.size > vm.max_source or self.path[self.path.len - 1] == '/' or
+            std.mem.startsWith(u8, self.path, "/.captured-foreign-css/"))
+            return error.InvalidOwnedScriptRoute;
+    }
+};
+pub const Resource = struct {
+    pin: Classic,
+    ctx: *anyopaque,
+    load: *const fn (*anyopaque, u16, []const u8, []u8) anyerror![]const u8,
+};
 pub const Authority = struct {
     port: u16,
     path: []const u8,
     document: Digest,
     stylesheet_path: []const u8,
     stylesheet: Digest,
+    external: ?Resource = null,
 };
 pub const Responses = struct {
     port: u16,
@@ -59,7 +79,7 @@ pub const Document = struct {
     ready: bool = false,
 
     /// Complete admission precedes all script effects. No stylesheet or
-    /// document redirects; the sole script inherits the pinned document.
+    /// document redirects. External code needs an independent resource pin.
     pub fn create(a: Allocator, pins: Authority, response: Responses) !*Document {
         if (pins.port == 0 or pins.port != response.port or
             !equal(pins.path, response.path) or !equal(pins.stylesheet_path, response.stylesheet_path) or
@@ -78,7 +98,8 @@ pub const Document = struct {
         if (parsed.mode != .standards) return error.InlineMarkup;
         const rows = parsed.rows;
         var leaf: ?Leaf = null;
-        var script: ?[]const u8 = null;
+        const Script = union(enum) { text: []const u8, external: Resource };
+        var script: ?Script = null;
         var stylesheet: ?[]const u8 = null;
         for (rows, 0..) |row, i| {
             if (row.kind == .text) {
@@ -109,18 +130,50 @@ pub const Document = struct {
                 const text = try leafText(rows, i);
                 leaf = .{ .anchor = @intCast(i), .id = id, .href = try vm.String.init(href), .text = try vm.String.init(text) };
             } else if (is(row, "script")) {
-                if (!is(parent, "body") or row.attributes.len != 0 or leaf == null or stylesheet == null) return error.InlineMarkup;
+                if (!is(parent, "body") or leaf == null or stylesheet == null) return error.InlineMarkup;
+                if (pins.external) |resource| {
+                    try resource.pin.validate();
+                    const raw = attr(row, "src") orelse return error.InlineMarkup;
+                    const route = try path.resolve(raw);
+                    if (!equal(route.slice(), resource.pin.path) or equal(resource.pin.path, pins.path) or equal(resource.pin.path, pins.stylesheet_path))
+                        return error.InvalidOwnedScriptRoute;
+                    // Require the literal attribute spelling in this profile.
+                    // A normalized DOM alone cannot prove no duplicates,
+                    // character references, extra flags or script body.
+                    const span = row.start_tag.?;
+                    const prefix = "<script src=\"";
+                    const tag = source[span.start..span.end];
+                    if (row.attributes.len != 1 or tag.len != prefix.len + raw.len + 2 or
+                        !std.mem.startsWith(u8, tag, prefix) or !equal(tag[prefix.len..][0..raw.len], raw) or
+                        !std.mem.endsWith(u8, tag, "\">") or !std.mem.startsWith(u8, source[span.end..], "</script>"))
+                        return error.InlineMarkup;
+                    script = .{ .external = resource };
+                    continue;
+                }
+                if (row.attributes.len != 0) return error.InlineMarkup;
                 const text = try leafText(rows, i);
                 const after = row.start_tag.?.end;
                 if (text.len == 0 or text.len > vm.max_source or !std.mem.startsWith(u8, source[after..], text) or
                     !std.ascii.startsWithIgnoreCase(source[after + text.len ..], "</script>")) return error.InlineMarkup;
-                script = text;
+                script = .{ .text = text };
             } else return error.InlineMarkup;
         }
-        const code = script orelse return error.InlineMarkup;
+        // No script request until all markup and route checks succeeded.
+        const admitted = script orelse return error.InlineMarkup;
+        const code = switch (admitted) {
+            .text => |text| text,
+            .external => |resource| bytes: {
+                const storage = try aa.alloc(u8, resource.pin.size);
+                const loaded = try resource.load(resource.ctx, pins.port, resource.pin.path, storage);
+                if (loaded.len != storage.len or loaded.ptr != storage.ptr or !std.unicode.utf8ValidateSlice(loaded) or
+                    std.mem.startsWith(u8, loaded, "\xef\xbb\xbf")) return error.InvalidOwnedScriptResponse;
+                break :bytes loaded;
+            },
+        };
+        const code_digest = if (pins.external) |resource| resource.pin.digest else sha(code);
         const held_sheet = try aa.dupe(u8, response.stylesheet);
         self.* = .{ .allocator = a, .arena = arena, .digest = pins.document, .source = source, .stylesheet = held_sheet, .stylesheet_href = stylesheet.?, .path = path, .rows = rows, .leaf = leaf.?, .realm = undefined };
-        self.realm = try vm.OwnedDomRealm.create(a, code, sha(code), .{
+        self.realm = try vm.OwnedDomRealm.create(a, code, code_digest, .{
             .ctx = self,
             .root = root,
             .by_id = byId,

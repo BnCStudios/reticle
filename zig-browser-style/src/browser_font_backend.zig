@@ -952,11 +952,19 @@ pub const FontSet = struct {
     fn positionStock(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         const id = self.selectStockFace(req) orelse return null;
-        if (req.text.len < @as(usize, if (req.features.isNormal()) 2 else 1) or req.text.len > stock_fallback.limit or req.text.len != output.len or req.ligatures != .normal) return null;
+        if (req.text.len < @as(usize, if (req.features.isNormal()) 2 else 1) or req.text.len > stock_fallback.limit or req.text.len != output.len) return null;
         var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
         var ids: [stock_fallback.limit]u16 = undefined;
         var tags: [7][4]u8 = undefined;
-        _ = self.stock.?.host.positionWithTracking(id, @intFromFloat(req.font_px), req.text, req.features.write(&tags), req.letter_spacing_px, slots[0..output.len], ids[0..output.len]) catch return null;
+        const enabled = req.features.write(&tags);
+        switch (req.ligatures) {
+            .normal => _ = self.stock.?.host.positionWithTracking(id, @intFromFloat(req.font_px), req.text, enabled, req.letter_spacing_px, slots[0..output.len], ids[0..output.len]) catch return null,
+            .none => {
+                if (req.letter_spacing_px != 0 or req.features.tabular_explicitly_disabled) return null;
+                _ = self.stock.?.host.positionMonoWithoutLigatures(id, @intFromFloat(req.font_px), req.text, enabled, slots[0..output.len]) catch return null;
+                @memset(ids[0..output.len], 0);
+            },
+        }
         var out = self.stockFaceMetrics(id, req.font_px) orelse return null;
         // The dense run retains per-occurrence positioning. Lay out only
         // mapped ASCII clusters backed by real, positive nominal hmtx

@@ -374,22 +374,35 @@ pub fn observeMissingImage(io: std.Io, port: u16, path: []const u8) !MissingImag
 /// endpoint. Mime, fixed length and no transfer coding are checked before
 /// streaming; the owner still must authenticate the entire returned body.
 pub fn observeAvailableSvg(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
-    return observeAvailableImage(io, port, path, body, "image/svg+xml", 8192);
+    return fetchExactResource(io, port, path, body, "image/svg+xml", 8192);
 }
 
 pub fn observeAvailableJpeg(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
-    return observeAvailableImage(io, port, path, body, "image/jpeg", 65535);
+    return fetchExactResource(io, port, path, body, "image/jpeg", 65535);
 }
 
 pub fn observeAvailablePng(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
-    return observeAvailableImage(io, port, path, body, "image/png", 8192);
+    return fetchExactResource(io, port, path, body, "image/png", 8192);
 }
 
 pub fn observeAvailablePicturePng(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
-    return observeAvailableImage(io, port, path, body, "image/png", 256 * 1024);
+    return fetchExactResource(io, port, path, body, "image/png", 256 * 1024);
 }
 
-fn observeAvailableImage(io: std.Io, port: u16, path: []const u8, body: []u8, mime: []const u8, limit: usize) ![]const u8 {
+/// One owned classic-script resource. The host must pre-authorize the
+/// literal path and exact size, then check the digest before evaluation.
+/// Use the same strict fixed-length sink as the captured image resources.
+pub fn fetchOwnedClassicAt(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
+    if (std.mem.startsWith(u8, path, foreign_route_prefix)) return error.InvalidOwnedScriptRoute;
+    return fetchExactResource(io, port, path, body, "text/javascript", 8192) catch |err| switch (err) {
+        error.UnprovedBackgroundImageRoute => error.InvalidOwnedScriptRoute,
+        error.UnprovedBackgroundImageMediaType => error.InvalidOwnedScriptMediaType,
+        error.UnprovedBackgroundImageOutcome => error.InvalidOwnedScriptResponse,
+        else => err,
+    };
+}
+
+fn fetchExactResource(io: std.Io, port: u16, path: []const u8, body: []u8, mime: []const u8, limit: usize) ![]const u8 {
     if (port < 1024 or !validDocumentPath(path) or path.len < 2 or path[path.len - 1] == '/' or body.len == 0 or
         body.len > limit)
         return error.UnprovedBackgroundImageRoute;
@@ -397,7 +410,7 @@ fn observeAvailableImage(io: std.Io, port: u16, path: []const u8, body: []u8, mi
     const host = try std.fmt.bufPrint(&host_buf, "127.0.0.1:{d}", .{port});
     var request_scratch: [1024]u8 = undefined;
     var header_scratch: [wire.header_bytes_max]u8 = undefined;
-    var sink: CapturedImageSink = .{ .writer = .fixed(body), .size = body.len, .mime = mime };
+    var sink: ExactResourceSink = .{ .writer = .fixed(body), .size = body.len, .mime = mime };
     const response = try client.requestHttp1(
         io,
         .{ .ip_v4 = .{ 127, 0, 0, 1 }, .port = port },
@@ -414,7 +427,7 @@ fn observeAvailableImage(io: std.Io, port: u16, path: []const u8, body: []u8, mi
             .idle_timeout_ms = idle_ms,
             .max_body_bytes = body.len,
             .keep_alive = false,
-            .response_sink = .{ .ctx = &sink, .selectWriter = CapturedImageSink.select },
+            .response_sink = .{ .ctx = &sink, .selectWriter = ExactResourceSink.select },
         },
         &request_scratch,
         &header_scratch,
@@ -424,13 +437,13 @@ fn observeAvailableImage(io: std.Io, port: u16, path: []const u8, body: []u8, mi
     return sink.writer.buffered();
 }
 
-const CapturedImageSink = struct {
+const ExactResourceSink = struct {
     writer: std.Io.Writer,
     size: usize,
     mime: []const u8,
 
     fn select(ctx: *anyopaque, head: *const client.ResponseHead) anyerror!*std.Io.Writer {
-        const self: *CapturedImageSink = @ptrCast(@alignCast(ctx));
+        const self: *ExactResourceSink = @ptrCast(@alignCast(ctx));
         if (head.status != 200 or head.parsed.content_length != self.size) return error.UnprovedBackgroundImageOutcome;
         var content_type = false;
         var content_length = false;

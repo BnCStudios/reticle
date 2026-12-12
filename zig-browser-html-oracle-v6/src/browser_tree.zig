@@ -1,5 +1,21 @@
 const std = @import("std");
 const dom = @import("dom");
+/// Inert differential only. Standard tree construction remains the default.
+/// This does not change document mode or enable scripting.
+pub const TextPolicy = enum { standard, chromium };
+fn inhibitsFrameset(bytes: []const u8, policy: TextPolicy) bool {
+    if (policy == .standard) return !whitespace(bytes);
+    var i: usize = 0;
+    while (i < bytes.len) {
+        if (token.whitespace(bytes[i])) {
+            i += 1;
+        } else if (std.mem.startsWith(u8, bytes[i..], "\xef\xbf\xbd")) {
+            i += 3;
+        } else return true;
+    }
+    return false;
+}
+
 const token = @import("tokenizer.zig");
 pub const character_refs = @import("text_refs.zig");
 const refs = character_refs;
@@ -106,7 +122,15 @@ fn documentProjection(allocator: Allocator, source: []const u8, limits: Limits, 
 }
 
 fn projectedDocument(allocator: Allocator, source: []const u8, limits: Limits, include_template_contents: bool) !DomProjection {
-    var b = try buildDocument(allocator, source, limits, true, false, false);
+    return projectedDocumentWithPolicy(allocator, source, limits, include_template_contents, .standard);
+}
+
+pub fn parseChromiumDom(allocator: Allocator, source: []const u8, limits: Limits) ![]DomRow {
+    return (try projectedDocumentWithPolicy(allocator, source, limits, false, .chromium)).rows;
+}
+
+fn projectedDocumentWithPolicy(allocator: Allocator, source: []const u8, limits: Limits, include_template_contents: bool, policy: TextPolicy) !DomProjection {
+    var b = try buildDocumentWithPolicy(allocator, source, limits, true, false, false, .disabled, null, policy);
     defer b.deinit();
     var out: std.ArrayList(DomRow) = .empty;
     errdefer out.deinit(allocator);
@@ -126,7 +150,11 @@ pub fn parseFragmentDomIncludingTemplateContents(allocator: Allocator, source: [
 }
 
 fn fragmentProjection(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, include_template_contents: bool) ![]DomRow {
-    var b = try buildFragment(allocator, source, limits, context, .disabled, false);
+    return fragmentProjectionWithPolicy(allocator, source, limits, context, include_template_contents, .standard);
+}
+
+pub fn fragmentProjectionWithPolicy(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, include_template_contents: bool, policy: TextPolicy) ![]DomRow {
+    var b = try buildFragment(allocator, source, limits, context, .disabled, false, policy);
     defer b.deinit();
     var out: std.ArrayList(DomRow) = .empty;
     errdefer out.deinit(allocator);
@@ -138,7 +166,7 @@ fn fragmentProjection(allocator: Allocator, source: []const u8, limits: Limits, 
 /// Full inert fragment projection used by the serializer. Comments and
 /// template content are preserved, without modifying the legacy DOM snapshot.
 pub fn observeFragment(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, scripting: ParserScripting) ![]DiagnosticRow {
-    var b = try buildFragment(allocator, source, limits, context, scripting, true);
+    var b = try buildFragment(allocator, source, limits, context, scripting, true, .standard);
     defer b.deinit();
     var out: std.ArrayList(DiagnosticRow) = .empty;
     errdefer out.deinit(allocator);
@@ -147,7 +175,7 @@ pub fn observeFragment(allocator: Allocator, source: []const u8, limits: Limits,
     return out.toOwnedSlice(allocator);
 }
 
-fn buildFragment(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, scripting: ParserScripting, metadata: bool) !Builder {
+fn buildFragment(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, scripting: ParserScripting, metadata: bool, policy: TextPolicy) !Builder {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
     if (context.local_name.len == 0 or context.local_name.len > 64) return error.InvalidFragmentContext;
@@ -159,6 +187,7 @@ fn buildFragment(allocator: Allocator, source: []const u8, limits: Limits, conte
         .scanner = .{ .source = source },
         .detailed = true,
         .fragment = true,
+        .text_policy = policy,
         .phase = if (is_html_root) .before_head else if (context.namespace == .html and eq(context.local_name, "frameset")) .frameset else .body,
         .document_mode = .standards,
         .doctype_allowed = false,
@@ -539,9 +568,13 @@ fn buildDocumentWithParserScripting(allocator: Allocator, source: []const u8, li
 }
 
 fn buildDocumentWithScripts(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting, writer: ?ScriptMode) !Builder {
+    return buildDocumentWithPolicy(allocator, source, limits, detailed, retain_comments, retain_instructions, scripting, writer, .standard);
+}
+
+fn buildDocumentWithPolicy(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting, writer: ?ScriptMode, policy: TextPolicy) !Builder {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
-    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting, .has_script_writer = writer != null };
+    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting, .has_script_writer = writer != null, .text_policy = policy };
     errdefer b.deinit();
     b.html = try b.insert(null, null, .element, "html", .html);
     b.document_root = b.html;
@@ -577,6 +610,7 @@ const Builder = struct {
     head: ?Id = null,
     body: ?Id = null,
     frameset_ok: bool = true,
+    text_policy: TextPolicy = .standard,
     document_mode: DocumentMode = .quirks,
     doctype: ?token.Doctype = null,
     leading_metadata_before_doctype: usize = 0,
@@ -1802,6 +1836,15 @@ const Builder = struct {
             .rcdata => .rcdata,
             .rawtext, .script, .plaintext => .raw_text,
         };
+        // Chromium drops ordinary raw NUL in initial RCDATA fragment
+        // state, not inside a real title/textarea element. A tag-open
+        // reconsume has already converted the raw NUL to U+FFFD.
+        if (self.text_policy == .chromium and self.currentNs() == .html and
+            (t.mode == .data or (t.mode == .rcdata and self.fragment and self.current() == self.html)) and
+            std.mem.indexOfScalar(u8, t.value, 0) != null)
+        {
+            return self.addDecodedText(try refs.decodeChromiumText(self.a, t.value, mode), t.mode);
+        }
         if (t.mode == .data and std.mem.indexOfScalar(u8, t.value, 0) != null) {
             // HTML in-body processing ignores a literal NUL character token.
             // This includes text handled at an HTML integration boundary.
@@ -1810,10 +1853,10 @@ const Builder = struct {
                 return self.addDecodedText(without_nulls, t.mode);
 
             // The foreign rule inserts U+FFFD for a literal NUL but does not
-            // clear frameset-ok for it. Ordinary non-space characters, even
-            // a separately authored/decoded U+FFFD, still clear that flag.
+            // clear frameset-ok for it. Separately authored/decoded U+FFFD
+            // still clears the flag under the standard policy.
             const value = try refs.decode(self.a, t.value, mode);
-            return self.addDecodedTextWithFramesetStatus(value, t.mode, !whitespace(without_nulls));
+            return self.addDecodedTextWithFramesetStatus(value, t.mode, inhibitsFrameset(without_nulls, self.text_policy));
         }
         return self.addDecodedText(try refs.decode(self.a, t.value, mode), t.mode);
     }
@@ -1827,7 +1870,7 @@ const Builder = struct {
         if (self.strip_initial_lf == self.current() and value.len > 0 and value[0] == '\n') value = value[1..];
         self.strip_initial_lf = null;
         if (value.len == 0) return;
-        if (self.phase == .body and text_mode == .data and (nonspace_for_frameset orelse !whitespace(value))) self.frameset_ok = false;
+        if (self.phase == .body and text_mode == .data and (nonspace_for_frameset orelse inhibitsFrameset(value, self.text_policy))) self.frameset_ok = false;
         if (text_mode == .data and self.currentNs() == .html and eq(self.kind(self.current()), "colgroup")) {
             // The tokenizer may emit many characters at once. The in-column-
             // group mode inserts each leading ASCII space here; the first
@@ -3095,4 +3138,32 @@ test "synthetic template uses form pointer without changing literal template iso
     try std.testing.expectEqual(@as(?Id, 0), isolated[5].parent);
     try std.testing.expectEqualStrings("form", isolated[7].value);
     try std.testing.expectEqual(@as(?Id, null), isolated[7].parent);
+}
+
+test "inert Chromium text policy separates initial RCDATA from real elements" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const sample = "a\x00b<\x00\x00</a\x00&am\x00p;&#0;";
+    const fragment = try fragmentProjectionWithPolicy(a, sample, .{}, .{ .local_name = "title" }, false, .chromium);
+    try std.testing.expectEqualStrings("ab<�</a�&amp;�", fragment[0].value);
+    const nested = try fragmentProjectionWithPolicy(a, "<title>" ++ sample, .{}, .{ .local_name = "div" }, false, .chromium);
+    try std.testing.expectEqualStrings("a�b<��</a�&am�p;�", nested[1].value);
+    const standard = try parseFragmentDom(a, sample, .{}, .{ .local_name = "title" });
+    try std.testing.expectEqualStrings(nested[1].value, standard[0].value);
+}
+
+test "inert Chromium text policy does not conflate decoded and literal less-than" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "a<\x00\x00b&lt;\x00&#0;";
+    const compat = try projectedDocumentWithPolicy(a, source, .{}, false, .chromium);
+    try std.testing.expectEqualStrings("a<�b<�", compat.rows[3].value);
+    const standard = try parseDom(a, source, .{});
+    try std.testing.expectEqualStrings("a<b<�", standard[3].value);
+    const frames = try projectedDocumentWithPolicy(a, "&#65533;<frameset>", .{}, false, .chromium);
+    try std.testing.expectEqualStrings("frameset", frames.rows[2].value);
+    const body = try parseDom(a, "&#65533;<frameset>", .{});
+    try std.testing.expectEqualStrings("body", body[2].value);
 }
