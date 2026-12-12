@@ -3,6 +3,12 @@ const std = @import("std");
 
 pub const ByteInput = enum { legacy, utf8_document, other_document_encoding };
 
+pub fn forTransport(profile: ByteInput, explicit_utf8: bool) ByteInput {
+    // An explicit transport label establishes UTF-8 independent of the
+    // HTML fallback. It does not change the historical raw-input mode.
+    return if (explicit_utf8 and profile == .other_document_encoding) .utf8_document else profile;
+}
+
 pub fn preamble(raw: []const u8, profile: ByteInput) error{UnsupportedStylesheetEncoding}!usize {
     const legacy = "@charset \"UTF-8\";";
     if (profile == .legacy) return if (std.mem.startsWith(u8, raw, legacy)) legacy.len else 0;
@@ -54,4 +60,12 @@ test "one checked UTF-8 BOM takes precedence over document encoding" {
         try std.testing.expectError(error.UnsupportedStylesheetEncoding, preamble(prefix ++ "@charset \"windows-1252\";" ++ utf8, profile));
     }
     try std.testing.expectEqual(@as(usize, 0), try preamble(prefix ++ utf8, .legacy));
+}
+
+test "positive HTTP proof is independent of the HTML encoding, not a relaxation" {
+    const body = "/* Café */ div { color: red }";
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, preamble(body, forTransport(.other_document_encoding, false)));
+    try std.testing.expectEqual(@as(usize, 0), try preamble(body, forTransport(.other_document_encoding, true)));
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, preamble("@charset \"windows-1252\";" ++ body, forTransport(.other_document_encoding, true)));
+    try std.testing.expectEqual(ByteInput.legacy, forTransport(.legacy, true));
 }

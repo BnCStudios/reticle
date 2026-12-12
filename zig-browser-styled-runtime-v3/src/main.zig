@@ -92,7 +92,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             options.width = try number(u32, args[i + 1], error.InvalidViewportArgument);
             options.height = try number(u32, args[i + 2], error.InvalidViewportArgument);
             // Bound raster size and keep the projected content width positive.
-            if (options.width < 58 or options.width > 4096 or options.height == 0 or options.height > 4096)
+            if (!(journey.ScrollViewport{ .width = options.width, .height = options.height }).valid())
                 return error.InvalidViewportArgument;
             saw_viewport = true;
             i += 3;
@@ -531,6 +531,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const loader: ?paint.StylesheetLoader = if (port != null) .{
         .ctx = &assets,
         .load = LocalStylesheets.load,
+        .load_with_encoding = if (http_html_bytes) LocalStylesheets.loadWithEncoding else null,
         .load_anonymous_capture = if (foreign_count != 0) LocalStylesheets.loadForeign else null,
         .load_recovered_import = if (capture_css_imports) LocalStylesheets.loadImport else null,
     } else null;
@@ -657,13 +658,15 @@ const JourneyHost = struct {
 };
 
 const JourneyCommand = struct {
-    command: enum { activate, click, back, forward, current, scroll, wheel },
+    command: enum { activate, click, back, forward, current, scroll, wheel, resize },
     revision: ?u64 = null,
     id: ?u32 = null,
     x: ?u32 = null,
     y: ?u32 = null,
     offset_y: ?i32 = null,
     delta_y: ?i32 = null,
+    width: ?u32 = null,
+    height: ?u32 = null,
 };
 
 fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []const u8) !journey.View {
@@ -671,7 +674,8 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
     defer parsed.deinit();
     const cmd = parsed.value;
     if ((cmd.command != .scroll and cmd.offset_y != null) or
-        (cmd.command != .wheel and cmd.delta_y != null)) return error.InvalidJourneyCommand;
+        (cmd.command != .wheel and cmd.delta_y != null) or
+        (cmd.command != .resize and (cmd.width != null or cmd.height != null))) return error.InvalidJourneyCommand;
     const view = session.view() orelse return error.NotOpen;
     if (cmd.command == .current) {
         if (cmd.id != null or cmd.revision != null or cmd.x != null or cmd.y != null) return error.InvalidJourneyCommand;
@@ -680,6 +684,19 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
     const revision = cmd.revision orelse return error.InvalidJourneyCommand;
     if (revision != view.revision) return error.StaleRevision;
     return switch (cmd.command) {
+        .resize => resized: {
+            if (cmd.id != null or cmd.x != null or cmd.y != null) return error.InvalidJourneyCommand;
+            const viewport: journey.ScrollViewport = .{
+                .width = cmd.width orelse return error.InvalidJourneyCommand,
+                .height = cmd.height orelse return error.InvalidJourneyCommand,
+            };
+            const changed = try session.resizeViewport(revision, viewport);
+            // Future authorized navigations/reloads use the committed client
+            // viewport. A refused candidate leaves both owners unchanged.
+            host.options.width = viewport.width;
+            host.options.height = viewport.height;
+            break :resized changed;
+        },
         .scroll => if (cmd.id != null or cmd.x != null or cmd.y != null)
             error.InvalidJourneyCommand
         else
@@ -870,9 +887,18 @@ const LocalStylesheets = struct {
 
     fn load(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
         const self: *LocalStylesheets = @ptrCast(@alignCast(ctx));
+        return (try self.loadSameOrigin(href, remaining, false)).body;
+    }
+
+    fn loadWithEncoding(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror!paint.StylesheetResponse {
+        const self: *LocalStylesheets = @ptrCast(@alignCast(ctx));
+        return self.loadSameOrigin(href, remaining, true);
+    }
+
+    fn loadSameOrigin(self: *LocalStylesheets, href: []const u8, remaining: usize, observe_encoding: bool) !paint.StylesheetResponse {
         const scratch = try self.buffer(remaining);
         if (self.capture_routes.len == 0 and self.foreign_sheets.len == 0)
-            return transport.fetchCapturedStylesheetAt(self.io, self.port, self.document_path, self.capture_origin, href, scratch);
+            return self.fetchSameOrigin(self.document_path, self.capture_origin, href, scratch, observe_encoding);
         var storage: [513]u8 = undefined;
         const path = if (self.normalize_recovered_capture_paths)
             try transport.capturedRecoveredStylesheetPath(self.document_path, self.capture_origin orelse return error.InvalidCaptureOrigin, href, &storage)
@@ -880,9 +906,16 @@ const LocalStylesheets = struct {
             try transport.capturedStylesheetPath(self.document_path, self.capture_origin, href, &storage);
         for (self.capture_routes) |allowed| {
             if (std.mem.eql(u8, path, allowed))
-                return transport.fetchStylesheetAt(self.io, self.port, "/", path, scratch);
+                return self.fetchSameOrigin("/", null, path, scratch, observe_encoding);
         }
         return error.UnlistedCaptureStylesheet;
+    }
+
+    fn fetchSameOrigin(self: *LocalStylesheets, document_path: []const u8, origin: ?transport.CaptureOrigin, href: []const u8, scratch: []u8, observe_encoding: bool) !paint.StylesheetResponse {
+        if (!observe_encoding)
+            return .{ .body = try transport.fetchCapturedStylesheetAt(self.io, self.port, document_path, origin, href, scratch) };
+        const response = try transport.fetchCapturedStylesheetWithEncodingAt(self.io, self.port, document_path, origin, href, scratch);
+        return .{ .body = response.body, .explicit_utf8 = response.explicit_utf8 };
     }
 };
 

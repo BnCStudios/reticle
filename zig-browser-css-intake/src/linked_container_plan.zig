@@ -101,6 +101,7 @@ pub const Plan = struct {
     counters: std.ArrayList(CounterDefinition) = .empty,
     curr: ?Identity = null,
     current_body: []const u8 = "",
+    joint_source: ?@import("joint_linked_images.zig").Stamp = null,
     pub fn begin(self: *Plan, id: usize, path: []const u8, preamble: usize, body: []const u8) !void {
         if (self.curr != null or preamble > body.len or path.len == 0) return error.UnprovedLinkedContainer;
         self.curr = .{ .ordinal = id, .path_sha = sha(path), .body_sha = sha(body), .total_len = body.len, .preamble = preamble };

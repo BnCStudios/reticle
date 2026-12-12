@@ -1,10 +1,24 @@
 //! Certified normal in-flow extent for the narrow pinned action-aware scroll.
 //! Intake proves normal flow plus at most one opaque viewport-fixed leaf.
+const std = @import("std");
 const intake = @import("intake");
 const layout = @import("layout");
 const root = @import("root_scroll_extent.zig");
 
-pub fn certify(page: *const intake.Frame, options: layout.Options) !u32 {
+pub const Certified = struct {
+    max_y: u32,
+    vertical_flow: [32]u8,
+};
+
+const Hash = std.crypto.hash.sha2.Sha256;
+
+fn hashLength(hash: *Hash, value: u32) void {
+    var bytes: [4]u8 = undefined;
+    std.mem.writeInt(u32, &bytes, value, .little);
+    hash.update(&bytes);
+}
+
+pub fn certify(page: *const intake.Frame, options: layout.Options) !Certified {
     const body = page.body_geometry orelse return error.UnsupportedOwnedScrollExtent;
     const body_used = page.body_geometry_precision orelse layout.VerticalGeometry.fromRect(body);
     const unit = layout.subpixels_per_px;
@@ -15,6 +29,8 @@ pub fn certify(page: *const intake.Frame, options: layout.Options) !u32 {
 
     var extent = try root.Extent.init(options.width, options.height);
     try extent.add(.{ .root_flow_end_64 = flow_end });
+    var flow = Hash.init(.{});
+    hashLength(&flow, flow_end);
     const boxes = page.boxes[0..page.result.boxes_written];
     var fixed_seen = false;
     for (boxes) |item| {
@@ -47,10 +63,29 @@ pub fn certify(page: *const intake.Frame, options: layout.Options) !u32 {
             }
             fixed_seen = true;
             try extent.add(.{ .viewport_fixed = bounds });
-        } else try extent.add(.{ .root_propagated = bounds });
+        } else {
+            // Only in-flow anchors matter to the resize certification.
+            // Include source-ordered y/height, not scroll-dependent clipping.
+            flow.update("box:");
+            hashLength(&flow, item.source_node);
+            hashLength(&flow, used.y_64);
+            hashLength(&flow, used.height_64);
+            try extent.add(.{ .root_propagated = bounds });
+        }
     }
     for (page.lines[0..page.result.lines_written]) |line| {
         const rect = line.rect;
+        flow.update("line:");
+        hashLength(&flow, line.node_id);
+        hashLength(&flow, @intCast(line.byte_start));
+        hashLength(&flow, @intCast(line.byte_end));
+        if (line.font) |font| {
+            flow.update("typed:");
+            hashLength(&flow, font.top_64);
+            hashLength(&flow, font.line_height_64);
+        }
+        hashLength(&flow, rect.y);
+        hashLength(&flow, rect.height);
         if ((@as(i64, rect.y) + rect.height) * unit > flow_end)
             return error.UnsupportedOwnedScrollExtent;
         try extent.add(.{ .root_propagated = .{
@@ -62,5 +97,5 @@ pub fn certify(page: *const intake.Frame, options: layout.Options) !u32 {
     }
     const range = try extent.finishPinnedDpr1();
     _ = try range.exactOffset(options.scroll_y);
-    return range.max_scroll_y;
+    return .{ .max_y = range.max_scroll_y, .vertical_flow = flow.finalResult() };
 }

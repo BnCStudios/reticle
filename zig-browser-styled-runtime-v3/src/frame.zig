@@ -34,6 +34,7 @@ pub const Preferences = intake.Preferences;
 pub const OfflineImageCapture = intake.OfflineImageCapture;
 pub const CharacterReference = intake.CharacterReference;
 pub const StylesheetLoader = intake.StylesheetLoader;
+pub const StylesheetResponse = intake.StylesheetResponse;
 pub const ImportSheet = intake.ImportSheet;
 pub const TrustedFonts = native_text.FontSet;
 pub const StockCapture = native_text.StockCapture;
@@ -82,14 +83,16 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
     return snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, null, output);
 }
 
-pub fn ownedScrollSnapshot(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: StylesheetLoader, receipt: *Certification, fonts: *const TrustedFonts, output: *std.Io.Writer) !u32 {
+pub const OwnedScrollCertificate = @import("owned_scroll_extent.zig").Certified;
+
+pub fn ownedScrollSnapshot(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: StylesheetLoader, receipt: *Certification, fonts: *const TrustedFonts, output: *std.Io.Writer) !OwnedScrollCertificate {
     if (!preferences.owned_root_scroll) return error.UnsupportedOwnedScrollScope;
-    var max_y: u32 = 0;
-    try snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, &max_y, output);
-    return max_y;
+    var certificate: OwnedScrollCertificate = undefined;
+    try snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, &certificate, output);
+    return certificate;
 }
 
-fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, max_scroll: ?*u32, output: *std.Io.Writer) !void {
+fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, scroll_certificate: ?*OwnedScrollCertificate, output: *std.Io.Writer) !void {
     var prefs = preferences;
     if (fonts) |registered| {
         if (prefs.body_geometry != .standards_block_fixture or receipt == null)
@@ -106,9 +109,9 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
     } else if (prefs.recovered_static_html) {
         try recovered.prepareWithCapture(allocator, source, options, prefs, loader, receipt orelse return error.InvalidStageTree, page);
     } else try intake.buildWithPreferences(allocator, source, options, prefs, loader, receipt, page);
-    if (max_scroll) |max_y| {
+    if (scroll_certificate) |certificate| {
         const check = @import("owned_scroll_extent.zig");
-        max_y.* = try check.certify(page, options);
+        certificate.* = try check.certify(page, options);
     }
     // The named standards fixture models a browser's opaque default canvas,
     // not the legacy prototype's tinted paper. Explicit and propagated ink

@@ -24,9 +24,17 @@ pub const max_expanded_captured_linked_stylesheets = 32;
 /// An explicit host capability for linked CSS. The view is valid until the
 /// next callback, and is consumed before then. Pure callers need not supply it.
 pub const ImportSheet = struct { path: []const u8, body: []const u8 };
+pub const StylesheetResponse = struct {
+    body: []const u8,
+    explicit_utf8: bool = false,
+};
+
 pub const StylesheetLoader = struct {
     ctx: *anyopaque,
     load: *const fn (*anyopaque, []const u8, usize) anyerror![]const u8,
+    /// Optional byte-aware same-origin CSS transport. This is not a new
+    /// resource grant; the raw body still uses the ordinary callback budget.
+    load_with_encoding: ?*const fn (*anyopaque, []const u8, usize) anyerror!StylesheetResponse = null,
     /// Optional exact-capture anonymous stylesheet authority. Must perform
     /// public response policy, MIME and body identity checks before return.
     load_anonymous_capture: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
@@ -50,7 +58,7 @@ pub const Conditions = struct {
     linked_css_byte_input: ByteInput,
 };
 
-pub const Linked = struct { body: []const u8, identity: ?[]const u8 };
+pub const Linked = struct { body: []const u8, identity: ?[]const u8, explicit_utf8: bool };
 
 /// One ledger spans inline, pinned, linked and imported source. The caller
 /// discards the ledger and scratch arena on error; no partial result is valid.
@@ -90,15 +98,22 @@ pub const Budget = struct {
         if (href.len == 0) return error.InvalidStylesheetReference;
         const ceiling = try self.responseLimit();
         var identity: ?[]const u8 = null;
-        const remote = if (loader.load_recovered_import) |capture| response: {
+        const remote: StylesheetResponse = if (loader.load_recovered_import) |capture| response: {
             const linked = try capture(loader.ctx, null, href, ceiling);
             identity = linked.path;
-            break :response linked.body;
-        } else response: {
-            const load = if (anonymous_capture) loader.load_anonymous_capture orelse return error.UnsupportedStylesheetPolicy else loader.load;
-            break :response try load(loader.ctx, href, ceiling);
+            break :response .{ .body = linked.body };
+        } else if (anonymous_capture) response: {
+            const load = loader.load_anonymous_capture orelse return error.UnsupportedStylesheetPolicy;
+            break :response .{ .body = try load(loader.ctx, href, ceiling) };
+        } else if (loader.load_with_encoding) |load|
+            try load(loader.ctx, href, ceiling)
+        else
+            .{ .body = try loader.load(loader.ctx, href, ceiling) };
+        return .{
+            .body = try self.copyResponse(scratch, remote.body, ceiling, metadata),
+            .identity = identity,
+            .explicit_utf8 = remote.explicit_utf8,
         };
-        return .{ .body = try self.copyResponse(scratch, remote, ceiling, metadata), .identity = identity };
     }
 
     /// The root identity is absent for inline sheets. Repeated siblings

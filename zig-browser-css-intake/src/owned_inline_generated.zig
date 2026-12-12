@@ -37,7 +37,7 @@ fn inheritedOnly(origin: css.Style, generated: css.Style) bool {
     if (generated.color != null and !std.meta.eql(generated.color, origin.color)) return false;
     // The generated selector participates in a universal reset. Check
     // neutral used edges one by one; never strip nonzero paint/geometry.
-    inline for (.{"top", "right", "bottom", "left"}) |side| {
+    inline for (.{ "top", "right", "bottom", "left" }) |side| {
         if (@field(generated, "padding_" ++ side)) |edge| if (edge != .px or edge.px != 0) return false;
         if (!css.MarginLength.isZero(@field(generated, "margin_" ++ side))) return false;
     }

@@ -1632,6 +1632,15 @@ pub const Program = struct {
     }
 
     fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_declarations: ?*const Declarations, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool, native_ink: NativeInkScope, native_plate: ?*NativePlateInk) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        var result: Computed = undefined;
+        try self.computeTargetInto(target, element, ancestors, inline_declarations, parent, allocator, scratch_allocator, frontier, only_display, native_ink, native_plate, &result);
+        return result;
+    }
+
+    // The cascade has many independent, fallible property resolutions.
+    // Keep their small error unions off the stack instead of materializing
+    // a full Computed-sized error union on every failing branch.
+    noinline fn computeTargetInto(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_declarations: ?*const Declarations, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool, native_ink: NativeInkScope, native_plate: ?*NativePlateInk, result: *Computed) (ParseError || error{ ElementLimit, OutOfMemory })!void {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
@@ -1714,7 +1723,8 @@ pub const Program = struct {
         if (only_display) {
             const index = comptime fieldIndex("display");
             const display = if (pending[index]) |specified| try resolveDeferred("display", specified, parent, &resolver, .{ .em = parent.font_px, .rem = parent.root_font_px orelse font.initial_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, parent.style.color_scheme, null) else out.display;
-            return .{ .style = .{ .display = display } };
+            result.* = .{ .style = .{ .display = display } };
+            return;
         }
         // Font size computes before every ordinary font-relative longhand.
         // Size em/% read the parent; root font-size rem reads the initial size.
@@ -1988,9 +1998,10 @@ pub const Program = struct {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
             const custom_storage = try resolver.finish(properties, allocator);
-            return .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+            result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+            return;
         }
-        return .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
+        result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
     }
 };
 

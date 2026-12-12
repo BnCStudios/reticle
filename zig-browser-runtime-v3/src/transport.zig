@@ -34,7 +34,7 @@ pub fn fetch(io: std.Io, port: u16, response_scratch: *Scratch) ![]const u8 {
         &request_scratch,
         response_scratch,
     );
-    try checkContent(&response, .document);
+    _ = try checkContent(&response, .document);
     return response.body;
 }
 
@@ -47,16 +47,17 @@ const Kind = enum {
     }
 };
 
-fn checkContent(head: anytype, kind: Kind) !void {
+fn checkContent(head: anytype, kind: Kind) !bool {
     if (head.status >= 300 and head.status < 400) return error.RedirectNotAllowed;
     if (head.status != 200) return error.UnexpectedStatus;
     const wrong_type: anyerror = if (kind == .document) error.NotHtml else error.NotStylesheet;
     const content_type = head.getHeader("Content-Type") orelse return wrong_type;
     const end = std.mem.indexOfScalar(u8, content_type, ';') orelse content_type.len;
     if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, content_type[0..end], " \t"), kind.accept())) return wrong_type;
+    var explicit_utf8 = false;
     if (kind == .stylesheet and end != content_type.len) {
-        // This slice supports no CSS charset negotiation. Unknown parameters
-        // or encodings must not be silently interpreted as UTF-8.
+        // Accept only the proved charset; keep rejecting other MIME parameters
+        // and unsupported encodings. A bare CSS media type is not explicit.
         const parameter = std.mem.trim(u8, content_type[end + 1 ..], " \t");
         const eq = std.mem.indexOfScalar(u8, parameter, '=') orelse return error.UnsupportedStylesheetEncoding;
         const key = std.mem.trim(u8, parameter[0..eq], " \t");
@@ -64,10 +65,15 @@ fn checkContent(head: anytype, kind: Kind) !void {
         if (!std.ascii.eqlIgnoreCase(key, "charset") or
             !(std.ascii.eqlIgnoreCase(value, "utf-8") or std.ascii.eqlIgnoreCase(value, "\"utf-8\"")))
             return error.UnsupportedStylesheetEncoding;
+        // Legacy transport admitted OWS before the equals as harmless.
+        // Chromium does not interpret that spelling as a charset, so never
+        // treat it as positive UTF-8 authority in the encoded view.
+        explicit_utf8 = eq == "charset".len;
     }
     if (head.getHeader("Content-Encoding")) |encoding| {
         if (!std.ascii.eqlIgnoreCase(encoding, "identity")) return error.ContentEncodingNotAllowed;
     }
+    return explicit_utf8;
 }
 
 /// Stream the pinned client's decoded HTTP bytes into one caller-owned
@@ -112,7 +118,7 @@ pub fn fetchDocumentForInitialSnapshotAt(io: std.Io, port: u16, path: []const u8
 fn fetchDocumentObservingAt(io: std.Io, port: u16, path: []const u8, body: []u8, observe_charset: bool) !DocumentResponse {
     if (!validDocumentPath(path)) return error.InvalidDocumentPath;
     var result: DocumentResponse = .{ .body = &.{}, .observe_charset = observe_charset };
-    result.body = try fetchResponse(io, port, path, .document, false, body, &result);
+    result.body = try fetchResponse(io, port, path, .document, false, body, &result, null);
     return result;
 }
 
@@ -128,10 +134,27 @@ pub fn fetchStylesheetAt(io: std.Io, port: u16, document_path: []const u8, href:
 /// A successful resolution can only select a path on the fixed loopback
 /// replay listener; href authorities never reach the socket or Host header.
 pub fn fetchCapturedStylesheetAt(io: std.Io, port: u16, document_path: []const u8, origin: ?CaptureOrigin, href: []const u8, body: []u8) ![]const u8 {
+    return fetchCapturedStylesheetObservingAt(io, port, document_path, origin, href, body, null);
+}
+
+pub const StylesheetResponse = struct {
+    body: []const u8,
+    explicit_utf8: bool,
+};
+
+/// Same capture routing and raw response bytes; the byte-aware caller alone
+/// consumes this checked transport declaration.
+pub fn fetchCapturedStylesheetWithEncodingAt(io: std.Io, port: u16, document_path: []const u8, origin: ?CaptureOrigin, href: []const u8, body: []u8) !StylesheetResponse {
+    var explicit_utf8 = false;
+    const bytes = try fetchCapturedStylesheetObservingAt(io, port, document_path, origin, href, body, &explicit_utf8);
+    return .{ .body = bytes, .explicit_utf8 = explicit_utf8 };
+}
+
+fn fetchCapturedStylesheetObservingAt(io: std.Io, port: u16, document_path: []const u8, origin: ?CaptureOrigin, href: []const u8, body: []u8, explicit_utf8: ?*bool) ![]const u8 {
     var path_buffer: [513]u8 = undefined;
     const path = try capturedStylesheetPath(document_path, origin, href, &path_buffer);
     if (std.mem.startsWith(u8, path, foreign_route_prefix)) return error.ReservedCaptureStylesheetRoute;
-    return fetchBounded(io, port, path, .stylesheet, false, body);
+    return fetchResponse(io, port, path, .stylesheet, false, body, null, explicit_utf8);
 }
 
 pub fn capturedStylesheetPath(document_path: []const u8, origin: ?CaptureOrigin, href: []const u8, storage: *[513]u8) ![]const u8 {
@@ -466,16 +489,16 @@ const ExactResourceSink = struct {
 };
 
 fn fetchBounded(io: std.Io, port: u16, path: []const u8, kind: Kind, capture_public_cors: bool, body: []u8) ![]const u8 {
-    return fetchResponse(io, port, path, kind, capture_public_cors, body, null);
+    return fetchResponse(io, port, path, kind, capture_public_cors, body, null, null);
 }
 
-fn fetchResponse(io: std.Io, port: u16, path: []const u8, kind: Kind, capture_public_cors: bool, body: []u8, document_meta: ?*DocumentResponse) ![]const u8 {
+fn fetchResponse(io: std.Io, port: u16, path: []const u8, kind: Kind, capture_public_cors: bool, body: []u8, document_meta: ?*DocumentResponse, stylesheet_explicit_utf8: ?*bool) ![]const u8 {
     if (port < 1024) return error.InvalidPort;
     var host_buf: [21]u8 = undefined;
     const host = try std.fmt.bufPrint(&host_buf, "127.0.0.1:{d}", .{port});
     var request_scratch: [8192]u8 = undefined;
     var header_scratch: [wire.header_bytes_max]u8 = undefined;
-    var sink: DocumentSink = .{ .writer = .fixed(body), .kind = kind, .capture_public_cors = capture_public_cors, .document_meta = document_meta };
+    var sink: DocumentSink = .{ .writer = .fixed(body), .kind = kind, .capture_public_cors = capture_public_cors, .document_meta = document_meta, .stylesheet_explicit_utf8 = stylesheet_explicit_utf8 };
     const response = client.requestHttp1(
         io,
         .{ .ip_v4 = .{ 127, 0, 0, 1 }, .port = port },
@@ -510,10 +533,20 @@ const DocumentSink = struct {
     kind: Kind,
     capture_public_cors: bool,
     document_meta: ?*DocumentResponse,
+    stylesheet_explicit_utf8: ?*bool,
 
     fn select(ctx: *anyopaque, head: *const client.ResponseHead) anyerror!*std.Io.Writer {
         const self: *DocumentSink = @ptrCast(@alignCast(ctx));
-        try checkContent(head, self.kind);
+        const explicit_utf8 = try checkContent(head, self.kind);
+        if (self.stylesheet_explicit_utf8) |out| {
+            // A trusted encoding cannot be inferred from an ambiguous header.
+            var media_count: usize = 0;
+            for (head.parsed.headers[0..head.parsed.header_count]) |header| {
+                if (std.ascii.eqlIgnoreCase(header.name, "Content-Type")) media_count += 1;
+            }
+            if (media_count != 1) return error.NotStylesheet;
+            out.* = explicit_utf8;
+        }
         if (self.document_meta) |meta| meta.refresh_present = head.getHeader("Refresh") != null;
         if (self.document_meta) |meta| if (meta.observe_charset) {
             var content_type: ?[]const u8 = null;
@@ -661,4 +694,25 @@ test "stylesheet capture origin selects only paths on the loopback replay listen
     try std.testing.expectError(error.InvalidStylesheetReference, stylesheetPath("/en-US/", try replayHref(null, "https://example.test/media/a.css"), &storage));
     try std.testing.expectError(error.InvalidCaptureOrigin, CaptureOrigin.parse("https://example.test/path"));
     try std.testing.expectError(error.InvalidCaptureOrigin, CaptureOrigin.parse("https://127.0.0.1"));
+}
+
+test "linked CSS MIME gate conveys only Chromium-recognized UTF-8 authority" {
+    const Head = struct {
+        status: u16 = 200,
+        mime: []const u8,
+        coding: ?[]const u8 = null,
+
+        fn getHeader(self: *const @This(), name: []const u8) ?[]const u8 {
+            if (std.mem.eql(u8, name, "Content-Type")) return self.mime;
+            if (std.mem.eql(u8, name, "Content-Encoding")) return self.coding;
+            return null;
+        }
+    };
+    try std.testing.expect(!try checkContent(&Head{ .mime = "text/css" }, .stylesheet));
+    try std.testing.expect(try checkContent(&Head{ .mime = "text/css; charset=UTF-8" }, .stylesheet));
+    try std.testing.expect(try checkContent(&Head{ .mime = "text/css; ChArSeT= \"uTf-8\" " }, .stylesheet));
+    try std.testing.expect(!try checkContent(&Head{ .mime = "text/css; charset = UTF-8" }, .stylesheet));
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, checkContent(&Head{ .mime = "text/css; charset=windows-1252" }, .stylesheet));
+    try std.testing.expectError(error.UnsupportedStylesheetEncoding, checkContent(&Head{ .mime = "text/css; charset=utf-8; charset=utf-8" }, .stylesheet));
+    try std.testing.expectError(error.ContentEncodingNotAllowed, checkContent(&Head{ .mime = "text/css; charset=utf-8", .coding = "gzip" }, .stylesheet));
 }

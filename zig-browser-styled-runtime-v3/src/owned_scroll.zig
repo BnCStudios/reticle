@@ -15,7 +15,6 @@ const State = struct {
     options: layout.Options,
     prefs: paint.Preferences,
     fonts: *const paint.TrustedFonts,
-    max_y: u32 = 0,
 
     fn cleanup(ctx: *anyopaque) void {
         const self: *State = @ptrCast(@alignCast(ctx));
@@ -25,23 +24,41 @@ const State = struct {
         a.destroy(self);
     }
 
-    fn project(ctx: *anyopaque, offset: u32) !journey.VisualRevision {
+    fn project(ctx: *anyopaque, viewport: journey.ScrollViewport, offset: u32, expected_max: u32) !journey.VisualRevision {
         const self: *State = @ptrCast(@alignCast(ctx));
-        var measured: u32 = undefined;
-        const visual = try self.render(offset, &measured);
+        var measured: paint.OwnedScrollCertificate = undefined;
+        const visual = try self.render(viewport, offset, &measured);
         errdefer self.allocator.free(visual.frame_json);
-        if (measured != self.max_y) return error.UnstableScrollGeometry;
+        if (measured.max_y != expected_max) return error.UnstableScrollGeometry;
         return visual;
     }
 
-    fn render(self: *const State, offset: u32, max_y: *u32) !journey.VisualRevision {
+    fn resize(ctx: *anyopaque, viewport: journey.ScrollViewport, previous_y: u32, vertical_flow: [32]u8) !journey.ScrollProjection {
+        const self: *State = @ptrCast(@alignCast(ctx));
+        var next: paint.OwnedScrollCertificate = undefined;
+        // Certify the new extent at zero before attempting a retained offset.
+        // Nothing here mutates the held source or the committed viewport.
+        const initial = try self.render(viewport, 0, &next);
+        if (previous_y != 0 and !std.mem.eql(u8, &next.vertical_flow, &vertical_flow)) {
+            self.allocator.free(initial.frame_json);
+            return error.UnsupportedOwnedViewportAnchoring;
+        }
+        const offset = @min(previous_y, next.max_y);
+        if (offset == 0) return .{ .visual = initial, .offset_y = 0, .max_y = next.max_y, .vertical_flow = next.vertical_flow };
+        self.allocator.free(initial.frame_json);
+        return .{ .visual = try project(ctx, viewport, offset, next.max_y), .offset_y = offset, .max_y = next.max_y, .vertical_flow = next.vertical_flow };
+    }
+
+    fn render(self: *const State, viewport: journey.ScrollViewport, offset: u32, certificate: *paint.OwnedScrollCertificate) !journey.VisualRevision {
         var sheet: frame.Sheet = .{ .document = self.path, .route = self.stylesheet_path, .bytes = self.css };
         var options = self.options;
+        options.width = viewport.width;
+        options.height = viewport.height;
         options.scroll_y = offset;
         var scratch: std.Io.Writer.Allocating = .init(self.allocator);
         defer scratch.deinit();
         var receipt: paint.Certification = .{};
-        max_y.* = try paint.ownedScrollSnapshot(self.allocator, self.source, options, self.prefs, .{ .ctx = &sheet, .load = frame.Sheet.load }, &receipt, self.fonts, &scratch.writer);
+        certificate.* = try paint.ownedScrollSnapshot(self.allocator, self.source, options, self.prefs, .{ .ctx = &sheet, .load = frame.Sheet.load }, &receipt, self.fonts, &scratch.writer);
         if (!sheet.read) return error.UnlistedOwnedStylesheet;
         return frame.fromSnapshot(self.allocator, &scratch, false, null);
     }
@@ -60,8 +77,8 @@ pub fn prepare(a: std.mem.Allocator, path: journey.Path, html: []const u8, css_p
     var scoped = prefs;
     scoped.owned_root_scroll = true;
     state.* = .{ .allocator = a, .path = path, .source = source, .css = held_sheet, .stylesheet_path = css_path, .options = options, .prefs = scoped, .fonts = fonts };
-    var measured: u32 = undefined;
-    const visual = try state.render(0, &measured);
-    state.max_y = measured;
-    return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .scroll = .{ .ctx = state, .destroy = State.cleanup, .project = State.project, .max_y = measured, .viewport = .{ .width = options.width, .height = options.height } } } };
+    var measured: paint.OwnedScrollCertificate = undefined;
+    const viewport: journey.ScrollViewport = .{ .width = options.width, .height = options.height };
+    const visual = try state.render(viewport, 0, &measured);
+    return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .scroll = .{ .ctx = state, .destroy = State.cleanup, .project = State.project, .resize = State.resize, .max_y = measured.max_y, .viewport = viewport, .vertical_flow = measured.vertical_flow } } };
 }

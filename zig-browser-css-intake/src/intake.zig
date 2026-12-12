@@ -2,6 +2,8 @@ const std = @import("std");
 const datetime_hosts = @import("datetime_hosts.zig");
 const stages = @import("container_frame_stage.zig");
 const linked_containers = @import("linked_container_plan.zig");
+const joint_linked_images = @import("joint_linked_images.zig");
+const grouped_mask_source = @import("grouped_mask_source.zig");
 const collector = @import("container_collector.zig");
 const dom = @import("dom");
 const cascade = @import("cascade");
@@ -277,6 +279,7 @@ pub const max_captured_linked_stylesheets = stylesheet_source.max_captured_linke
 pub const max_expanded_captured_linked_stylesheets = stylesheet_source.max_expanded_captured_linked_stylesheets;
 pub const ImportSheet = stylesheet_source.ImportSheet;
 pub const StylesheetLoader = stylesheet_source.StylesheetLoader;
+pub const StylesheetResponse = stylesheet_source.StylesheetResponse;
 const max_attributes = 2048;
 const max_fixed_capture_attributes = 4096;
 
@@ -1256,7 +1259,9 @@ const GeneratedBoxes = struct {
     after: ?cascade.Style = null,
     first_letter: ?cascade.Computed = null,
 
-    fn active(self: GeneratedBoxes) bool {
+    // Called throughout the normal planner; borrowing two tags must not
+    // materialize two Styles and one Computed value at every branch.
+    fn active(self: *const GeneratedBoxes) bool {
         return self.before != null or self.after != null;
     }
 };
@@ -3028,12 +3033,14 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             continue;
         }
         var loaded_identity: ?[]const u8 = null;
+        var explicit_utf8 = false;
         const body = body: {
             if (link) {
                 // This slice loads only active sheets. It is not a network preload mechanism.
                 if (!matches) continue;
                 const linked = try budget.loadLinked(scratch, loader.?, anonymous_capture, tag.attrs.href, tag.attrs.integrity);
                 loaded_identity = linked.identity;
+                explicit_utf8 = linked.explicit_utf8;
                 break :body linked.body;
             }
             if (parsed == null) break :body try rawStyle(source, tag.after);
@@ -3047,7 +3054,8 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (image_transcript) |*transcript| transcript.append(body);
             var start: usize = 0;
             if (link) {
-                start = try stylesheet_source.linkedCssPreamble(body, prefs.linked_css_byte_input);
+                const encoding = @import("stylesheet_encoding.zig");
+                start = try encoding.preamble(body, encoding.forTransport(prefs.linked_css_byte_input, explicit_utf8));
             }
             if (loader != null and loader.?.load_recovered_import != null) {
                 if (has_base) return error.UnsupportedStylesheetPolicy;
@@ -3116,6 +3124,10 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
     else
         null;
+    var joint_stream: ?joint_linked_images.Stream = if (linked_plan != null and prefs.offline_images != null)
+        joint_linked_images.Stream.init(prefs.offline_images.?, source)
+    else
+        null;
     const parsed_sheet = if (receipt == null) try scratch.create(cascade.Program) else null;
     const profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
     var len: usize = 0;
@@ -3124,6 +3136,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (sheet_idx >= linked_scopes.items.len) return error.UnprovedLinkedContainer;
             const exact = linked_scopes.items[sheet_idx];
             try plan.begin(sheet_idx, exact.path, exact.preamble, exact.raw);
+            if (joint_stream) |*joint| try joint.consume(sheet_idx, exact.path, exact.raw, exact.preamble, plan.curr.?);
         }
         const projection: viewport_media.FeatureProjection = .{
             .reference_runtime = prefs.reference_runtime,
@@ -3232,6 +3245,10 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (prefs.capture_faces) |sink| {
         if (sink.complete) |complete|
             if (!complete(sink.ctx)) return error.IncompleteArchiveFontFallback;
+    }
+    if (joint_stream) |joint| {
+        if (linked_plan.?.curr != null) return error.UnprovedJointLinkedImageSource;
+        linked_plan.?.joint_source = try joint.finish(prefs.offline_images.?);
     }
     return len;
 }
@@ -5955,6 +5972,7 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
 // Borrowed synchronously from buildDocument; the index, compiled sheet,
 // stylesheet buffers and proof allocator stay owned by its live transaction.
 const PreparedDocument = struct {
+    joint_group: ?joint_linked_images.Source,
     indexes: []NodeInfo,
     sheet: *cascade.Program,
     proof_storage: *std.heap.ArenaAllocator,
@@ -6026,7 +6044,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var container_source: ?[]const u8 = null;
     var linked_plan: ?linked_containers.Plan = if (prefs.linked_container_generation) |generation| guarded: {
         if (generation == 0 or attrs != null or receipt == null or loader == null or !prefs.capture_sheet_budget or
-            prefs.authored_container_generation != null or prefs.offline_images != null or prefs.navigation_links or prefs.pinned_ahem != null or
+            prefs.authored_container_generation != null or prefs.navigation_links or prefs.pinned_ahem != null or
+            (if (prefs.offline_images) |capture| !joint_linked_images.missingOnly(capture) or prefs.owned_link_revision != null else false) or
             prefs.body_geometry != .standards_block_fixture or prefs.scroll_behavior != .static_fixed_offset or
             prefs.reference_runtime != .chromium_158_linux_headless_stock or options.scroll_y != 0 or !initialFocusAbsent(prefs, source))
             return error.UnprovedLinkedContainer;
@@ -6073,6 +6092,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
+    const joint_group: ?joint_linked_images.Source = if (linked_plan != null and prefs.offline_images != null) linked: {
+        if (!authenticated_archive or !fixed_stock_interaction or implied_shell != .none or attrs != null)
+            return error.UnprovedJointLinkedImageSource;
+        const stamp = linked_plan.?.joint_source orelse return error.UnprovedJointLinkedImageSource;
+        const owner = try grouped_mask_source.locate(.{ .document_sha256 = stamp.doc, .generation = prefs.linked_container_generation.? }, source, doc, indexes);
+        break :linked try joint_linked_images.bind(stamp, owner, prefs.offline_images.?);
+    } else null;
     const initial_target_absent = prefs.fragmentless_initial_snapshot and fixed_stock_interaction and
         implied_shell == .none and !prefs.navigation_links and options.scroll_y == 0 and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and prefs.authored_container_generation == null and
@@ -6628,6 +6654,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // CSS proof/parsing and layout planning have separate stack lifetimes.
     // All allocations and cleanup still belong to this live transaction.
     return renderPreparedDocument(allocator, source, doc, attrs, options, prefs, loader, receipt, out, .{
+        .joint_group = joint_group,
         .indexes = indexes,
         .sheet = sheet,
         .proof_storage = &proof_storage,
@@ -7556,6 +7583,10 @@ noinline fn transferRenderFrame(out: *Frame, next: *const Frame) void {
 }
 
 noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame, prepared: PreparedDocument) !void {
+    // Joint input concordance cannot settle any of the computed SVG, image
+    // or layout paint debts. Preserve zero publication until every owner
+    // is emitted by the actual same-generation painter.
+    if (prepared.joint_group != null) return error.UnprovedGroupedMaskPaint;
     const indexes = prepared.indexes;
     const sheet = prepared.sheet;
     const candidate = prepared.candidate;
@@ -7607,7 +7638,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         (try bindSvgRectShadow(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next) or
             try bindCalibratedPeel(allocator, variable_storage.allocator(), doc, indexes, sheet, options, next)))
     {
-        out.* = next.*;
+        transferRenderFrame(out, next);
         return;
     }
     if (inline_blend_pending == 0 and container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
@@ -8019,7 +8050,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         break :nested false;
                     const parent = node.parent orelse break :nested false;
                     const owner = state.owner orelse break :nested false;
-                    const host = plans[owner];
+                    const host: *const Plan = &plans[owner];
                     if (host.id != parent + 1 or !backdropStickyAncestry(doc, frontier.body_index, plans[0..frontier.count], owner) or
                         (host.style.position orelse .static) != .sticky or !stickyNeutralPaint(host.style) or
                         host.flex_row != null or host.grid_template != null or
@@ -8682,7 +8713,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             hasFixedReplacedAnchorBox(style) or !fixedSubtreeStyle(style) or
                             (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0)
                             break :draw null;
-                        const holder = plans[admitted_flex_owner orelse break :draw null];
+                        const holder: *const Plan = &plans[admitted_flex_owner orelse break :draw null];
                         if (!holder.fixed_intrinsic_flex or node.parent == null or holder.id != node.parent.? + 1)
                             break :draw null;
                         // A text-free link does not need a UA link glyph
@@ -8699,7 +8730,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.position orelse .static) != .static or hasBoxStyle(style) or !zeroRowMargins(style) or
                             (style.text_align orelse .start) != .start or style.width != null or style.height != null)
                             break :icon null;
-                        const holder = plans[admitted_flex_owner orelse break :icon null];
+                        const holder: *const Plan = &plans[admitted_flex_owner orelse break :icon null];
                         if (!holder.flex_item or holder.flex_row == null or holder.flex_row.?.direction != .row or
                             holder.flex_row.?.justify != .space_between)
                             break :icon null;
@@ -8714,7 +8745,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.position orelse .static) != .static or hasBoxStyle(style) or !zeroRowMargins(style) or
                             (style.text_align orelse .start) != .start or style.width != null or style.height != null)
                             break :img null;
-                        const holder = plans[admitted_flex_owner orelse break :img null];
+                        const holder: *const Plan = &plans[admitted_flex_owner orelse break :img null];
                         const row = holder.flex_row orelse break :img null;
                         // Center/balanced packing of odd LayoutUnits has
                         // a distinct half-unit rounding rule in Blink.
@@ -8765,7 +8796,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         break :heading ColumnHeading.shape(doc, i) orelse return error.UnsupportedOrderedGridHeading;
                     };
                     if (state.owner) |owner| if (plans[owner].owned_column_heading) |heading| {
-                        const h = plans[owner];
+                        const h: *const Plan = &plans[owner];
                         const anchor = i == heading.anchor;
                         if ((!anchor and i != heading.span) or node_attrs.hidden or !columnHeadingNeutralBox(style) or
                             (style.position orelse .static) != .static or style.content != null or
@@ -8886,7 +8917,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :lane null;
                         const owner = state.owner orelse break :lane null;
                         const parent = node.parent orelse break :lane null;
-                        const fore = plans[owner];
+                        const fore: *const Plan = &plans[owner];
                         if (fore.id != parent + 1) break :lane null;
                         if (fore.owned_auto_port == null and fore.owned_auto_column_gap == null) {
                             // A real ordinary wrapper keeps its own source
@@ -8974,7 +9005,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (signed_tabs_member) style.min_width = null; // Proof retains the exact parent's used inline size.
                     const tab_role: layout.TabRole = mark: {
                         const owner = state.owner orelse break :mark .none;
-                        const parent = plans[owner];
+                        const parent: *const Plan = &plans[owner];
                         if (!parent.signed_tabs_member and parent.tab_role == .none) break :mark .none;
                         if (node.parent == null or parent.id != node.parent.? + 1) return error.UnsupportedSignedTabsMember;
                         if ((style.position orelse .static) != .static or !staticFlexStackStyle(style) or
@@ -9045,7 +9076,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (b.style_explicit_mask != 0b1111 or b.edges[0].style != .solid or
                             b.edges[1].style != .none or b.edges[2].style != .none or b.edges[3].style != .none)
                             break :rule false;
-                        const host = plans[admitted_flex_owner orelse break :rule false];
+                        const host: *const Plan = &plans[admitted_flex_owner orelse break :rule false];
                         break :rule host.fit_auto_scroll and host.flex_row != null and host.flex_row.?.direction == .column and !host.flex_row.?.wrap;
                     };
                     const overflow_x = style.overflow_x orelse .visible;
@@ -9071,7 +9102,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (port_padding.top == 0 or port_padding.bottom == 0) break :port null;
                         const parent = state.owner orelse break :port null;
                         const parent_node = node.parent orelse break :port null;
-                        const host = plans[parent];
+                        const host: *const Plan = &plans[parent];
                         if (host.id != parent_node + 1 or host.style.position != .absolute or
                             host.style.z_index != null or host.generated or host.flex_row != null or host.grid_template != null or
                             !stickyViewportVisible(host.style) or !zeroRowMargins(host.style) or
@@ -9355,7 +9386,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             }
                         }
                         if (state.owner) |owner| {
-                            const container = plans[owner];
+                            const container: *const Plan = &plans[owner];
                             if (node.parent == null or container.id != node.parent.? + 1 or
                                 container.flex_item or container.block or container.columns != null or
                                 (container.style.position orelse .static) != .static or
@@ -9430,7 +9461,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             position != .static or (!marginIsAuto(style.margin_top) and !marginIsAuto(style.margin_bottom)) or
                             !onlyFlexBlockAuto(style))
                             break :auto_margin false;
-                        const owner = plans[admitted_flex_owner orelse break :auto_margin false];
+                        const owner: *const Plan = &plans[admitted_flex_owner orelse break :auto_margin false];
                         const rule = owner.flex_row orelse break :auto_margin false;
                         if (!owner.fit_auto_scroll or rule.direction != .column or rule.wrap or rule.wrap_reverse or
                             owner.style.height != null or owner.style.min_height != null or owner.style.max_height != null)
@@ -9566,7 +9597,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :ornament false;
                         const parent = node.parent orelse break :ornament false;
                         const owner = state.owner orelse break :ornament false;
-                        const host = plans[owner];
+                        const host: *const Plan = &plans[owner];
                         if (state.positioned_parent != owner or host.id != parent + 1 or !normalBlockTag(doc.nodes[parent].value) or
                             host.style.position != .relative or host.style.z_index != null or hasTranslation(host.style) or
                             (host.style.display != null and host.style.display != .block) or host.flex_item or
@@ -9591,7 +9622,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :title null;
                         const owner = state.owner orelse break :title null;
                         const dom_parent = node.parent orelse break :title null;
-                        const item = plans[owner];
+                        const item: *const Plan = &plans[owner];
                         const row = item.admitted_flex_owner orelse break :title null;
                         if (item.id != dom_parent + 1 or !item.flex_item or !plans[row].owned_intrinsic_inner or
                             item.navigation_href != null or item.generated) break :title null;
@@ -9774,7 +9805,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             var reached_anchor = anchor == null;
                             while (ancestor) |prior| : (ancestor = doc.nodes[prior].parent) {
                                 if (source_anchor == prior) {
-                                    const plan = plans[anchor.?];
+                                    const plan: *const Plan = &plans[anchor.?];
                                     const pos = plan.style.position orelse .static;
                                     const sticky_padding_box = pos == .sticky and sticky_profile and
                                         node.parent == prior and isDirectBodyChild(doc, prior, frontier.body_index) and
@@ -9859,7 +9890,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         }
                         const owner = state.owner orelse break :holder null;
                         const parent = node.parent orelse break :holder null;
-                        const host = plans[owner];
+                        const host: *const Plan = &plans[owner];
                         const parent_style = host.style;
                         if (host.id != parent + 1 or host.block or host.anonymous_body or host.flex_item or
                             host.flex_row != null or host.grid_template != null or host.columns != null or
@@ -9882,7 +9913,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             grid_item or is_float or clear or generated.active()) break :holder null;
                         const owner = state.owner orelse break :holder null;
                         const parent = node.parent orelse break :holder null;
-                        const plan = plans[owner];
+                        const plan: *const Plan = &plans[owner];
                         if (plan.id != parent + 1 or plan.block or plan.anonymous_body or plan.flex_item or plan.flex_row != null or
                             plan.grid_template != null or plan.columns != null or plan.generated or plan.navigation_href != null or
                             !normalBlockTag(doc.nodes[parent].value) or (plan.style.position orelse .static) != .static or
@@ -9907,7 +9938,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :anchor null;
                         const owner = state.owner orelse break :anchor null;
                         const dom_parent = node.parent orelse break :anchor null;
-                        const item = plans[owner];
+                        const item: *const Plan = &plans[owner];
                         const list = item.admitted_flex_owner orelse break :anchor null;
                         if (item.id != dom_parent + 1 or !dom.eq(doc.nodes[dom_parent].value, "li") or
                             item.style.list_style != .none or !item.flex_item or item.flex_row != null or
@@ -9925,8 +9956,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :main_row null;
                         const owner = state.owner orelse break :main_row null;
                         const actual_parent = node.parent orelse break :main_row null;
-                        const member = plans[owner];
-                        const outer = plans[member.admitted_flex_owner orelse break :main_row null];
+                        const member: *const Plan = &plans[owner];
+                        const outer: *const Plan = &plans[member.admitted_flex_owner orelse break :main_row null];
                         if (member.id != actual_parent + 1 or !dom.eq(doc.nodes[actual_parent].value, "main") or
                             !member.flex_item or member.flex_row != null or outer.flex_row == null or outer.flex_row.?.direction != .row or
                             member.style.overflow_x != null or member.style.overflow_y != null or member.navigation_href != null)
@@ -9936,7 +9967,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const sticky_flex_holder: ?usize = holder: {
                         const owner = state.owner orelse break :holder null;
                         const parent = node.parent orelse break :holder null;
-                        const host = plans[owner];
+                        const host: *const Plan = &plans[owner];
                         if (!sticky_profile or !is_flex or is_grid or style.display != .flex or
                             position != .static or flex_item or state.within_flex_item or generated.active() or
                             generated.first_letter != null or generated_scope_count != 0 or
@@ -9968,7 +9999,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             break :holder null;
                         const owner = state.owner orelse break :holder null;
                         const parent = node.parent orelse break :holder null;
-                        const host = plans[owner];
+                        const host: *const Plan = &plans[owner];
                         const within_flex_scope = scope: {
                             var ancestor = host.flow_parent;
                             while (ancestor) |q| : (ancestor = plans[q].flow_parent) {
@@ -10006,9 +10037,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             overflow_x != .visible or overflow_y != .visible) break :holder null;
                         const owner = state.owner orelse break :holder null;
                         const parent = node.parent orelse break :holder null;
-                        const host = plans[owner];
+                        const host: *const Plan = &plans[owner];
                         const top_owner = host.flow_parent orelse break :holder null;
-                        const top = plans[top_owner];
+                        const top: *const Plan = &plans[top_owner];
                         const outer = doc.nodes[parent].parent orelse break :holder null;
                         if (host.id != parent + 1 or top.id != outer + 1 or !isDirectBodyChild(doc, outer, frontier.body_index) or
                             !normalBlockTag(doc.nodes[parent].value) or !normalBlockTag(doc.nodes[outer].value) or
@@ -10040,7 +10071,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         var plan_index = owner;
                         var hops: usize = 0;
                         while (true) {
-                            const parent = plans[plan_index];
+                            const parent: *const Plan = &plans[plan_index];
                             if (parent.id != at + 1 or parent.block or parent.generated or parent.anonymous_body or
                                 parent.flex_item or parent.flex_row != null or parent.grid_template != null or
                                 parent.columns != null or parent.navigation_href != null or
@@ -10068,7 +10099,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0)
                             break :proof false;
                         const parent = admitted_flex_owner orelse break :proof false;
-                        const host = plans[parent];
+                        const host: *const Plan = &plans[parent];
                         if (!host.fit_auto_scroll or host.flex_item or host.flex_row == null or host.flex_row.?.direction != .column)
                             break :proof false;
                         if (dom.eq(tag, "ul") and (style.list_style != .none or style.padding_left == null or
@@ -10254,7 +10285,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.align_items != null and style.align_items != .stretch and style.align_items != .center) or
                             (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0)
                             break :intrinsic_row false;
-                        const owner = plans[admitted_flex_owner orelse break :intrinsic_row false];
+                        const owner: *const Plan = &plans[admitted_flex_owner orelse break :intrinsic_row false];
                         break :intrinsic_row owner.primary_flex_row and node.parent != null and owner.id == node.parent.? + 1;
                     };
                     const fixed_intrinsic_flex = measured: {
@@ -10269,7 +10300,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.align_items != null and style.align_items != .stretch and style.align_items != .center) or
                             (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0)
                             break :measured false;
-                        const owner = plans[admitted_flex_owner orelse break :measured false];
+                        const owner: *const Plan = &plans[admitted_flex_owner orelse break :measured false];
                         break :measured owner.fixed_nested_row and node.parent != null and owner.id == node.parent.? + 1;
                     };
                     // A dedicated owner-graph lane admits neither selector
@@ -10283,7 +10314,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             generated_scope_count != 0 or !ownedIntrinsicFlowStyle(style)) break :chain null;
                         const owner = state.owner orelse break :chain null;
                         const parent = node.parent orelse break :chain null;
-                        const given = plans[owner];
+                        const given: *const Plan = &plans[owner];
                         if (given.id != parent + 1 or given.block or given.generated or !ownedIntrinsicFlowStyle(given.style))
                             break :chain null;
                         const host = state.owned_auto_flex_host orelse earliest: {
@@ -10420,7 +10451,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         proof: {
                             const p = admitted_flex_owner orelse break :proof;
                             const parent = doc.nodes[i].parent orelse break :proof;
-                            const host = plans[p];
+                            const host: *const Plan = &plans[p];
                             if (host.id != @as(u32, parent) + 1 or host.owned_contained_member == null or
                                 @as(usize, parent) + 1 != i) break :proof;
                             const intro = OwnedContainedIntro.stage(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, @intCast(i), parent, computed, prefs.text_metrics.?) catch |err| switch (err) {
@@ -10534,7 +10565,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.display != null and style.display != .block))
                             break :owned_grid null;
                         const owner = state.owner orelse break :owned_grid null;
-                        const host = plans[owner];
+                        const host: *const Plan = &plans[owner];
                         if (node.parent == null or host.id != node.parent.? + 1 or
                             host.block or host.navigation_href != null or host.generated or host.flex_row != null)
                             break :owned_grid null;
@@ -10561,7 +10592,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible)
                             break :scope false;
                         const owner = state.owner orelse break :scope false;
-                        const host = plans[owner];
+                        const host: *const Plan = &plans[owner];
                         if (node.parent == null or host.id != node.parent.? + 1 or !host.flex_item or host.grid_item != null or
                             host.block or host.navigation_href != null or host.generated or host.style.width == null or
                             (host.style.flex_basis orelse .auto) != .auto or (host.style.flex_grow orelse 0) != 0 or
@@ -10572,7 +10603,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const detached_grid_cell_child = child: {
                         const owner = position_parent orelse break :child false;
                         const parent = node.parent orelse break :child false;
-                        const host = plans[owner];
+                        const host: *const Plan = &plans[owner];
                         break :child position == .absolute and host.grid_owner != null and
                             host.id == parent + 1 and host.style.position == .relative and flatFlexStackPosition(host.style) and
                             fixed_stock_interaction and !prefs.navigation_links and !button and !is_flex;
@@ -10696,7 +10727,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // Only one direct text span in an established ordinary line box.
                         const parent = node.parent orelse return error.UnsupportedVerticalAlign;
                         const owner = state.owner orelse return error.UnsupportedVerticalAlign;
-                        const plan = plans[owner];
+                        const plan: *const Plan = &plans[owner];
                         if (!trusted or !standards_body or !dom.eq(tag, "span") or plan.id != parent + 1 or
                             plan.flow_parent != null or plan.block or plan.flex_item or plan.navigation_href != null or
                             !normalBlockTag(doc.nodes[parent].value) or style.position != null or hasBoxStyle(style) or
@@ -11732,7 +11763,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 }))
                                 return error.UnprovenContainerFrame;
                             const owner = state.owner.?;
-                            const plan = plans[owner];
+                            const plan: *const Plan = &plans[owner];
                             const containing: @FieldType(layout.IndependentInlineScope, "containing") = if (nested_parent) |direct| nested: {
                                 const parent_host = measured_parent orelse return error.UnprovenContainerFrame;
                                 if (direct != parent_host.width.flow_index or style.width.? != .px)
@@ -11895,7 +11926,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             else
                                 ownerComputed(plans[owner_index], states, if (frontier.body_index) |body| states[body] else frontier.fragment_state);
                             compatibleTextRun(inline_owner, computed) catch {
-                                const plan = plans[owner_index];
+                                const plan: *const Plan = &plans[owner_index];
                                 if (!standards_body or !dom.eq(tag, "span") or plan.anonymous_body or plan.block or
                                     plan.flex_item or plan.flow_parent != null or plan.navigation_href != null or
                                     node.parent == null or plan.id != node.parent.? + 1 or

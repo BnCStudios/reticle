@@ -147,6 +147,10 @@ pub const ScrollViewport = struct {
     width: u32,
     height: u32,
 
+    pub fn valid(self: ScrollViewport) bool {
+        return self.width >= 58 and self.width <= 4096 and self.height != 0 and self.height <= 4096;
+    }
+
     fn target(self: ScrollViewport, x: u32, y: u32) bool {
         // The pinned static profile admits only one root scrollport. An
         // in-viewport hit therefore resolves to the root, not to link IDs
@@ -157,13 +161,22 @@ pub const ScrollViewport = struct {
 
 const ScrollRequest = union(enum) { absolute_y: i32, wheel: struct { x: u32, y: u32, delta_y: i32 } };
 
+pub const ScrollProjection = struct {
+    visual: VisualRevision,
+    offset_y: u32,
+    max_y: u32,
+    vertical_flow: [32]u8 = @splat(0),
+};
+
 pub const Scroll = struct {
     ctx: *anyopaque,
     destroy: *const fn (*anyopaque) void,
-    project: *const fn (*anyopaque, u32) anyerror!VisualRevision,
+    project: *const fn (*anyopaque, ScrollViewport, u32, u32) anyerror!VisualRevision,
+    resize: ?*const fn (*anyopaque, ScrollViewport, u32, [32]u8) anyerror!ScrollProjection = null,
     offset_y: u32 = 0,
     max_y: u32,
     viewport: ScrollViewport,
+    vertical_flow: [32]u8 = @splat(0),
 };
 
 /// Exactly one authority can retain state behind a committed frame.
@@ -307,6 +320,25 @@ pub const Session = struct {
         return self.commitScroll(revision, .{ .wheel = .{ .x = x, .y = y, .delta_y = delta_y } });
     }
 
+    pub fn resizeViewport(self: *Session, revision: u64, viewport: ScrollViewport) !View {
+        if (revision == 0 or revision != self.revision) return error.StaleRevision;
+        if (self.count == 0) return error.NotOpen;
+        const entry = &self.history[self.index];
+        const scroll = switch (entry.page.authority) {
+            .scroll => |*value| value,
+            .none, .script => return error.UnsupportedOwnedViewportScope,
+        };
+        const stage = scroll.resize orelse return error.UnsupportedOwnedViewportScope;
+        if (!viewport.valid()) return error.InvalidViewportArgument;
+        if (scroll.viewport.width == viewport.width and scroll.viewport.height == viewport.height)
+            return self.view().?;
+        const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
+        const next = try stage(scroll.ctx, viewport, scroll.offset_y, scroll.vertical_flow);
+        errdefer self.allocator.free(next.visual.frame_json);
+        if (next.offset_y != @min(scroll.offset_y, next.max_y)) return error.UnstableScrollGeometry;
+        return self.publishViewport(entry, scroll, fresh, viewport, next);
+    }
+
     fn commitScroll(self: *Session, revision: u64, request: ScrollRequest) !View {
         if (revision == 0 or revision != self.revision) return error.StaleRevision;
         if (self.count == 0) return error.NotOpen;
@@ -325,14 +357,27 @@ pub const Session = struct {
         const offset: u32 = @intCast(std.math.clamp(wanted, 0, @as(i64, scroll.max_y)));
         if (offset == scroll.offset_y) return self.view().?;
         const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
-        const frame = try scroll.project(scroll.ctx, offset);
+        const frame = try scroll.project(scroll.ctx, scroll.viewport, offset, scroll.max_y);
         errdefer self.allocator.free(frame.frame_json);
+        return self.publishViewport(entry, scroll, fresh, scroll.viewport, .{
+            .visual = frame,
+            .offset_y = offset,
+            .max_y = scroll.max_y,
+            .vertical_flow = scroll.vertical_flow,
+        });
+    }
+
+    fn publishViewport(self: *Session, entry: *Entry, scroll: *Scroll, revision: u64, viewport: ScrollViewport, next: ScrollProjection) !View {
+        const frame = next.visual;
         if (frame.frame_json.len == 0 or frame.frame_json.len > max_frame_bytes) return error.NavigationFrameLimit;
         const old = entry.page.frame_json;
         entry.page.frame_json = frame.frame_json;
         entry.page.links = frame.links;
-        scroll.offset_y = offset;
-        self.revision = fresh;
+        scroll.offset_y = next.offset_y;
+        scroll.max_y = next.max_y;
+        scroll.vertical_flow = next.vertical_flow;
+        scroll.viewport = viewport;
+        self.revision = revision;
         self.allocator.free(old);
         return self.view().?;
     }
@@ -540,6 +585,7 @@ const AuthorityFixture = struct {
     destroyed: usize = 0,
     fail_projection: bool = false,
     empty_candidate: bool = false,
+    bad_resize_offset: bool = false,
 
     fn destroy(ctx: *anyopaque) void {
         const self: *AuthorityFixture = @ptrCast(@alignCast(ctx));
@@ -552,7 +598,7 @@ const AuthorityFixture = struct {
         return .canceled;
     }
 
-    fn project(ctx: *anyopaque, y: u32) !VisualRevision {
+    fn project(ctx: *anyopaque, _: ScrollViewport, y: u32, _: u32) !VisualRevision {
         const self: *AuthorityFixture = @ptrCast(@alignCast(ctx));
         self.scroll_calls += 1;
         if (self.fail_projection) return error.UnstableScrollGeometry;
@@ -562,11 +608,25 @@ const AuthorityFixture = struct {
         return .{ .frame_json = try std.testing.allocator.dupe(u8, "scrolled"), .links = links };
     }
 
+    fn resize(ctx: *anyopaque, viewport: ScrollViewport, previous_y: u32, _: [32]u8) !ScrollProjection {
+        const self: *AuthorityFixture = @ptrCast(@alignCast(ctx));
+        try std.testing.expectEqual(@as(u32, 20), previous_y);
+        try std.testing.expectEqual(@as(u32, 140), viewport.width);
+        var links: LinkSet = .{};
+        try links.addHit(3, "/after-resize", .{ .x = 115, .y = 0, .width = 15, .height = 10 });
+        const pixels = if (self.empty_candidate) "" else "resized";
+        return .{
+            .visual = .{ .frame_json = try std.testing.allocator.dupe(u8, pixels), .links = links },
+            .offset_y = if (self.bad_resize_offset) 7 else 8,
+            .max_y = 8,
+        };
+    }
+
     fn prepare(self: *AuthorityFixture, path: []const u8, _: u16) !Prepared {
         const authority: Authority = if (std.mem.eql(u8, path, "/script"))
             .{ .script = .{ .ctx = self, .destroy = destroy, .dispatch = dispatch } }
         else if (std.mem.eql(u8, path, "/scroll"))
-            .{ .scroll = .{ .ctx = self, .destroy = destroy, .project = project, .max_y = 20, .viewport = .{ .width = 120, .height = 60 } } }
+            .{ .scroll = .{ .ctx = self, .destroy = destroy, .project = project, .resize = resize, .max_y = 20, .viewport = .{ .width = 120, .height = 60 } } }
         else
             .none;
         var links: LinkSet = .{};
@@ -629,4 +689,37 @@ test "rejected prepared authority is destroyed exactly once" {
         try std.testing.expect(session.view() == null);
     }
     try std.testing.expectEqual(@as(usize, 2), host.destroyed);
+}
+
+test "held viewport transaction clamps, preserves old state on refusal, and replaces hit geometry" {
+    var host: AuthorityFixture = .{};
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    const start = try session.open("/scroll", &host, AuthorityFixture.prepare);
+    const scrolled = try session.scrollTo(start.revision, 20);
+    const next_size: ScrollViewport = .{ .width = 140, .height = 90 };
+    try std.testing.expectError(error.StaleRevision, session.resizeViewport(start.revision, next_size));
+    try std.testing.expectError(error.InvalidViewportArgument, session.resizeViewport(scrolled.revision, .{ .width = 57, .height = 10 }));
+    try std.testing.expectEqual(scrolled.revision, (try session.resizeViewport(scrolled.revision, .{ .width = 120, .height = 60 })).revision);
+    host.bad_resize_offset = true;
+    try std.testing.expectError(error.UnstableScrollGeometry, session.resizeViewport(scrolled.revision, next_size));
+    host.bad_resize_offset = false;
+    host.empty_candidate = true;
+    try std.testing.expectError(error.NavigationFrameLimit, session.resizeViewport(scrolled.revision, next_size));
+    host.empty_candidate = false;
+    try std.testing.expectEqual(scrolled.revision, session.view().?.revision);
+    try std.testing.expectEqual(@as(?u32, 20), session.view().?.offset_y);
+    try std.testing.expectEqualStrings("scrolled", session.view().?.frame_json);
+    try std.testing.expectError(error.InvalidScrollPointer, session.scrollWheel(scrolled.revision, 125, 5, 1));
+    const changed = try session.resizeViewport(scrolled.revision, next_size);
+    try std.testing.expectEqual(scrolled.revision + 1, changed.revision);
+    try std.testing.expectEqual(@as(?u32, 8), changed.offset_y);
+    try std.testing.expectEqual(@as(?u32, 8), changed.max_y);
+    try std.testing.expectEqualStrings("resized", changed.frame_json);
+    try std.testing.expectEqual(changed.revision, (try session.scrollWheel(changed.revision, 125, 5, 1)).revision);
+    try std.testing.expectError(error.StaleRevision, session.click(scrolled.revision, 125, 5, &host, AuthorityFixture.prepare));
+    try std.testing.expectError(error.NoNavigationHit, session.click(changed.revision, 130, 5, &host, AuthorityFixture.prepare));
+    const landed = try session.click(changed.revision, 125, 5, &host, AuthorityFixture.prepare);
+    try std.testing.expectEqualStrings("/after-resize", landed.path);
+    try std.testing.expectError(error.UnsupportedOwnedViewportScope, session.resizeViewport(landed.revision, next_size));
 }
