@@ -481,6 +481,19 @@ pub fn build(b: *std.Build) void {
     cancel_trace.has_side_effects = true;
     b.step("trace-owned-cancel-journey", "Compare owned click event cancellation and retained frame against Chromium").dependOn(&b.addInstallFileWithDir(cancel_report, .prefix, "upstream/owned-cancel-journey.json").step);
 
+    const scroll_trace = b.addSystemCommand(&.{ python, "-B" });
+    scroll_trace.addFileArg(b.path(integrated_dir ++ "owned_scroll_journey.py"));
+    scroll_trace.addArg("--native");
+    scroll_trace.addFileArg(.{ .cwd_relative = styled_candidate });
+    scroll_trace.addArg("--chromium");
+    scroll_trace.addFileArg(.{ .cwd_relative = browser });
+    scroll_trace.addArg("--font-regular");
+    scroll_trace.addFileArg(.{ .cwd_relative = regular_face });
+    scroll_trace.addArg("--output");
+    const scroll_report = scroll_trace.addOutputFileArg("owned-scroll-journey.json");
+    scroll_trace.has_side_effects = true;
+    b.step("trace-owned-scroll-journey", "Compare authenticated static root scroll and live action against Chromium").dependOn(&b.addInstallFileWithDir(scroll_report, .prefix, "upstream/owned-scroll-journey.json").step);
+
     const trusted_font_gate = b.addSystemCommand(&.{ python, "-B" });
     trusted_font_gate.addFileArg(b.path("../zig-browser-compliance-v5/standards/upstream-v40/font_binding_checks.py"));
     trusted_font_gate.addArg("--native");

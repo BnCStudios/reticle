@@ -23,6 +23,7 @@ pub fn main(init: std.process.Init) u8 {
 fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2) return error.ExpectedSnapshot;
+    if (std.mem.eql(u8, args[1], "snapshot-form-owners")) return formOwners(init, args);
     const byte_command = std.meta.stringToEnum(ByteCommand, args[1]);
     if (byte_command) |command| return bytesCli(init, args, command);
     const serialize_command: ?SerializeCommand = std.meta.stringToEnum(SerializeCommand, args[1]);
@@ -119,6 +120,37 @@ fn run(init: std.process.Init) !void {
     try std.json.Stringify.value(.{ .schema = 1, .nodes = rows }, .{}, out);
     try out.writeByte('\n');
     try out.flush();
+}
+
+fn formOwners(init: std.process.Init, args: []const []const u8) !void {
+    if (args.len < 3) return error.ExpectedSnapshot;
+    const mode: browser.FormObservationMode = if (args.len == 3 and std.mem.eql(u8, args[2], "navigable"))
+        .navigable
+    else if (args.len == 3 and std.mem.eql(u8, args[2], "dom-parser"))
+        .dom_parser
+    else if (args.len == 5 and std.mem.eql(u8, args[2], "detached-fragment"))
+        .{ .detached_fragment = .{
+            .namespace = std.meta.stringToEnum(browser.Namespace, args[3]) orelse return error.InvalidFragmentContext,
+            .local_name = args[4],
+        } }
+    else
+        return error.ExpectedSnapshot;
+    const allocator = init.arena.allocator();
+    var input: [4096]u8 = undefined;
+    var stdin = std.Io.File.stdin().reader(init.io, &input);
+    const bytes = stdin.interface.allocRemaining(allocator, .limited(limits.bytes + 1)) catch |err| switch (err) {
+        error.StreamTooLong => return writeParseError(init.io, true, error.InputTooLarge),
+        else => return err,
+    };
+    const result = browser.observeFormOwners(allocator, bytes, limits, mode) catch |err| {
+        if (err == error.OutOfMemory) return err;
+        return writeParseError(init.io, true, err);
+    };
+    var buffer: [4096]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    try std.json.Stringify.value(.{ .schema = 2, .rows = result.rows, .owners = result.owners }, .{}, &stdout.interface);
+    try stdout.interface.writeByte('\n');
+    return stdout.interface.flush();
 }
 
 fn writeParseError(io: std.Io, detailed: bool, err: anyerror) !void {

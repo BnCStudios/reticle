@@ -1,0 +1,95 @@
+{
+  "panel_results": {
+    "870": {
+      "native_block": 7424,
+      "scrollport": 30054,
+      "absolute_owner": 876,
+      "rows": [
+        {
+          "source": 885,
+          "text_width": 17804,
+          "row_area": [
+            1536,
+            3328,
+            27494,
+            1280
+          ]
+        },
+        {
+          "source": 894,
+          "text_width": 7013,
+          "row_area": [
+            1536,
+            4608,
+            27494,
+            1280
+          ]
+        }
+      ],
+      "stretched_grid_item": 7424
+    },
+    "917": {
+      "native_block": 6144,
+      "scrollport": 30054,
+      "absolute_owner": 923,
+      "rows": [
+        {
+          "source": 932,
+          "text_width": 22119,
+          "row_area": [
+            1536,
+            3328,
+            27494,
+            1280
+          ]
+        }
+      ],
+      "stretched_grid_item": 6144
+    },
+    "956": {
+      "hold": "UncertifiedComputedValue",
+      "native_block": null
+    },
+    "1044": {
+      "native_block": 6144,
+      "scrollport": 30054,
+      "absolute_owner": 1050,
+      "rows": [
+        {
+          "source": 1059,
+          "text_width": 11870,
+          "row_area": [
+            1536,
+            3328,
+            27494,
+            1280
+          ]
+        }
+      ],
+      "stretched_grid_item": 6144
+    },
+    "1085": {
+      "native_block": 6144,
+      "scrollport": 30054,
+      "absolute_owner": 1091,
+      "rows": [
+        {
+          "source": 1100,
+          "text_width": 5935,
+          "row_area": [
+            1536,
+            3328,
+            27494,
+            1280
+          ]
+        }
+      ],
+      "stretched_grid_item": 7424
+    },
+    "1125": {
+      "hold": "UncertifiedComputedValue",
+      "native_block": null
+    }
+  },
+  "native_page_frame": false
+}

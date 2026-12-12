@@ -1,0 +1,38 @@
+{
+  "chrome_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "wpt_results": {
+    "fragment-parse-form-owner-001.html": [
+      [
+        "Pass",
+        "parser-assigned form owner in a document parse"
+      ],
+      [
+        "Fail",
+        "parser-assigned form owner in a DOMParser document"
+      ],
+      [
+        "Pass",
+        "parser-assigned form owner in a fragment parse, disconnected context"
+      ],
+      [
+        "Pass",
+        "parser-assigned form owner in a fragment parse, connected context"
+      ]
+    ],
+    "fragment-parse-form-in-template-001.html": [
+      [
+        "Fail",
+        "management of form element pointer inside of a <template>"
+      ]
+    ],
+    "fragment-parse-form-in-template-002.html": [
+      [
+        "Fail",
+        "management of form element pointer inside of template contents"
+      ]
+    ]
+  },
+  "same_input_cases": 342,
+  "new_credits": 0,
+  "result_sha256": "5acabfda2ac4681e78ec38c8e5f39054ddd185efbe7b9a6cb55db428f9060adf"
+}

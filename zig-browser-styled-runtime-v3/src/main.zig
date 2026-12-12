@@ -286,6 +286,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (i + 4 < args.len and (std.mem.eql(u8, args[i], "--owned-inline-route") or std.mem.eql(u8, args[i], "--owned-static-route"))) {
             try owned_routes.add(std.mem.eql(u8, args[i], "--owned-inline-route"), args[i + 1 .. i + 5]);
             i += 5;
+        } else if (std.mem.eql(u8, args[i], "--owned-scroll") and !owned_routes.scroll_profile) {
+            owned_routes.scroll_profile = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--owned-click-event") and !owned_routes.click_events) {
             owned_routes.click_events = true;
             i += 1;
@@ -305,7 +308,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else return error.InvalidViewportArgument;
     }
     if ((owned_routes.count != 0 or owned_routes.parent != null) and !local_journey) return error.InvalidViewportArgument;
-    if ((owned_routes.parent != null or owned_routes.classic != null or owned_routes.click_events) and owned_routes.count == 0) return error.InvalidViewportArgument;
+    if ((owned_routes.parent != null or owned_routes.classic != null or owned_routes.click_events or owned_routes.scroll_profile) and owned_routes.count == 0) return error.InvalidViewportArgument;
     if (local_journey) {
         if (std.mem.eql(u8, args[1], "snapshot") or saw_scroll or use_scripted_view or use_stable_view or count != 0 or
             fixed_first_frame or fixture_block_flow or font_regular == null)
@@ -654,17 +657,19 @@ const JourneyHost = struct {
 };
 
 const JourneyCommand = struct {
-    command: enum { activate, click, back, forward, current },
+    command: enum { activate, click, back, forward, current, scroll },
     revision: ?u64 = null,
     id: ?u32 = null,
     x: ?u32 = null,
     y: ?u32 = null,
+    offset_y: ?i32 = null,
 };
 
 fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []const u8) !journey.View {
     const parsed = std.json.parseFromSlice(JourneyCommand, host.allocator, line, .{}) catch return error.InvalidJourneyCommand;
     defer parsed.deinit();
     const cmd = parsed.value;
+    if (cmd.command != .scroll and cmd.offset_y != null) return error.InvalidJourneyCommand;
     const view = session.view() orelse return error.NotOpen;
     if (cmd.command == .current) {
         if (cmd.id != null or cmd.revision != null or cmd.x != null or cmd.y != null) return error.InvalidJourneyCommand;
@@ -673,6 +678,10 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
     const revision = cmd.revision orelse return error.InvalidJourneyCommand;
     if (revision != view.revision) return error.StaleRevision;
     return switch (cmd.command) {
+        .scroll => if (cmd.id != null or cmd.x != null or cmd.y != null)
+            error.InvalidJourneyCommand
+        else
+            session.scrollTo(revision, cmd.offset_y orelse return error.InvalidJourneyCommand),
         .activate => if (cmd.x != null or cmd.y != null)
             error.InvalidJourneyCommand
         else
@@ -694,6 +703,7 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
 fn writeJourneyView(w: *std.Io.Writer, view: journey.View) !void {
     try w.print("{{\"revision\":{d},\"path\":", .{view.revision});
     try std.json.Stringify.value(view.path, .{}, w);
+    if (view.offset_y) |offset| try w.print(",\"offset_y\":{d},\"max_y\":{d}", .{ offset, view.max_y.? });
     try w.print(",\"back\":{s},\"forward\":{s},\"frame\":", .{ if (view.back) "true" else "false", if (view.forward) "true" else "false" });
     try w.writeAll(view.frame_json);
     try w.writeAll("}\n");

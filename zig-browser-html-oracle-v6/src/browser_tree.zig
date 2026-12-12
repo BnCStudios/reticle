@@ -18,6 +18,7 @@ fn inhibitsFrameset(bytes: []const u8, policy: TextPolicy) bool {
 
 const token = @import("tokenizer.zig");
 const parser_input = @import("parser_input.zig");
+const forms = @import("form_owner.zig");
 pub const character_refs = @import("text_refs.zig");
 const refs = character_refs;
 pub const byte_input = @import("html_bytes.zig");
@@ -74,6 +75,7 @@ const Node = struct {
     previous: ?Id = null,
     text: std.ArrayList(u8) = .empty,
     formatting_boundary: ?usize = null,
+    parser_form_owner: ?Id = null,
     template_mode: TemplateMode = .initial,
     parent: ?Id,
     separate: bool = false,
@@ -215,6 +217,52 @@ fn buildFragment(allocator: Allocator, source: []const u8, limits: Limits, conte
         if (!b.framesetDocument()) _ = try b.ensureBody();
     }
     return b;
+}
+
+pub const FormObservationMode = union(enum) {
+    /// Connected parser in a navigable; models only static tree ownership.
+    navigable,
+    dom_parser,
+    detached_fragment: FragmentContext,
+};
+pub const FormObservation = struct {
+    rows: []const DomRow,
+    owners: []const forms.Link,
+};
+
+/// Static observations are separate from legacy tree rows and never
+/// request resources, submit, attach a fragment, or run script.
+pub fn observeFormOwners(allocator: Allocator, source: []const u8, limits: Limits, mode: FormObservationMode) !FormObservation {
+    const fragment = mode == .detached_fragment;
+    var b = if (fragment)
+        try buildFragment(allocator, source, limits, mode.detached_fragment, .disabled, false, .standard)
+    else
+        try buildDocument(allocator, source, limits, true, false, false);
+    defer b.deinit();
+    var out: std.ArrayList(DomRow) = .empty;
+    errdefer out.deinit(allocator);
+    var native_ids: std.ArrayList(Id) = .empty;
+    defer native_ids.deinit(allocator);
+    if (fragment) {
+        var child = b.nodes.items[b.html].first;
+        while (child) |id| : (child = b.nodes.items[id].next)
+            try b.flattenDomMapped(id, null, &out, 0, true, &native_ids);
+    } else try b.flattenDomMapped(b.html, null, &out, 0, true, &native_ids);
+    const index = try allocator.alloc(?u16, b.nodes.items.len);
+    defer allocator.free(index);
+    @memset(index, null);
+    for (native_ids.items, 0..) |id, i| index[id] = @intCast(i);
+    const hints = try allocator.alloc(?u16, native_ids.items.len);
+    defer allocator.free(hints);
+    for (native_ids.items, hints) |id, *hint| {
+        hint.* = if (mode == .navigable)
+            if (b.nodes.items[id].parser_form_owner) |form| index[form] else null
+        else
+            null;
+    }
+    const owners = try forms.derive(allocator, out.items, hints, !fragment);
+    errdefer allocator.free(owners);
+    return .{ .rows = try out.toOwnedSlice(allocator), .owners = owners };
 }
 
 /// Inspect real comment nodes with their document/tree ordering. This is a
@@ -1679,6 +1727,11 @@ const Builder = struct {
         try self.setAuthored(id, t, true);
         if (ns == .html and eq(name, "selectedcontent")) self.has_selected_content = true;
         if (self.phase == .body and ns == .html and eq(name, "input") and !self.inputIsHidden(id)) self.frameset_ok = false;
+        if (!self.fragment and !self.has_script_writer and self.form != null and ns == .html and
+            forms.isControl(name) and !self.hasLiteralTemplate() and !hasAttribute(self.nodes.items[id], "form"))
+        {
+            self.nodes.items[id].parser_form_owner = self.form;
+        }
         if (ns == .html and eq(name, "form") and !self.hasLiteralTemplate()) self.form = id;
         if (ns == .html and (token.isVoid(name) or one(name, &.{ "frame", "basefont", "bgsound", "keygen" })) or ns != .html and t.self_closing) return;
         try self.push(id);
@@ -2096,6 +2149,10 @@ const Builder = struct {
     }
 
     fn flattenDom(self: *const Builder, id: Id, parent: ?Id, out: *std.ArrayList(DomRow), depth: u16, include_template_contents: bool) !void {
+        return self.flattenDomMapped(id, parent, out, depth, include_template_contents, null);
+    }
+
+    fn flattenDomMapped(self: *const Builder, id: Id, parent: ?Id, out: *std.ArrayList(DomRow), depth: u16, include_template_contents: bool, ids: ?*std.ArrayList(Id)) !void {
         if (depth >= self.limits.depth) return error.DepthLimit;
         const n = self.nodes.items[id];
         const index: Id = @intCast(out.items.len);
@@ -2108,9 +2165,10 @@ const Builder = struct {
             .start_tag = n.start_tag,
             .attributes = n.attributes,
         });
+        if (ids) |map| try map.append(self.a, id);
         if (!include_template_contents and n.kind == .element and n.ns == .html and eq(n.value, "template")) return;
         var child = n.first;
-        while (child) |c| : (child = self.nodes.items[c].next) try self.flattenDom(c, index, out, depth + 1, include_template_contents);
+        while (child) |c| : (child = self.nodes.items[c].next) try self.flattenDomMapped(c, index, out, depth + 1, include_template_contents, ids);
     }
 
     fn flatten(self: *const Builder, id: Id, parent: ?Id, out: *std.ArrayList(dom.Node), depth: u16) !void {

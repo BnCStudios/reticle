@@ -37,13 +37,13 @@ pub const Policy = struct {
     }
 };
 
-const Sheet = struct {
+pub const Sheet = struct {
     document: journey.Path,
     route: []const u8,
     bytes: []const u8,
     read: bool = false,
 
-    fn load(ptr: *anyopaque, href: []const u8, remaining: usize) ![]const u8 {
+    pub fn load(ptr: *anyopaque, href: []const u8, remaining: usize) ![]const u8 {
         const self: *Sheet = @ptrCast(@alignCast(ptr));
         const route = try self.document.resolve(href);
         if (self.read or self.bytes.len > remaining or !equal(route.slice(), self.route))

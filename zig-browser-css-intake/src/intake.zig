@@ -221,6 +221,7 @@ pub const Preferences = struct {
     /// Expose authored same-origin path candidates for the certified static
     /// journey host. No network operation is authorized by this field.
     navigation_links: bool = false,
+    owned_root_scroll: bool = false,
     /// Set only by a host holding a separately authenticated script realm.
     /// This projects display/action values; it cannot create a script host.
     owned_link_revision: ?OwnedLinkRevision = null,
@@ -3174,6 +3175,10 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
     const standards_body = prefs.body_geometry == .standards_block_fixture;
     if (prefs.navigation_links and (receipt == null or !standards_body or prefs.text_metrics == null))
         return error.UnsupportedNavigationLinkScope;
+    if (prefs.owned_root_scroll and (!prefs.navigation_links or loader == null or
+        prefs.owned_link_revision != null or prefs.owned_parent_href != null or prefs.scroll_behavior != .reject or
+        prefs.capture_sheet_budget or prefs.offline_images != null or prefs.initial_pointer_outside))
+        return error.UnsupportedOwnedScrollScope;
     if (prefs.owned_parent_href) |proof| {
         var hash: [32]u8 = undefined;
         if (!prefs.navigation_links or prefs.owned_link_revision != null or loader == null or
@@ -5988,6 +5993,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     };
     if (prefs.navigation_links) {
         for (indexes) |entry| if (entry.element) |element| {
+            if (prefs.owned_root_scroll and !isAny(element.tag, &.{ "html", "head", "link", "body", "a", "div" }))
+                return error.UnsupportedOwnedScrollScope;
             if (dom.eq(element.tag, "base")) return error.UnsupportedNavigationBase;
             for (element.attributes) |attribute| {
                 if (dom.eq(attribute.name, "inert")) return error.UnsupportedNavigationInert;
@@ -12935,6 +12942,22 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (p.position == .fixed) break true;
     } else false;
     if (any_fixed and !frontier.root_viewport_overflow_visible) return error.UnsupportedFixedScope;
+    if (prefs.owned_root_scroll) {
+        if (!frontier.root_viewport_overflow_visible or
+            !(frontier.body_flow orelse return error.UnsupportedOwnedScrollScope).viewport_overflow_visible or
+            frontier.fixed_row_count != 0 or frontier.fixed_subtree_node != null or
+            frontier.inline_atom_count != 0 or frontier.isolation_host_count != 0)
+            return error.UnsupportedOwnedScrollFlow;
+        for (plans[0..frontier.count], placements[0..frontier.count], blocks[0..frontier.count]) |plan, placement, block| {
+            const style = plan.style;
+            if (placement.position != .static or placement.sticky_port != .visible or
+                block.flow_parent != null or block.flex_row != null or block.flex_item or block.grid_template != null or
+                (block.kind != .text and block.kind != .link) or plan.generated or plan.columns != null or plan.paint_containment or plan.auto_visibility or
+                hasTranslation(style) or hasBackgroundImage(style) or style.filter != null or style.backdrop_filter != null or
+                style.box_shadow != null or style.outline_style != null or style.clip != null or style.clip_path != null)
+                return error.UnsupportedOwnedScrollBox;
+        }
+    }
     if (prefs.plain_root_wheel or prefs.plain_root_programmatic) {
         if (!standards_body or receipt == null or prefs.initial_pointer_outside or !frontier.root_viewport_overflow_visible or
             !(frontier.body_flow orelse return error.UnsupportedScrollFixture).viewport_overflow_visible)

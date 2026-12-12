@@ -79,6 +79,17 @@ pub fn snapshotWithPreferences(allocator: std.mem.Allocator, source: []const u8,
 }
 
 pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
+    return snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, null, output);
+}
+
+pub fn ownedScrollSnapshot(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: StylesheetLoader, receipt: *Certification, fonts: *const TrustedFonts, output: *std.Io.Writer) !u32 {
+    if (!preferences.owned_root_scroll) return error.UnsupportedOwnedScrollScope;
+    var max_y: u32 = 0;
+    try snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, &max_y, output);
+    return max_y;
+}
+
+fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, max_scroll: ?*u32, output: *std.Io.Writer) !void {
     var prefs = preferences;
     if (fonts) |registered| {
         if (prefs.body_geometry != .standards_block_fixture or receipt == null)
@@ -95,6 +106,10 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
     } else if (prefs.recovered_static_html) {
         try recovered.prepareWithCapture(allocator, source, options, prefs, loader, receipt orelse return error.InvalidStageTree, page);
     } else try intake.buildWithPreferences(allocator, source, options, prefs, loader, receipt, page);
+    if (max_scroll) |max_y| {
+        const check = @import("owned_scroll_extent.zig");
+        max_y.* = try check.certify(page, options);
+    }
     // The named standards fixture models a browser's opaque default canvas,
     // not the legacy prototype's tinted paper. Explicit and propagated ink
     // from intake wins; author paint on a hidden root has already been removed.

@@ -24,6 +24,7 @@ pub const Routes = struct {
     parent: ?ParentEdge = null,
     classic: ?inline_doc.Classic = null,
     click_events: bool = false,
+    scroll_profile: bool = false,
 
     pub fn classicScript(self: *Routes, fields: []const []const u8) !void {
         if (self.classic != null or fields.len != 3) return error.InvalidOwnedScriptRoute;
@@ -42,7 +43,7 @@ pub const Routes = struct {
     }
 
     pub fn add(self: *Routes, inline_script: bool, args: []const []const u8) !void {
-        if (args.len != 4 or self.count == self.entries.len or (self.count == 0) != inline_script) return error.InvalidOwnedJourneyRoster;
+        if (args.len != 4 or self.count == self.entries.len or (inline_script and self.count != 0)) return error.InvalidOwnedJourneyRoster;
         _ = try journey.Path.absolute(args[0]);
         _ = try journey.Path.absolute(args[2]);
         if (equal(args[0], args[2]) or self.lookup(args[0]) != null) return error.InvalidOwnedJourneyRoster;
@@ -58,6 +59,10 @@ pub const Routes = struct {
 
     pub fn validateStart(self: Routes, path: []const u8) !void {
         if (self.count < 2 or !equal(self.entries[0].document, path)) return error.InvalidOwnedJourneyRoster;
+        if (self.scroll_profile) {
+            if (self.entries[0].inline_script or self.parent != null or self.classic != null or self.click_events)
+                return error.UnsupportedOwnedScrollScope;
+        } else if (!self.entries[0].inline_script) return error.InvalidOwnedJourneyRoster;
         if (self.parent) |edge| {
             const source = self.lookup(edge.source) orelse return error.InvalidOwnedParentEdge;
             if (source.inline_script or self.lookup(edge.target) == null) return error.InvalidOwnedParentEdge;
@@ -134,6 +139,8 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
     const css = try transport.fetchStylesheetAt(io, port, path, entry.css, css_storage);
     if (css.len == 0 or !equal(&digest(css), &entry.css_sha)) return error.InvalidOwnedJourneyStylesheet;
 
+    if (routes.scroll_profile)
+        return @import("owned_scroll.zig").prepare(a, try journey.Path.absolute(path), response.body, entry.css, css, options, prefs, fonts);
     var effective = prefs;
     const parent = if (routes.parent) |edge| (if (equal(path, edge.source)) edge else null) else null;
     if (parent) |edge| {

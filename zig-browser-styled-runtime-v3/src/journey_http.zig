@@ -143,16 +143,26 @@ pub const Owner = struct {
     dispatch: *const fn (*anyopaque) anyerror!OwnedActivation,
 };
 
+pub const Scroll = struct {
+    ctx: *anyopaque,
+    destroy: *const fn (*anyopaque) void,
+    project: *const fn (*anyopaque, u32) anyerror!VisualRevision,
+    offset_y: u32 = 0,
+    max_y: u32,
+};
+
 pub const Prepared = struct {
     /// Owned renderer output. Use the same allocator as Session; ownership
     /// transfers on callback success, including when the session rejects it.
     frame_json: []u8,
     links: LinkSet = .{},
     owner: ?Owner = null,
+    scrolling: ?Scroll = null,
 
     fn deinit(self: Prepared, allocator: std.mem.Allocator) void {
         allocator.free(self.frame_json);
         if (self.owner) |owner| owner.destroy(owner.ctx);
+        if (self.scrolling) |scroll| scroll.destroy(scroll.ctx);
     }
 };
 
@@ -165,6 +175,8 @@ pub const View = struct {
     length: usize,
     back: bool,
     forward: bool,
+    offset_y: ?u32 = null,
+    max_y: ?u32 = null,
 };
 
 const Entry = struct { path: Path, page: Prepared };
@@ -202,6 +214,8 @@ pub const Session = struct {
             .length = self.count,
             .back = self.index > 0,
             .forward = self.index + 1 < self.count,
+            .offset_y = if (entry.page.scrolling) |scroll| scroll.offset_y else null,
+            .max_y = if (entry.page.scrolling) |scroll| scroll.max_y else null,
         };
     }
 
@@ -248,6 +262,26 @@ pub const Session = struct {
         if (self.count == 0) return error.NotOpen;
         const id = try self.history[self.index].page.links.actionAt(x, y);
         return self.activate(revision, id, host, prepare);
+    }
+
+    pub fn scrollTo(self: *Session, revision: u64, y: i32) !View {
+        if (revision == 0 or revision != self.revision) return error.StaleRevision;
+        if (self.count == 0) return error.NotOpen;
+        const entry = &self.history[self.index];
+        const scroll = if (entry.page.scrolling) |*value| value else return error.UnsupportedOwnedScrollScope;
+        const offset: u32 = @intCast(std.math.clamp(@as(i64, y), 0, @as(i64, scroll.max_y)));
+        if (offset == scroll.offset_y) return self.view().?;
+        const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
+        const frame = try scroll.project(scroll.ctx, offset);
+        errdefer self.allocator.free(frame.frame_json);
+        if (frame.frame_json.len == 0 or frame.frame_json.len > max_frame_bytes) return error.NavigationFrameLimit;
+        const old = entry.page.frame_json;
+        entry.page.frame_json = frame.frame_json;
+        entry.page.links = frame.links;
+        scroll.offset_y = offset;
+        self.revision = fresh;
+        self.allocator.free(old);
+        return self.view().?;
     }
 
     pub fn travel(self: *Session, direction: Direction) !View {
