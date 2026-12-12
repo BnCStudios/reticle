@@ -10,7 +10,7 @@ import threading
 
 from playwright.sync_api import sync_playwright
 
-from product_journey import CASES, CHROME, CSS, FONT, REVISION, START, check, digest, document, fixture, receive, reference, native_fills
+from product_journey import CASES, CHROME, CSS, FONT, JS, REVISION, START, check, digest, document, fixture, receive, reference, native_fills
 
 
 @contextmanager
@@ -167,6 +167,28 @@ def cases(args, browser):
             check(child.wait(timeout=8) == 0, "retried Back exit")
         output["controls"] = {"failed_back_retains_current_frame_then_retries": True, "unlisted_destination_never_fetched": True, "digest_refused_before_css_fetch": True, "wrong_css_zero_output": True, "default_profile_inert": True,
                               "stale_and_missed_hits_no_requests": True}
+    # An explicit HTML and CSS pin authenticates bytes, not a new resource
+    # class. Keep the external classic-script frontier visible and fail
+    # closed rather than losing the script or fetching it without authority.
+    with fixture(CASES["external"]) as (port, requests, assets):
+        path, sheet = "/docs/nested/alternate.html", "/docs/nested/theme.css"
+        chrome, _ = reference(browser, f"http://127.0.0.1:{port}", requests, assets, "external")
+        check(JS in requests and chrome[4] == ["Ready", "next.html"], chrome)
+        chrome_requests = requests.copy()
+        requests.clear()
+        held = subprocess.run(pinned(args, port, assets, path, sheet),
+                              input=b"", capture_output=True, timeout=8)
+        check(held.returncode != 0 and not held.stdout and b"InlineMarkup" in held.stderr, held.stderr)
+        check(requests == [START, CSS], requests)
+        output["external_without_script_authority"] = {
+            "chrome_initial_label_and_href": chrome[4],
+            "chrome_requests": chrome_requests,
+            "native_requests": requests.copy(),
+            "native_error": "InlineMarkup",
+            "native_stdout_bytes": 0,
+            "history": "not reached",
+            "digests": assets,
+        }
     for case, expected in (("inline", "Ready"), ("listener_only", "Next")):
         with fixture(CASES[case]) as (port, requests, assets):
             path, sheet = "/docs/nested/alternate.html", "/docs/nested/theme.css"

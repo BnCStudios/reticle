@@ -64,13 +64,60 @@ def profile_pair(link, chrome_hash):
             "missing CSS byte provenance")
 
 
-def compile_trace(revision, release_raw, replay_raw, visual_raw):
+def checked_font_refusal(raw, visual, row, renderer, reference):
+    """Bind a distinct replay profile without importing any pass credit."""
+    report = object_json(raw)
+    require(type(report.get("schema")) is int and report["schema"] == 1
+            and report.get("url") == row["url"] and report.get("renderer_sha256") == renderer,
+            "supplement profile identity differs")
+    require(report.get("scope") == ("Exact archived HTML, CSS, and pinned downloadable fonts; "
+                                    "no site script execution; other network requests unserved."),
+            "supplement scope differs")
+    require(report.get("resources") == {**row["linked_replay"]["css_response_sha256"],
+                                       row["url"]: row["main_html_sha256"]},
+            "supplement HTML or stylesheet provenance differs")
+    font_rows = report.get("pinned_font_assets")
+    require(isinstance(font_rows, list) and 0 < len(font_rows) <= 64, "invalid supplement font count")
+    seen = set()
+    for font in font_rows:
+        url = font.get("url")
+        require(isinstance(url, str) and url.startswith("https://") and url not in seen,
+                "invalid or duplicate supplement font route")
+        seen.add(url)
+        require(all(isinstance(font.get(k), str) and SHA.fullmatch(font[k])
+                    for k in ("original_sha256", "decoded_sha256")), "supplement font is not sealed")
+    evidence = report.get("local_reference_evidence_sha256")
+    ref = report.get("chromium") or {}
+    require(isinstance(evidence, str) and SHA.fullmatch(evidence)
+            and ref.get("sha256") == reference and isinstance(ref.get("png_sha256"), str)
+            and SHA.fullmatch(ref["png_sha256"]), "missing Chromium supplement provenance")
+    native = report["native"]
+    requests = native.get("requests")
+    require(isinstance(requests, list) and requests and all(isinstance(r, str) for r in requests)
+            and requests == row["linked_replay"]["native"].get("requests"),
+            "supplement native request sequence differs")
+    require(native.get("status") == "rejected" and integer(native, "exit") > 0
+            and integer(native, "stdout_bytes") == 0,
+            "supplement does not record an atomic refusal")
+    line = NATIVE_ERROR.search(native.get("stderr") or "")
+    require(line is not None and line.group(0) == visual.get("linked_reason"),
+            "supplement native error disagrees with visual receipt")
+    return {"profile": "pinned_font_enriched_refusal", "engine_error": line.group(1),
+            "font_routes": len(seen), "response_routes": len(report["resources"]),
+            "receipt_sha256": digest(raw), "native_stdout_bytes": 0,
+            "compared_pixels": False}
+
+
+def compile_trace(revision, release_raw, replay_raw, visual_raw, font_supplement_raw=None):
     require(isinstance(revision, str) and OID.fullmatch(revision), "require a full Git revision")
     release, replay, visual = map(object_json, (release_raw, replay_raw, visual_raw))
     evidence = release["evidence_sha256"]
     product = release["product"]
     for name, raw in (("ten.json", replay_raw), ("visual.json", visual_raw)):
         require(evidence.get(name) == digest(raw), f"release receipt does not bind {name}")
+    if font_supplement_raw is not None:
+        require(digest(font_supplement_raw) == evidence.get("font-site.json") == visual.get("font_receipt_sha256"),
+                "font supplement not bound by both receipts")
     require(visual.get("input_receipt_sha256") == digest(replay_raw), "visual input does not bind replay")
     renderer = product["renderer_sha256"]
     reference = replay["chromium_sha256"]
@@ -88,7 +135,7 @@ def compile_trace(revision, release_raw, replay_raw, visual_raw):
     visual_rows = by_url(visual["results"])
     require(native_rows.keys() == visual_rows.keys(), "visual and replay site sets differ")
     frontiers = []
-    seen_complete = seen_nonblank = 0
+    seen_complete = seen_nonblank = seen_aux = 0
     for url, row in native_rows.items():
         value = visual_rows[url]
         total, pinned = integer(row, "stylesheet_occurrences"), integer(row, "exact_occurrences")
@@ -135,6 +182,10 @@ def compile_trace(revision, release_raw, replay_raw, visual_raw):
             require(isinstance(aux, str) and aux, "supplemental diagnostic was not recorded")
             diagnostic = NATIVE_ERROR.fullmatch(aux)
             result["separate_font_supplement_error"] = diagnostic.group(1) if diagnostic else None
+            if font_supplement_raw is not None:
+                require(pinned == total, "supplement requires an exact replay row")
+                result["font_supplement"] = checked_font_refusal(font_supplement_raw, value, row, renderer, reference)
+                seen_aux += 1
         result["interactive_journey"] = "not_run_by_static_profile"
         frontiers.append(result)
     require(seen_complete == integer(replay, "complete_linked_sites")
@@ -143,7 +194,8 @@ def compile_trace(revision, release_raw, replay_raw, visual_raw):
             "first-frame counts are inconsistent")
     require(len(frontiers) == integer(visual, "pinned_total") == integer(product, "original_total"),
             "total archive counts are inconsistent")
-    return {"schema": 1, "profile": "pinned_offline_linked_scripts_off",
+    require(font_supplement_raw is None or seen_aux == 1, "font supplement needs exactly one enriched row")
+    return {"schema": 2 if font_supplement_raw is not None else 1, "profile": "pinned_offline_linked_scripts_off",
             "git_revision_from_caller": revision, "release_receipt_sha256": digest(release_raw),
             "renderer_sha256": renderer, "chromium_sha256": reference, "viewport": viewport,
             "manifest_sha256": replay["original_document_manifest_sha256"],
@@ -163,9 +215,11 @@ def main():
     p.add_argument("--revision", required=True)
     for label in ("release", "replay", "visual"):
         p.add_argument("--" + label, required=True, type=Path)
+    p.add_argument("--font-supplement", type=Path)
     args = p.parse_args()
     try:
-        score = compile_trace(args.revision, read(args.release), read(args.replay), read(args.visual))
+        score = compile_trace(args.revision, read(args.release), read(args.replay), read(args.visual),
+                              read(args.font_supplement) if args.font_supplement else None)
     except (OSError, ValueError, KeyError, AttributeError, TypeError) as err:
         print(f"archive trace not verified: {err}", file=sys.stderr)
         return 1

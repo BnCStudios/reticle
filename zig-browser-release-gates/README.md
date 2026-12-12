@@ -78,3 +78,11 @@ For a new run retain the same-input Chromium and product binary receipts,
 then supply the new release receipt and corresponding replay. This
 adapter currently reads the linked scripts-off archive schema only; it is
 not a substitute for the normal product integration and Chrome story gates.
+
+For a font-enriched **refusal** diagnostic, pass `--font-supplement`
+with the sealed font replay report. The release receipt must name its
+SHA-256 under `evidence_sha256["font-site.json"]`, and the visual receipt
+must independently name the same `font_receipt_sha256`. This validates
+the separate same-document and stylesheet identities, request sequence,
+pinned fonts, Chrome executable, and atomic native refusal. It never
+changes the primary archive count or claims an additional pixel match.

@@ -78,6 +78,69 @@ class ArchiveTraceTests(unittest.TestCase):
         self.assertEqual(row["engine_error"], "UncertifiedStylesheet")
         self.assertEqual(row["separate_font_supplement_error"], "FontRouteHeld")
 
+    def font_fixture(self):
+        r, v = sample("rejected")
+        v["results"][0].update(font_enriched=True, linked_reason="zig-styled-browser: FontRouteHeld")
+        r["results"][0]["linked_replay"]["native"]["requests"] = ["/", "/style.css"]
+        f = {"schema": 1, "url": LINK, "renderer_sha256": H,
+             "scope": "Exact archived HTML, CSS, and pinned downloadable fonts; no site script execution; other network requests unserved.",
+             "resources": {LINK: H, LINK + "style.css": H},
+             "pinned_font_assets": [{"url": LINK + "face.woff2", "original_sha256": H, "decoded_sha256": R}],
+             "local_reference_evidence_sha256": H,
+             "chromium": {"sha256": R, "png_sha256": H},
+             "native": {"status": "rejected", "exit": 1, "stdout_bytes": 0,
+                        "requests": ["/", "/style.css"], "stderr": "zig-styled-browser: FontRouteHeld"}}
+        return r, v, f
+
+    def font_receipts(self, replay, visual, font):
+        supplement = raw(font)
+        visual["font_receipt_sha256"] = hashed(supplement)
+        release, replay, visual = pack(replay, visual)
+        release = json.loads(release)
+        release["evidence_sha256"]["font-site.json"] = hashed(supplement)
+        return raw(release), replay, visual, supplement
+
+    def test_font_profile_is_verified_but_earlier_primary_blocker_and_count_remain(self):
+        trace = compile_trace(G, *self.font_receipts(*self.font_fixture()))
+        row = trace["frontiers"][0]
+        self.assertEqual(row["engine_error"], "UncertifiedStylesheet")
+        self.assertEqual(row["font_supplement"]["engine_error"], "FontRouteHeld")
+        self.assertFalse(row["font_supplement"]["compared_pixels"])
+        self.assertEqual(trace["native_nonblank"], 0)
+
+    def test_font_profile_detects_unbound_bytes(self):
+        release, replay, visual, font = self.font_receipts(*self.font_fixture())
+        with self.assertRaisesRegex(ValueError, "not bound"):
+            compile_trace(G, release, replay, visual, font + b" ")
+
+    def test_font_profile_refuses_changed_source_and_reference(self):
+        for field, value, error in (("resources", {LINK: R}, "provenance differs"),
+                                    ("chromium", {"sha256": H, "png_sha256": R}, "Chromium supplement")):
+            r, v, f = self.font_fixture()
+            f[field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                compile_trace(G, *self.font_receipts(r, v, f))
+
+    def test_font_profile_refuses_unsealed_duplicate_or_non_atomic_output(self):
+        for variant, error in (("duplicate", "duplicate supplement"),
+                               ("hash", "font is not sealed"),
+                               ("stdout", "atomic refusal"),
+                               ("routes", "request sequence"),
+                               ("error", "disagrees")):
+            r, v, f = self.font_fixture()
+            if variant == "duplicate":
+                f["pinned_font_assets"].append(dict(f["pinned_font_assets"][0]))
+            elif variant == "hash":
+                f["pinned_font_assets"][0]["decoded_sha256"] = "bad"
+            elif variant == "stdout":
+                f["native"]["stdout_bytes"] = 1
+            elif variant == "routes":
+                f["native"]["requests"].append("/other.css")
+            else:
+                f["native"]["stderr"] = "zig-styled-browser: Different"
+            with self.subTest(variant=variant), self.assertRaisesRegex(ValueError, error):
+                compile_trace(G, *self.font_receipts(r, v, f))
+
     def test_missing_pins_are_not_engine_failure(self):
         r, v = sample("rejected")
         r["results"][0].update(exact_occurrences=0, linked_replay={"status": "not_run_incomplete_pins"})

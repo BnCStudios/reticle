@@ -253,6 +253,9 @@ pub const Preferences = struct {
     /// Set only by a host holding a separately authenticated script realm.
     /// This projects display/action values; it cannot create a script host.
     owned_link_revision: ?OwnedLinkRevision = null,
+    /// Display a raw authored parent reference only after the pinned host
+    /// has granted its exact closed edge. No transport authority here.
+    owned_parent_href: ?struct { document_sha256: [32]u8, raw: []const u8 } = null,
     recovered_static_html: bool = false,
     recovered_static_xhtml: bool = false,
     pinned_ahem: ?*const AhemRegistration = null,
@@ -4374,6 +4377,14 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
     const standards_body = prefs.body_geometry == .standards_block_fixture;
     if (prefs.navigation_links and (receipt == null or !standards_body or prefs.text_metrics == null))
         return error.UnsupportedNavigationLinkScope;
+    if (prefs.owned_parent_href) |proof| {
+        var hash: [32]u8 = undefined;
+        if (!prefs.navigation_links or prefs.owned_link_revision != null or loader == null or
+            !std.mem.startsWith(u8, proof.raw, "../") or options.scroll_y != 0)
+            return error.UnsupportedOwnedParentLink;
+        std.crypto.hash.sha2.Sha256.hash(source, &hash, .{});
+        if (!std.mem.eql(u8, &hash, &proof.document_sha256)) return error.OwnedLinkDocumentMismatch;
+    }
     if (prefs.owned_link_revision != null and (!prefs.navigation_links or loader == null or options.scroll_y != 0 or
         prefs.initial_pointer_outside or prefs.scroll_behavior != .reject or prefs.capture_sheet_budget or prefs.offline_images != null))
         return error.UnsupportedOwnedLinkProjection;
@@ -12704,7 +12715,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (state.owner != null or (!flex_item and (style.display != .block or !isDirectBodyChild(doc, i, frontier.body_index))) or
                             style.text_decoration_line != .none or style.color == null or generated.active())
                             return error.UnsupportedNavigationLinkStyle;
-                        href = try link_target.admittedHref(indexes[i].element.?.attributes);
+                        href = if (prefs.owned_parent_href) |proof| admitted: {
+                            const raw = try link_target.authoredHref(indexes[i].element.?.attributes);
+                            if (!std.mem.eql(u8, raw, proof.raw)) return error.UnsupportedOwnedParentLink;
+                            break :admitted raw;
+                        } else try link_target.admittedHref(indexes[i].element.?.attributes);
                     }
                     if (horizontal_rule) try horizontalRuleDefaults(&style, computed.font_px);
                     const inline_break = dom.eq(tag, "br");

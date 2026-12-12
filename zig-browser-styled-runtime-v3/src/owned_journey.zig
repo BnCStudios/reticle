@@ -3,6 +3,7 @@
 const std = @import("std");
 const inline_doc = @import("owned_inline.zig");
 const journey = @import("journey_http.zig");
+const ParentEdge = @import("owned_parent_edge.zig").Edge;
 const transport = @import("transport");
 const paint = @import("painter");
 const layout = @import("layout");
@@ -19,6 +20,12 @@ const Entry = struct {
 pub const Routes = struct {
     entries: [3]Entry = undefined,
     count: usize = 0,
+    parent: ?ParentEdge = null,
+
+    pub fn parentEdge(self: *Routes, fields: []const []const u8) !void {
+        if (self.parent != null) return error.InvalidOwnedParentEdge;
+        self.parent = try ParentEdge.init(fields);
+    }
 
     pub fn add(self: *Routes, inline_script: bool, args: []const []const u8) !void {
         if (args.len != 4 or self.count == self.entries.len or (self.count == 0) != inline_script) return error.InvalidOwnedJourneyRoster;
@@ -37,6 +44,10 @@ pub const Routes = struct {
 
     pub fn validateStart(self: Routes, path: []const u8) !void {
         if (self.count < 2 or !equal(self.entries[0].document, path)) return error.InvalidOwnedJourneyRoster;
+        if (self.parent) |edge| {
+            const source = self.lookup(edge.source) orelse return error.InvalidOwnedParentEdge;
+            if (source.inline_script or self.lookup(edge.target) == null) return error.InvalidOwnedParentEdge;
+        }
         for (self.entries[0..self.count]) |entry| {
             if (self.lookup(entry.css) != null) return error.InvalidOwnedJourneyRoster;
         }
@@ -100,6 +111,11 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
     if (css.len == 0 or !equal(&digest(css), &entry.css_sha)) return error.InvalidOwnedJourneyStylesheet;
     var sheet: Sheet = .{ .document = try journey.Path.absolute(path), .route = entry.css, .bytes = css };
     var effective = prefs;
+    const parent = if (routes.parent) |edge| (if (equal(path, edge.source)) edge else null) else null;
+    if (parent) |edge| {
+        if (entry.inline_script) return error.InvalidOwnedParentEdge;
+        effective.owned_parent_href = .{ .document_sha256 = entry.document_sha, .raw = edge.href };
+    }
     var owner: ?*Owner = null;
     errdefer if (owner) |value| Owner.cleanup(value);
 
@@ -127,10 +143,10 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
     var receipt: paint.Certification = .{};
     try paint.snapshotWithTrustedFonts(a, response.body, options, effective, .{ .ctx = &sheet, .load = Sheet.load }, &receipt, fonts, &out.writer);
     if (!sheet.read) return error.UnlistedOwnedStylesheet;
-    return prepareFrame(a, &out, if (owner) |value| .{ .ctx = value, .destroy = Owner.cleanup, .dispatch = Owner.dispatch } else null);
+    return prepareFrame(a, &out, if (owner) |value| .{ .ctx = value, .destroy = Owner.cleanup, .dispatch = Owner.dispatch } else null, parent);
 }
 
-pub fn prepareFrame(a: std.mem.Allocator, snapshot: *std.Io.Writer.Allocating, owner: ?journey.Owner) !journey.Prepared {
+pub fn prepareFrame(a: std.mem.Allocator, snapshot: *std.Io.Writer.Allocating, owner: ?journey.Owner, parent: ?ParentEdge) !journey.Prepared {
     if (snapshot.written().len > journey.max_frame_bytes) return error.NavigationFrameLimit;
     // Same snapshot for display and the visible-frame action admission.
     const Row = struct {
@@ -146,10 +162,14 @@ pub fn prepareFrame(a: std.mem.Allocator, snapshot: *std.Io.Writer.Allocating, o
         if (action.href) |href| {
             var hit = action.rect;
             hit.vertical_64 = action.vertical_64;
-            try links.addHit(action.id, href, hit);
+            const transport_path = if (parent) |edge| matched: {
+                if (!equal(href, edge.href)) return error.InvalidOwnedParentEdge;
+                break :matched edge.target;
+            } else href;
+            try links.addHit(action.id, transport_path, hit);
         }
     }
-    if (owner != null and (links.count != 1 or parsed.value.actions.len != 1))
+    if ((owner != null or parent != null) and (links.count != 1 or parsed.value.actions.len != 1))
         return error.UnsupportedOwnedLinkProjection;
     return .{ .frame_json = try snapshot.toOwnedSlice(), .links = links, .owner = owner };
 }

@@ -44,6 +44,14 @@ pub fn validateHref(href: []const u8) !void {
 /// establish that this view belongs to a source-authored HTML anchor and
 /// report duplicates if its parser normally discards them.
 pub fn admittedHref(attributes: anytype) ![]const u8 {
+    const href = try authoredHref(attributes);
+    try validateHref(href);
+    return href;
+}
+
+/// Same-context checks only. The explicitly pinned parent-edge caller must
+/// establish a source digest and one exact authorized raw value separately.
+pub fn authoredHref(attributes: anytype) ![]const u8 {
     var found: ?[]const u8 = null;
     var target_seen = false;
     for (attributes) |attribute| {
@@ -61,9 +69,7 @@ pub fn admittedHref(attributes: anytype) ![]const u8 {
             return error.UnsupportedAnchorBehavior;
         }
     }
-    const href = found orelse return error.MissingAnchorHref;
-    try validateHref(href);
-    return href;
+    return found orelse error.MissingAnchorHref;
 }
 
 fn htmlSpace(c: u8) bool {

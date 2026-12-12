@@ -286,6 +286,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (i + 4 < args.len and (std.mem.eql(u8, args[i], "--owned-inline-route") or std.mem.eql(u8, args[i], "--owned-static-route"))) {
             try owned_routes.add(std.mem.eql(u8, args[i], "--owned-inline-route"), args[i + 1 .. i + 5]);
             i += 5;
+        } else if (i + 3 < args.len and std.mem.eql(u8, args[i], "--owned-parent-edge")) {
+            try owned_routes.parentEdge(args[i + 1 .. i + 4]);
+            i += 4;
         } else if (std.mem.eql(u8, args[i], "--stable") and !use_stable_view) {
             use_stable_view = true;
             i += 1;
@@ -295,7 +298,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 3;
         } else return error.InvalidViewportArgument;
     }
-    if (owned_routes.count != 0 and !local_journey) return error.InvalidViewportArgument;
+    if ((owned_routes.count != 0 or owned_routes.parent != null) and !local_journey) return error.InvalidViewportArgument;
+    if (owned_routes.parent != null and owned_routes.count == 0) return error.InvalidViewportArgument;
     if (local_journey) {
         if (std.mem.eql(u8, args[1], "snapshot") or saw_scroll or use_scripted_view or use_stable_view or count != 0 or
             fixed_first_frame or fixture_block_flow or font_regular == null)
@@ -639,7 +643,7 @@ const JourneyHost = struct {
         defer snapshot.deinit();
         var receipt: paint.Certification = .{};
         try paint.snapshotWithTrustedFonts(self.allocator, html, self.options, self.prefs, .{ .ctx = &assets, .load = LocalStylesheets.load }, &receipt, self.fonts, &snapshot.writer);
-        return owned_journey.prepareFrame(self.allocator, &snapshot, null);
+        return owned_journey.prepareFrame(self.allocator, &snapshot, null, null);
     }
 };
 

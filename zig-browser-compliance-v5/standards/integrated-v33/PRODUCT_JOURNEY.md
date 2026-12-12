@@ -68,3 +68,10 @@ returning the original pinned response then permits Back to succeed. After a
 failed owned click, the prior frame remains readable, but the consumed realm
 refuses another click without fetching or publishing anything. Pins confirm
 contents, not trust: automation must not mint them from untrusted captures.
+
+The external classic-script case is a separate authority frontier:
+Chromium requests the exact authored `app.js` and updates the action label.
+The explicit inline owner has no script-resource pin. It fails atomically
+after fetching only the authenticated HTML and CSS, without fetching
+`app.js`. This does not grant external-script support or modify default
+inert behavior.
