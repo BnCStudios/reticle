@@ -96,6 +96,7 @@ pub const Display = enum {
     inline_table,
     table_row,
     table_cell,
+    list_item,
 
     pub fn tableRole(self: Display) ?TableDisplayRole {
         return switch (self) {
@@ -7425,6 +7426,14 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
             continue;
         }
         if (policy == .neutral_grayscale_probe and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
+        // Canonical single-keyword list-item = block flow + marker.
+        // Keep it distinct through cascade so later display (such as flex)
+        // can override it, and the flow consumer must prove marker policy.
+        if (std.ascii.eqlIgnoreCase(name, "display") and std.ascii.eqlIgnoreCase(value, "list-item")) {
+            if (policy != .capture_vectors) return error.UnsupportedValue;
+            declarations.put("display", comptime fieldIndex("display"), Display.list_item, important);
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "shape-rendering")) {
             if (policy != .capture_vectors or contains_var) return error.UnsupportedProperty;
             const hint = "svg_shape_hint";

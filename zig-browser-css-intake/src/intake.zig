@@ -4,6 +4,8 @@ const datetime_hosts = @import("datetime_hosts.zig");
 const stages = @import("container_frame_stage.zig");
 const linked_containers = @import("linked_container_plan.zig");
 const joint_linked_images = @import("joint_linked_images.zig");
+const list_item_flow = @import("list_item_flow.zig");
+const disclosure_slot = @import("disclosure_slot.zig");
 const grouped_mask_source = @import("grouped_mask_source.zig");
 const collector = @import("container_collector.zig");
 const dom = @import("dom");
@@ -7952,6 +7954,13 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
     const GeneratedScope = struct { index: usize, after: ?cascade.Style };
     const generated_scopes = try proof_storage.allocator().alloc(GeneratedScope, cascade.max_ancestors);
     var generated_scope_count: usize = 0;
+    // The certified source program rejects a live ::details-content
+    // author target. No CSS, layout, or pointer observations are removed
+    // from NodeInfo; only the native inactive UA slot has no paint.
+    const disclosures: ?disclosure_slot.Proof = if (sheet.vectorHintsEnabled() and fixed_stock_interaction and !prefs.navigation_links)
+        try disclosure_slot.prepare(proof_storage.allocator(), doc, indexes)
+    else
+        null;
     for (doc.nodes, 0..) |node, i| {
         while (generated_scope_count != 0) {
             const scope = generated_scopes[generated_scope_count - 1];
@@ -7960,6 +7969,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
             generated_scope_count -= 1;
         }
         var state: State = if (node.parent) |p| states[p] else frontier.fragment_state;
+        if (disclosures) |slots| if (slots.suppressOrdinaryChild(node, i)) {
+            state.hidden = true;
+            states[i] = state;
+            continue;
+        };
+        const disclosure_summary = if (disclosures) |slots| slots.isPrimary(node, i) else false;
         // Combine two different topologies without changing selector,
         // event or inherited-style parentage. Only a proved boxless state
         // can be skipped when finding the surrounding layout owner.
@@ -8264,6 +8279,16 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                // The only native list-item flow consumer here is the
+                // markerless principal box. The compiler admits no
+                // applicable custom marker content or marker-image writer.
+                // Details content ownership is separate from CSS display.
+                if (disclosure_summary and style.display == null) style.display = .list_item;
+                const item_role = list_item_flow.role(style.display == .list_item, style.list_style == .none, false);
+                if (item_role == .active_marker) return error.UnsupportedListMarkerPaint;
+                if (disclosure_summary and style.display == .contents) return error.UnprovedDetailsContentSlots;
+                if (item_role == .marker_free_list_item) style.display = .block;
+
                 if (empty_css_table) {
                     // Paint the proven table's true content/padding/border
                     // geometry without reclassifying its DOM or cascade.
