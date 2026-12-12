@@ -93,6 +93,34 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
     return snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, null, null, null, output);
 }
 
+pub const DocumentOwnerExecution = intake.DocumentOwnerExecution;
+
+/// Real ordinary snapshot, with one external owner across source through
+/// ordered paint. No externally visible frame bytes are emitted until the
+/// actual same-Frame paint completes. An application cannot install a
+/// detached validated roster or replay another aperture through this call.
+pub fn snapshotWithDocumentOwnerExecution(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, execution: *DocumentOwnerExecution.Execution, output: *std.Io.Writer) !DocumentOwnerExecution.Receipt {
+    if (preferences.owner_execution != null) return DocumentOwnerExecution.held;
+    try execution.start();
+    errdefer execution.abort();
+    var prefs = preferences;
+    prefs.owner_execution = execution;
+    const a = execution.allocator();
+    const private_cert: ?*Certification = if (receipt) |caller| private: {
+        const candidate = try a.create(Certification);
+        candidate.* = caller.*;
+        break :private candidate;
+    } else null;
+    defer if (private_cert) |candidate| a.destroy(candidate);
+    var private: std.Io.Writer.Allocating = .init(a);
+    defer private.deinit();
+    try snapshotImpl(allocator, source, options, prefs, loader, private_cert, fonts, null, null, null, &private.writer);
+    const proof = try execution.finish();
+    try output.writeAll(private.written());
+    if (receipt) |caller| caller.* = private_cert.?.*;
+    return proof;
+}
+
 pub const OwnedScrollCertificate = @import("owned_scroll_extent.zig").Certified;
 
 pub fn ownedScrollSnapshot(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: StylesheetLoader, receipt: *Certification, fonts: *const TrustedFonts, output: *std.Io.Writer) !OwnedScrollCertificate {
@@ -183,6 +211,24 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
             options.scroll_y == 0 and prefs.text_metrics.?.measure_tailwind_pre != null and prefs.text_metrics.?.measure_tailwind_ua_italic != null)
             prefs.copy_stroke_publication = .atomic_native_snapshot;
     }
+    // A normal native snapshot may offer the owner account, not grant it.
+    // The existing parser/cascade/font capture later activates it only if
+    // it independently attests this exact document and transmitted sheets.
+    const automatic: ?*DocumentOwnerExecution.Execution = candidate: {
+        if (prefs.owner_execution != null or prefs.copy_stroke_publication != .atomic_native_snapshot or options.width != 1280 or options.height != 800)
+            break :candidate null;
+        const sink = prefs.capture_faces orelse break :candidate null;
+        if (sink.exact_tailwind_plan_source == null) break :candidate null;
+        break :candidate try DocumentOwnerExecution.Execution.prepareExactCaptureOffer(allocator);
+    };
+    defer if (automatic) |offer| allocator.destroy(offer);
+    errdefer if (automatic) |offer| {
+        if (offer.phase != .idle and offer.phase != .consumed) {
+            intake.traceArchiveOwnerFailure(offer);
+            offer.abort();
+        }
+    };
+    prefs.exact_archive_owner_offer = automatic;
     const page = try allocator.create(intake.Frame);
     var retained = false;
     defer if (!retained) allocator.destroy(page);
@@ -218,6 +264,28 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
         result.* = page;
         retained = true;
         return;
+    }
+    const active_owner = prefs.owner_execution orelse if (automatic) |offer| (if (offer.phase != .idle) offer else null) else null;
+    if (active_owner) |execution| {
+        if (page.pending_responsive_aperture or page.pending_literal_figure_proof != null or page.pending_opaque_roster != null or executor != null or scroll_certificate != null)
+            return DocumentOwnerExecution.held;
+        const generation = if (prefs.navigation_links) null else prefs.authored_container_generation orelse prefs.linked_container_generation orelse 1;
+        if (page.badge_source_paint) |bound| {
+            const registered = fonts orelse return error.UnprovedBadgePaint;
+            if (generation != 1) return DocumentOwnerExecution.held;
+            var badge: InterruptedBadgeProof = .{ .generation = 1, .sources = undefined };
+            for (bound.sources, &badge.sources) |record, *dest|
+                dest.* = .{ .node = record.node, .parent = record.parent, .box_index = record.slot };
+            try validateInterruptedBadge(page, options, 1, registered, badge);
+        }
+        if (automatic != null and execution == automatic.?) {
+            var atomic: std.Io.Writer.Allocating = .init(execution.allocator());
+            defer atomic.deinit();
+            try paintFrameWithOwnerExecution(allocator, page, options, generation, null, fonts, null, null, null, null, execution, &atomic.writer);
+            _ = try execution.finish();
+            return output.writeAll(atomic.written());
+        }
+        return paintFrameWithOwnerExecution(allocator, page, options, generation, null, fonts, null, null, null, null, execution, output);
     }
     if (page.badge_source_paint) |bound| {
         if (page.pending_responsive_aperture) return error.UnprovedPendingResponsiveGeometry;
@@ -678,6 +746,11 @@ fn paintGapRules(
 }
 
 fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, literal_scope: ?*const PendingLiteralFigureProof, opaque_scope: ?*const OfflineImageCapture.PendingOnly.Witness, output: *std.Io.Writer) !void {
+    return paintFrameWithOwnerExecution(allocator, page, options, generation, identities, fonts, capsule_replay, svg_replay, literal_scope, opaque_scope, null, output);
+}
+
+fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, literal_scope: ?*const PendingLiteralFigureProof, opaque_scope: ?*const OfflineImageCapture.PendingOnly.Witness, execution: ?*DocumentOwnerExecution.Execution, output: *std.Io.Writer) !void {
+    const allocator = if (execution) |owner| owner.allocator() else backing;
     if (page.pending_opaque_roster) |owner| {
         const observed = opaque_scope orelse return error.UnprovedPendingResponsiveGeometry;
         if (!owner.permitsPrivatePaint(observed.*) or !page.pending_responsive_aperture)
@@ -692,7 +765,8 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     } else if (literal_scope != null) return error.UnprovedPendingLiteralFigureGeometry;
     if (capsule_replay) |replay| replay.result = null;
     if (svg_replay) |replay| replay.result = null;
-    const input = try page.owners();
+    const owners = try page.paintOwnerColumns();
+    const input = owners.doc;
     try certifyDottedFrames(page, input.boxes, options);
     const view = input.presentation(options);
     const clip = [4]f32{ 0, 0, float(view.width), float(view.height) };
@@ -700,9 +774,28 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     // Reserve exact traversal and action words for the same immutable
     // geometry; no second hit roster or fallback viewport frame.
     const capacity = @import("paint_owner_workspace.zig").Workspace(Action);
+    if (execution) |owner| {
+        if (identities != null or capsule_replay != null or svg_replay != null or literal_scope != null or opaque_scope != null)
+            return DocumentOwnerExecution.held;
+        try owner.beginPaint(input, options);
+        try owner.verifyFinalMaterial(page, input, options);
+        const row = 3 * @sizeOf(usize) + @sizeOf(Action);
+        const bytes = std.math.mul(usize, input.boxes.len, row) catch return DocumentOwnerExecution.held;
+        const sort_work = try view.paintOrderWork();
+        const sorting_and_hit = std.math.add(usize, std.math.mul(usize, sort_work, 2) catch return DocumentOwnerExecution.held, input.boxes.len) catch return DocumentOwnerExecution.held;
+        try owner.charge(bytes, sorting_and_hit);
+    }
     var owner_work = try capacity.init(allocator, input.boxes.len, layout.max_blocks, layout.max_blocks * (@sizeOf(usize) + @sizeOf(Action)));
     defer owner_work.deinit(allocator);
     const actions = owner_work.actions;
+    const indexed_words = std.math.mul(usize, input.boxes.len, 2) catch return error.PresentationOwnerCapacity;
+    const scoped_slots = try allocator.alloc(usize, indexed_words);
+    defer allocator.free(scoped_slots);
+    const label_owner = scoped_slots[0..input.boxes.len];
+    const hit_index = scoped_slots[input.boxes.len..];
+    try owners.bindLabels(label_owner, owner_work.indices);
+    const native_hits = try page.preparePaintHits(owners, hit_index);
+    var owner_cursor: intake.FrameOwnerColumns.Cursor = .{};
     var action_count: usize = 0;
     const storage = try allocator.alloc(Instance, max_instances);
     defer allocator.free(storage);
@@ -745,7 +838,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         try addEvent(&events, allocator, 0, .{ .integral_svg_mask = mask });
         decorated = true;
     }
-    const painted = try view.paintOrder(owner_work.indices);
+    const painted = try owners.stableOrder(owner_work.indices);
     const scale_groups = try page.scale_paint.paintGroups();
     var scale_plan: ScalePaintPlan = .{};
     if (scale_groups.len != 0 or page.scale_paint.ink_count != 0) {
@@ -756,13 +849,14 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     var barriers: intake.BackdropLedger.Cursor = .{ .source = &page.backdrops };
     var pending_rounded_label: ?usize = null;
     for (painted, 0..) |box_index, rank| {
+        const material_owner = try owner_cursor.next(owners, box_index, label_owner);
         try scale_plan.step(&events, allocator, instances.count, scale_groups, rank);
         if (try page.scale_paint.inkAt(box_index)) |owned| {
             if (pending_rounded_label != null) return error.UnprovedScalePaintMaterial;
             try enqueueScaleInk(&events, allocator, instances.count, page, box_index, owned, scale_groups, options.scroll_y);
             continue;
         }
-        var item = input.boxes[box_index];
+        var item = material_owner.box.*;
         if (try grid_solid_cells.project(page, box_index, item, options)) |stock| {
             // Local paint copy only. The retained frame, authored CSSOM
             // opacity and actual position/clip are never changed.
@@ -870,7 +964,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             decorated = true;
             continue;
         }
-        const label = page.label(box.id) orelse return error.InconsistentLayout;
+        const label = try material_owner.label();
         var rect: layout.Rect = box.visible orelse .{ .x = 0, .y = 0, .width = 0, .height = 0 };
         if (item.owned_intrinsic_action and box.visible != null) {
             const h = box.horizontal orelse return error.InconsistentHit;
@@ -884,14 +978,14 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         const hit_y = if (item.intrinsic_overlay) rect.y + rect.height / 2 else if (box.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
         const has_hit_y = if (box.visible_precise) |v| @as(u64, hit_y) * 64 < @as(u64, v.y_64) + v.height_64 else true;
         if (box.visible != null and box.actionable and has_hit_y) {
-            if (page.hit(if (item.intrinsic_overlay) rect.x + rect.width / 2 else rect.x, hit_y) != box.id) return error.InconsistentHit;
-            const owner = try view.document.key(box_index);
+            if (native_hits.hit(if (item.intrinsic_overlay) rect.x + rect.width / 2 else rect.x, hit_y) != box.id) return error.InconsistentHit;
+            const owner = material_owner.key;
             if (owner.source_node != item.source_node or owner.geometry_id != box.id)
                 return error.InconsistentHit;
             const identity = if (identities) |resolver| resolver.lookup(resolver.state, owner.source_node) else null;
             if (identities == null or identity != null) {
                 if (action_count == actions.len) return error.PresentationOwnerCapacity;
-                actions[action_count] = .{ .id = owner.geometry_id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .horizontal_64 = if (item.control_group != null or item.owned_intrinsic_action) box.horizontal else null, .href = page.navigationHref(box_index) };
+                actions[action_count] = .{ .id = owner.geometry_id, .name = try material_owner.name(label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .horizontal_64 = if (item.control_group != null or item.owned_intrinsic_action) box.horizontal else null, .href = try material_owner.href() };
                 action_count += 1;
             }
         }
@@ -925,7 +1019,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 item.border_width != 0 or (item.border_edges != null and !std.meta.eql(item.border_edges.?.widths(), layout.Insets{})) or
                 item.opacity != 1 or item.outline != null or item.control or item.control_group != null or
                 item.background_clip != .border_box or !cascade.PaintRadius.squareAll(item.radii) or
-                item.exterior_shadow != null or item.inset_shadow != null or page.background_svgs[box_index] != null or
+                item.exterior_shadow != null or item.inset_shadow != null or material_owner.background.* != null or
                 page.svg_graphics[box_index] != null)
                 return error.UnsupportedFractionalFlexGap;
             if (box.visible) |paint_slice| {
@@ -946,7 +1040,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 item.hidden_box_paint or item.background_color != null or item.opacity != 1 or item.control or
                 item.control_group != null or item.outline != null or item.exterior_shadow != null or item.inset_shadow != null or
                 item.border_image != null or !cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or
-                page.svg_graphics[box_index] != null or page.background_svgs[box_index] != null)
+                page.svg_graphics[box_index] != null or material_owner.background.* != null)
                 return error.UnsupportedPositionScope;
             const paint = try band.documentPaint(box);
             if (layout.clipVertical(paint, null, options.height, options.scroll_y)) |shown| {
@@ -954,7 +1048,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             }
         } else if (!item.hidden_box_paint and box.visible != null and (item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or (box.actionable and item.control_group == null)) return error.UnsupportedCornerPaintScope;
-            const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y, page.background_svgs[box_index] != null);
+            const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y, material_owner.background.* != null);
             decorated = decorated or painted_corners;
             // Admission proves the image does not meet either the borders
             // or a rounded corner, so this event cannot overpaint them.
@@ -1049,7 +1143,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 const before = events.items.len;
                 try paintIndependentEdges(&events, allocator, instances.count, border_rect, border_precise, options.scroll_y, .{
                     paintEdge(edges.top), paintEdge(edges.right), paintEdge(edges.bottom), paintEdge(edges.left),
-                }, alphaBorderBackdrop(item, page.background_svgs[box_index] != null));
+                }, alphaBorderBackdrop(item, material_owner.background.* != null));
                 decorated = decorated or events.items.len != before;
             } else if (item.border_width != 0) {
                 const border = if (item.border_color) |rgb| colorOf(rgb) else if (item.color) |rgb| colorOf(rgb) else ink;
@@ -1060,7 +1154,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 } else try paintBorder(&instances, border_rect, item.border_width, options, border, box.id);
             }
         }
-        if (page.svg_graphics[box_index]) |graphic| if (graphic.count != 0) {
+        if (material_owner.svg.*) |graphic| if (graphic.count != 0) {
             if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
             if (box.visible == null or (box.horizontal != null and !item.intrinsic_overlay and !graphic.blockified_flex and !graphic.exact_block_viewport and item.inline_svg_line == null) or box.continuations != null or box.actionable)
                 return error.UnsupportedSvgGeometry;
@@ -1204,7 +1298,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             const v = layout.VerticalGeometry{ .y_64 = r.y, .height_64 = r.h };
             if (host.source_node >= item.source_node or r.w == 0 or r.h == 0 or r.x != h.x_px64 or r.w != h.width_px64 or
                 !std.meta.eql(h.project(v), host.geometry.rect) or host.geometry.visible == null or
-                !std.meta.eql(host.geometry.visible.?, host.geometry.rect) or host.border_width != 0 or host.border_edges != null or
+                !sameVerticalVisiblePort(host.geometry, options) or host.border_width != 0 or host.border_edges != null or
                 host.geometry.actionable or host.hidden_box_paint or host.opacity != 1)
                 return error.UnsupportedOwnedScrollGlyphClip;
             var glyph_clip: ScrollGlyphClip = .{ .box = .{ r.x, r.y, r.w, r.h } };
@@ -1219,6 +1313,18 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 if (used[0].x <= 0 or r.y % 64 != 0 or r.h % 64 != 0)
                     return error.UnsupportedOwnedScrollGlyphClip;
                 glyph_clip = .{ .box = .{ b.x * 64, b.y * 64, b.width * 64, b.height * 64 }, .radius = used[0].x };
+            }
+            if (page.retained_wide_pre_bands.at(box_index)) |band| {
+                if (band.port_slot != owned.port_slot or band.port_node != host.source_node or
+                    band.node != item.source_node or band.node != box.id or band.rank != item.paint_order or
+                    close_rounded or scale_plan.depth != 0 or item.hidden_box_paint or !cascade.PaintRadius.squareAll(item.radii))
+                    return error.UnprovedWidePreBand;
+                const attach = intake.SourceAttachmentForPaint;
+                const device = try intake.OwnedWidePreBand.place(band, try attach.usedRect(box), .{ .x = r.x, .y = r.y, .width = r.w, .height = r.h }, host.geometry.rect, glyph_clip.radius, options);
+                // The exact band already knows it never touches the
+                // rounded sections. Emit it before this row's true glyph
+                // clip so the native writer can prove the prior substrate.
+                try addEvent(&events, allocator, instances.count, .{ .wide_pre_band = .{ .own = band, .device = device } });
             }
             try addScopeEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = glyph_clip }, scopeOwner(.glyph_clip, owned.port_slot, host));
             decorated = true;
@@ -1335,6 +1441,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             pending_rounded_label = null;
         }
     }
+    try owner_cursor.finish(owners);
     try scale_plan.step(&events, allocator, instances.count, scale_groups, painted.len);
     if (scale_plan.depth != 0 or scale_plan.next != scale_groups.len) return error.UnprovedScalePaintInterval;
     if (pending_rounded_label != null) return error.UnsupportedRoundedSvgOwner;
@@ -1347,6 +1454,13 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             if (event.material == .svg and event.material.svg.wide_stroke == expected) uses += 1;
         }
         if (uses != @intFromBool(expected.visible_initial_ink)) return error.UnprovedWideStrokeOwner;
+    }
+    for (page.retained_wide_pre_bands.items[0..page.retained_wide_pre_bands.count]) |*expected| {
+        var count_pre: usize = 0;
+        for (events.items) |event| {
+            if (event.material == .wide_pre_band and event.material.wide_pre_band.own == expected) count_pre += 1;
+        }
+        if (count_pre != 1) return error.UnprovedWidePreBand;
     }
     var svg: std.Io.Writer.Allocating = .init(allocator);
     defer svg.deinit();
@@ -1618,6 +1732,7 @@ const SvgPaint = struct {
 };
 const OrderedPlate = struct { bounds: backdrop_witness.Rect, ink: intake.NativeOrderedPlate };
 const ScrollGlyphClip = struct { box: [4]u32, radius: f64 = 0 };
+const WidePreBand = struct { own: *const intake.OwnedWidePreBand.Source, device: intake.OwnedWidePreBand.Placed };
 const SignedScaleSvg = struct {
     page: *const intake.Frame,
     graphic: intake.SvgGraphic,
@@ -1632,6 +1747,7 @@ const PaintMaterial = union(enum) {
     root_uniform_backdrop: RootUniformBackdrop,
     card_raster: struct { pixels: []const [4]u8, width: u16, height: u16, dest: layout.OwnedGridCard.Rect, scroll: u32 },
     ordered_plate: OrderedPlate,
+    wide_pre_band: WidePreBand,
     inline_band: struct { paint: cascade.StaticBackground.HorizontalBands.Paint, scroll: u32 },
     orthogonal_overlay: struct { geometry: intake.OrthogonalOverlay, id: u32, scroll: u32 },
     svg: SvgPaint,
@@ -3349,6 +3465,34 @@ fn provesCentre(tile: wide_stroke_prefix.Rect, contour: RoundedContour) bool {
     return false;
 }
 
+fn sameVerticalVisiblePort(box: layout.Box, options: layout.Options) bool {
+    const expected = layout.clipVertical(box.rect, box.precise, options.height, options.scroll_y) orelse return false;
+    return box.visible != null and std.meta.eql(box.visible.?, expected.rect) and std.meta.eql(box.visible_precise, expected.precise);
+}
+
+fn widePreBounds(r: layout.Rect) ?wide_stroke_prefix.Rect {
+    return .{
+        .left = std.math.cast(i32, r.x) orelse return null,
+        .top = std.math.cast(i32, r.y) orelse return null,
+        .right = std.math.cast(i32, @as(u64, r.x) + r.width) orelse return null,
+        .bottom = std.math.cast(i32, @as(u64, r.y) + r.height) orelse return null,
+    };
+}
+
+fn writeWidePreBand(w: *std.Io.Writer, canvas: [4]f32, band: WidePreBand, rects: []const Instance, events: []const PaintEvent, fonts: ?*const TrustedFonts) !void {
+    const device = &band.device;
+    const prior = try replayWideStrokePrior(widePreBounds(device.full) orelse return error.UnprovedWidePreBand, canvas, rects, events, fonts);
+    const colors = try device.settle(prior);
+    const full = device.full;
+    const edge = device.edge;
+    if (edge.width >= full.width) return error.UnprovedWidePreBand;
+    // Disjoint native integer device bands: an opaque rail overwrites the
+    // background. No stored image and no overlapping seams are emitted.
+    const start = full.x + edge.width;
+    try w.print("<rect data-kind=\"owned-pre-highlight\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n", .{ start, full.y, full.width - edge.width, full.height, std.fmt.bytesToHex(colors[0], .lower) });
+    try w.print("<rect data-kind=\"owned-pre-highlight-rail\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n", .{ edge.x, edge.y, edge.width, edge.height, std.fmt.bytesToHex(colors[1], .lower) });
+}
+
 fn replayWideStrokePrior(tile: wide_stroke_prefix.Rect, canvas: [4]f32, rects: []const Instance, events: []const PaintEvent, fonts: ?*const TrustedFonts) ![3]u8 {
     const stop = error.UnprovedWideStrokeBackdrop;
     var state: wide_stroke_prefix.State = .{ .aperture = tile, .known = if (canvas[3] == 1) toRgb8(canvas) else null };
@@ -3401,6 +3545,7 @@ fn replayWideStrokePrior(tile: wide_stroke_prefix.Rect, canvas: [4]f32, rects: [
                     state.unknown(boundedInkRect(x - 1, y - 1, width + 2, deviceOffset(g.vertical.height_64) + 2));
                 },
                 .ordered_plate => |p| state.unknown(p.bounds),
+                .wide_pre_band => |band| state.unknown(widePreBounds(band.device.full)),
                 .pattern_rect => |p| state.unknown(boundedInkRect(deviceOffset(p.x) - 1, deviceOffset(p.y) - 1, deviceOffset(p.w) + 2, deviceOffset(p.h) + 2)),
                 .underline => |p| state.unknown(boundedInkRect(deviceOffset(p.x_64) - 1, @as(f64, @floatFromInt(p.y)) - 1, deviceOffset(p.width_64) + 2, @as(f64, @floatFromInt(p.thickness)) + 2)),
                 .border => |p| {
@@ -3734,6 +3879,11 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writeOwnedRgb8(w, allocator, entry.paint, entry.page.rgb8_background_source[0..entry.page.rgb8_background_size]);
                 },
                 .ordered_plate => |plate| try writeOrderedPlate(w, allocator, canvas, plate, rects[0..i], placed[0..p], fonts orelse return error.UnprovedNativePlate, in_group),
+                .wide_pre_band => |band| {
+                    if (in_group or in_scroll_clip or scale_depth != 0 or options.scroll_y != 0)
+                        return error.UnprovedWidePreBand;
+                    try writeWidePreBand(w, canvas, band, rects[0..i], placed[0..p], fonts);
+                },
                 .conic => |c| {
                     const rect = if (c.paint.aperture) |used| r: {
                         if (c.scroll != 0 or in_group or in_scroll_clip or c.paint.radius != 0 or
@@ -4411,4 +4561,94 @@ test "independent SVG shape used coverage writes proven rect and rejects active 
     try writeSourceSvgTape(&right.writer, page, graphic, false, null, proven);
     try std.testing.expect(std.mem.indexOf(u8, right.written(), "shape-rendering=\"geometricPrecision\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, right.written(), triangle) != null);
+}
+
+test "one document owner account crosses the complete ordinary source layout and real writer unchanged" {
+    const a = std.testing.allocator;
+    const source = "<button>First</button><button disabled>Inert</button><button>Last</button>";
+    const opts: layout.Options = .{ .width = 224, .height = 180 };
+    const prefs: Preferences = .{};
+    const E = DocumentOwnerExecution.Execution;
+    const cap: DocumentOwnerExecution.Budget = .{ .bytes = 32 * 1024 * 1024, .work = 2_000_000 };
+    var capture: E = .init(a, 151, cap);
+    var native: std.Io.Writer.Allocating = .init(a);
+    defer native.deinit();
+    var legacy: std.Io.Writer.Allocating = .init(a);
+    defer legacy.deinit();
+    try snapshotWithPreferences(a, source, opts, prefs, null, null, &legacy.writer);
+    const proof = try snapshotWithDocumentOwnerExecution(a, source, opts, prefs, null, null, null, &capture, &native.writer);
+    try std.testing.expectEqualStrings(legacy.written(), native.written());
+    try std.testing.expectEqual(@as(usize, 3), proof.owners);
+    try std.testing.expectEqual(@as(usize, 6), proof.sources);
+    try std.testing.expectEqual(@as(u64, 151), proof.generation);
+    try std.testing.expectEqual(@as(usize, 0), capture.account.live_bytes);
+    try std.testing.expectEqual(DocumentOwnerExecution.Phase.consumed, capture.phase);
+    const Snapshot = struct { actions: []struct { id: u32, name: []const u8 } };
+    const parsed = try std.json.parseFromSlice(Snapshot, a, native.written(), .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    try std.testing.expectEqual(@as(usize, 2), parsed.value.actions.len);
+    try std.testing.expectEqualStrings("First", parsed.value.actions[0].name);
+    try std.testing.expectEqualStrings("Last", parsed.value.actions[1].name);
+    try std.testing.expect(parsed.value.actions[0].id != parsed.value.actions[1].id);
+
+    var held_output: std.Io.Writer.Allocating = .init(a);
+    defer held_output.deinit();
+    try std.testing.expectError(DocumentOwnerExecution.held, snapshotWithDocumentOwnerExecution(a, source, opts, prefs, null, null, null, &capture, &held_output.writer));
+    var small: E = .init(a, 152, .{ .bytes = 127, .work = cap.work });
+    try std.testing.expectError(error.DocumentOwnerLeaseBudget, snapshotWithDocumentOwnerExecution(a, source, opts, prefs, null, null, null, &small, &held_output.writer));
+    try std.testing.expect(proof.charged_work > 0);
+    var late: E = .init(a, 153, .{ .bytes = cap.bytes, .work = proof.charged_work - 1 });
+    try std.testing.expectError(error.DocumentOwnerLeaseBudget, snapshotWithDocumentOwnerExecution(a, source, opts, prefs, null, null, null, &late, &held_output.writer));
+    try std.testing.expectEqual(@as(usize, 0), held_output.written().len);
+    try std.testing.expectEqual(@as(usize, 0), small.account.live_bytes);
+    try std.testing.expectEqual(@as(usize, 0), late.account.live_bytes);
+    try std.testing.expectEqual(DocumentOwnerExecution.Phase.failed, late.phase);
+    try std.testing.expect(late.account.high_bytes > small.account.high_bytes);
+}
+
+test "owned wide PRE band writes actual ordered device fill and rail and rejects unproved substrate" {
+    const a = std.testing.allocator;
+    const bg = cascade.ColorCSSOM.resolveWideInk("oklab(.55 -.1 .04 / .15)", .{}).?;
+    const rail = cascade.ColorCSSOM.resolveWideInk("lab(61 20 -36)", .{}).?;
+    const source: intake.OwnedWidePreBand.Source = .{
+        .slot = 7,
+        .node = 22,
+        .port_slot = 4,
+        .port_node = 18,
+        .rank = 22,
+        .edge_width_px = 2,
+        .background = bg,
+        .rail = rail,
+    };
+    const options: layout.Options = .{ .width = 100, .height = 80 };
+    const port: intake.OwnedWidePreBand.Rect64 = .{ .x = 6 * 64 + 13, .y = 8 * 64, .width = 83 * 64 - 13, .height = 62 * 64 };
+    const row: intake.OwnedWidePreBand.Rect64 = .{ .x = port.x, .y = 28 * 64, .width = port.width + 12 * 64, .height = 16 * 64 };
+    const phys = try intake.OwnedWidePreBand.place(&source, row, port, .{ .x = 6, .y = 8, .width = 83, .height = 62 }, 8, options);
+    const entries = [_]PaintEvent{.{ .before_rect = 0, .material = .{ .wide_pre_band = .{ .own = &source, .device = phys } } }};
+    var first: std.Io.Writer.Allocating = .init(a);
+    defer first.deinit();
+    try writeNativePaintSvg(&first.writer, a, options, .{ 1, 1, 1, 1 }, &.{}, &entries, null, null);
+    const colors = try phys.settle(.{ 255, 255, 255 });
+    const interior = try std.fmt.allocPrint(a, "data-kind=\"owned-pre-highlight\" x=\"8\" y=\"28\" width=\"81\" height=\"16\" fill=\"#{s}\"", .{std.fmt.bytesToHex(colors[0], .lower)});
+    defer a.free(interior);
+    const edge = try std.fmt.allocPrint(a, "data-kind=\"owned-pre-highlight-rail\" x=\"6\" y=\"28\" width=\"2\" height=\"16\" fill=\"#{s}\"", .{std.fmt.bytesToHex(colors[1], .lower)});
+    defer a.free(edge);
+    const image = first.written();
+    const fill_at = std.mem.indexOf(u8, image, interior) orelse return error.ExpectedHighlight;
+    const edge_at = std.mem.indexOf(u8, image, edge) orelse return error.ExpectedHighlight;
+    try std.testing.expect(fill_at < edge_at);
+
+    // The ordinary product buffers output privately until the complete
+    // native writer succeeds, so no guessed alpha can escape from here.
+    var unknown: std.Io.Writer.Allocating = .init(a);
+    defer unknown.deinit();
+    try std.testing.expectError(error.UnprovedWideStrokeBackdrop, writeNativePaintSvg(&unknown.writer, a, options, .{ 1, 1, 1, 0.5 }, &.{}, &entries, null, null));
+
+    const owner: owned_effect_stream.Owner = .{ .kind = .opacity, .slot = 0, .source_node = 1, .geometry_id = 1 };
+    const grouped = [_]PaintEvent{
+        .{ .before_rect = 0, .material = .{ .open_group = 0.5 }, .owner = owner },
+        entries[0],
+        .{ .before_rect = 0, .material = .close_group, .owner = owner },
+    };
+    try std.testing.expectError(error.UnprovedWidePreBand, writeNativePaintSvg(&unknown.writer, a, options, .{ 1, 1, 1, 1 }, &.{}, &grouped, null, null));
 }

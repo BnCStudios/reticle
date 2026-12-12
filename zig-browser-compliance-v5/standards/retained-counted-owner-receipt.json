@@ -1,0 +1,68 @@
+{
+  "active_tailwind": {
+    "frame_emitted": false,
+    "one_code_span_original_controls_measured": 2,
+    "requests": 3,
+    "route": "https://tailwindcss.com/docs/installation/using-vite",
+    "scripts": false,
+    "status": "UnprovedOneTrackOverlapSource",
+    "stdout_bytes": 0,
+    "two_code_span_original_paragraphs_measured": 2,
+    "viewport": [
+      1280,
+      800
+    ]
+  },
+  "baseline_sha256": "a6ec47df353adfa5488af0d7904403146b0b9f2fb26469174a926b9bc42fa89f",
+  "new_original_credit": 0,
+  "original_site_first_frames": [
+    2,
+    10
+  ],
+  "parent": "fd7693c6592b07112cb4130e0c1fb168c1039fea",
+  "parent_tree": "1fd9b0431813fddb0320e7a1bbf1f3f2e62167f1",
+  "passive_disclosure": {
+    "authored_controls": 6,
+    "native_calls": 12,
+    "new_successful_frames": 0,
+    "normal_native_exits": 12,
+    "note": "Decoded duplicate and unproved name holds are observable on the new route. Live pseudo refusal retained. No visible new CSS/HTML credit.",
+    "positive_and_reference_hold": "UnsupportedTrustedTypographyElement"
+  },
+  "pinned_retention": {
+    "all_frozen_outcomes": 10,
+    "css_comparisons_no_drift": 2067,
+    "extended_cohorts": 7,
+    "legacy_tailwind_profiles": 2,
+    "strict_runtime_checks": 17,
+    "two_width_react_raw_artifacts": 4
+  },
+  "receipt_hashes": {
+    "active_tailwind": "449ab74dd8679743eeef22c9e24b0a83520cc4d658b59d79ca597999084192b4",
+    "build": "1220091ee27ace3eb4b55e8ed44a2434949a407d6501e62e162a34e3a66c27f3",
+    "core": "1227daec2544fd9de73a116a05990a5b7e8be790dcd5213bda4e10c34b36a21e",
+    "extended": "d6917f9cdabf981fb3584cffbec54117753acd4071c9a3e7cf11380e4b2bb3da",
+    "legacy_tailwind": "1c18c76ed64f37c9322c2c61297a875e377e8507340f12f532b122736a558d14",
+    "passive_disclosure": "3c2d752348088a56ed93c915f8f18b82e6b5d1706d588dc9007904dae54daef1",
+    "strict_react": "7af730b26d7cbfcc96413b55adfdf89d2f64f63cadf0c6203e08f945220101c7"
+  },
+  "renderer_sha256": "f96e89b77d46cb49f70a15df1bb57a09686805599aab6f59b09f308177e5d1e1",
+  "scope": "Bounded, source-owned nested grid and Steps text/descriptor preparation with counted allocation. Separate passive disclosure-name proof retains legacy behavior. Tests distinguish authored/structural checks from verified original coverage.",
+  "source_projection_sha256": "ec2033086f53607c6db0facaefa15de208cc429ed2ba1f49278084533fb814d8",
+  "stack_soft_hard_bytes": [
+    8388608,
+    8388608
+  ],
+  "verified_css_originals": [
+    3064,
+    40514
+  ],
+  "verified_html_tree_cases": [
+    1956,
+    1973
+  ],
+  "verified_js_originals": [
+    12273,
+    53832
+  ]
+}

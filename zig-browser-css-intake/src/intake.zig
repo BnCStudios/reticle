@@ -8,6 +8,7 @@ const joint_linked_images = @import("joint_linked_images.zig");
 const list_item_flow = @import("list_item_flow.zig");
 const empty_flex_leaf = @import("empty_flex_leaf.zig");
 const disclosure_slot = @import("disclosure_slot.zig");
+const passive_disclosure_admission = @import("passive_disclosure_admission.zig");
 const grouped_mask_source = @import("grouped_mask_source.zig");
 const collector = @import("container_collector.zig");
 const dom = @import("dom");
@@ -223,7 +224,22 @@ pub const PendingLiteralFigureProof = struct {
     authored_ratio: [2]u16,
 };
 
+pub const DocumentOwnerExecution = @import("document_owner_execution.zig");
+
+pub fn traceArchiveOwnerFailure(execution: *const DocumentOwnerExecution.Execution) void {
+    if (execution.first_charge_failure) |record| {
+        archive_trace("Exact archive owner work held stage={s} bytes_request={d} bytes_live={d}/{d} work_request={d} work_live={d}/{d} byte_short={any} work_short={any} (not a frame)\n", .{ @tagName(record.stage), record.requested_bytes, record.live_bytes, record.max_bytes, record.requested_work, record.live_work, record.max_work, record.byte_short, record.work_short });
+    }
+}
+const document_owner_lease = @import("document_owner_lease.zig");
+
 pub const Preferences = struct {
+    /// Synchronous, host-owned first-frame path only. No copied Frame
+    /// owns this pointer, and no user navigation or layout scope is granted.
+    owner_execution: ?*DocumentOwnerExecution.Execution = null,
+    /// Offer exists only while the normal private native snapshot is live.
+    /// A completed parser/cascade/font transcript alone may activate it.
+    exact_archive_owner_offer: ?*DocumentOwnerExecution.Execution = null,
     /// Host-only explicit preflight. Ordinary paint rejects until the
     /// transaction host separately attests a current, issued reservation.
     pending_literal_figure: ?*const PendingLiteralFigureHost = null,
@@ -507,6 +523,8 @@ const Span = struct {
 
 pub const RetainedWideStroke = @import("retained_wide_stroke.zig");
 pub const OrderedStrokeTaps = @import("ordered_stroke_taps.zig");
+pub const OwnedWidePreBand = @import("owned_wide_pre_band.zig");
+pub const SourceAttachmentForPaint = SourceAttachment;
 pub const SvgViewport = svg_shapes.Band;
 pub const SvgPath = struct {
     shape_hint: cascade.SvgShapeRendering = .auto,
@@ -619,6 +637,7 @@ pub const OwnedPreviewReplay = struct {
 };
 
 pub const DocumentOwners = @import("document_owners.zig").View(StyledBox);
+pub const FrameOwnerColumns = @import("frame_owner_columns.zig").Schema(StyledBox, Span, HrefSpan, SvgGraphic, SvgBackground);
 
 pub const Frame = struct {
     // Only the independent authored shape-mode producer sets this.
@@ -660,6 +679,7 @@ pub const Frame = struct {
     /// Never sufficient by itself to admit mask, effect or compositing.
     positioned_svg_origins: positioned_svg_origin.Store = .{},
     retained_wide_strokes: RetainedWideStroke.Store = .{},
+    retained_wide_pre_bands: OwnedWidePreBand.Store = .{},
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
     // One immutable, bounded authenticated image in the published frame.
     // Render replay never borrows the capture session or reloads the route.
@@ -1030,34 +1050,73 @@ pub const Frame = struct {
         return DocumentOwners.borrow(&self.boxes, &self.lines, self.result);
     }
 
+    /// One coherent immutable paint/action roster over current normal
+    /// Frame contents. Scope, stacking, hit, fonts and resource proof
+    /// remain with their existing sources. This does not enlarge Frame.
+    pub fn paintOwnerColumns(self: *const Frame) !FrameOwnerColumns.Read {
+        if (self.used > self.labels.len or self.clipped_action_name_used > self.clipped_action_names.len or
+            self.navigation_href_used > self.navigation_href_bytes.len) return error.UnprovedFinalOwnerColumns;
+        return FrameOwnerColumns.Read.borrow(&self.boxes, &self.lines, &self.spans, &self.clipped_action_name_spans, &self.navigation_href_spans, &self.svg_graphics, &self.background_svgs, .{
+            .labels = self.labels[0..self.used],
+            .names = self.clipped_action_names[0..self.clipped_action_name_used],
+            .navigation = self.navigation_href_bytes[0..self.navigation_href_used],
+        }, self.result);
+    }
+
     /// Hit testing operates only on published boxes and viewport coordinates.
     /// The established grouped hit traversal remains in source slot order,
     /// not painter z-order. Agent identities use the same retained slots.
     pub fn hit(self: *const Frame, x: u32, y: u32) ?u32 {
         const document = self.owners() catch return null;
-        const boxes = document.boxes;
-        for (boxes, 0..) |box, i| {
-            if (!box.geometry.actionable) continue;
-            if (box.owned_intrinsic_action) {
-                const horizontal = box.geometry.horizontal orelse return null;
-                const exact_x = @as(u64, x) * layout.subpixels_per_px;
-                if (exact_x < horizontal.x_px64 or exact_x - horizontal.x_px64 >= horizontal.width_px64 or
-                    !box.geometry.containsVisible(box.geometry.rect.x, y)) continue;
-                return box.geometry.id;
-            }
-            if (!box.geometry.containsVisible(x, y)) continue;
-            const group = box.control_group orelse return box.geometry.id;
-            if (!groupedControlHit(box, x, y)) continue;
-            var chosen = box.geometry.id;
-            for (boxes[i + 1 ..]) |other| {
-                if (other.control_group != group) break;
-                if (other.geometry.actionable and other.geometry.containsVisible(x, y) and groupedControlHit(other, x, y)) chosen = other.geometry.id;
-            }
-            return chosen;
-        }
-        return null;
+        return findFrameHit(document.boxes, null, x, y);
+    }
+
+    /// Same legacy hit policy, using one source-order census constructed
+    /// for this exact immutable Frame. It cannot reorder control groups,
+    /// change hit geometry, or acquire independent input authority.
+    pub fn preparePaintHits(self: *const Frame, rows: FrameOwnerColumns.Read, output: []usize) !PreparedFrameHits {
+        const original = try self.owners();
+        if (original.boxes.ptr != rows.doc.boxes.ptr or original.boxes.len != rows.doc.boxes.len)
+            return error.UnprovedFinalOwnerColumns;
+        return .{ .boxes = original.boxes, .active = try rows.activeSlots(output) };
     }
 };
+
+pub const PreparedFrameHits = struct {
+    boxes: []const StyledBox,
+    active: []const usize,
+
+    pub fn hit(self: PreparedFrameHits, x: u32, y: u32) ?u32 {
+        return findFrameHit(self.boxes, self.active, x, y);
+    }
+};
+
+fn findFrameHit(boxes: []const StyledBox, active: ?[]const usize, x: u32, y: u32) ?u32 {
+    const count = if (active) |slots| slots.len else boxes.len;
+    for (0..count) |at| {
+        const i = if (active) |slots| slots[at] else at;
+        if (i >= boxes.len) return null;
+        const box = boxes[i];
+        if (!box.geometry.actionable) continue;
+        if (box.owned_intrinsic_action) {
+            const horizontal = box.geometry.horizontal orelse return null;
+            const exact_x = @as(u64, x) * layout.subpixels_per_px;
+            if (exact_x < horizontal.x_px64 or exact_x - horizontal.x_px64 >= horizontal.width_px64 or
+                !box.geometry.containsVisible(box.geometry.rect.x, y)) continue;
+            return box.geometry.id;
+        }
+        if (!box.geometry.containsVisible(x, y)) continue;
+        const group = box.control_group orelse return box.geometry.id;
+        if (!groupedControlHit(box, x, y)) continue;
+        var chosen = box.geometry.id;
+        for (boxes[i + 1 ..]) |other| {
+            if (other.control_group != group) break;
+            if (other.geometry.actionable and other.geometry.containsVisible(x, y) and groupedControlHit(other, x, y)) chosen = other.geometry.id;
+        }
+        return chosen;
+    }
+    return null;
+}
 
 const isAny = @import("intake_tokens.zig").isAny;
 
@@ -4606,6 +4665,17 @@ const BodyFlow = struct {
     }
 
     fn applyScratch(self: BodyFlow, scratch_allocator: ?std.mem.Allocator, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, generation: u64, measurements: ?[]layout.InlineMeasurement) !layout.Result {
+        const local = try self.contentOptions(opt);
+        const result = if (measurements) |actual|
+            try layout.layoutWithInlineMeasurements(blocks, local, boxes, lines, generation, actual)
+        else if (scratch_allocator) |allocator|
+            try layout.layoutWithAllocatedScratch(allocator, blocks, local, boxes, lines)
+        else
+            try layout.layout(blocks, local, boxes, lines);
+        return self.finishContentLayout(blocks, opt, boxes, lines, body, body_precise, result);
+    }
+
+    fn contentOptions(self: BodyFlow, opt: layout.Options) !layout.Options {
         // A small fixed body must not hide a bad viewport width or scroll.
         try layout.validateEmptyFlow(opt);
         var local = opt;
@@ -4613,12 +4683,49 @@ const BodyFlow = struct {
         local.scroll_y = 0;
         local.containing_height = self.fixed_height;
         local.margin_collapse = .{ .before = self.padding.top == 0, .after = self.padding.bottom == 0 and self.fixed_height == null };
-        var result = if (measurements) |actual|
-            try layout.layoutWithInlineMeasurements(blocks, local, boxes, lines, generation, actual)
-        else if (scratch_allocator) |allocator|
-            try layout.layoutWithAllocatedScratch(allocator, blocks, local, boxes, lines)
-        else
-            try layout.layout(blocks, local, boxes, lines);
+        return local;
+    }
+
+    /// Genuine counted outer layout uses the same authored body options.
+    /// These are not the current viewport or an external page snapshot.
+    fn prepareMixedOuter(self: BodyFlow, opt: layout.Options, partition: *const CountedStepsPartition.Partition, execution: *DocumentOwnerExecution.Execution, source_blocks: []const layout.Block, measured: @import("verified_mixed_grid_owner.zig").Candidate, limits: layout.CountedOuterBudget) !CountedStepsPartition.Partition.OuterSolve {
+        if (opt.scroll_y != 0) return CountedStepsPartition.held;
+        return partition.solveOuter(execution, source_blocks, measured, try self.contentOptions(opt), limits);
+    }
+
+    const OuterPlacement = struct {
+        result: layout.Result,
+        root: layout.CountedOuterLayout.UsedRoot,
+        source_slots: []const usize,
+    };
+
+    /// Wrap-sensitive scope retains its checked original direct cells.
+    /// This writes only to private outer scratch, never the whole Frame.
+    /// Local owners still have to solve their measured scopes and join,
+    /// with the original source ordering, before paint/action certification.
+    fn settleMixedOuter(self: BodyFlow, opt: layout.Options, outer_layout: *CountedStepsPartition.Partition.OuterSolve, scratch_boxes: []layout.Box, scratch_lines: []layout.Line, local_cells: []@import("step_triplet_grid.zig").Item, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !OuterPlacement {
+        if (opt.scroll_y != 0 or !std.meta.eql(try self.contentOptions(opt), outer_layout.measured.options))
+            return CountedStepsPartition.held;
+        var root_used = try outer_layout.directApertures(local_cells);
+        const native = try outer_layout.measured.emit(scratch_boxes, scratch_lines);
+        const result = try self.finishContentLayout(outer_layout.projected, opt, scratch_boxes, scratch_lines, body, body_precise, native);
+        const body_box = body.* orelse return CountedStepsPartition.held;
+        const scale = layout.subpixels_per_px;
+        const x = std.math.mul(u32, body_box.x + self.padding.left, scale) catch return CountedStepsPartition.held;
+        const y = std.math.mul(u32, body_box.y + self.padding.top, scale) catch return CountedStepsPartition.held;
+        root_used.x_64 = std.math.add(u32, x, root_used.x_64) catch return CountedStepsPartition.held;
+        root_used.y_64 = std.math.add(u32, y, root_used.y_64) catch return CountedStepsPartition.held;
+        const physical_root = scratch_boxes[outer_layout.measured.root_slot];
+        const exact = try SourceAttachment.usedRect(physical_root);
+        if (physical_root.id != root_used.offer.source or physical_root.actionable or
+            exact.x != root_used.x_64 or exact.y != root_used.y_64 or
+            exact.width != root_used.offer.content_inline_64 or exact.height != root_used.height_64)
+            return CountedStepsPartition.held;
+        return .{ .result = result, .root = root_used, .source_slots = outer_layout.source_slots };
+    }
+
+    fn finishContentLayout(self: BodyFlow, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, native: layout.Result) !layout.Result {
+        var result = native;
         const scale = layout.subpixels_per_px;
         const used_content_64 = result.document_height_64 orelse result.document_height * scale;
         const content_height_64 = self.height_bounds.used(self.fixed_height, used_content_64) catch return error.UnsupportedBodyGeometryOverflow;
@@ -4776,8 +4883,10 @@ const BodyFlow = struct {
     fn applyPositioned(self: BodyFlow, allocator: std.mem.Allocator, blocks: []const layout.Block, placements: []const positioned.Placement, sticky_flex_owners: []const ?usize, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, plain_root_programmatic: bool, owned_root_scroll: bool) !layout.Result {
         if (blocks.len != placements.len or blocks.len != sticky_flex_owners.len or boxes.len < blocks.len) return error.UnsupportedPositionScope;
         if (blocks.len > layout.max_blocks) return error.InputLimit;
-        const ports = try ownedAutoPortMembership(blocks, placements);
-        var projection = try normal_position_projection.build(allocator, blocks, placements, ports[0..blocks.len]);
+        const ports = try allocator.alloc(?usize, blocks.len);
+        defer allocator.free(ports);
+        try ownedAutoPortMembership(blocks, placements, ports);
+        var projection = try normal_position_projection.build(allocator, blocks, placements, ports);
         defer projection.deinit(allocator);
         if (!projection.any_positioned) return self.applyScratch(allocator, blocks, opt, boxes, lines, body, body_precise, 0, null);
         // Navigation and text selection are not claimed across overlapping layers.
@@ -4788,17 +4897,23 @@ const BodyFlow = struct {
             if (block.kind != .text and !owned_normal_link and (!block.clipped_control_label or placement.position != .absolute))
                 return error.UnsupportedPositionActions;
         }
+        const Offset = struct { x: i64 = 0, y: i64 = 0 };
+        // Reserve complete positioned owner sidecars before performing
+        // layout writes. These share the registered source allocator.
+        const shifts = try allocator.alloc(Offset, blocks.len);
+        defer allocator.free(shifts);
+        const definite_content_heights = try allocator.alloc(?u32, blocks.len);
+        defer allocator.free(definite_content_heights);
+        @memset(shifts, .{});
+        @memset(definite_content_heights, null);
         positioned.allowPositionedLeadingStrut(projection.blocks, placements, projection.original_slots);
         var result = try self.applyScratch(allocator, projection.blocks, opt, projection.boxes, lines, body, body_precise, 0, null);
         for (projection.boxes, projection.original_slots) |box, original| boxes[original] = box;
         const unit = layout.subpixels_per_px;
-        const Offset = struct { x: i64 = 0, y: i64 = 0 };
-        var shifts: [layout.max_blocks]Offset = @splat(.{});
-        var definite_content_heights: [layout.max_blocks]?u32 = @splat(null);
         for (placements, blocks, 0..) |placement, block, index| switch (placement.position) {
             .static, .relative, .sticky => {
                 if (ports[index]) |port| {
-                    if (port == index) try publishOwnedAutoPort(allocator, blocks, placements, &ports, index, boxes, lines, opt, &result);
+                    if (port == index) try publishOwnedAutoPort(allocator, blocks, placements, ports, index, boxes, lines, opt, &result);
                     continue;
                 }
                 // Flex-row ownership does not change in-flow block containment.
@@ -5108,11 +5223,12 @@ fn explicitZeroBoxInsets(style: cascade.Style) !bool {
     return pads.left == 0 and pads.right == 0 and pads.top == 0 and pads.bottom == 0 and !hasPhysicalBorder(style);
 }
 
-fn ownedAutoPortMembership(blocks: []const layout.Block, placements: []const positioned.Placement) ![layout.max_blocks]?usize {
-    var result: [layout.max_blocks]?usize = @splat(null);
+fn ownedAutoPortMembership(blocks: []const layout.Block, placements: []const positioned.Placement, result: []?usize) !void {
+    if (blocks.len != placements.len or blocks.len != result.len) return error.UnsupportedPositionScope;
+    @memset(result, null);
     for (placements) |p| {
         if (p.owned_auto_port != null) break;
-    } else return result;
+    } else return;
     for (blocks, placements, 0..) |block, p, at| {
         const parent = block.flow_parent orelse block.admitted_flex_owner orelse block.grid_owner;
         if (p.owned_auto_port) |owner| {
@@ -5124,7 +5240,6 @@ fn ownedAutoPortMembership(blocks: []const layout.Block, placements: []const pos
             result[at] = result[owner];
         }
     }
-    return result;
 }
 
 // Ordinary rectangles have full clipping; ordinary borders and native
@@ -5155,7 +5270,7 @@ noinline fn publishOwnedAutoPort(
     allocator: std.mem.Allocator,
     blocks: []const layout.Block,
     placements: []const positioned.Placement,
-    port_hosts: *const [layout.max_blocks]?usize,
+    port_hosts: []const ?usize,
     index: usize,
     boxes: []layout.Box,
     lines: []layout.Line,
@@ -10272,6 +10387,7 @@ noinline fn certifySeparateOriginalPaint(owned: InitialSectionsPosition, doc: do
 
 const RenderOwnerFrontier = struct {
     steps_pending: ?*StepsPending = null,
+    measured_steps_badges: ?*StepsBadgeTape = null,
     ordinary_affine_count: usize = 0,
     inline_blend_pending: usize,
     isolation_hosts: [16]usize,
@@ -10412,7 +10528,8 @@ fn transferSpecializedFrame(out: *Frame, next: *const Frame, sheet: *const casca
     transferRenderFrame(out, next);
 }
 
-noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame, prepared: PreparedDocument) !void {
+noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, base_prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame, prepared: PreparedDocument) !void {
+    var prefs = base_prefs;
     // Definition grammar/cascade ownership cannot settle used clip, nested
     // layout, group material, scroll or any image response. No frame owner
     // below can publish this group with unresolved work.
@@ -10533,19 +10650,33 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         return;
     }
     // Document-owned bounded storage avoids scaling the process stack with the style record.
-    var ownership = try owner_storage.reserve(
-        allocator,
-        planCapacity(prefs, options, authenticated_archive, fixed_stock_interaction, container_stage != null),
-        doc.nodes.len,
-        render_owner_storage_budget,
-    );
-    defer ownership.deinit(allocator);
+    const capacity = planCapacity(prefs, options, authenticated_archive, fixed_stock_interaction, container_stage != null);
+    if (prefs.exact_archive_owner_offer) |offer| {
+        if (prefs.owner_execution != null) return DocumentOwnerExecution.held;
+        if (capacity == exact_tailwind_plan_limit and prefs.copy_stroke_publication == .atomic_native_snapshot) {
+            // planCapacity only returns this envelope after the existing
+            // completed exact HTML/stylesheet/style/font attestation.
+            try offer.start();
+            prefs.owner_execution = offer;
+        }
+    }
+    const owner_allocator = if (prefs.owner_execution) |execution| checked: {
+        if (execution.phase != .collecting or options.scroll_y != 0 or prefs.recovered_static_html or prefs.recovered_static_xhtml or
+            prefs.recovered_parser_live_dom or prefs.owned_root_scroll or prefs.plain_root_programmatic or prefs.plain_root_wheel or
+            prefs.navigation_links or prefs.pending_literal_figure != null) return DocumentOwnerExecution.held;
+        const bytes = std.math.add(usize, std.math.mul(usize, capacity, @sizeOf(Plan)) catch return error.InputLimit, std.math.mul(usize, doc.nodes.len, @sizeOf(State)) catch return error.InputLimit) catch return error.InputLimit;
+        try execution.chargeAt(.collect, bytes, std.math.add(usize, capacity, doc.nodes.len) catch return error.InputLimit);
+        break :checked execution.allocator();
+    } else allocator;
+    var ownership = try owner_storage.reserve(owner_allocator, capacity, doc.nodes.len, render_owner_storage_budget);
+    defer ownership.deinit(owner_allocator);
     const plans = ownership.slots;
     const states = ownership.source_states;
 
     const frontier = try allocator.create(RenderOwnerFrontier);
     defer allocator.destroy(frontier);
     frontier.steps_pending = null;
+    frontier.measured_steps_badges = null;
     frontier.ordinary_affine_count = 0; // Allocator.create does not initialize field defaults.
     frontier.inline_blend_pending = inline_blend_pending;
     frontier.isolation_host_count = 0;
@@ -10587,7 +10718,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         sheet.ordinary_inline_math_store = null;
     };
     const owner_context: RenderOwnerContext = .{
-        .allocator = allocator,
+        .allocator = owner_allocator,
         .source = source,
         .doc = doc,
         .attrs = attrs,
@@ -10604,6 +10735,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         .pending_backgrounds = if (prove_backgrounds) &pending_backgrounds else null,
         .ordinary_inline_math_store = if (wants_inline_math) &ordinary_inline_math_store else null,
     };
+    defer if (frontier.measured_steps_badges) |tape| owner_context.allocator.destroy(tape);
+    defer if (frontier.steps_pending) |measured| {
+        if (measured.partition) |*partition| partition.deinit();
+        if (measured.ordered_inline_pool) |pool| {
+            pool.deinit();
+            owner_context.allocator.destroy(pool);
+        }
+    };
     const cursor = try prepared.proof_storage.allocator().create(RenderOwnerCursor);
     cursor.* = .{};
     while (try collectRenderOwners(&owner_context, frontier, cursor)) {
@@ -10612,6 +10751,10 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             try finishCapturedSection(&owner_context, frontier, pending.value, pending.ticket);
             try cursor.captured_section.finish(pending.ticket);
             cursor.anonymous_body = null;
+            continue;
+        }
+        if (cursor.badge_resume) {
+            cursor.badge_resume = false;
             continue;
         }
         if (cursor.steps_chapter) |stage| {
@@ -10636,8 +10779,24 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         }
     }
     if (cursor.captured_section.pending != null) return error.UnprovedArchivedSectionResume;
-    const completed = try ownership.complete(cursor.next, frontier.count);
+    const completed = if (prefs.owner_execution) |execution| terminal: {
+        // This is the actual terminal source walker; a 509-owner prefix
+        // or any failed specialized continuation cannot reach this call.
+        var result = try ownership.completeExpanded(cursor.next, frontier.count, &execution.account, execution.generation, classifyCollectedOwner);
+        errdefer result.lease.deinit();
+        try execution.accept(result.lease);
+        break :terminal result.source;
+    } else try ownership.complete(cursor.next, frontier.count);
+    try requireFinishedStepsBadgeTape(&owner_context, frontier, completed);
     try finishRenderOwners(&owner_context, frontier, completed);
+    if (frontier.steps_pending) |steps| {
+        if (steps.partition) |*partition| {
+            const lifetime = prefs.owner_execution orelse return error.UnprovedCountedMixedFlow;
+            const kept = lifetime.issued orelse return error.UnprovedCountedMixedFlow;
+            try partition.bindPhysical(try next.owners(), kept.view());
+        }
+    }
+    if (frontier.measured_steps_badges != null) try matchFinishedStepsBadgeLayout(&owner_context, frontier, next);
     if (frontier.steps_pending) |verified| {
         try commitFinishedStepsAperture(&owner_context, verified, next);
     }
@@ -10662,6 +10821,11 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         const capture = prefs.offline_images orelse return error.UnprovedBackgroundCaptureScope;
         if (!hasVisiblePinnedBackgroundOwner(capture, plans[0..frontier.count], next, options))
             return error.UnprovedBackgroundVisibleAnchor;
+    }
+    if (prefs.owner_execution) |execution| {
+        if (next.pending_responsive_aperture or next.pending_literal_figure_proof != null or next.pending_opaque_roster != null)
+            return DocumentOwnerExecution.held;
+        try execution.bindFrame(try next.owners(), options);
     }
     transferRenderFrame(out, next);
 }
@@ -10932,9 +11096,13 @@ noinline fn finishCapturedSection(ctx: *const RenderOwnerContext, frontier: *Ren
             if (terminal.column.frame_parent != parent_slot or frontier.terminal_count == frontier.terminal.len)
                 return error.UnprovedTerminalResource;
             const scope: OwnedPlatformSection.Scope = .{
-                .owned = prep.proof_storage.allocator(), .scratch = ctx.allocator,
-                .doc = doc, .indexes = prep.indexes, .sheet = prep.sheet,
-                .shell = prep.implied_shell, .provider = prefs.text_metrics orelse return error.UnprovedTerminalResource,
+                .owned = prep.proof_storage.allocator(),
+                .scratch = ctx.allocator,
+                .doc = doc,
+                .indexes = prep.indexes,
+                .sheet = prep.sheet,
+                .shell = prep.implied_shell,
+                .provider = prefs.text_metrics orelse return error.UnprovedTerminalResource,
             };
             const used = OwnedTerminalSection.measure(scope, terminal.roster, work.computed, width, prefs) catch |err| {
                 archive_trace("Terminal exact source owner={d} kind={s} retained first refusal={s}\n", .{ i, @tagName(terminal.roster), @errorName(err) });
@@ -10950,10 +11118,17 @@ noinline fn finishCapturedSection(ctx: *const RenderOwnerContext, frontier: *Ren
             plans[slot].flow_root = true;
             plans[slot].flow_parent = parent_slot;
             plans[slot].owned_initial_block_extent = .{
-                .source = @intCast(i + 1), .parent_source = plans[parent_slot].id, .height_64 = inner, .role = .contained,
+                .source = @intCast(i + 1),
+                .parent_source = plans[parent_slot].id,
+                .height_64 = inner,
+                .role = .contained,
             };
             frontier.terminal[frontier.terminal_count] = .{
-                .root = @intCast(i), .end = end, .width64 = width, .used_block64 = used, .slot = slot,
+                .root = @intCast(i),
+                .end = end,
+                .width64 = width,
+                .used_block64 = used,
+                .slot = slot,
             };
             frontier.terminal_count += 1;
             ctx.states[i] = work.inherited;
@@ -10981,9 +11156,13 @@ noinline fn finishCapturedSection(ctx: *const RenderOwnerContext, frontier: *Ren
                     break prev.id;
             } else return error.UnprovedInitialFooter;
             const scope: OwnedPlatformSection.Scope = .{
-                .owned = prep.proof_storage.allocator(), .scratch = ctx.allocator,
-                .doc = doc, .indexes = prep.indexes, .sheet = prep.sheet,
-                .shell = prep.implied_shell, .provider = prefs.text_metrics orelse return error.UnprovedInitialFooter,
+                .owned = prep.proof_storage.allocator(),
+                .scratch = ctx.allocator,
+                .doc = doc,
+                .indexes = prep.indexes,
+                .sheet = prep.sheet,
+                .shell = prep.implied_shell,
+                .provider = prefs.text_metrics orelse return error.UnprovedInitialFooter,
             };
             const used = OwnedInitialFooter.measure(scope, @intCast(i), roster, work.computed, width, images, prefs.react_archive_desktop_1024) catch |err| {
                 archive_trace("Footer exact ordinary source={d} refused={s}\n", .{ i, @errorName(err) });
@@ -10992,8 +11171,11 @@ noinline fn finishCapturedSection(ctx: *const RenderOwnerContext, frontier: *Ren
             const slot = try addPlan(plans, &frontier.count, i, work.inherited, false, work.style);
             plans[slot].flow_parent = parent_slot;
             plans[slot].owned_initial_block_extent = .{
-                .source = @intCast(i + 1), .parent_source = plans[parent_slot].id,
-                .height_64 = used.block64, .preceding_source = predecessor, .role = .ordinary_footer,
+                .source = @intCast(i + 1),
+                .parent_source = plans[parent_slot].id,
+                .height_64 = used.block64,
+                .preceding_source = predecessor,
+                .role = .ordinary_footer,
             };
             frontier.initial_footer = .{ .source = @intCast(i), .end = end, .slot = slot, .used = used, .frame_inline64 = width };
             ctx.states[i] = work.inherited;
@@ -11007,6 +11189,7 @@ const RenderOwnerCursor = struct {
     const GeneratedScope = struct { index: usize, after: ?cascade.Style };
 
     steps_chapter: ?StepsChapter = null,
+    badge_resume: bool = false,
     captured_section: archived_measurement_handoff.Work(CapturedSection) = .{},
     next: usize = 0,
     body_seen: bool = false,
@@ -11050,14 +11233,17 @@ const recoveredGridMetrics = metricsWithLineHeight;
 const recoveredGridStrut = measuredAtomicStrut;
 const NaturalSteps = @import("steps_natural_flow.zig").WithHost(SourceGridHost);
 
-noinline fn inspectSourceOwnedGrid(ctx: *const RenderOwnerContext, i: u16, parent: usize, progress: *NaturalSteps.Progress) !?source_grid_recovery.Proof {
+noinline fn inspectSourceOwnedGrid(ctx: *const RenderOwnerContext, i: u16, parent: usize, progress: *NaturalSteps.Progress, prose_capture_allocator: ?std.mem.Allocator) !?source_grid_recovery.Proof {
     const parent_node = ctx.doc.nodes[i].parent orelse return null;
     const owner = &ctx.plans[parent];
     const reader: NaturalSteps.Reader = .{ .doc = ctx.doc, .indexes = ctx.prepared.indexes, .sheet = ctx.prepared.sheet, .shell = ctx.prepared.implied_shell, .arena = ctx.variable_storage.allocator(), .scratch = ctx.allocator };
     var measured: NaturalSteps.Runtime = undefined;
     const sizing = if (ctx.prefs.text_metrics) |fonts| scope: {
         if (fonts.measure_tailwind_ua_italic == null or fonts.measure_tailwind_pre == null) break :scope null;
-        measured = .{ .reader = &reader, .fonts = fonts, .progress = progress };
+        measured = .{
+            .reader = &reader, .fonts = fonts, .progress = progress,
+            .prose_capture_allocator = prose_capture_allocator,
+        };
         break :scope @as(?source_grid_recovery.Sizer, measured.sizer());
     } else null;
     return try source_grid_recovery.prepare(ctx.allocator, ctx.doc, .{ .ctx = &reader, .at = NaturalSteps.Reader.at }, i, .{ .node = parent_node, .plan_slot = parent, .plan_source = owner.id }, &owner.style, ctx.options.width * layout.subpixels_per_px, sizing);
@@ -11065,10 +11251,13 @@ noinline fn inspectSourceOwnedGrid(ctx: *const RenderOwnerContext, i: u16, paren
 
 const StepsChapter = struct { source: u16, owner: usize, positioned_source: u32, holder: @import("ordinary_relative_grid_offer.zig").Claim };
 
+const CountedStepsPartition = @import("steps_mixed_partition.zig");
 const StepsPending = struct {
     measure: source_grid_recovery.Proof,
     mixed: @import("verified_mixed_grid_owner.zig").Candidate,
     actual_slot: ?usize = null,
+    partition: ?CountedStepsPartition.Partition = null,
+    ordered_inline_pool: ?*std.heap.ArenaAllocator = null,
 };
 
 const StepsEligibility = packed struct {
@@ -11129,10 +11318,75 @@ noinline fn bindTailwindStepsSlot(verified: *StepsPending, plan: *const Plan, ow
     verified.actual_slot = owner;
 }
 
+/// Only the already-issued exact archive scope may request optional
+/// source provenance. Label/family proof may be absent; admission of
+/// normal geometry or its previous failures does not depend on it.
+noinline fn offerStepsInlinePlanPool(ctx: *const RenderOwnerContext) !?*std.heap.ArenaAllocator {
+    const owner = ctx.prefs.owner_execution orelse return null;
+    if (owner.phase != .collecting or !ctx.prepared.authenticated_archive or !ctx.prepared.fixed_stock_interaction)
+        return null;
+    const inline_tape = @import("measured_inline_tape.zig");
+    const ownership = @import("steps_ordered_inline_plan.zig");
+    const authored = @import("mixed_collect.zig");
+    const cells = @import("nested_steps_owner.zig").max_roster / 3;
+    // Tight authored planning count already bounded by the measured
+    // formatter's roles/ranges. The account observes actual heap bytes.
+    const bytes = cells * (@sizeOf(ownership.Plan) + @sizeOf(authored.Origins));
+    const work = cells * (inline_tape.max_runs + inline_tape.max_fragments) * inline_tape.max_text;
+    const check = owner.inspectCharge(.expanded_descriptors, bytes, work);
+    if (check.byte_short or check.work_short) return null;
+    const pool = ctx.allocator.create(std.heap.ArenaAllocator) catch return null;
+    errdefer ctx.allocator.destroy(pool);
+    try owner.chargeAt(.expanded_descriptors, 0, work);
+    pool.* = .init(ctx.allocator);
+    return pool;
+}
+
+/// Readback of actual early native prose planning. This is below the real
+/// archive/measurement profile and cannot enable normal drawing or one
+/// synthetic action. A later frame needs its own styling/layout witness.
+noinline fn traceNativeStepsProse(doc: dom.Document, proof: *const source_grid_recovery.Proof) void {
+    const outcome = if (proof.natural) |*v| v else return;
+    const measured = switch (outcome.*) {
+        .measured => |*v| v,
+        .held => return,
+    };
+    for (measured.ordered_prose, 0..) |maybe, i| {
+        const p = maybe orelse continue;
+        const member = 3 * i + 1;
+        if (member >= proof.count or p.paragraph >= doc.nodes.len or p.member >= doc.nodes.len or
+            measured.members[member].source_id != @as(u32, p.member) + 1 or
+            measured.members[member].used.width != p.width_64 or proof.members[member].used_width != p.width_64)
+            continue;
+        var code: usize = 0;
+        var emphasis: usize = 0;
+        var generated: usize = 0;
+        for (p.origins[0..p.origin_count]) |origin| switch (origin.kind) {
+            .code => code += 1,
+            .emphasis => emphasis += 1,
+            .code_before, .code_after => generated += 1,
+            .body => {},
+        };
+        if (code == 0 or generated != 2 * code or p.origin_count == 0 or p.painted_fragment_count == 0) continue;
+        var sha: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(p.bytes[0..p.len], &sha, .{});
+        const bytes = std.fmt.bytesToHex(sha, .lower);
+        archive_trace("Tailwind native original prose member={d} source={d} p={d} width64={d} code={d} emphasis={d} glyph_inputs={d} origins={d} shapes={d} fragments={d} normalized_sha={s} (no frame)\n",
+            .{ member, @as(u32, p.member) + 1, @as(u32, p.paragraph) + 1, p.width_64, code, emphasis, generated,
+                p.origin_count, p.shape_count, p.painted_fragment_count, &bytes });
+    }
+}
+
 noinline fn measureAuthoredStepsChapter(ctx: *const RenderOwnerContext, stage: StepsChapter) !*StepsPending {
     const host = try ctx.prepared.proof_storage.allocator().create(StepsPending);
     var progress: NaturalSteps.Progress = .{ .source = @as(u32, stage.source) + 1 };
-    host.measure = (inspectSourceOwnedGrid(ctx, stage.source, stage.owner, &progress) catch |err| {
+    host.ordered_inline_pool = try offerStepsInlinePlanPool(ctx);
+    errdefer if (host.ordered_inline_pool) |pool| {
+        pool.deinit();
+        ctx.allocator.destroy(pool);
+    };
+    const prose_capture_allocator = if (host.ordered_inline_pool) |pool| pool.allocator() else null;
+    host.measure = (inspectSourceOwnedGrid(ctx, stage.source, stage.owner, &progress, prose_capture_allocator) catch |err| {
         archive_trace("Tailwind source inline preflight source={d} parent_slot={d} reason={s} (not a frame)\n", .{ @as(u32, stage.source) + 1, stage.owner, @errorName(err) });
         return err;
     }) orelse return error.UnprovedSourceGridInline;
@@ -11149,12 +11403,346 @@ noinline fn measureAuthoredStepsChapter(ctx: *const RenderOwnerContext, stage: S
         return err;
     };
     host.actual_slot = null;
+    host.partition = null;
+    traceNativeStepsProse(ctx.doc, &host.measure);
     archive_trace("Tailwind real collector root={d} parentslot={d} children={d} panels={d} width64={d} block64={d} (not a frame)\n", .{ host.mixed.source, host.mixed.live_parent_slot, host.mixed.complete_member_count, host.mixed.panel_count, host.mixed.inline_64, host.mixed.final_block_64 });
     return host;
 }
 
+const StepBadgeSource = @import("source_owned_overlap_grid.zig");
+const StepBadgeGeometry = @import("nested_one_track_overlap.zig");
+const StepsBadgeTape = struct {
+    const Entry = struct {
+        census: StepBadgeSource.Roster,
+        geometry: StepBadgeGeometry.Used,
+        keys: StepBadgeSource.NormalTape,
+        run: StepBadgeSource.TextMeasure,
+        glyphs: [2]PositionedAsciiGlyph,
+        font_px: f64,
+        wrapper_slot: usize,
+        direct_member: usize,
+    };
+    root: u32,
+    root_slot: usize,
+    /// Original measured root admits at most its own measured panel/badge
+    /// relation; no count or route comes from a publisher name or ordinal.
+    expected: usize,
+    used: usize = 0,
+    entries: [@import("nested_steps_owner.zig").max_roster / 3]Entry = undefined,
+};
+
+noinline fn collectMeasuredStepsBadge(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, cursor: *RenderOwnerCursor, outer: usize, wrapper_slot: usize, state: *const State, computed: *const cascade.Computed, generated: *const GeneratedBoxes) !bool {
+    const held = error.UnprovedMeasuredStepsBadgeSource;
+    const owner = frontier.steps_pending orelse return false;
+    if (!ctx.prepared.authenticated_archive or !ctx.prepared.fixed_stock_interaction or ctx.plans.len != exact_tailwind_plan_limit or
+        ctx.prefs.copy_stroke_publication != .atomic_native_snapshot or ctx.options.scroll_y != 0 or
+        !ctx.prefs.fragmentless_initial_snapshot or ctx.prefs.navigation_links or !ctx.prefs.initial_pointer_outside or ctx.prefs.initial_focus != .fresh_scripts_off or
+        ctx.prefs.recovered_static_html or ctx.prefs.recovered_static_xhtml or ctx.prefs.recovered_parser_live_dom or ctx.prefs.owned_keyboard_focus != null or
+        ctx.prefs.owned_root_scroll or ctx.prefs.plain_root_programmatic or ctx.prefs.plain_root_wheel or ctx.attrs != null or ctx.receipt == null or
+        ctx.container_stage != null or generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0)
+        return false;
+    const root_slot = owner.actual_slot orelse return false;
+    if (outer >= ctx.doc.nodes.len or wrapper_slot >= frontier.count or root_slot >= wrapper_slot or ctx.plans[root_slot].id != owner.mixed.source or
+        !state.within_flex_item or state.grid_parent != null or state.boxless or state.hidden) return false;
+    const wrapper_node = ctx.doc.nodes[outer].parent orelse return false;
+    const wrapper = &ctx.plans[wrapper_slot];
+    if (wrapper.id != @as(u32, wrapper_node) + 1 or wrapper.grid_owner != root_slot or !wrapper.flex_item or wrapper.generated or wrapper.block or
+        wrapper.navigation_href != null or ctx.doc.nodes[wrapper_node].parent != owner.measure.owner) return false;
+    const natural = if (owner.measure.natural) |*known| switch (known.*) {
+        .held => return false,
+        .measured => |*all| all,
+    } else return false;
+    if (owner.measure.count == 0 or owner.measure.count > owner.measure.members.len or owner.measure.count % 3 != 0 or
+        owner.mixed.complete_member_count != owner.measure.count or owner.mixed.panel_count != owner.measure.count / 3)
+        return held;
+    const member = for (natural.members[0..owner.measure.count], owner.measure.members[0..owner.measure.count], 0..) |measured, offer, j| {
+        if (measured.source_id == wrapper.id) {
+            if (j % 3 != 0 or offer.source_id != wrapper.id or measured.used.width != offer.used_width or measured.used.x != offer.used_x)
+                return held;
+            break j;
+        }
+    } else return false;
+    const box = natural.members[member].used;
+    if (box.width == 0 or box.height == 0) return held;
+
+    // Keep the matched origin for all four actual box and one text
+    // sources. Native font/selector/computed winners, not saved colors or
+    // pixels, justify this layout offer. This trusts no standalone SVG.
+    const generation: u64 = if (ctx.prefs.owner_execution) |execution| execution.generation else 1;
+    const roster = try StepBadgeSource.Roster.read(ctx.doc, generation, wrapper_node, @intCast(outer));
+    const source = roster.source;
+    if (source.outer != outer + 1 or roster.source_end <= outer or roster.source_end > ctx.doc.nodes.len or
+        roster.label.len != 2 or !std.ascii.isDigit(roster.label[0]) or !std.ascii.isDigit(roster.label[1]) or
+        ctx.plans.len - frontier.count < 4) return held;
+    for ([_]u32{ source.parent, source.outer, source.carrier, source.stripe, source.foreground }) |index| {
+        const el = ctx.prepared.indexes[index - 1].element orelse return held;
+        for (el.attributes) |attribute|
+            if (!dom.eq(attribute.name, "class") and !dom.eq(attribute.name, "id")) return held;
+    }
+
+    const reader: NaturalSteps.Reader = .{
+        .doc = ctx.doc,
+        .indexes = ctx.prepared.indexes,
+        .sheet = ctx.prepared.sheet,
+        .shell = ctx.prepared.implied_shell,
+        .arena = ctx.variable_storage.allocator(),
+        .scratch = ctx.allocator,
+    };
+    if (ctx.prefs.owner_execution) |execution| {
+        const retained_bytes: usize = if (frontier.measured_steps_badges == null) @sizeOf(StepsBadgeTape) else 0;
+        try execution.charge(retained_bytes + 3 * @sizeOf(source_grid_recovery.Resolved), 3 * (roster.source_end - outer) + 8);
+    }
+    const resolved = try ctx.allocator.alloc(source_grid_recovery.Resolved, 3);
+    defer ctx.allocator.free(resolved);
+    resolved[0] = try NaturalSteps.Reader.at(&reader, @intCast(source.carrier - 1), computed);
+    resolved[1] = try NaturalSteps.Reader.at(&reader, @intCast(source.stripe - 1), &resolved[0].computed);
+    resolved[2] = try NaturalSteps.Reader.at(&reader, @intCast(source.foreground - 1), computed);
+    const digit = &resolved[2].computed;
+    const fonts = if (ctx.prefs.text_metrics) |*font| font else return held;
+    const position = fonts.position_tracked_mono_digits orelse return held;
+    var pens: [2]PositionedAsciiGlyph = undefined;
+    const face = position(fonts.ctx, .{
+        .family = digit.style.font_family,
+        .font_px = digit.font_px,
+        .weight = weightFor(digit.*),
+        .text = roster.label,
+        .features = usedFontFeatures(digit.*),
+        .ligatures = digit.style.font_variant_ligatures orelse .normal,
+        .synthesis = font_contract.uprightSynthesis(&digit.style),
+        .letter_spacing_px = digit.style.letter_spacing orelse 0,
+    }, &pens) orelse return held;
+    const strut = try metricsWithLineHeight(digit.*, face);
+    const run: StepBadgeSource.TextMeasure = .{
+        .owner = source.foreground,
+        .text = source.text,
+        .face = face.face_id,
+        .generation = generation,
+        .raw = roster.label,
+        .advance = std.math.add(u32, pens[0].layout_advance_64, pens[1].layout_advance_64) catch return held,
+        .strut = strut.advanceY(),
+        .above = (try measuredAtomicStrut(strut)).above,
+    };
+    const winners = [4]StepBadgeSource.GeometryWinner{
+        .{ .id = source.outer, .computed = computed, .has_generated_part = false },
+        .{ .id = source.carrier, .computed = &resolved[0].computed, .has_generated_part = resolved[0].generated },
+        .{ .id = source.stripe, .computed = &resolved[1].computed, .has_generated_part = resolved[1].generated },
+        .{ .id = source.foreground, .computed = digit, .has_generated_part = resolved[2].generated },
+    };
+    const geometry = try StepBadgeSource.prepare(ctx.doc, owner.mixed.source, .{
+        .id = wrapper.id,
+        .direct_parent = owner.mixed.source,
+        .ordinary_item_of = owner.mixed.source,
+        .generation = generation,
+        .offered = .{ .width = box.width, .height = box.height },
+    }, roster, winners, run);
+
+    const tape = frontier.measured_steps_badges orelse initial: {
+        const out = try ctx.allocator.create(StepsBadgeTape);
+        out.* = .{ .root = owner.mixed.source, .root_slot = root_slot, .expected = owner.mixed.panel_count };
+        frontier.measured_steps_badges = out;
+        break :initial out;
+    };
+    if (tape.root != owner.mixed.source or tape.root_slot != root_slot or tape.used >= tape.expected or tape.expected > tape.entries.len or
+        member != 3 * tape.used or (tape.used != 0 and tape.entries[tape.used - 1].census.source_end > outer))
+        return held;
+    var keys: StepBadgeSource.NormalTape = .{ .source = source, .parent_slot = wrapper_slot };
+    // This bounded walk really consumes every original node in the
+    // validated subtree and puts back their actual State. It never
+    // suppresses an unknown sibling or a new focusable descendant.
+    var filled: usize = 0;
+    for (outer..roster.source_end) |at| {
+        const node = ctx.doc.nodes[at];
+        const parent = node.parent orelse return held;
+        var inherited = if (at == outer) state.* else ctx.states[parent];
+        const true_parent = inherited.owner orelse return held;
+        if (true_parent >= frontier.count or ctx.plans[true_parent].id != @as(u32, parent) + 1 or inherited.hidden)
+            return held;
+        if (node.kind == .element) {
+            if (filled >= winners.len) return held;
+            try keys.observeBox(generation, @intCast(at + 1), @as(u32, parent) + 1, frontier.count, ctx.plans.len);
+            const actual = winners[filled].computed;
+            inherited.computed = actual.*;
+            inherited.color = actual.style.color orelse inherited.color;
+            // No box from here is passed to legacy layout until the
+            // exact local grid projection is consumed after terminal.
+            const slot = try addPlan(ctx.plans, &frontier.count, at, inherited, false, actual.style);
+            ctx.plans[slot].flow_parent = true_parent;
+            inherited.owner = slot;
+            filled += 1;
+        } else if (node.kind == .text and dom.trim(node.value).len != 0) {
+            try keys.observeText(generation, @intCast(at + 1), @as(u32, parent) + 1);
+        } else if (node.kind != .text) return held;
+        // Preserve body/clip/color ancestry and original pointer/focus
+        // flags. Only the already consumed parent layout item flags
+        // cease to be direct members of the outer measured grid.
+        inherited.flex_parent = false;
+        inherited.admitted_flex_parent = null;
+        inherited.grid_parent = null;
+        ctx.states[at] = inherited;
+    }
+    _ = try keys.materialSlots();
+    tape.entries[tape.used] = .{ .census = roster, .geometry = geometry, .keys = keys, .run = run, .glyphs = pens, .font_px = digit.font_px, .wrapper_slot = wrapper_slot, .direct_member = member };
+    tape.used += 1;
+    frontier.measured_steps_badges = tape;
+    archive_trace("Tailwind measured badge collected source={d} wrapper={d} roles={any} text_source={d} next_source={d} row={d} (not a frame)\n", .{ source.outer, source.parent, try keys.materialSlots(), source.text, roster.source_end + 1, member / 3 });
+    cursor.anonymous_body = null;
+    // The ordinary collector yields and the host resumes at the first
+    // original node outside the precisely consumed range.
+    cursor.next = roster.source_end;
+    cursor.badge_resume = true;
+    return true;
+}
+
+noinline fn requireFinishedStepsBadgeTape(ctx: *const RenderOwnerContext, frontier: *const RenderOwnerFrontier, complete: owner_storage.Completed) !void {
+    const badge = frontier.measured_steps_badges orelse return;
+    const measured = frontier.steps_pending orelse return error.IncompleteRenderOwnerTape;
+    if (complete.states.len != ctx.doc.nodes.len or complete.plans.len != frontier.count or
+        badge.used != badge.expected or badge.expected != measured.mixed.panel_count or
+        badge.root_slot >= complete.plans.len or complete.plans[badge.root_slot].id != badge.root or measured.actual_slot != badge.root_slot)
+        return error.IncompleteRenderOwnerTape;
+    const natural = if (measured.measure.natural) |*known| switch (known.*) {
+        .held => return error.IncompleteRenderOwnerTape,
+        .measured => |*rows| rows,
+    } else return error.IncompleteRenderOwnerTape;
+    const total = measured.measure.count;
+    if (total == 0 or total > measured.measure.members.len or total != badge.expected * 3 or badge.expected > natural.panels.len)
+        return error.IncompleteRenderOwnerTape;
+    // Match every direct original member, not just the six nested badges.
+    // The terminal receipt cannot pass when a prose/code sibling was lost.
+    var previous_slot = badge.root_slot;
+    for (measured.measure.members[0..total], natural.members[0..total]) |initial, actual| {
+        const source = initial.source_id;
+        if (source == 0 or source > complete.states.len or actual.source_id != source or
+            ctx.doc.nodes[source - 1].parent != measured.measure.owner) return error.IncompleteRenderOwnerTape;
+        const slot = complete.states[source - 1].owner orelse return error.IncompleteRenderOwnerTape;
+        if (slot <= previous_slot or slot >= complete.plans.len or complete.plans[slot].id != source or
+            complete.plans[slot].grid_owner != badge.root_slot) return error.IncompleteRenderOwnerTape;
+        previous_slot = slot;
+    }
+    // An already measured PRE/copy is not automatically present in the
+    // normal tape. Prove its actual retained origins without granting hit,
+    // keyboard, or paint authorization. No raw text is normalized here.
+    for (natural.panels[0..badge.expected], 0..) |panel, group| {
+        if (@as(u32, panel.source) + 1 != measured.measure.members[3 * group + 2].source_id or
+            panel.pre <= panel.source or panel.copy <= panel.source or panel.pre >= complete.states.len or panel.copy >= complete.states.len or
+            !isDescendant(ctx.doc, panel.pre, panel.source) or !isDescendant(ctx.doc, panel.copy, panel.source))
+            return error.IncompleteRenderOwnerTape;
+        for ([_]u16{ panel.pre, panel.copy }) |source| {
+            const slot = complete.states[source].owner orelse return error.IncompleteRenderOwnerTape;
+            if (slot >= complete.plans.len or complete.plans[slot].id != @as(u32, source) + 1)
+                return error.IncompleteRenderOwnerTape;
+        }
+    }
+    const expanded = if (ctx.prefs.owner_execution) |execution| exact: {
+        if (execution.phase != .collected) return error.IncompleteRenderOwnerTape;
+        if (execution.issued) |*live| {
+            const view = live.view();
+            if (view.keys.len != complete.plans.len or view.source_count != complete.states.len)
+                return error.IncompleteRenderOwnerTape;
+            break :exact @as(?document_owner_lease.View, view);
+        }
+        return error.IncompleteRenderOwnerTape;
+    } else null;
+    for (badge.entries[0..badge.used], 0..) |*entry, group| {
+        const census = entry.census;
+        const s = census.source;
+        const slot = try entry.keys.materialSlots();
+        if (entry.direct_member != 3 * group or census.source_end > complete.states.len or s.text > complete.states.len or
+            slot[3] >= complete.plans.len or entry.wrapper_slot >= complete.plans.len or complete.states[s.text - 1].owner != slot[3] or
+            !std.mem.eql(u8, ctx.doc.nodes[s.text - 1].value, entry.run.raw) or complete.plans[entry.wrapper_slot].id != s.parent or complete.plans[entry.wrapper_slot].grid_owner != badge.root_slot)
+            return error.IncompleteRenderOwnerTape;
+        for (slot, [_]u32{ s.outer, s.carrier, s.stripe, s.foreground }, [_]usize{ entry.wrapper_slot, slot[0], slot[1], slot[0] }) |at, id, parent| {
+            if (complete.plans[at].id != id or complete.states[id - 1].owner != at or complete.plans[at].flow_parent != parent)
+                return error.IncompleteRenderOwnerTape;
+            if (expanded) |view| {
+                const issued = try view.at(at);
+                if (issued.generation != s.generation or issued.identity.role != .authored or issued.identity.source != id or issued.identity.geometry != id)
+                    return error.IncompleteRenderOwnerTape;
+            }
+        }
+    }
+    if (expanded) |view| {
+        const execution = ctx.prefs.owner_execution orelse return error.UnprovedCountedMixedFlow;
+        const bytes = try CountedStepsPartition.workspaceBytes(ctx.doc.nodes.len, complete.plans.len);
+        const source_work = std.math.add(usize, ctx.doc.nodes.len, complete.plans.len) catch return error.InputLimit;
+        try execution.chargeAt(.steps_partition, bytes, std.math.mul(usize, source_work, 8) catch return error.InputLimit);
+        if (measured.partition != null) return error.UnprovedCountedMixedFlow;
+        measured.partition = try CountedStepsPartition.collect(ctx.allocator, ctx.doc, badge.root_slot, &measured.measure, view, complete.plans, complete.states, bytes);
+        const observed = &measured.partition.?;
+        try execution.recordSteps(.{ .original = observed.order.len, .outside = observed.outside.count, .direct = observed.count });
+        // Actual completed outer owner count, not the previous 509-row
+        // prefix. Text/line/native local work has not yet been measured.
+        const lower = try layout.countedOuterRosterCost(observed.outside.count, 0);
+        const projected = std.math.mul(usize, observed.outside.count, @sizeOf(layout.Block)) catch return error.InputLimit;
+        const byte_floor = std.math.add(usize, lower.bytes, projected) catch return error.InputLimit;
+        const estimate = execution.inspectCharge(.counted_outer, byte_floor, lower.work);
+        archive_trace("Counted outer lower-bound only owners={d} bytes>={d} bytes_live={d}/{d} work>={d} work_live={d}/{d} byte_short={any} work_short={any} (not executed)\n", .{ observed.outside.count, estimate.requested_bytes, estimate.live_bytes, estimate.max_bytes, estimate.requested_work, estimate.live_work, estimate.max_work, estimate.byte_short, estimate.work_short });
+        archive_trace("Tailwind mixed source partition root={d} retained={d} outer={d} direct={d} generation={d} (not a frame)\n", .{ observed.root_source, observed.order.len, observed.outside.count, observed.count, observed.generation });
+        for (observed.groups[0..observed.count], 0..) |group, m| {
+            archive_trace("Tailwind mixed direct member={d} source={d} global_slot={d} local_owners={d} (not a frame)\n", .{ m, group.source, group.principal, group.output.count });
+        }
+    }
+    archive_trace("Tailwind terminal full owner tape source_nodes={d} logical_slots={d} direct_steps_items={d} measured_steps_badges={d} retained_pre_copy_pairs={d}; grid layout/painter still unproved (not a frame)\n", .{ complete.states.len, complete.plans.len, total, badge.used, badge.expected });
+    // The ordinary global Frame/solver still has a real smaller
+    // envelope. Local projected boxes do not bypass that condition;
+    // heap-backed owner capture is not a globally measurable layout.
+    if (complete.plans.len > layout.max_blocks and measured.partition == null)
+        return error.UnprovedMeasuredStepsBadgeLayout;
+    // If the normal planner can already produce the true full document,
+    // only matching finalized values after layout authorize this handoff.
+}
+
+noinline fn matchFinishedStepsBadgeLayout(ctx: *const RenderOwnerContext, frontier: *const RenderOwnerFrontier, frame: *const Frame) !void {
+    const tape = frontier.measured_steps_badges orelse return;
+    const steps = frontier.steps_pending orelse return error.UnprovedMeasuredStepsBadgeLayout;
+    const view = try frame.owners();
+    const layout_handoff = @import("placed_one_track_overlap.zig");
+    if (tape.root_slot >= view.boxes.len or tape.used != tape.expected or steps.actual_slot != tape.root_slot)
+        return error.UnprovedMeasuredStepsBadgeLayout;
+    const root = &view.boxes[tape.root_slot];
+    const anchor = try SourceAttachment.bind(ctx.doc, steps.mixed.source, steps.mixed.parent_source, root.source_node, root.geometry, steps.mixed.inline_64, steps.mixed.final_block_64);
+    const measured = if (steps.measure.natural) |*outcome| switch (outcome.*) {
+        .measured => |*rows| rows,
+        .held => return error.UnprovedMeasuredStepsBadgeLayout,
+    } else return error.UnprovedMeasuredStepsBadgeLayout;
+    for (tape.entries[0..tape.used]) |*entry| {
+        const member = entry.direct_member;
+        if (member >= steps.measure.count or entry.wrapper_slot >= view.boxes.len)
+            return error.UnprovedMeasuredStepsBadgeLayout;
+        const host = &view.boxes[entry.wrapper_slot];
+        const settled = measured.members[member];
+        const r = settled.used;
+        const direct = try SourceAttachment.member(ctx.doc, anchor, settled.source_id, anchor.owner, .{ .x = r.x, .y = r.y, .width = r.width, .height = r.height });
+        if (!SourceAttachment.stableSource(host.source_node, host.geometry, direct.source) or
+            !std.meta.eql(try SourceAttachment.usedRect(host.geometry), direct.used))
+            return error.UnprovedMeasuredStepsBadgeLayout;
+        const physical = try layout_handoff.place(ctx.doc, anchor, entry.wrapper_slot, host.geometry, entry.keys, &entry.geometry, .{ .text = entry.run, .pixels = entry.font_px, .glyphs = &entry.glyphs });
+        try layout_handoff.matchFrame(&physical, view.boxes, view.lines);
+        if (!std.mem.eql(u8, frame.label(entry.run.owner) orelse return error.UnprovedMeasuredStepsBadgeLayout, physical.label))
+            return error.UnprovedMeasuredStepsBadgeLayout;
+        for (entry.glyphs, 0..) |glyph, i| {
+            const absolute = std.math.add(u32, physical.run.x_64, glyph.draw_pen_65536 / 1024) catch return error.UnprovedMeasuredStepsBadgeLayout;
+            const slot = physical.text_slot;
+            if (frame.glyphX64(slot, i) != absolute or frame.glyphDrawSub64(slot, i) != glyph.draw_pen_65536 % 1024 or
+                frame.asciiGlyphSubstitute(slot, i) != null or frame.unicodeGlyphAt(slot, i) != null or
+                frame.inlineGlyphFace(slot, i, physical.run.face_id) != physical.run.face_id or
+                frame.inlineGlyphSize(slot, i, physical.run.font_px) != physical.run.font_px or frame.inlineGlyphRaise(slot, i) != 0)
+                return error.UnprovedMeasuredStepsBadgeLayout;
+        }
+    }
+    // It is possible to prove the true local used geometry while still
+    // lacking ordered wide border/stripe/glyph output. A source-bound
+    // completed ordinary frame may not silently lose that ink.
+    return error.UnprovedMeasuredStepsBadgePaint;
+}
+
 noinline fn commitFinishedStepsAperture(ctx: *const RenderOwnerContext, owned: *const StepsPending, next: *Frame) !void {
     const stop = error.UnprovedNestedStepsFrameMaterial;
+    const initial = @import("pre_initial_aperture.zig");
+    if (!ctx.prefs.initial_pointer_outside or ctx.prefs.initial_focus != .fresh_scripts_off or
+        !ctx.prefs.fragmentless_initial_snapshot or ctx.prefs.recovered_parser_live_dom or
+        ctx.prefs.owned_root_scroll or ctx.prefs.plain_root_wheel or ctx.prefs.plain_root_programmatic)
+        return stop;
     const slot = owned.actual_slot orelse return error.UnprovedMixedGridSourceOwner;
     const layout_view = try next.owners();
     if (slot >= layout_view.boxes.len) return error.UnprovedMixedGridSourceOwner;
@@ -11167,21 +11755,63 @@ noinline fn commitFinishedStepsAperture(ctx: *const RenderOwnerContext, owned: *
     // Atomically authorize exactly what the existing native painter emits.
     // Explicit HDR/alpha/row background paint is never silently rounded to
     // RGB, clipped by omission, or reused from a standalone fixture.
+    var bands: OwnedWidePreBand.Store = .{};
     for (aperture.clips[0..aperture.used_clips]) |*clip| {
         const row = &layout_view.boxes[clip.row];
         const owner = &layout_view.boxes[clip.port];
         if (row.line_scroll_clip != null or row.control or row.background_color != null or
-            row.border_width != 0 or row.border_edges != null or row.exterior_shadow != null or
+            row.border_width != 0 or row.exterior_shadow != null or
+            row.inset_shadow != null or row.outline != null or row.border_image != null or
+            row.inline_bands != null or row.orthogonal_overlay != null or row.native_plate != null or
+            row.geometry.continuations != null or row.geometry.actionable or row.opacity != 1 or
+            next.background_svgs[clip.row] != null or next.svg_graphics[clip.row] != null or
             owner.opacity != 1 or owner.hidden_box_paint) return stop;
         switch (clip.ink.*) {
-            .highlighted => return stop, // Needs owned wide paint under the same real rounded PRE clip.
-            .blank => if (row.geometry.line_count != 0) return stop,
+            .highlighted => |band| {
+                // The real padding aperture, not a fit of the row advance,
+                // excludes all its covered material. Neither highlights nor
+                // actual CSS get rewritten. Visible wide bands still hold.
+                const wide = band.wide orelse return stop;
+                if (wide.background == null or wide.borders[3] == null or
+                    band.style.background_image != null or band.style.box_shadow != null or
+                    band.style.filter != null or band.style.backdrop_filter != null or
+                    band.style.outline_style != null or band.style.hasCornerPaint() or
+                    (band.style.background_clip orelse .border_box) != .border_box)
+                    return stop;
+                const lines = try layout_view.lineRange(clip.row);
+                if (lines.len != 1 or next.spans[clip.row].len == 0) return stop;
+                initial.TextOffer.verify(clip.text_offer, row.source_node, lines[0]) catch return stop;
+                if (try initial.provesOffscreenPort(owner.geometry, row.geometry, clip.bounds, ctx.options)) continue;
+                // Active band paint has a separate exact source-to-device
+                // consumer. No partial Frame or legacy ink fallback.
+                const physical = row.border_edges orelse return stop;
+                const authored = band.style.borders orelse return stop;
+                const width = authored.edges[3].width;
+                if (ctx.prefs.copy_stroke_publication != .atomic_native_snapshot or
+                    ctx.prefs.reference_runtime != .chromium_158_linux_headless_stock or
+                    width == 0 or authored.edges[3].style != .solid or authored.edges[3].color != .transparent or
+                    !std.meta.eql(physical.widths(), layout.Insets{ .left = width }) or
+                    physical.left.style != .solid or physical.left.current_color or
+                    (if (physical.left.color) |ink| ink.a != 0 else false) or
+                    row.geometry.visible == null or owner.geometry.visible == null or owner.border_width != 0 or owner.border_edges != null)
+                    return stop;
+                try bands.put(.{
+                    .slot = clip.row,
+                    .node = row.source_node,
+                    .port_slot = clip.port,
+                    .port_node = owner.source_node,
+                    .rank = row.paint_order,
+                    .edge_width_px = width,
+                    .background = wide.background.?,
+                    .rail = wide.borders[3].?,
+                });
+            },
+            .blank => if (row.geometry.line_count != 0 or row.border_edges != null) return stop,
             .ordinary => {
                 const lines = try layout_view.lineRange(clip.row);
-                if (lines.len != 1 or clip.exact_line_advance_64 == 0 or lines[0].font == null or
-                    lines[0].font.?.advance_64 != clip.exact_line_advance_64 or lines[0].font.?.face_id == 0 or
-                    row.geometry.visible != null and (owner.geometry.visible == null or !std.meta.eql(owner.geometry.visible.?, owner.geometry.rect)))
-                    return stop;
+                if (lines.len != 1 or row.border_edges != null or
+                    (row.geometry.visible != null and owner.geometry.visible == null)) return stop;
+                initial.TextOffer.verify(clip.text_offer, row.source_node, lines[0]) catch return stop;
                 // Font and complete authored spans are produced by the
                 // normal painter and not inferred from the measured width.
                 if (next.spans[clip.row].len == 0) return stop;
@@ -11224,9 +11854,10 @@ noinline fn commitFinishedStepsAperture(ctx: *const RenderOwnerContext, owned: *
             },
         }
         if (copy.viewport_hit) |hit| {
-            const px = (hit.x + hit.width / 2) / 64;
-            const py = (hit.y + hit.height / 2) / 64 - ctx.options.scroll_y;
-            if (next.hit(px, py) != observed.geometry.id) return stop;
+            const p = initial.interiorHit(hit, ctx.options) catch return stop;
+            const key = try layout_view.key(copy.slot);
+            if (key.source_node != observed.source_node or key.geometry_id != observed.geometry.id or
+                next.hit(p.x, p.y) != key.geometry_id) return stop;
             if (next.clipped_action_name_spans[copy.slot] == null) {
                 name_bytes = std.math.add(usize, name_bytes, expected.name.len) catch return stop;
             } else if (!std.mem.eql(u8, next.actionName(copy.slot, ""), expected.name)) return stop;
@@ -11239,6 +11870,7 @@ noinline fn commitFinishedStepsAperture(ctx: *const RenderOwnerContext, owned: *
     if (wide_strokes.count != 0 and ctx.prefs.copy_stroke_publication != .atomic_native_snapshot)
         return error.UnprovedWideStepsCopyRaster;
     next.retained_wide_strokes = wide_strokes;
+    next.retained_wide_pre_bands = bands;
 
     for (aperture.clips[0..aperture.used_clips]) |*clip| {
         if (clip.ink.* == .blank or next.boxes[clip.row].geometry.visible == null) continue;
@@ -11250,6 +11882,18 @@ noinline fn commitFinishedStepsAperture(ctx: *const RenderOwnerContext, owned: *
     for (aperture.actions) |copy| if (copy.viewport_hit != null and next.clipped_action_name_spans[copy.slot] == null) {
         try next.appendClippedActionName(copy.slot, copy.material.name);
     };
+    // The native paint proof covers only material actually attached after
+    // the full ordinary renderer committed the real clip rows and names.
+    // Bail atomically if no same-issued scope survived; no geometry-only
+    // or partial frame can acquire this observation.
+    if (owned.partition) |*partition| {
+        const execution = ctx.prefs.owner_execution orelse return error.UnprovedFinalStepsMaterial;
+        const kept = execution.issued orelse return error.UnprovedFinalStepsMaterial;
+        const final_view = try next.owners();
+        const material = @import("snapshot_owner_material.zig");
+        const observed = try material.Witness.observed(aperture, partition, final_view, kept.view());
+        try execution.attachSteps(observed, next, final_view, ctx.options);
+    }
 }
 
 noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, cursor: *RenderOwnerCursor) !bool {
@@ -11376,10 +12020,21 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
         // fixed-capacity document scratch off the caller's small stack.
         cursor.generated_scopes = try proof_storage.allocator().alloc(RenderOwnerCursor.GeneratedScope, cascade.max_ancestors);
         // The certified source program rejects a live ::details-content
-        // author target. No CSS, layout, or pointer observations are removed
-        // from NodeInfo; only the native inactive UA slot has no paint.
+        // author target. The existing vector route keeps its previous
+        // admission contract. No native-input, selection or vector authority
+        // is derived from ordinary named disclosure.
         cursor.disclosures = if (sheet.vectorHintsEnabled() and fixed_stock_interaction and !prefs.navigation_links)
             try disclosure_slot.prepare(proof_storage.allocator(), doc, indexes)
+        else if (fixed_stock_interaction and !prefs.navigation_links and
+            attrs == null and implied_shell == .none and options.scroll_y == 0 and
+            prefs.fragmentless_initial_snapshot and !prefs.capture_sheet_budget and
+            !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.recovered_parser_live_dom and
+            prefs.authored_container_generation == null and prefs.linked_container_generation == null and
+            prefs.capture_faces == null and prefs.offline_images == null and
+            prefs.owned_link_revision == null and prefs.owned_keyboard_focus == null and
+            !prefs.owned_root_scroll and !prefs.plain_root_programmatic and !prefs.plain_root_wheel and
+            passive_disclosure_admission.hasNamedHtmlOwner(doc, indexes))
+            try disclosure_slot.prepareNamedStatic(proof_storage.allocator(), doc, indexes)
         else
             null;
     }
@@ -14336,8 +14991,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // only; another page or missing face uses old refusal.
                         if (offerTailwindSteps(ctx, frontier, cursor, i, &style, &state, &generated, steps_flags))
                             return true;
-                        if (state.owner) |owner| if (plans[owner].owned_auto_column_gap != null)
-                            return error.UnsupportedOwnedAutoColumnMember;
+                        if (state.owner) |owner| {
+                            if (plans[owner].owned_auto_column_gap != null) return error.UnsupportedOwnedAutoColumnMember;
+                            if (is_grid and try collectMeasuredStepsBadge(ctx, frontier, cursor, i, owner, &state, &computed, &generated))
+                                return true;
+                        }
                         return error.UnsupportedFlexContainer;
                     }
                     const heading = isAny(tag, &.{ "h1", "h2", "h3", "h4", "h5", "h6" });
@@ -16252,16 +16910,56 @@ const PlanGeometryOrigins = struct {
     }
 };
 
+fn classifyCollectedOwner(plan: *const Plan) !document_owner_lease.Identity {
+    if (plan.generated) {
+        if (plan.id & (@as(u32, 1) << 31) == 0) return DocumentOwnerExecution.held;
+        return .{ .geometry = plan.id, .source = (plan.id & 0x7fffffff) >> 1, .role = .generated };
+    }
+    if (plan.anonymous_body) return .{ .geometry = plan.id, .source = 0, .role = .anonymous };
+    return .{ .geometry = plan.id, .source = plan.id, .role = .authored };
+}
+
+noinline fn certifyExpandedStepsDescriptors(ctx: *const RenderOwnerContext, frontier: *const RenderOwnerFrontier, inputs: @import("expanded_steps_descriptors.zig").Inputs, part: *const CountedStepsPartition.Partition) !void {
+    const execution = ctx.prefs.owner_execution orelse return error.UnprovedExpandedStepsDescriptors;
+    const steps = frontier.steps_pending orelse return error.UnprovedExpandedStepsDescriptors;
+    const census = execution.steps_census orelse return error.UnprovedExpandedStepsDescriptors;
+    if (ctx.doc.nodes.len != part.source_count or steps.actual_slot != part.root_slot or
+        census.original != frontier.count or census.original != inputs.blocks.len or
+        !ctx.prepared.authenticated_archive or !ctx.prepared.fixed_stock_interaction or
+        ctx.prefs.copy_stroke_publication != .atomic_native_snapshot or ctx.options.scroll_y != 0 or
+        ctx.options.width != 1280 or ctx.options.height != 800 or ctx.container_stage != null)
+        return error.UnprovedExpandedStepsDescriptors;
+    const projector = @import("expanded_steps_descriptors.zig");
+    const report = try projector.inspect(execution, part, &steps.measure, steps.mixed, inputs, ctx.options);
+    archive_trace("Counted Steps native descriptors generation={d} sources={d} owners={d} positioned={d} detached={d} prose={d}/{d} code_rows={d}/{d} copy_axes={d}/{d} old_warm_width64={d} first={s} (not final or a frame)\n",
+        .{ report.generation, part.source_count, report.logical, report.positioned, report.detached, report.prose_ok, report.prose_all, report.rows_ok, report.rows_all, report.copy_ok, report.copy_all, report.warm_width, report.firstHold() });
+}
+
 noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, terminal_owners: owner_storage.Completed) !void {
     if (terminal_owners.plans.ptr != ctx.plans.ptr or terminal_owners.states.ptr != ctx.states.ptr or
         terminal_owners.plans.len != frontier.count or terminal_owners.states.len != ctx.doc.nodes.len)
         return error.IncompleteRenderOwnerTape;
-    // Existing publication and positioned/layout solver scopes remain fixed.
-    // The count-sized material scratch introduced below is not an exception.
-    try requirePlanMaterialization(terminal_owners.plans.len);
     const count = terminal_owners.plans.len;
+    // Only a complete same-authored partition may approach the genuine
+    // normal descriptor map. It still cannot reach any fixed Frame arrays
+    // or existing global placement/output routine.
+    const expanded: ?*const CountedStepsPartition.Partition = if (count > layout.max_blocks) staged: {
+        const steps = frontier.steps_pending orelse break :staged null;
+        if (ctx.prefs.owner_execution == null or steps.partition == null) break :staged null;
+        break :staged &steps.partition.?;
+    } else null;
+    if (expanded == null) try requirePlanMaterialization(count);
     const MixedRun = struct { start: usize, end: usize, computed: *const cascade.Computed };
-    var material = try counted_scratch.Material(layout.Block, positioned.Placement, Span, MixedRun, PositionedAsciiGlyph).init(ctx.allocator, count);
+    const Material = counted_scratch.Material(layout.Block, positioned.Placement, Span, MixedRun, PositionedAsciiGlyph);
+    if (ctx.prefs.owner_execution) |execution| {
+        const geometry_bytes = if (expanded == null)
+            std.math.mul(usize, count, geometry_records.Store.bytes_per_owner) catch return error.InputLimit
+        else
+            0; // no fixed-Frame geometry or late output scratch is assigned
+        const allocated = std.math.add(usize, try Material.bytes(count), geometry_bytes) catch return error.InputLimit;
+        try execution.charge(allocated, std.math.mul(usize, count, 3 + std.meta.fieldNames(Material).len) catch return error.InputLimit);
+    }
+    var material = try Material.init(ctx.allocator, count);
     defer material.deinit(ctx.allocator);
     const allocator = ctx.allocator;
     const doc = ctx.doc;
@@ -16343,9 +17041,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     // guarantees ordered, contiguous owners; reject before crossing owners.
     const blocks = material.blocks;
     var inline_underline_runs: ?[]?InlineUnderline = null;
-    var geometry_store = try geometry_records.Store.init(allocator, frontier.count, geometry_records.Store.ordinary_budget);
-    defer geometry_store.deinit();
-    const geometry = geometry_store.draft();
+    var geometry_store: ?geometry_records.Store = if (expanded == null)
+        try geometry_records.Store.init(allocator, frontier.count, geometry_records.Store.ordinary_budget)
+    else
+        null;
+    defer if (geometry_store) |*store| store.deinit();
+    const geometry: []layout.Box = if (geometry_store) |*store| store.draft() else &.{};
     const spans = material.spans;
     const nested_owner = material.nested_owner;
     const detached_owner = material.detached_owner;
@@ -17547,7 +18248,16 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     try bindRelativeAutoFlexPaint(doc, plans[0..frontier.count], placements[0..frontier.count], owned_static_stack);
     try validateZeroOffsetGridPaint(plans[0..frontier.count], placements[0..frontier.count], doc);
     try validateRelativeSubgridPaint(plans[0..frontier.count], placements[0..frontier.count], blocks[0..frontier.count], doc);
-    const owned_auto_ports = try ownedAutoPortMembership(blocks[0..frontier.count], placements[0..frontier.count]);
+    const owned_auto_ports = material.auto_scroll_ports;
+    try ownedAutoPortMembership(blocks[0..frontier.count], placements[0..frontier.count], owned_auto_ports);
+    if (expanded) |scope| {
+        try certifyExpandedStepsDescriptors(ctx, frontier, .{
+            .blocks = blocks, .placements = placements, .ranks = owned_static_stack, .ports = owned_auto_ports,
+        }, scope);
+        // True whole positioned geometry, account-sized styled rows and
+        // ordered material stay held even if one or more local runs match.
+        return error.UnprovedMeasuredStepsBadgeLayout;
+    }
     for (plans[0..frontier.count], blocks[0..frontier.count], owned_auto_ports[0..frontier.count], 0..) |plan, block, owner, at| if (owner) |port| {
         if (!frontier.root_viewport_overflow_visible or !ownedScrollportPaint(plan, block, at == port))
             return error.UnsupportedOwnedScrollportPaint;
@@ -17831,7 +18541,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
     };
     if (any_sticky and trusted) {
-        var item_counts: [layout.max_blocks]u16 = @splat(0);
+        const item_counts = material.sticky_item_counts;
         for (sticky_flex_owners[0..frontier.count]) |maybe| if (maybe) |owner| {
             item_counts[owner] += 1;
         };
@@ -18002,7 +18712,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     // this projection to one ordinary, normally positioned fixed-height
     // leaf so clearance cannot invalidate internal float or line layout.
     if (standards_body and trusted and !any_positioned) {
-        var children: [layout.max_blocks]u8 = @splat(0);
+        const children = material.in_flow_child_counts;
         for (blocks[0..frontier.count]) |block| if (block.flow_parent) |parent| {
             children[parent] +|= 1;
         };
@@ -18450,11 +19160,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     if (ctx.pending_backgrounds) |census| try finishPendingBackgrounds(census, doc, states, plans[0..frontier.count], geometry[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], options, separate_positioned_sections, frontier, prefs.offline_images);
     // No mutable geometry is used from here. The source mapping does not
     // enter the old material renderer as an admission shortcut.
-    const final_geometry = try geometry_store.seal(next.result, PlanGeometryOrigins{
+    const final_geometry = try geometry_store.?.seal(next.result, PlanGeometryOrigins{
         .plans = plans[0..frontier.count],
         .source_count = doc.nodes.len,
     }, PlanGeometryOrigins.classify);
     const settled_geometry = final_geometry.legacy();
+    if (prefs.owner_execution) |execution| try execution.bindMeasured(settled_geometry, next.result);
     try verifyRelativeAutoFlexPaddingOrigins(plans[0..frontier.count], placements[0..frontier.count], blocks[0..frontier.count], settled_geometry);
     const has_measured_nested_row = for (blocks[0..frontier.count]) |block| {
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;

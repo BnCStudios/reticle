@@ -159,6 +159,92 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     ordinary_hidden_hint.addImport("cascade", intake.import_table.get("cascade").?);
+    const full_owner_step = b.step("test-document-owner-execution", "Check same-account ordinary native output and the complete uncropped large owner floor");
+    const count_execution = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/document_owner_execution.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "layout", "dom", "cascade", "browser_font_contract" }) |dependency|
+        count_execution.addImport(dependency, intake.import_table.get(dependency).?);
+    inline for (.{
+        .{ painter, "one document owner account crosses the complete ordinary" },
+        .{ count_execution, "513 complete owners traverse native flat layout" },
+    }) |lane| {
+        const test_owner = b.addTest(.{ .root_module = lane[0], .filters = &.{lane[1]}, .use_llvm = test_backend, .use_lld = test_backend });
+        full_owner_step.dependOn(&b.addRunArtifact(test_owner).step);
+    }
+    const measured_aperture_step = b.step("test-owned-steps-layout-aperture", "Prove retained intrinsic text/box order and true PRE/Copy aperture");
+    inline for (.{
+        "../zig-browser-css-intake/src/placed_one_track_overlap.zig",
+        "../zig-browser-css-intake/src/pre_initial_aperture.zig",
+        "../zig-browser-css-intake/src/owned_wide_pre_band.zig",
+    }) |path| {
+        const local = b.createModule(.{ .root_source_file = b.path(path), .target = target, .optimize = optimize });
+        inline for (.{ "cascade", "dom", "layout", "browser_font_contract" }) |dep|
+            local.addImport(dep, intake.import_table.get(dep).?);
+        measured_aperture_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = local, .use_llvm = test_backend, .use_lld = test_backend })).step);
+    }
+    const pre_writer = b.addTest(.{ .root_module = painter, .filters = &.{"owned wide PRE band writes actual ordered device fill"}, .use_llvm = test_backend, .use_lld = test_backend });
+    const wide_pre_writer_step = b.step("test-owned-wide-pre-writer", "Verify actual retained author band order and unknown opaque backdrop refusal");
+    wide_pre_writer_step.dependOn(&b.addRunArtifact(pre_writer).step);
+    const counted_mixed = b.step("test-counted-steps-grid", "Selective actual Grid solve replay and logical partition count");
+    inline for (.{
+        "../zig-browser-css-intake/src/step_triplet_grid.zig",
+        "../zig-browser-css-intake/src/steps_mixed_partition.zig",
+    }) |path| {
+        const m = b.createModule(.{ .root_source_file = b.path(path), .target = target, .optimize = optimize });
+        inline for (.{ "layout", "dom", "cascade", "browser_font_contract" }) |dep|
+            m.addImport(dep, intake.import_table.get(dep).?);
+        counted_mixed.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = m, .use_llvm = test_backend, .use_lld = test_backend })).step);
+    }
+    const owner_columns = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/frame_owner_columns.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    owner_columns.addImport("layout", intake.import_table.get("layout").?);
+    const owner_columns_test = b.addTest(.{ .root_module = owner_columns, .use_llvm = test_backend, .use_lld = test_backend });
+    const frame_columns_step = b.step("test-frame-owner-columns", "Verify counted Frame owner arrays, active identity and backing rollback");
+    frame_columns_step.dependOn(&b.addRunArtifact(owner_columns_test).step);
+    const owner_column_paint = b.addTest(.{
+        .root_module = painter,
+        .filters = &.{"document aperture keeps ordinary serialized action keys"},
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    const frame_column_paint_step = b.step("test-frame-owner-column-consumer", "Verify actual unchanged action keys and SVG through the normal owner-column read");
+    frame_column_paint_step.dependOn(&b.addRunArtifact(owner_column_paint).step);
+    // One permission-granted build target for the real native retained
+    // layout/writer and source roles. Existing individually registered
+    // tests still retain their previous defaults and scopes.
+    const tailwind_spine = b.step("test-tailwind-spine", "Ordered author origins, counted Grid areas, retained native paint and SVG interop");
+    for ([_]*std.Build.Step{ counted_mixed, measured_aperture_step, wide_pre_writer_step, frame_columns_step, frame_column_paint_step }) |goal|
+        tailwind_spine.dependOn(goal);
+    const retained_inline = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/steps_ordered_inline_plan.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    retained_inline.addImport("dom", intake.import_table.get("dom").?);
+    const inline_cases = b.addTest(.{ .root_module = retained_inline, .use_llvm = test_backend, .use_lld = test_backend });
+    const inline_only = b.step("test-tailwind-inline-origin", "Check source-correlated multiple native inline owners and unchanged containment SVG");
+    const svg_geom = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/hosted_svg_object_fit.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const svg_cases = b.addTest(.{ .root_module = svg_geom, .use_llvm = test_backend, .use_lld = test_backend });
+    inline_only.dependOn(&b.addRunArtifact(inline_cases).step);
+    inline_only.dependOn(&b.addRunArtifact(svg_cases).step);
+    tailwind_spine.dependOn(inline_only);
+    const retained_layout = b.addTest(.{
+        .root_module = intake.import_table.get("layout").?,
+        .filters = &.{ "scoped original Grid area reuses native fractional", "counted mixed outer retains native Grid" },
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    tailwind_spine.dependOn(&b.addRunArtifact(retained_layout).step);
     const hidden_proof = b.addTest(.{
         .root_module = ordinary_hidden_hint,
         .filters = &.{ "first hidden value wins", "only an admitted computed display" },

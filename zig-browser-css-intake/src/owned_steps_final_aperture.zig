@@ -7,6 +7,7 @@ const geometry = @import("source_attachment.zig");
 const flow = @import("source_owned_grid_flow.zig");
 const old = @import("step_code_track.zig");
 const hold = error.UnprovedStepsAperture;
+const initial = @import("pre_initial_aperture.zig");
 const Rect = geometry.Rect64;
 
 fn add(a: u32, b: u32) !u32 {
@@ -21,15 +22,6 @@ fn inside(a: Rect, b: Rect) bool {
     return b.x >= a.x and b.y >= a.y and b.width > 0 and b.height > 0 and
         @as(u64, b.x) + b.width <= @as(u64, a.x) + a.width and
         @as(u64, b.y) + b.height <= @as(u64, a.y) + a.height;
-}
-
-fn intersection(a: Rect, b: Rect) ?Rect {
-    const x = @max(a.x, b.x);
-    const y = @max(a.y, b.y);
-    const r = @min(@as(u64, a.x) + a.width, @as(u64, b.x) + b.width);
-    const d = @min(@as(u64, a.y) + a.height, @as(u64, b.y) + b.height);
-    if (x >= r or y >= d) return null;
-    return .{ .x = x, .y = y, .width = @intCast(r - x), .height = @intCast(d - y) };
 }
 
 fn locate(boxes: anytype, expected: u32, bounds: Rect) !usize {
@@ -56,7 +48,7 @@ pub const Clip = struct {
     // The complete winning wide/style payload stays with its measured
     // PRE row in the live transaction. The aperture is only a reference.
     ink: *const @import("owned_code_rows.zig").Ink,
-    exact_line_advance_64: u32,
+    text_offer: initial.TextOffer,
 };
 pub const Copy = struct {
     slot: usize,
@@ -82,12 +74,7 @@ pub fn bindInto(anchor: Rect, recovered: *const flow.Proof, boxes: anytype, view
         .held => return hold,
     } else return hold;
     if (anchor.width != recovered.width or anchor.height != result.block) return hold;
-    const screen = Rect{
-        .x = 0,
-        .y = std.math.mul(u32, view.scroll_y, 64) catch return hold,
-        .width = std.math.mul(u32, view.width, 64) catch return hold,
-        .height = std.math.mul(u32, view.height, 64) catch return hold,
-    };
+    const screen = try initial.screen(view);
     out.used_clips = 0;
     for (&result.panels, 0..) |*panel, i| {
         const item = result.members[i * 3 + 2];
@@ -113,11 +100,11 @@ pub fn bindInto(anchor: Rect, recovered: *const flow.Proof, boxes: anytype, view
             !boxes[button_slot].control or boxes[button_slot].disabled)
             return hold;
         const ink_rect = try whole(shell_rect, button.ink);
-        if (!inside(button_rect, ink_rect) or boxes[button_slot].geometry.actionable != (intersection(screen, button_rect) != null))
+        if (!inside(button_rect, ink_rect) or boxes[button_slot].geometry.actionable != (initial.intersection(screen, button_rect) != null))
             return hold;
         const ink_slot = try locate(boxes, @as(u32, button.icon) + 1, ink_rect);
         if (!before(boxes, button_slot, ink_slot) or !before(boxes, port_slot, ink_slot)) return hold;
-        out.actions[i] = .{ .slot = button_slot, .icon_slot = ink_slot, .viewport_hit = intersection(screen, button_rect), .original_ink_bounds = ink_rect, .material = button };
+        out.actions[i] = .{ .slot = button_slot, .icon_slot = ink_slot, .viewport_hit = initial.intersection(screen, button_rect), .original_ink_bounds = ink_rect, .material = button };
         for (stored.rows[0..stored.count]) |*row| {
             const place = row.position orelse return hold;
             const row_rect = try whole(shell_rect, place.box);
@@ -125,7 +112,13 @@ pub fn bindInto(anchor: Rect, recovered: *const flow.Proof, boxes: anytype, view
             if (!before(boxes, port_slot, row_slot) or !before(boxes, row_slot, button_slot) or
                 boxes[row_slot].control or out.used_clips >= out.clips.len)
                 return hold;
-            out.clips[out.used_clips] = .{ .row = row_slot, .port = port_slot, .bounds = port_rect, .ink = &row.paint, .exact_line_advance_64 = row.natural_width };
+            out.clips[out.used_clips] = .{
+                .row = row_slot,
+                .port = port_slot,
+                .bounds = port_rect,
+                .ink = &row.paint,
+                .text_offer = .{ .x = try add(shell_rect.x, place.text_x), .top = row_rect.y, .advance = row.natural_width, .strut = row_rect.height },
+            };
             out.used_clips += 1;
         }
     }
@@ -143,6 +136,6 @@ test "final aperture borrows its independently measured PRE payload" {
     try std.testing.expect(@sizeOf(Clip) <= 64);
     try std.testing.expect(@sizeOf(Set) < 8192);
     const raw: Ink = .blank;
-    const clip: Clip = .{ .row = 1, .port = 0, .bounds = .{ .x = 0, .y = 0, .width = 64, .height = 64 }, .ink = &raw, .exact_line_advance_64 = 0 };
+    const clip: Clip = .{ .row = 1, .port = 0, .bounds = .{ .x = 0, .y = 0, .width = 64, .height = 64 }, .ink = &raw, .text_offer = .{ .x = 0, .top = 0, .advance = 0, .strut = 64 } };
     try std.testing.expect(clip.ink == &raw and clip.ink.* == .blank);
 }

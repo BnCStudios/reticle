@@ -347,6 +347,13 @@ pub fn query(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascad
     return grid.format(ready.panel, ready.sources[0..roster.len], .{ .ctx = &tx, .at = Transaction.at }, out);
 }
 
+pub fn queryRetainingSolve(roster: *const Roster, doc: dom.Document, offer: Offer, css: Cascade, content: Content, output: []grid.Item, replay: *grid.Replay) !grid.Result {
+    if (output.len < roster.len) return error.UnprovedPlacement;
+    const ready = try ownedInputs(roster, doc, offer, css);
+    const tx: Transaction = .{ .badges = ready.badges[0 .. roster.len / 3], .content = content };
+    return grid.formatOwned(ready.panel, ready.sources[0..roster.len], .{ .ctx = &tx, .at = Transaction.at }, output, replay);
+}
+
 const Fixture = struct {
     owner: u16,
     mode: grid.Mode = .adjacent,

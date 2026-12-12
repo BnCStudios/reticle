@@ -50,10 +50,15 @@ fn box(source: Source, area: Rect) Error!Item {
 const Callback = struct {
     source: []const Source,
     inner: Measure,
+    capture: ?*Replay = null,
 
     fn at(ctx: *const anyopaque, i: usize, inline_offer: u32) ?u32 {
         const self: *const Callback = @ptrCast(@alignCast(ctx));
-        return self.inner.at(self.inner.ctx, self.source[i], inline_offer);
+        const height = self.inner.at(self.inner.ctx, self.source[i], inline_offer) orelse return null;
+        if (self.capture) |capture| {
+            if (!capture.record(i, self.source[i].id, inline_offer, height)) return null;
+        }
+        return height;
     }
 };
 
@@ -119,9 +124,13 @@ pub fn offerInline(g: Grid, members: []const Source, output: []InlineItem) Error
 }
 
 pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item) Error!Result {
+    return formatMeasured(g, members, measure, output, null);
+}
+
+fn formatMeasured(g: Grid, members: []const Source, measure: Measure, output: []Item, capture: ?*Replay) Error!Result {
     if (output.len < members.len) return error.Capacity;
     const authored = try input(g, members);
-    const cb: Callback = .{ .source = members, .inner = measure };
+    const cb: Callback = .{ .source = members, .inner = measure, .capture = capture };
     var areas: [max_items]grid_tracks.Rect = undefined;
     const result = grouped.format(g.inline_size, g.column_gap, g.row_gap, authored.leading, authored.sets, authored.items[0..members.len], .{
         .ctx = &cb,
@@ -142,4 +151,101 @@ pub fn format(g: Grid, members: []const Source, measure: Measure, output: []Item
     });
     @memcpy(output[0..members.len], staged[0..members.len]);
     return .{ .auto_track = result.first_track_width, .block_size = result.height };
+}
+
+/// Intrinsic contributions recorded during the genuine Grid solve,
+/// indexed by original direct source, not by the final painted box.
+/// Holding this tape doesn't authorize a different offer or any skip.
+pub const Replay = struct {
+    const Measurement = struct { source: u32, inline_size: u32, natural_block: u32 };
+
+    style: Grid,
+    source: [max_items]Source = undefined,
+    measured: [max_items]Measurement = undefined,
+    count: usize = 0,
+    ordered: usize = 0,
+    usable: bool = false,
+
+    pub fn begin(self: *Replay, style: Grid, source: []const Source) Error!void {
+        if (source.len == 0 or source.len > self.source.len) return error.Capacity;
+        self.style = style;
+        self.count = source.len;
+        self.ordered = 0;
+        self.usable = false;
+        @memcpy(self.source[0..source.len], source);
+    }
+
+    fn record(self: *Replay, index: usize, source: u32, width: u32, natural: u32) bool {
+        if (index >= self.count or index != self.ordered or source != self.source[index].id or width == 0 or natural == 0)
+            return false;
+        self.measured[index] = .{ .source = source, .inline_size = width, .natural_block = natural };
+        self.ordered += 1;
+        return true;
+    }
+
+    fn take(raw: *const anyopaque, source: Source, width: u32) ?u32 {
+        const read: *Replay.Cursor = @ptrCast(@alignCast(@constCast(raw)));
+        if (read.next >= read.tape.count) return null;
+        const given = read.tape.measured[read.next];
+        if (source.id != given.source or width != given.inline_size) return null;
+        read.next += 1;
+        return given.natural_block;
+    }
+
+    const Cursor = struct { tape: *const Replay, next: usize = 0 };
+
+    /// Repeat native track placement only at the identical actual
+    /// containing offer. A changed width requires real new text/PRE
+    /// formatting; neither saved visual geometry nor old widths are input.
+    pub noinline fn solve(self: *const Replay, actual_inline: u32, output: []Item) Error!Result {
+        if (!self.usable or self.count != self.ordered or self.style.inline_size != actual_inline or output.len != self.count)
+            return error.MissingMeasurement;
+        var cursor: Cursor = .{ .tape = self };
+        const result = try format(self.style, self.source[0..self.count], .{ .ctx = &cursor, .at = take }, output);
+        if (cursor.next != self.count) return error.MissingMeasurement;
+        return result;
+    }
+};
+
+pub noinline fn formatOwned(g: Grid, members: []const Source, measure: Measure, output: []Item, tape: *Replay) Error!Result {
+    try tape.begin(g, members);
+    const result = try formatMeasured(g, members, measure, output, tape);
+    if (tape.ordered != members.len) return error.MissingMeasurement;
+    tape.usable = true;
+    return result;
+}
+
+test "native mixed grid retains measured wrap and pane height at the actual offer only" {
+    const Demo = struct {
+        fn measure(raw: *const anyopaque, src: Source, width: u32) ?u32 {
+            const mode: *const bool = @ptrCast(@alignCast(raw));
+            if (mode.* and src.id == 7) return null;
+            return switch (src.role) {
+                .badge => 512,
+                .description => if (width >= 1600) 640 else 1280,
+                .code => 1920,
+            };
+        }
+    };
+    const style: Grid = .{ .inline_size = 7200, .column_gap = 64, .row_gap = 128, .mode = .adjacent };
+    const source = [_]Source{
+        .{ .id = 5, .role = .badge, .badge_intrinsic_inline = 512 },
+        .{ .id = 6, .role = .description, .authored = .{ .span = 2 } },
+        .{ .id = 7, .role = .code, .authored = .{ .span = 3 } },
+    };
+    const fine = false;
+    var tape: Replay = undefined;
+    var initial: [3]Item = undefined;
+    const measured = try formatOwned(style, &source, .{ .ctx = &fine, .at = Demo.measure }, &initial, &tape);
+    var replay: [3]Item = undefined;
+    const result = try tape.solve(7200, &replay);
+    try std.testing.expectEqualDeep(measured, result);
+    try std.testing.expectEqualDeep(initial, replay);
+    try std.testing.expectError(error.MissingMeasurement, tape.solve(7201, &replay));
+    var changed = tape;
+    changed.measured[1].inline_size += 64;
+    try std.testing.expectError(error.MissingMeasurement, changed.solve(7200, &replay));
+    const missing = true;
+    try std.testing.expectError(error.MissingMeasurement, formatOwned(style, &source, .{ .ctx = &missing, .at = Demo.measure }, &initial, &tape));
+    try std.testing.expectError(error.MissingMeasurement, tape.solve(7200, &replay));
 }

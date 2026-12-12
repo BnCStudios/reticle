@@ -8,6 +8,7 @@ const nested = @import("nested_steps_owner.zig");
 const desc = @import("owned_steps_description.zig");
 const mixed = @import("mixed_steps_description.zig");
 const tape = @import("measured_inline_tape.zig");
+const plans = @import("steps_ordered_inline_plan.zig");
 const collect = @import("mixed_collect.zig");
 const generated = @import("owned_inline_generated.zig");
 const code = @import("owned_steps_code.zig");
@@ -119,7 +120,11 @@ pub fn WithHost(comptime Host: type) type {
                 if (self.paragraph != 0) return failed;
                 self.paragraph = paragraph.node;
                 self.prose = paragraph.computed;
-                return .{ .code_and_emphasis = .{ .ctx = self, .code = codeSpan, .emphasis = emSpan }, .shape = .{ .ctx = self, .at = shape } };
+                return .{
+                    .code_and_emphasis = .{ .ctx = self, .code = codeSpan, .emphasis = emSpan },
+                    .shape = .{ .ctx = self, .at = shape },
+                    .typeface = .{ .ctx = self, .at = typedShape },
+                };
             }
             fn codeSpan(raw: *const anyopaque, source: u16) !collect.Source {
                 const self: *Inline = @ptrCast(@alignCast(@constCast(raw)));
@@ -148,6 +153,11 @@ pub fn WithHost(comptime Host: type) type {
                 self.em = em;
             }
             fn shape(raw: *const anyopaque, span: tape.Span, bytes: []const u8) ?tape.Metrics {
+                const chosen = typedShape(raw, span, bytes) orelse return null;
+                return chosen.metrics;
+            }
+
+            fn typedShape(raw: *const anyopaque, span: tape.Span, bytes: []const u8) ?plans.Shape {
                 const self: *const Inline = @ptrCast(@alignCast(raw));
                 const fonts = self.owner.fonts;
                 if (span.kind == .emphasis) {
@@ -155,7 +165,10 @@ pub fn WithHost(comptime Host: type) type {
                     if (em.node != span.source) return null;
                     const measured = (fonts.measure_tailwind_ua_italic orelse return null)(fonts.ctx, request(em.computed, bytes)) orelse return null;
                     const strut = Host.measuredAtomicStrut(Host.metricsWithLineHeight(em.computed, measured.face) catch return null) catch return null;
-                    return .{ .width = measured.width, .above = strut.above, .below = strut.below };
+                    return .{
+                        .face = measured.face.face_id, .size = em.computed.font_px, .family = .ua_emphasis_face,
+                        .metrics = .{ .width = measured.width, .above = strut.above, .below = strut.below },
+                    };
                 }
                 const c = if (span.kind == .body) self.prose else blk: {
                     for (self.codes[0..self.n]) |d| if (d.node == span.source) break :blk d.style;
@@ -163,10 +176,13 @@ pub fn WithHost(comptime Host: type) type {
                 };
                 const got = self.owner.shapeText(c, bytes, true) orelse return null;
                 const strut = Host.measuredAtomicStrut(Host.metricsWithLineHeight(c, got.face) catch return null) catch return null;
-                return .{ .width = got.width, .above = strut.above, .below = strut.below };
+                return .{
+                    .face = got.face.face_id, .size = c.font_px, .family = if (span.kind == .body) .body_face else .code_face,
+                    .metrics = .{ .width = got.width, .above = strut.above, .below = strut.below },
+                };
             }
         };
-        noinline fn prose(self: *const Self, node: u16, width: u32) !u32 {
+        noinline fn prose(self: *const Self, node: u16, width: u32, ordered: ?mixed.RecordInto) !u32 {
             const initial = try descWinner(self, node, self.root.computed);
             const resolve: desc.Resolve = .{ .ctx = self, .at = descWinner, .line = lineHeight };
             const shape: desc.Shaper = .{ .ctx = self, .at = shapeDescription };
@@ -175,7 +191,7 @@ pub fn WithHost(comptime Host: type) type {
                 const in = try self.reader.scratch.create(Inline);
                 defer self.reader.scratch.destroy(in);
                 in.* = .{ .owner = self };
-                const found = try mixed.query(self.reader.arena, self.reader.doc, initial, width, resolve, shape, .{ .ctx = in, .at = Inline.prepare });
+                const found = try mixed.queryRetainingPlan(self.reader.arena, self.reader.doc, initial, width, resolve, shape, .{ .ctx = in, .at = Inline.prepare }, ordered);
                 if (found.source != node or found.inline_size != width) return failed;
                 return found.natural_block;
             };
@@ -248,6 +264,7 @@ pub fn WithHost(comptime Host: type) type {
         };
 
         pub const Runtime = struct {
+            prose_capture_allocator: ?std.mem.Allocator = null,
             reader: *const Reader,
             fonts: font.TextMetricsProvider,
             progress: *Progress,
@@ -287,7 +304,11 @@ pub fn WithHost(comptime Host: type) type {
                     const h = switch (member.role) {
                         .badge => continue,
                         .description => desc_height: {
-                            const size = try content.prose(member.node, w);
+                            const order: ?mixed.RecordInto = if (self.prose_capture_allocator) |a|
+                                .{ .allocator = a, .storage = &out.ordered_prose[i / 3] }
+                            else
+                                null;
+                            const size = try content.prose(member.node, w, order);
                             out.prose[i / 3] = size;
                             break :desc_height size;
                         },
@@ -317,7 +338,8 @@ pub fn WithHost(comptime Host: type) type {
                 }
                 self.progress.source = @as(u32, root.index) + 1;
                 self.progress.phase = .used_grid;
-                const used = try nested.query(roster, doc, .{ .owner = root.index, .parent = roster.parent, .inline_size = offered.width }, cascade, .{ .ctx = &already, .description = Measured.at, .code = Measured.at }, &out.members);
+                const solve_tape = try self.reader.arena.create(@import("step_triplet_grid.zig").Replay);
+                const used = try nested.queryRetainingSolve(roster, doc, .{ .owner = root.index, .parent = roster.parent, .inline_size = offered.width }, cascade, .{ .ctx = &already, .description = Measured.at, .code = Measured.at }, &out.members, solve_tape);
                 if (used.auto_track != offered.leading or used.block_size == 0 or already.n != roster.len / 3 * 2) return failed;
                 for (already.used[0..already.n]) |hit| if (!hit) return failed;
                 for (out.members[0..roster.len], offered.members[0..roster.len]) |box, prior| {
@@ -327,6 +349,7 @@ pub fn WithHost(comptime Host: type) type {
                         box.used.x != prior.used_x or box.used.width != prior.used_width or box.used.height == 0) return failed;
                 }
                 out.block = used.block_size;
+                out.solve_tape = solve_tape;
                 self.progress.source = @as(u32, root.index) + 1;
                 self.progress.phase = .complete;
             }

@@ -1285,6 +1285,190 @@ pub fn layoutFlatDocument(a: std.mem.Allocator, blocks: []const Block, opt: Opti
     return emitPreparedLayout(blocks, opt, boxes, lines, 0, null, prepared, result);
 }
 
+const counted_outer_flow = @import("counted_outer_flow.zig");
+pub const CountedOuterGrid = counted_outer_flow.Scope;
+pub const CountedOuterBudget = counted_outer_flow.Budget;
+pub const CountedOuterCost = counted_outer_flow.Cost;
+
+fn measuredScopedGridHeight(s: CountedOuterGrid, block: Block, model: BoxModel, parent: Block, parent_model: BoxModel) LayoutError!u32 {
+    if (s.generation == 0 or block.id != s.source or parent.id != s.parent or
+        model.exactWidth() == 0 or parent_model.exactWidth() == 0 or
+        model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
+        block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null or
+        block.owned_initial_block_extent != null or block.terminal_block_height_64 != null or block.replaced_block_height_64 != null or
+        block.floating != null or block.clear_float != .none or block.columns != null or block.aspect_ratio != null or
+        block.flow_root or block.kind != .text or block.text.len != 0 or block.font != null or
+        block.flex_item or block.flex_row != null or block.grid_item != null or block.gap_rule_stage != null)
+        return error.UnsupportedGridScope;
+    const h = s.reflow(s.ctx, .{
+        .generation = s.generation,
+        .parent = parent.id,
+        .source = block.id,
+        .parent_inline_64 = parent_model.exactWidth(),
+        .content_inline_64 = model.exactWidth(),
+    }) orelse return error.UnsupportedGridScope;
+    if (h == 0 or h > max_document_height * subpixels_per_px) return error.UnsupportedGridScope;
+    return h;
+}
+
+/// Compatibility callers never invoke this cost or new allocator. Charge
+/// the complete overlapping heap lifetime before requesting any memory.
+/// Local Flex/Grid track/item caps are separate and are never increased.
+pub fn countedOuterCost(blocks: []const Block) LayoutError!CountedOuterCost {
+    var text_bytes: usize = 0;
+    for (blocks) |p| text_bytes = std.math.add(usize, text_bytes, p.text.len) catch return error.InputLimit;
+    return countedOuterRosterCost(blocks.len, text_bytes);
+}
+
+pub fn countedOuterRosterCost(n: usize, text_bytes: usize) LayoutError!CountedOuterCost {
+    const stride = 3 * @sizeOf(?usize) + @sizeOf(Block) + 2 * @sizeOf(Prepared) +
+        2 * @sizeOf(u32) + 3 * @sizeOf(bool) + 2 * @sizeOf(usize) + @sizeOf(grid.Placed);
+    return counted_outer_flow.cost(n, stride, @sizeOf(Block), text_bytes);
+}
+
+pub const CountedOuterLayout = struct {
+    allocator: std.mem.Allocator,
+    blocks: []const Block,
+    options: Options,
+    native: []Prepared,
+    result: Result,
+    root_slot: usize,
+    root: CountedOuterGrid,
+    used: bool = false,
+
+    pub fn counts(self: *const CountedOuterLayout) Result {
+        return self.result;
+    }
+
+    pub const UsedRoot = struct {
+        offer: CountedOuterGrid.Offer,
+        x_64: u32,
+        y_64: u32,
+        height_64: u32,
+    };
+
+    pub fn measuredRoot(self: *const CountedOuterLayout) LayoutError!UsedRoot {
+        const p = &self.native[self.root_slot];
+        const block = self.blocks[self.root_slot];
+        const parent = block.flow_parent orelse return error.UnsupportedGridScope;
+        const holder = &self.native[parent];
+        // Re-run at finalized actual physical width and parent, after all
+        // outer Flex widths / parent-content models have settled.
+        const exact = try measuredScopedGridHeight(self.root, block, p.model, self.blocks[parent], holder.model);
+        if (p.height_64 != exact) return error.UnsupportedGridScope;
+        const x = std.math.mul(u32, p.x, subpixels_per_px) catch return error.InputLimit;
+        return .{
+            .offer = .{
+                .generation = self.root.generation,
+                .parent = self.root.parent,
+                .source = self.root.source,
+                .parent_inline_64 = holder.model.exactWidth(),
+                .content_inline_64 = p.model.exactWidth(),
+            },
+            .x_64 = std.math.add(u32, x, p.inline_offset_px64) catch return error.InputLimit,
+            .y_64 = p.y_64,
+            .height_64 = p.height_64,
+        };
+    }
+
+    pub fn emit(self: *CountedOuterLayout, boxes: []Box, lines: []Line) LayoutError!Result {
+        if (self.used or boxes.len != self.result.boxes_written or lines.len != self.result.lines_written)
+            return error.BufferCapacity;
+        _ = try self.measuredRoot();
+        const used = try emitPreparedLayout(self.blocks, self.options, boxes, lines, 0, null, self.native, self.result);
+        self.used = true;
+        return used;
+    }
+
+    pub fn deinit(self: *CountedOuterLayout) void {
+        self.allocator.free(self.native);
+        self.* = undefined;
+    }
+};
+
+/// There is no fallback from a refused source/offer to an empty Grid. The
+/// caller owns parser-qualified source membership and must provide its
+/// original outer sequence, with complete original-slot mapping retained.
+pub noinline fn prepareCountedOuter(a: std.mem.Allocator, blocks: []const Block, opt: Options, scope: CountedOuterGrid, budget: CountedOuterBudget) (std.mem.Allocator.Error || LayoutError)!CountedOuterLayout {
+    if (blocks.len > budget.owners or blocks.len == 0 or opt.margin_collapse == null or opt.scroll_y != 0)
+        return error.InputLimit;
+    const cost = try countedOuterCost(blocks);
+    if (cost.bytes > budget.bytes or cost.work > budget.work) return error.InputLimit;
+    var found: ?usize = null;
+    for (blocks, 0..) |p, i| {
+        for ([_]?usize{ p.flow_parent, p.admitted_flex_owner, p.grid_owner }) |owner| {
+            if (owner != null and owner.? >= i) return error.InvalidNode;
+        }
+        // These contexts are not just ordinary Grid or Flex scratch.
+        // Owner-scoped subgrid, persistent Grid-flow replay, multicol,
+        // and borrowed rule stages have their own unmounted producers.
+        if (p.columns != null or p.gap_rule_stage != null or p.owned_grid_flow_root or p.owned_grid_flow_leaf or
+            p.grid_flow_contents.len != 0 or (if (p.grid_template) |template| template.subgrid_columns else false))
+            return error.UnsupportedGridScope;
+        if (p.id != scope.source) continue;
+        if (found != null or p.flow_parent == null or p.grid_template == null or blocks[p.flow_parent.?].id != scope.parent)
+            return error.UnsupportedGridScope;
+        found = i;
+    }
+    const slot = found orelse return error.UnsupportedGridScope;
+    for (blocks[slot + 1 ..], slot + 1..) |p, i| {
+        if (p.flow_parent == slot or p.admitted_flex_owner == slot or p.grid_owner == slot or (i == slot + 1 and p.flex_item))
+            return error.UnsupportedGridScope;
+    }
+    const n = blocks.len;
+    const retained = try a.alloc(Prepared, n);
+    errdefer a.free(retained);
+    const projected = try a.alloc(Block, n);
+    defer a.free(projected);
+    const measured = try a.alloc(Prepared, n);
+    defer a.free(measured);
+    const maps = try a.alloc(?usize, try countProduct(n, 3));
+    defer a.free(maps);
+    const widths = try a.alloc(u32, try countProduct(n, 2));
+    defer a.free(widths);
+    const bits = try a.alloc(bool, try countProduct(n, 3));
+    defer a.free(bits);
+    const floats_mem = try a.alloc(usize, try countProduct(n, 2));
+    defer a.free(floats_mem);
+    const areas = try a.alloc(grid.Placed, n);
+    defer a.free(areas);
+    const phase: CountedPhases = .{
+        .areas = areas,
+        .parent_bits = bits[n..][0..n],
+        .ratio_bits = bits[2 * n ..],
+        .child_count = floats_mem[0..n],
+        .only_child = floats_mem[n..],
+        .scope = scope,
+    };
+    const result = try prepareOrdinaryFlexSubtreesOnScratch(blocks, opt, retained, false, .{
+        .outer_slot = maps[0..n],
+        .owners = maps[n..][0..n],
+        .local_index = maps[2 * n ..],
+        .outer = projected,
+        .scratch = measured,
+        .widths = widths[0..n],
+        .heights = widths[n..],
+        .bits = bits[0..n],
+        .counted = phase,
+    });
+    if (result.boxes_written != n) return error.UnsupportedGridScope;
+    const layout_result: CountedOuterLayout = .{
+        .allocator = a,
+        .blocks = blocks,
+        .options = opt,
+        .native = retained,
+        .result = result,
+        .root_slot = slot,
+        .root = scope,
+    };
+    _ = try layout_result.measuredRoot();
+    return layout_result;
+}
+
+fn countProduct(n: usize, factor: usize) LayoutError!usize {
+    return std.math.mul(usize, n, factor) catch error.InputLimit;
+}
+
 noinline fn layoutMeasuredOnScratch(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement, prepared: []Prepared, scratch: ?std.mem.Allocator) (std.mem.Allocator.Error || LayoutError)!Result {
     var owned_grid_flow = false;
     for (blocks) |block| {
@@ -1573,7 +1757,49 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: []Pr
 /// item's ordinary formatting context at its *used* inline width. Rebind
 /// those measured fragments only after the final outer pass retains the
 /// width. Output slots remain in DOM preorder throughout publication.
-fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []Prepared, witnesses: bool) LayoutError!Result {
+const FlexWorkspace = struct {
+    outer_slot: []?usize,
+    owners: []?usize,
+    local_index: []?usize,
+    outer: []Block,
+    scratch: []Prepared,
+    widths: []u32,
+    heights: []u32,
+    bits: []bool,
+    counted: ?CountedPhases = null,
+
+    fn measure(w: FlexWorkspace, blocks: []const Block, opt: Options, prepared: []Prepared, exact: bool) LayoutError!Result {
+        if (w.counted) |scope| {
+            const n = blocks.len;
+            return measureIntoPhases(blocks, opt, prepared, exact, null, scope.areas[0..n], .{ .counted_outer = scope });
+        }
+        return measureInto(blocks, opt, prepared, exact);
+    }
+};
+
+/// Legacy callers retain the same fixed admission and local phase guards.
+noinline fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []Prepared, witnesses: bool) LayoutError!Result {
+    var outer_slot: [max_blocks]?usize = undefined;
+    var owners: [max_blocks]?usize = undefined;
+    var local_index: [max_blocks]?usize = undefined;
+    var outer: [max_blocks]Block = undefined;
+    var scratch: [max_blocks]Prepared = undefined;
+    var widths: [max_blocks]u32 = undefined;
+    var heights: [max_blocks]u32 = undefined;
+    var bits: [max_blocks]bool = undefined;
+    return prepareOrdinaryFlexSubtreesOnScratch(blocks, opt, prepared, witnesses, .{
+        .outer_slot = &outer_slot,
+        .owners = &owners,
+        .local_index = &local_index,
+        .outer = &outer,
+        .scratch = &scratch,
+        .widths = &widths,
+        .heights = &heights,
+        .bits = &bits,
+    });
+}
+
+noinline fn prepareOrdinaryFlexSubtreesOnScratch(blocks: []const Block, opt: Options, prepared: []Prepared, witnesses: bool, w: FlexWorkspace) LayoutError!Result {
     for (blocks, 0..) |block, i| {
         const centered = block.sticky_centered_control orelse continue;
         const owner = block.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
@@ -1598,11 +1824,14 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
         adjacent_seen = true;
     }
 
-    if (blocks.len > max_blocks) return error.InputLimit;
+    if (blocks.len > w.outer_slot.len or (w.counted == null and blocks.len > max_blocks)) return error.InputLimit;
+    const n = blocks.len;
     for (blocks) |block| if (block.grid_template != null and block.grid_template.?.subgrid_columns)
         return prepareColumnSubgridScene(blocks, opt, prepared);
-    var outer_slot: [max_blocks]?usize = @splat(null);
-    var owners: [max_blocks]?usize = @splat(null);
+    const outer_slot = w.outer_slot[0..n];
+    const owners = w.owners[0..n];
+    @memset(outer_slot, null);
+    @memset(owners, null);
     var has_descendants = false;
     for (blocks, 0..) |block, i| {
         if (block.flex_flow_height_64 != null or block.measured_owned_min_64 != null or
@@ -1627,14 +1856,15 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
     } else false;
     if (has_fixed_intrinsic_items) {
         if (has_descendants or witnesses or opt.margin_collapse == null) return error.UnsupportedFlexDescendantFlow;
+        if (w.counted != null) return measureNestedFlexItemsOnScratch(blocks, opt, prepared, w);
         return measureNestedFlexItems(blocks, opt, prepared);
     }
     if (!has_descendants) {
         for (blocks) |block| if (block.owned_intrinsic_row) return error.UnsupportedFlexDescendantFlow;
-        return measureInto(blocks, opt, prepared, witnesses);
+        return w.measure(blocks, opt, prepared, witnesses);
     }
     if (witnesses or opt.margin_collapse == null) return error.UnsupportedFlexDescendantFlow;
-    var outer: [max_blocks]Block = undefined;
+    const outer = w.outer[0..n];
     var outer_count: usize = 0;
     var owned_rows: usize = 0;
     for (blocks, 0..) |block, original| {
@@ -1645,17 +1875,22 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
         if (block.owned_intrinsic_row) {
             if (owned_rows == 8) return error.UnsupportedFlexDescendantFlow;
             owned_rows += 1;
-            const proof = try measureOwnedIntrinsicRow(blocks, &owners, original, opt);
+            const proof = try measureOwnedIntrinsicRow(blocks, owners, original, opt);
             outer[outer_count].measured_nested_row_inline_64 = proof.hints.max_64;
             outer[outer_count].measured_owned_min_64 = proof.hints.min_64;
         }
         if (block.flow_parent) |parent| outer[outer_count].flow_parent = outer_slot[parent] orelse return error.UnsupportedFlexDescendantFlow;
         if (block.admitted_flex_owner) |parent| outer[outer_count].admitted_flex_owner = outer_slot[parent] orelse return error.UnsupportedFlexDescendantFlow;
+        if (w.counted != null) if (block.grid_owner) |parent| {
+            if (parent >= original) return error.UnsupportedGridScope;
+            outer[outer_count].grid_owner = outer_slot[parent] orelse return error.UnsupportedGridScope;
+        };
         outer_count += 1;
     }
-    var scratch: [max_blocks]Prepared = undefined;
-    _ = try measureInto(outer[0..outer_count], opt, &scratch, false);
-    var used_width: [max_blocks]u32 = @splat(0);
+    const scratch = w.scratch;
+    _ = try w.measure(outer[0..outer_count], opt, scratch, false);
+    const used_width = w.widths[0..n];
+    @memset(used_width, 0);
     for (blocks, 0..) |host, original| if (outer_slot[original]) |packed_slot| {
         // Reuse the existing slot-indexed width ledger for the outer row
         // too; a final remeasure must retain this exact containing basis.
@@ -1663,14 +1898,17 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
     };
     var host_count: usize = 0;
     var inner_lines: usize = 0;
-    var precise_rows: [max_blocks]bool = @splat(false);
+    const precise_rows = w.bits[0..n];
+    @memset(precise_rows, false);
     for (blocks, 0..) |host, original| {
         if (!host.flex_item) continue;
-        var inner: [max_blocks]Block = undefined;
-        var internal_to_original: [max_blocks]usize = undefined;
-        var original_to_internal: [max_blocks]?usize = @splat(null);
+        // Existing local ceiling is 64; no document-sized local slab.
+        var inner: [64]Block = undefined;
+        var internal_to_original: [64]usize = undefined;
+        const original_to_internal = w.local_index[0..n];
+        @memset(original_to_internal, null);
         var count: usize = 0;
-        const owned = if (host.owned_intrinsic_row) try measureOwnedIntrinsicRow(blocks, &owners, original, opt) else null;
+        const owned = if (host.owned_intrinsic_row) try measureOwnedIntrinsicRow(blocks, owners, original, opt) else null;
         for (blocks, 0..) |direct, i| {
             if (owners[i] != original) continue;
             const child = if (owned) |proof| projected: {
@@ -1847,7 +2085,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
         // A flex item establishes its own formatting context: internal
         // siblings still collapse, but neither edge escapes the flex item.
         local.margin_collapse = .{ .before = false, .after = false };
-        const used = try measureNestedFlexItems(inner[0..count], local, &scratch);
+        const used = try measureNestedFlexItems(inner[0..count], local, scratch);
         if (used.visible_child_overflow_end_64 != null) return error.UnsupportedFlexDescendantFlow;
         outer[outer_slot[original].?].flex_flow_height_64 = used.document_height_64 orelse used.document_height * subpixels_per_px;
         inner_lines = std.math.add(usize, inner_lines, used.lines_written) catch return error.InputLimit;
@@ -1859,7 +2097,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []
             };
         }
     }
-    var result = try measureInto(outer[0..outer_count], opt, &scratch, false);
+    var result = try w.measure(outer[0..outer_count], opt, scratch, false);
     for (blocks, 0..) |_, original| {
         if (outer_slot[original]) |slot| {
             if (outer[slot].flex_flow_height_64) |height| {
@@ -1952,7 +2190,7 @@ fn attachOwnedTitle(text: Block, item: Prepared, opt: Options, wrapper: *Prepare
 
 // Validate the topology before allowing either hint into the outer solver.
 // All wrapper boxes remain real in the subsequent ordinary layout.
-fn measureOwnedIntrinsicRow(blocks: []const Block, owners: *const [max_blocks]?usize, host: usize, opt: Options) LayoutError!OwnedRowProof {
+fn measureOwnedIntrinsicRow(blocks: []const Block, owners: []const ?usize, host: usize, opt: Options) LayoutError!OwnedRowProof {
     const top = blocks[host];
     const outer = top.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
     const outer_row = blocks[outer].flex_row orelse return error.UnsupportedFlexDescendantFlow;
@@ -2537,7 +2775,31 @@ fn measureStickyIntrinsicMembers(source: []const Block, opt: Options, scratch: [
 }
 
 fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: []Prepared) LayoutError!Result {
-    var holders: [max_blocks]bool = @splat(false);
+    if (blocks.len > max_blocks) return error.InputLimit;
+    var outer_slot: [max_blocks]?usize = undefined;
+    var owners: [max_blocks]?usize = undefined;
+    var local_index: [max_blocks]?usize = undefined;
+    var outer: [max_blocks]Block = undefined;
+    var scratch: [max_blocks]Prepared = undefined;
+    var widths: [max_blocks]u32 = undefined;
+    var heights: [max_blocks]u32 = undefined;
+    var bits: [max_blocks]bool = undefined;
+    return measureNestedFlexItemsOnScratch(blocks, opt, prepared, .{
+        .outer_slot = &outer_slot,
+        .owners = &owners,
+        .local_index = &local_index,
+        .outer = &outer,
+        .scratch = &scratch,
+        .widths = &widths,
+        .heights = &heights,
+        .bits = &bits,
+    });
+}
+
+noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options, prepared: []Prepared, w: FlexWorkspace) LayoutError!Result {
+    const total = blocks.len;
+    const holders = w.bits[0..total];
+    @memset(holders, false);
     var host_count: usize = 0;
     for (blocks, 0..) |item, i| {
         if (!item.flex_item or item.flex_row == null) continue;
@@ -2585,15 +2847,17 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: []Prepa
         holders[i] = true;
         host_count += 1;
     }
-    if (host_count == 0) return measureInto(blocks, opt, prepared, false);
-    var detached: [max_blocks]?usize = @splat(null);
+    if (host_count == 0) return w.measure(blocks, opt, prepared, false);
+    const detached = w.owners[0..total];
+    @memset(detached, null);
     for (blocks, 0..) |item, i| {
         if (item.admitted_flex_owner) |parent| {
             detached[i] = if (holders[parent]) parent else detached[parent];
         } else if (item.flow_parent) |parent| detached[i] = detached[parent];
     }
-    var slots: [max_blocks]?usize = @splat(null);
-    var outer: [max_blocks]Block = undefined;
+    const slots = w.outer_slot[0..total];
+    @memset(slots, null);
+    const outer = w.outer[0..total];
     var count: usize = 0;
     for (blocks, 0..) |item, i| {
         if (detached[i] != null) continue;
@@ -2605,12 +2869,18 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: []Prepa
         }
         if (item.flow_parent) |parent| outer[count].flow_parent = slots[parent] orelse return error.UnsupportedFlexDescendantFlow;
         if (item.admitted_flex_owner) |parent| outer[count].admitted_flex_owner = slots[parent] orelse return error.UnsupportedFlexDescendantFlow;
+        if (w.counted != null) if (item.grid_owner) |parent| {
+            if (parent >= i) return error.UnsupportedGridScope;
+            outer[count].grid_owner = slots[parent] orelse return error.UnsupportedGridScope;
+        };
         count += 1;
     }
-    var scratch: [max_blocks]Prepared = undefined;
-    _ = try measureInto(outer[0..count], opt, &scratch, false);
-    var widths: [max_blocks]u32 = @splat(0);
-    var heights: [max_blocks]u32 = @splat(0);
+    const scratch = w.scratch;
+    _ = try w.measure(outer[0..count], opt, scratch, false);
+    const widths = w.widths[0..total];
+    const heights = w.heights[0..total];
+    @memset(widths, 0);
+    @memset(heights, 0);
     var inner_lines: usize = 0;
     for (holders[0..blocks.len], 0..) |ok, i| if (ok) {
         widths[i] = scratch[slots[i].?].model.exactWidth();
@@ -2654,7 +2924,8 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: []Prepa
         local.scroll_y = 0;
         local.containing_height = null;
         local.margin_collapse = .{ .before = false, .after = false };
-        var own_slots: [max_blocks]?usize = @splat(null);
+        const own_slots = w.local_index[0..total];
+        @memset(own_slots, null);
         own_slots[i] = 0;
         for (blocks[i + 1 ..], i + 1..) |item, j| {
             if (detached[j] != i) continue;
@@ -2703,9 +2974,9 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: []Prepa
             if (item.sticky_intrinsic_member) break true;
         } else false;
         const consumed = if (has_sticky_intrinsic)
-            try measureStickyOwnerGraph(sub[0..n], local, &scratch)
+            try measureStickyOwnerGraph(sub[0..n], local, scratch)
         else
-            try prepareOrdinaryFlexSubtrees(sub[0..n], local, &scratch, false);
+            try prepareOrdinaryFlexSubtrees(sub[0..n], local, scratch, false);
         inner_lines = std.math.add(usize, inner_lines, consumed.lines_written) catch return error.InputLimit;
         const placed = scratch[0];
         heights[i] = placed.height_64;
@@ -2723,7 +2994,7 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: []Prepa
             prepared[j] = box;
         }
     }
-    var result = try measureInto(outer[0..count], opt, &scratch, false);
+    var result = try w.measure(outer[0..count], opt, scratch, false);
     for (blocks, 0..) |_, i| {
         if (slots[i]) |slot| {
             const box = scratch[slot];
@@ -2894,6 +3165,7 @@ noinline fn writeDefiniteFlexPreferred(block: *const Block, parent: *const Block
 
 fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: []Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
+    if (end - start > max_blocks) return error.InvalidFlex;
     const row = blocks[container].flex_row.?;
     for (blocks[start..end]) |*member| if (definiteFlexInline(member) != null) {
         return finishAdvancedFlex(container, end, blocks, prepared, opt, false);
@@ -3599,9 +3871,64 @@ fn plainOwnedFlowChild(block: Block) bool {
         !block.clip_contained_child_overflow and !block.allow_visible_child_overflow and !block.allow_visible_text_overflow;
 }
 
+/// Actual continuous formatting inside one already assigned Grid area.
+/// The caller supplies owned outer area separately from the child layout.
+/// Source input is never changed and this doesn't publish a Grid root.
+pub const GridAreaFlow = struct {
+    allocator: std.mem.Allocator,
+    boxes: []Box,
+    lines: []Line,
+    result: Result,
+
+    pub fn deinit(f: *GridAreaFlow) void {
+        f.allocator.free(f.lines);
+        f.allocator.free(f.boxes);
+        f.* = undefined;
+    }
+};
+
+pub const grid_area_flow_child_limit = max_grid_flow_children;
+
+/// Existing exact inline-basis block/MarginFlow/line path, on a bounded
+/// clean local child roster. No global capacity changes, root retagging
+/// of the page, or reuse of published content/clip geometry.
+pub noinline fn settleGridAreaFlow(a: std.mem.Allocator, children: []const Block, width_64: u32, opt: Options) (std.mem.Allocator.Error || LayoutError)!GridAreaFlow {
+    if (children.len == 0 or children.len > grid_area_flow_child_limit or width_64 == 0 or ceilPx(width_64) > max_viewport_axis)
+        return error.UnsupportedGridScope;
+    for (children, 0..) |block, i| {
+        if (!ownedGridFlowChild(block) or block.gap_rule_stage != null or block.fit_auto_scroll or
+            block.grid_owner != null or block.owned_auto_column_gap != null or block.tab_role != .none or
+            block.signed_tabs != null or block.clipped_initial_indent != null or block.inline_grid_line != null or
+            block.owned_grid_nested_content != null or block.grid_card_text != null or block.ordered_grid_picture != null or
+            block.ordinary_inline_math != null or block.text.len > max_text_bytes)
+            return error.UnsupportedGridScope;
+        if (block.flow_parent) |p| if (p >= i) return error.UnsupportedGridScope;
+    }
+    const scratch = try a.alloc(Prepared, children.len);
+    defer a.free(scratch);
+    const own = try gridAreaOptions(width_64, opt);
+    // Real ordinary formatter: width-dependent text and collapsing edges
+    // soundly rerun rather than filling rows with measured prior heights.
+    const result = try measureIntoAtGridBasis(children, own, scratch, false, width_64);
+    if (result.visible_child_overflow_end_64 != null or result.boxes_written != children.len)
+        return error.UnsupportedGridScope;
+    const boxes = try a.alloc(Box, result.boxes_written);
+    errdefer a.free(boxes);
+    const lines = try a.alloc(Line, result.lines_written);
+    errdefer a.free(lines);
+    const emitted = try emitPreparedLayout(children, own, boxes, lines, 0, null, scratch, result);
+    return .{ .allocator = a, .boxes = boxes, .lines = lines, .result = emitted };
+}
+
 fn ownedGridFlowLayout(children: []const Block, width_64: u32, opt: Options, scratch: []Prepared) LayoutError!Result {
     if (children.len == 0 or children.len > max_grid_flow_children or width_64 == 0 or ceilPx(width_64) > max_viewport_axis)
         return error.UnsupportedGridScope;
+    const own = try gridAreaOptions(width_64, opt);
+    return measureIntoAtGridBasis(children, own, scratch, false, width_64);
+}
+
+fn gridAreaOptions(width_64: u32, opt: Options) LayoutError!Options {
+    if (width_64 == 0 or ceilPx(width_64) > max_viewport_axis) return error.UnsupportedGridScope;
     var own = opt;
     own.width = ceilPx(width_64);
     // Every textual member owns trusted glyph metrics; the fallback test
@@ -3615,7 +3942,7 @@ fn ownedGridFlowLayout(children: []const Block, width_64: u32, opt: Options, scr
     // Like any Grid item, edges of the in-flow block formatting context
     // cannot collapse through the item into the Grid track.
     own.margin_collapse = .{ .before = false, .after = false };
-    return measureIntoAtGridBasis(children, own, scratch, false, width_64);
+    return own;
 }
 
 /// Measure each direct member as its own ordinary block flow, then place
@@ -4579,6 +4906,7 @@ fn hasContainedGridInkWithNeutralContributor(
 }
 
 fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed, opt: Options, rule_stage: ?*GapRuleGeometry.Stage) LayoutError!PreparedGrid {
+    if (children.len > max_blocks) return error.UnsupportedGridScope;
     var items: [max_blocks]grid.Item = undefined;
     for (children) |child| {
         if (child.margin.left != 0 or child.margin.right != 0 or child.margin.top != 0 or child.margin.bottom != 0 or
@@ -4794,9 +5122,19 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: []Prepa
     return measureIntoPhases(blocks, opt, prepared, exact_inline_witnesses, grid_basis_64, &grid_areas, .compatibility);
 }
 
-const LayoutPhases = enum {
+const CountedPhases = struct {
+    areas: []grid.Placed,
+    parent_bits: []bool,
+    ratio_bits: []bool,
+    child_count: []usize,
+    only_child: []usize,
+    scope: CountedOuterGrid,
+};
+
+const LayoutPhases = union(enum) {
     compatibility,
     flat_document,
+    counted_outer: CountedPhases,
 };
 
 noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []Prepared, exact_inline_witnesses: bool, grid_basis_64: ?u32, grid_areas: []grid.Placed, phases: LayoutPhases) LayoutError!Result {
@@ -4848,6 +5186,7 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
     var fractional_flex_row = false;
     var visible_grid: ?usize = null;
     var visible_grid_track_end: ?usize = null;
+    var counted_grid_seen = false;
     for (blocks, 0..) |specified, i| {
         var grid_area: ?grid.Rect = null;
         var block = specified;
@@ -5694,7 +6033,19 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             if (block.gap_rule_stage != null and (grid_basis_64 != null or block.flow_parent != null or block.flex_item or
                 block.rtl_containing or block.flex_overflow != .visible or block.fractional_width != null))
                 return error.UnsupportedGapDecorationGeometry;
-            const settled = try prepareGrid(block.id, template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local, block.gap_rule_stage);
+            const scope: ?CountedOuterGrid = switch (phases) {
+                .counted_outer => |active| active.scope,
+                else => null,
+            };
+            const settled: PreparedGrid = defer_grid: {
+                if (scope) |g| if (g.source == block.id) {
+                    const parent = block.flow_parent orelse return error.UnsupportedGridScope;
+                    if (end != i + 1 or counted_grid_seen) return error.UnsupportedGridScope;
+                    counted_grid_seen = true;
+                    break :defer_grid .{ .border_height_64 = try measuredScopedGridHeight(g, block, model, blocks[parent], prepared[parent].model) };
+                };
+                break :defer_grid try prepareGrid(block.id, template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local, block.gap_rule_stage);
+            };
             box_height_64 = settled.border_height_64;
             if (settled.tracks_overhang) visible_grid_track_end = i;
         }
@@ -5787,9 +6138,18 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
         }
     }
     if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, blocks.len, blocks, prepared, opt);
-    if (phases == .compatibility) {
-        try stageDeferredClearedFloats(blocks, opt, prepared);
-        try measureNestedFlow(blocks, opt, prepared);
+    switch (phases) {
+        .compatibility => {
+            try stageDeferredClearedFloats(blocks, opt, prepared);
+            try measureNestedFlow(blocks, opt, prepared);
+        },
+        .flat_document => {},
+        .counted_outer => |work| {
+            if (!counted_grid_seen) return error.UnsupportedGridScope;
+            const n = blocks.len;
+            try stageDeferredClearedFloatsOnScratch(blocks, opt, prepared, work.child_count[0..n], work.only_child[0..n]);
+            try measureNestedFlowOnScratch(blocks, opt, prepared, work.parent_bits[0..n], work.ratio_bits[0..n]);
+        },
     }
     var flow = try MarginFlow.init(blocks, opt, prepared);
     var floating: floats.Flow = .{ .width = opt.width - 2 * opt.outer };
@@ -5902,8 +6262,14 @@ fn emptyFloatCarrier(block: Block, item: *const Prepared, width: u32) bool {
 /// placement of this narrowly proven geometric dependency is deferred.
 fn stageDeferredClearedFloats(blocks: []const Block, opt: Options, prepared: []Prepared) LayoutError!void {
     if (opt.margin_collapse == null) return;
-    var child_count: [max_blocks]usize = @splat(0);
+    var child_count: [max_blocks]usize = undefined;
     var only_child: [max_blocks]usize = undefined;
+    return stageDeferredClearedFloatsOnScratch(blocks, opt, prepared, child_count[0..blocks.len], only_child[0..blocks.len]);
+}
+
+noinline fn stageDeferredClearedFloatsOnScratch(blocks: []const Block, opt: Options, prepared: []Prepared, child_count: []usize, only_child: []usize) LayoutError!void {
+    if (opt.margin_collapse == null) return;
+    @memset(child_count, 0);
     for (blocks, 0..) |block, index| if (block.flow_parent) |parent| {
         child_count[parent] += 1;
         only_child[parent] = index;
@@ -6087,7 +6453,13 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
 /// leaf-first, then each box is translated to its parent's content origin.
 /// Still uses MarginFlow for the actual sibling-collapse rules.
 fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: []Prepared) LayoutError!void {
-    var parents: [max_blocks]bool = @splat(false);
+    var parents: [max_blocks]bool = undefined;
+    var affected: [max_blocks]bool = undefined;
+    return measureNestedFlowOnScratch(blocks, opt, prepared, parents[0..blocks.len], affected[0..blocks.len]);
+}
+
+noinline fn measureNestedFlowOnScratch(blocks: []const Block, opt: Options, prepared: []Prepared, parents: []bool, affected: []bool) LayoutError!void {
+    @memset(parents, false);
     for (blocks) |block| if (block.flow_parent) |p| {
         parents[p] = true;
     };
@@ -6107,7 +6479,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: []Prepared) 
         if (owner.deferred_root != null or owner.deferred_member) continue;
         owner.owns_children = true;
         if (owner.columns != null) {
-            try placeColumnChildren(blocks, p, prepared, &parents);
+            try placeColumnChildren(blocks, p, prepared, parents);
             continue;
         }
         const inset = owner.model.content_inset;
@@ -6254,7 +6626,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: []Prepared) 
             // Descendant percentages may need a second layout pass after
             // enlarging the ratio-derived definite basis. Never paint with
             // geometry measured against a stale basis.
-            var affected: [max_blocks]bool = @splat(false);
+            @memset(affected, false);
             affected[p] = true;
             for (blocks[p + 1 ..], p + 1..) |block, i| {
                 const parent = block.flow_parent orelse continue;
@@ -6483,7 +6855,7 @@ fn isPercentage(value: ?Width) bool {
 /// This lane admits only boxes which stay whole. In particular don't
 /// publish a moved/clipped approximation for a breakable descendant whose
 /// continuation would need another physical fragment.
-fn placeColumnChildren(blocks: []const Block, p: usize, prepared: []Prepared, parents: *const [max_blocks]bool) LayoutError!void {
+fn placeColumnChildren(blocks: []const Block, p: usize, prepared: []Prepared, parents: []const bool) LayoutError!void {
     const owner = &prepared[p];
     const geometry = owner.columns.?;
     const configuration = blocks[p].columns.?;
@@ -10100,4 +10472,106 @@ test "preserved leading space and measured break-all keep real owned glyph advan
         try std.testing.expectEqualStrings("WW", block.text[lines[1].byte_start..lines[1].byte_end]);
         try std.testing.expectEqual(@as(u32, 9 * 64), (try intrinsicInlineSize(block)).min_64);
     }
+}
+
+const TestOwnedRootOffer = struct {
+    expected: u32,
+    fn resolve(raw: *const anyopaque, offer: CountedOuterGrid.Offer) ?u32 {
+        const s: *const TestOwnedRootOffer = @ptrCast(@alignCast(raw));
+        if (offer.generation != 46 or offer.source != 2 or offer.parent != 1 or
+            offer.content_inline_64 != s.expected or offer.parent_inline_64 != 192 * subpixels_per_px)
+            return null;
+        return 16 * subpixels_per_px;
+    }
+};
+
+test "counted mixed outer retains native Grid, Flex, source keys and later true containing width" {
+    const a = std.testing.allocator;
+    const N = max_blocks + 33;
+    const native = try a.alloc(Block, N);
+    defer a.free(native);
+    const children = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 192 },
+        .{ .id = 2, .text = "", .flow_parent = 0, .relative_width = 50, .grid_template = .{ .columns = &.{.auto}, .rows = &.{} } },
+        .{ .id = 3, .text = "", .grid_template = .{ .columns = &.{.{ .fixed = .{ .px_64 = 32 * subpixels_per_px } }}, .rows = &.{.{ .fixed = .{ .px_64 = 17 * subpixels_per_px } }} } },
+        .{ .id = 4, .text = "", .flex_item = true, .grid_owner = 2, .grid_item = .{} },
+        .{ .id = 5, .text = "", .flex_row = .{} },
+        .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 4, .content_width = 8, .content_height = 11 },
+    };
+    @memcpy(native[0..children.len], &children);
+    for (native[children.len..], children.len..) |*slot, i|
+        slot.* = .{ .id = @intCast(i + 1), .text = "", .content_height = 2 };
+    const checker: TestOwnedRootOffer = .{ .expected = 96 * subpixels_per_px };
+    const root: CountedOuterGrid = .{ .generation = 46, .parent = 1, .source = 2, .ctx = &checker, .reflow = TestOwnedRootOffer.resolve };
+    const opt: Options = .{ .width = 192, .height = 800, .padding = 0, .outer = 0, .gap = 0, .margin_collapse = .{} };
+    const due = try countedOuterCost(native);
+    const budget: CountedOuterBudget = .{ .owners = N, .bytes = due.bytes, .work = due.work };
+    var solve = try prepareCountedOuter(a, native, opt, root, budget);
+    defer solve.deinit();
+    const joined = try solve.measuredRoot();
+    try std.testing.expectEqual(@as(u32, 96 * subpixels_per_px), joined.offer.content_inline_64);
+    try std.testing.expectEqual(@as(u32, 16 * subpixels_per_px), joined.height_64);
+    try std.testing.expectEqual(@as(usize, N), solve.counts().boxes_written);
+    const emitted = try a.alloc(Box, N);
+    defer a.free(emitted);
+    var lines: [0]Line = .{};
+    _ = try solve.emit(emitted, &lines);
+    try std.testing.expectEqual(@as(u32, 32), emitted[3].rect.width);
+    try std.testing.expectEqual(@as(u32, 17), emitted[3].rect.height);
+    try std.testing.expectEqual(@as(u32, 11), emitted[5].rect.height);
+    try std.testing.expectEqual(@as(u32, N), emitted[N - 1].id);
+    try std.testing.expectError(error.BufferCapacity, solve.emit(emitted, &lines));
+    // The old path solves an actual equivalent Grid with a definite row
+    // and real direct member. Compare retained principal/sibling geometry
+    // when the supplied native contribution is known to be the same.
+    var old_blocks: [7]Block = undefined;
+    @memcpy(old_blocks[0..2], children[0..2]);
+    old_blocks[1].grid_template.?.rows = &.{.{ .fixed = .{ .px_64 = 16 * subpixels_per_px } }};
+    old_blocks[2] = .{ .id = 900, .text = "", .flex_item = true, .grid_owner = 1, .grid_item = .{} };
+    @memcpy(old_blocks[3..], children[2..]);
+    old_blocks[4].grid_owner = 3;
+    old_blocks[6].admitted_flex_owner = 5;
+    var old_geometry: [7]Box = undefined;
+    _ = try layout(&old_blocks, opt, &old_geometry, &lines);
+    for ([_]usize{ 0, 1, 3, 4, 5, 6 }, emitted[0..6]) |reference, actual| {
+        try std.testing.expectEqual(old_geometry[reference].id, actual.id);
+        try std.testing.expectEqualDeep(old_geometry[reference].rect, actual.rect);
+        try std.testing.expectEqualDeep(old_geometry[reference].precise, actual.precise);
+    }
+    var too_small = budget;
+    too_small.bytes -= 1;
+    try std.testing.expectError(error.InputLimit, prepareCountedOuter(a, native, opt, root, too_small));
+    too_small = budget;
+    too_small.work -= 1;
+    try std.testing.expectError(error.InputLimit, prepareCountedOuter(a, native, opt, root, too_small));
+    native[0].content_width = 190;
+    try std.testing.expectError(error.UnsupportedGridScope, prepareCountedOuter(a, native, opt, root, budget));
+    native[0].content_width = 192;
+    native[6].flow_parent = 1;
+    try std.testing.expectError(error.UnsupportedGridScope, prepareCountedOuter(a, native, opt, root, budget));
+}
+
+test "scoped original Grid area reuses native fractional glyph width and transactional storage" {
+    const font = fixtureProportionalFont();
+    const child: Block = .{ .id = 3, .text = "i", .font = &font, .owned_grid_flow_leaf = true };
+    const opt: Options = .{ .width = 14, .height = 92, .gap = 0, .outer = 0, .padding = 0, .margin_collapse = .{} };
+    const a = std.testing.allocator;
+    var input = [_]Block{child};
+    var layout_stage = try settleGridAreaFlow(a, &input, 224, opt);
+    defer layout_stage.deinit();
+    try std.testing.expectEqual(@as(usize, 1), layout_stage.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 1), layout_stage.lines.len);
+    try std.testing.expectEqual(@as(u32, 3), layout_stage.boxes[0].id);
+    try std.testing.expectEqual(@as(u32, 224), layout_stage.boxes[0].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 224), layout_stage.lines[0].font.?.advance_64);
+    for (0..3) |fail_index| {
+        var fail = std.testing.FailingAllocator.init(a, .{ .fail_index = fail_index });
+        try std.testing.expectError(error.OutOfMemory, settleGridAreaFlow(fail.allocator(), &input, 224, opt));
+        try std.testing.expectEqual(fail.allocated_bytes, fail.freed_bytes);
+    }
+    input[0].flow_parent = 0;
+    try std.testing.expectError(error.UnsupportedGridScope, settleGridAreaFlow(a, &input, 224, opt));
+    input[0] = child;
+    input[0].owned_grid_flow_leaf = false;
+    try std.testing.expectError(error.UnsupportedGridScope, settleGridAreaFlow(a, &input, 224, opt));
 }

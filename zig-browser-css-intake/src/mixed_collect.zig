@@ -19,6 +19,48 @@ pub const Tape = struct {
         self.len += 1;
     }
 };
+/// Distinct author origins without changing the existing *shaping* spans.
+/// A collapsed duplicate space is not promoted to a generated glyph.
+pub const Origin = struct {
+    source: ?u16, // actual text node; null only for a true CSS pseudo
+    element: u16,
+    kind: t.Kind,
+    shape: usize,
+    start: usize,
+    end: usize,
+};
+
+pub const Origins = struct {
+    entries: [t.max_runs]Origin = undefined,
+    n: usize = 0,
+    usable: bool = true,
+
+    fn remember(book: ?*Origins, origin: Origin) void {
+        const self = book orelse return;
+        if (self.n == self.entries.len) {
+            self.usable = false;
+            return;
+        }
+        self.entries[self.n] = origin;
+        self.n += 1;
+    }
+
+    fn finish(book: ?*Origins, out: *const Tape) void {
+        const self = book orelse return;
+        for (self.entries[0..self.n]) |*o| {
+            if (o.shape < out.len) {
+                const end = out.spans[o.shape].bytes.len;
+                o.start = @min(o.start, end);
+                o.end = @min(o.end, end);
+            } else if (o.shape == out.len and o.kind == .body) {
+                // Final discarded no-glyph run.
+                o.start = 0;
+                o.end = 0;
+            } else self.usable = false;
+        }
+    }
+};
+
 const stop = error.UnprovedMixedOwner;
 fn normalize(a: std.mem.Allocator, first: bool, x: []const u8) ![]const u8 {
     var buf: [t.max_text]u8 = undefined;
@@ -34,6 +76,18 @@ fn normalize(a: std.mem.Allocator, first: bool, x: []const u8) ![]const u8 {
     }
     return a.dupe(u8, buf[0..n]);
 }
+fn actualTextNode(doc: dom.Document, node: u16) ?u16 {
+    var found: ?u16 = null;
+    for (doc.nodes[@as(usize, node) + 1 ..], @as(usize, node) + 1..) |it, i| {
+        const p = it.parent orelse break;
+        if (p < node) break;
+        if (p != node) continue;
+        if (it.kind != .text or found != null) return null;
+        found = std.math.cast(u16, i) orelse return null;
+    }
+    return found;
+}
+
 fn actualText(doc: dom.Document, node: u16) ![]const u8 {
     var found: ?[]const u8 = null;
     for (doc.nodes[@as(usize, node) + 1 ..]) |it| {
@@ -47,6 +101,11 @@ fn actualText(doc: dom.Document, node: u16) ![]const u8 {
 }
 
 pub fn collect(allocator: std.mem.Allocator, doc: dom.Document, paragraph: u16, css: Css) !Tape {
+    return collectWithOrigins(allocator, doc, paragraph, css, null);
+}
+
+pub fn collectWithOrigins(allocator: std.mem.Allocator, doc: dom.Document, paragraph: u16, css: Css, origins: ?*Origins) !Tape {
+    if (origins) |o| o.* = .{};
     if (paragraph >= doc.nodes.len or doc.nodes[paragraph].kind != .element or !dom.eq(doc.nodes[paragraph].value, "p")) return stop;
     var out: Tape = .{};
     for (doc.nodes[@as(usize, paragraph) + 1 ..], @as(usize, paragraph) + 1..) |child, i| {
@@ -61,19 +120,36 @@ pub fn collect(allocator: std.mem.Allocator, doc: dom.Document, paragraph: u16, 
             if (out.len != 0 and out.spans[out.len - 1].kind == .body) {
                 const prior = &out.spans[out.len - 1];
                 const skip: usize = @intFromBool(prior.bytes[prior.bytes.len - 1] == ' ' and bytes[0] == ' ');
+                const start = prior.bytes.len;
                 prior.bytes = try std.mem.concat(allocator, u8, &.{ prior.bytes, bytes[skip..] });
-            } else try out.append(.{ .source = id, .kind = .body, .bytes = bytes });
+                Origins.remember(origins, .{ .source = id, .element = paragraph, .kind = .body, .shape = out.len - 1, .start = start, .end = prior.bytes.len });
+            } else {
+                Origins.remember(origins, .{ .source = id, .element = paragraph, .kind = .body, .shape = out.len, .start = 0, .end = bytes.len });
+                try out.append(.{ .source = id, .kind = .body, .bytes = bytes });
+            }
         } else if (child.kind != .element) {
             return stop;
         } else if (dom.eq(child.value, "code")) {
             const code = try css.code(css.ctx, id);
             if (code.node != id) return stop;
+            Origins.remember(origins, .{ .source = null, .element = id, .kind = .code_before, .shape = out.len, .start = 0, .end = 1 });
             try out.append(.{ .source = id, .kind = .code_before, .bytes = try allocator.dupe(u8, &.{code.before}) });
+            if (origins) |o| {
+                if (actualTextNode(doc, id)) |child_text| {
+                    Origins.remember(origins, .{ .source = child_text, .element = id, .kind = .code, .shape = out.len, .start = 0, .end = code.body.len });
+                } else o.usable = false;
+            }
             try out.append(.{ .source = id, .kind = .code, .bytes = code.body });
+            Origins.remember(origins, .{ .source = null, .element = id, .kind = .code_after, .shape = out.len, .start = 0, .end = 1 });
             try out.append(.{ .source = id, .kind = .code_after, .bytes = try allocator.dupe(u8, &.{code.after}) });
         } else if (dom.eq(child.value, "em")) {
             try css.emphasis(css.ctx, id);
             const bytes = try normalize(allocator, false, try actualText(doc, id));
+            if (origins) |o| {
+                if (actualTextNode(doc, id)) |child_text| {
+                    Origins.remember(origins, .{ .source = child_text, .element = id, .kind = .emphasis, .shape = out.len, .start = 0, .end = bytes.len });
+                } else o.usable = false;
+            }
             try out.append(.{ .source = id, .kind = .emphasis, .bytes = bytes });
         } else return stop;
     }
@@ -82,6 +158,7 @@ pub fn collect(allocator: std.mem.Allocator, doc: dom.Document, paragraph: u16, 
     if (tail.kind == .body) tail.bytes = std.mem.trimEnd(u8, tail.bytes, " ");
     if (tail.bytes.len == 0) out.len -= 1;
     if (out.len == 0) return stop;
+    Origins.finish(origins, &out);
     return out;
 }
 

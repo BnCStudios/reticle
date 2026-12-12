@@ -83,6 +83,31 @@ pub fn View(comptime T: type) type {
                 }
                 return order;
             }
+
+            /// The owner-account path must not turn the complete logical
+            /// document length into quadratic insertion work. The slot tie
+            /// makes this heap sort identical to the existing stable order.
+            pub fn paintOrderOwned(view: Aperture, storage: []usize) ![]const usize {
+                const boxes = view.document.boxes;
+                if (storage.len < boxes.len) return error.PresentationOwnerCapacity;
+                const order = storage[0..boxes.len];
+                for (order, 0..) |*entry, i| entry.* = i;
+                const compare = struct {
+                    fn less(rows: []const T, left: usize, right: usize) bool {
+                        const a = rows[left].paint_order;
+                        const b = rows[right].paint_order;
+                        return a < b or (a == b and left < right);
+                    }
+                };
+                std.sort.heap(usize, order, boxes, compare.less);
+                return order;
+            }
+
+            pub fn paintOrderWork(view: Aperture) !usize {
+                const n = view.document.boxes.len;
+                const levels = @bitSizeOf(usize) - @as(usize, @clz(n));
+                return std.math.mul(usize, n, 8 * (levels + 1)) catch error.PresentationOwnerCapacity;
+            }
         };
     };
 }

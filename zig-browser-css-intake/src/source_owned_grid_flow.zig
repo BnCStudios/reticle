@@ -14,8 +14,10 @@ const Span = struct { x: u32, width: u32 };
 const Sized = struct { x: u32, width: u32, content: Span };
 pub const Natural = struct {
     block: u32,
+    solve_tape: ?*const triplet.Replay = null,
     members: [roster_api.max_roster]triplet.Item,
     prose: [roster_api.max_roster / 3]u32,
+    ordered_prose: [roster_api.max_roster / 3]?*const @import("steps_ordered_inline_plan.zig").Plan = @splat(null),
     panels: [roster_api.max_roster / 3]Panel,
 };
 pub const Panel = struct {
@@ -260,6 +262,8 @@ pub noinline fn prepare(scratch: std.mem.Allocator, doc: dom.Document, r: Resolv
     if (optional) |next| {
         const material = try scratch.create(Natural);
         defer scratch.destroy(material);
+        material.solve_tape = null;
+        material.ordered_prose = @splat(null);
         if (next.measure(next.ctx, doc, &current, &roster, cascade, &proof, material)) {
             proof.natural = .{ .measured = material.* };
         } else |e| {

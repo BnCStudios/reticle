@@ -21,6 +21,9 @@ pub fn Material(comptime Block: type, comptime Position: type, comptime Span: ty
         require_single_run_ink: []bool,
         sticky_inset_band: []bool,
         skipped_auto: []bool,
+        sticky_item_counts: []u16,
+        in_flow_child_counts: []u8,
+        auto_scroll_ports: []?usize,
 
         const Self = @This();
         const owner_fields = std.meta.fieldNames(Self);
@@ -49,7 +52,7 @@ pub fn Material(comptime Block: type, comptime Position: type, comptime Span: ty
                 const row = try a.alloc(Element, count);
                 @field(result, field) = row;
                 n += 1;
-                if (Element == bool) @memset(row, false) else if (@typeInfo(Element) == .optional) @memset(row, null) else if (comptime std.mem.eql(u8, field, "spans")) @memset(row, .{});
+                if (Element == bool) @memset(row, false) else if (Element == u8 or Element == u16) @memset(row, 0) else if (@typeInfo(Element) == .optional) @memset(row, null) else if (comptime std.mem.eql(u8, field, "spans")) @memset(row, .{});
             }
             return result;
         }
@@ -78,6 +81,8 @@ test "counted scratch keeps exactly one stable authored slot per field and relea
     try std.testing.expectEqual(@as(usize, 263), material.spans.len);
     try std.testing.expectEqual(@as(usize, 0), material.spans[262].len);
     try std.testing.expectEqual(@as(?i64, null), material.stack[262]);
+    try std.testing.expectEqual(@as(u16, 0), material.sticky_item_counts[262]);
+    try std.testing.expectEqual(@as(u8, 0), material.in_flow_child_counts[262]);
     try std.testing.expect(!material.skipped_auto[262]);
     material.blocks[262] = 1999;
     material.placements[262] = 48;

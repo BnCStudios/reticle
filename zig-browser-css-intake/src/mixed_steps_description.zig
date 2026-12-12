@@ -7,11 +7,18 @@ const css = @import("cascade");
 const common = @import("owned_steps_description.zig");
 const tape = @import("measured_inline_tape.zig");
 const collect = @import("mixed_collect.zig");
+const plans = @import("steps_ordered_inline_plan.zig");
 
 pub const RunProvider = struct {
     code_and_emphasis: collect.Css,
     shape: tape.Shape,
+    typeface: ?plans.Reader = null,
 };
+pub const RecordInto = struct {
+    allocator: std.mem.Allocator,
+    storage: *?*const plans.Plan,
+};
+
 pub const Prepared = struct {
     ctx: *const anyopaque,
     at: *const fn (*const anyopaque, common.Winner) anyerror!RunProvider,
@@ -27,16 +34,34 @@ pub const Proof = struct {
 const stop = error.UnprovedMixedDescription;
 
 pub fn query(allocator: std.mem.Allocator, doc: dom.Document, owner: common.Winner, offer: u32, resolve: common.Resolve, heading_shape: common.Shaper, content: Prepared) !Proof {
+    return queryRetainingPlan(allocator, doc, owner, offer, resolve, heading_shape, content, null);
+}
+
+pub noinline fn queryRetainingPlan(allocator: std.mem.Allocator, doc: dom.Document, owner: common.Winner, offer: u32, resolve: common.Resolve, heading_shape: common.Shaper, content: Prepared, ordered: ?RecordInto) !Proof {
+    if (ordered) |record| record.storage.* = null;
     const scope = try common.requireScope(doc, owner, resolve);
     const head = heading_shape.at(heading_shape.ctx, scope.heading.computed, scope.heading_text) orelse return stop;
     if (head.width == 0 or head.width > offer) return stop;
     const heading_block = try resolve.line(scope.heading.computed, head.face);
     if (heading_block == 0) return stop;
     const provider = try content.at(content.ctx, scope.paragraph);
-    const spans = try collect.collect(allocator, doc, scope.paragraph.node, provider.code_and_emphasis);
+    const origins: ?*collect.Origins = if (ordered) |record|
+        if (provider.typeface != null) record.allocator.create(collect.Origins) catch null else null
+    else
+        null;
+    defer if (origins) |book| ordered.?.allocator.destroy(book);
+    const spans = try collect.collectWithOrigins(allocator, doc, scope.paragraph.node, provider.code_and_emphasis, origins);
     const body = provider.shape.at(provider.shape.ctx, .{ .source = scope.paragraph.node, .kind = .body, .bytes = "A" }, "A") orelse return stop;
     const lines = try tape.format(spans.spans[0..spans.len], offer, body, provider.shape);
     if (lines.height == 0) return stop;
+    if (ordered) |record| if (origins) |book| if (provider.typeface) |face| retain: {
+        const output = record.allocator.create(plans.Plan) catch break :retain;
+        plans.capture(output, doc, owner.node, scope.heading.node, scope.paragraph.node, offer, &spans, book, &lines, face) catch {
+            record.allocator.destroy(output);
+            break :retain;
+        };
+        record.storage.* = output;
+    };
     return .{
         .source = owner.node,
         .heading = scope.heading.node,
