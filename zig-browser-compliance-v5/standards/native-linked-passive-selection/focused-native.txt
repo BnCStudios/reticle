@@ -1,0 +1,14 @@
+Build Summary: 12/12 steps succeeded; 3/3 tests passed
+test-linked-passive-highlight-proof success
++- run test 1 pass (1 total) 4ms MaxRSS:11M
+|  +- compile test safe native success 2s MaxRSS:217M
++- run test 1 pass (1 total) 1ms MaxRSS:1M
+|  +- compile test safe native success 371ms MaxRSS:139M
++- run test 1 pass (1 total) 690us MaxRSS:2M
+   +- compile test safe native success 4s MaxRSS:254M
+install success
++- install zig-styled-browser success
+   +- compile exe zig-styled-browser safe native success 4s MaxRSS:328M
+      +- options success
+      +- options success
+

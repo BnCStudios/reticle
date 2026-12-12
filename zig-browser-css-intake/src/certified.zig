@@ -56,12 +56,21 @@ pub const Receipt = struct {
     blocked: ?Block = null,
     admitted_mask_definition: ?@import("linked_mask_definition.zig").Summary = null,
     blocked_post_definition_inline: ?struct { ordinal: usize, bytes: usize, sha: [32]u8 } = null,
+    first_independent_passive_highlight: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
 
-    fn recordRetained(self: *Receipt, parsed: *const cascade.Program) void {
+    fn recordRetained(self: *Receipt, parsed: *const cascade.Program, scope: cascade.SourceProfile, raw_rule: []const u8, source_trace: Trace) void {
         std.debug.assert(parsed.count == 1);
         self.rules_admitted += 1;
         self.retained_selectors += parsed.selectors_count;
         self.retained_compounds += parsed.parts_count;
+        // Do not infer a highlight from a selector substring or mark
+        // a pruned/invalid rule. This independent profile was selected
+        // after both exact source-bound fresh native ranges were proved.
+        if (scope == .container_certified_linked_highlights and parsed.has_selection and self.first_independent_passive_highlight == null) {
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
+            self.first_independent_passive_highlight = .{ .rule = source_trace, .source_sha256 = digest };
+        }
     }
 
     pub fn absentTrace(self: *const Receipt) []const Trace {
@@ -364,7 +373,8 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
             continue;
         }
         var pruned_absent_input = false;
-        var rule = rest[0 .. boundary.close + 1];
+        const raw_normalized = rest[0 .. boundary.close + 1];
+        var rule = raw_normalized;
         var open = boundary.open;
         var close = boundary.close;
         var pointer_pruned: usize = 0;
@@ -612,7 +622,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
                     if (rule.len > out.len - written) return error.CertificationLimit;
                     @memcpy(out[written..][0..rule.len], rule);
                     written += rule.len;
-                    receipt.recordRetained(parsed);
+                    receipt.recordRetained(parsed, css_profile, raw_normalized, trace);
                     receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
                     receipt.selector_branches_pruned_for_initial_press += press_pruned;
                     receipt.exact_compact_rules += 1;
@@ -641,7 +651,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
             try proveNativeControlParts(parsed, index, css_profile, receipt, trace);
             _ = scratch.reset(.free_all);
         }
-        receipt.recordRetained(parsed);
+        receipt.recordRetained(parsed, css_profile, raw_normalized, trace);
         receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
         receipt.selector_branches_pruned_for_initial_press += press_pruned;
     }

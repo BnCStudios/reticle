@@ -1,0 +1,86 @@
+{
+  "scope": "Original Vercel pinned HTML and 3 sheets retain actual passive selector once, not renderer/asset promotion. Negative metadata variants and invalid source/sheets stay held.",
+  "elf": "ff650f68b11c881aa3166588e8ed61ae8fe02e3fac5313d5d0f7ff94cc3802d0",
+  "mode": "candidate",
+  "unchanged": {
+    "name": "unchanged",
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ],
+    "stderr": "Archive stock fallback catalog: 13 of 13 exact unavailable descriptors\nCSS linked SVG mask definition: node 945, mode luminance, 3 linked of 4 source lists, 5 circle children, source tape 62477827df63b06bc4b381155fa138f04ba36ccbc2ad7cff15ccbfb43a5f598f; used paint unproved\nCSS source-bound passive ::selection: normalized rule 4, byte 7213, sha256 5264524ef57a280ca82084030796bbdac14b2b81de2631d8cd808d65512e2b7b; no active ranges\nCSS admission refused: normalized rule 5, byte 7305: UnsupportedProperty\nCSS admission progress: 4 rules admitted (2 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "exit": 1
+  },
+  "repeat": {
+    "name": "unchanged",
+    "requests": [
+      "/",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+      "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+    ],
+    "stderr": "Archive stock fallback catalog: 13 of 13 exact unavailable descriptors\nCSS linked SVG mask definition: node 945, mode luminance, 3 linked of 4 source lists, 5 circle children, source tape 62477827df63b06bc4b381155fa138f04ba36ccbc2ad7cff15ccbfb43a5f598f; used paint unproved\nCSS source-bound passive ::selection: normalized rule 4, byte 7213, sha256 5264524ef57a280ca82084030796bbdac14b2b81de2631d8cd808d65512e2b7b; no active ranges\nCSS admission refused: normalized rule 5, byte 7305: UnsupportedProperty\nCSS admission progress: 4 rules admitted (2 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "exit": 1
+  },
+  "negative": [
+    {
+      "name": "http-refresh-header-but-identical-resources",
+      "requests": [
+        "/",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+      ],
+      "stderr": "Archive stock fallback catalog: 13 of 13 exact unavailable descriptors\nCSS admission refused: normalized rule 0, byte 0: UnsupportedProperty\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "exit": 1
+    },
+    {
+      "name": "noninitial-scroll-but-identical-resources",
+      "requests": [],
+      "stderr": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html [--parser-live-dom] | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey [--revalidate-local | --http-html-bytes] --font-regular FILE [--font-bold FILE] [--owned-passive-default-serif DIGEST_PINNED_FONT_FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n",
+      "stdout_bytes": 0,
+      "exit": 2
+    },
+    {
+      "name": "known-sheet-transport-absent",
+      "requests": [
+        "/",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+      ],
+      "stderr": "Archive stock fallback catalog: 0 of 13 exact unavailable descriptors\nCSS admission did not certify the frame: Incomplete\nzig-styled-browser: Incomplete\n",
+      "stdout_bytes": 0,
+      "exit": 1
+    },
+    {
+      "name": "file-name-same-sheet-tampered",
+      "requests": [
+        "/",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+      ],
+      "stderr": "Archive stock fallback catalog: 0 of 13 exact unavailable descriptors\nCSS admission did not certify the frame: UnprovedArchiveFontFallback\nzig-styled-browser: UnprovedArchiveFontFallback\n",
+      "stdout_bytes": 0,
+      "exit": 1
+    },
+    {
+      "name": "foreign-generation-document-digest",
+      "requests": [
+        "/",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+      ],
+      "stderr": "Archive stock fallback catalog: 0 of 13 exact unavailable descriptors\nCSS admission did not certify the frame: UnprovedArchiveFontFallback\nzig-styled-browser: UnprovedArchiveFontFallback\n",
+      "stdout_bytes": 0,
+      "exit": 1
+    }
+  ]
+}

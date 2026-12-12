@@ -7402,12 +7402,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         joint_linked_images.definition(group, doc, indexes[group.group.mask].attrs.style)
     else
         null;
-    const passive_highlights = joint_definition != null and fixed_stock_interaction and attrs == null and
+    const quiet_initial_ranges = linked_plan != null and fixed_stock_interaction and attrs == null and
         options.scroll_y == 0 and !prefs.navigation_links and
         if (prefs.initial_selection) |observed| observed.permits(source, prefs.linked_container_generation.?) else false;
-    const passive_file_pseudo = passive_highlights and
+    const joint_passive_highlights = joint_definition != null and quiet_initial_ranges;
+    const passive_file_pseudo = joint_passive_highlights and
         if (prefs.initial_file_controls) |observed| observed.noFileOwner(source, prefs.linked_container_generation.?) else false;
-    const native_input_owners = if (passive_highlights and prefs.initial_file_controls != null) owners: {
+    const native_input_owners = if (joint_passive_highlights and prefs.initial_file_controls != null) owners: {
         const state = prefs.initial_file_controls.?;
         const inventory = state.nativeOwners(source, prefs.linked_container_generation.?) orelse break :owners null;
         if (inventory & ~NativeInputParts.all_bits != 0 or
@@ -7428,12 +7429,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (sink.proved_literal_upright_synthesis) |permitted| permitted(sink.ctx) else false
         else
             false;
+    // Only snapshot sources with independently observed collapsed native
+    // document/control ranges get a passive highlight compiler profile.
+    // It retains the actual rule identity, values and selector order and
+    // has no vector/pseudo-input capability beyond the existing joint lane.
+    const independent_passive_highlights = linked_literal_synthesis and quiet_initial_ranges;
+    const passive_highlights = joint_passive_highlights or independent_passive_highlights;
     const certified_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
         .container_certified_linked_passive_block_fit
     else if (passive_file_pseudo)
         .container_certified_linked_file_pseudo
-    else if (passive_highlights)
+    else if (joint_passive_highlights)
         .container_certified_linked_vectors
+    else if (independent_passive_highlights)
+        .container_certified_linked_highlights
     else if (joint_definition != null or linked_literal_synthesis)
         .container_certified_linked_synthesis
     else if (linked_plan != null)

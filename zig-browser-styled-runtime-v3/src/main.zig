@@ -709,7 +709,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     } else {
         var receipt: paint.Certification = .{};
         const initial_selection: ?paint.InitialSelectionProof = initial: {
-            if (!linked_container_first_frame or image_capture == null or !certify_static or !fixed_first_frame or !fragmentless_snapshot or
+            if (!linked_container_first_frame or !certify_static or !fixed_first_frame or !fragmentless_snapshot or
                 !standards_body_flow or recover_static_html or use_static_xhtml or options.scroll_y != 0)
                 break :initial null;
             // This one-shot branch has no page/session object or retained
@@ -743,6 +743,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             };
         };
         const initial_file_controls: ?paint.InitialFileControlProof = if (initial_selection) |state| controls: {
+            // Native input-part admission still belongs to the separate
+            // captured image path. An independent highlight observation
+            // has no authority over any file/control inventory.
+            if (image_capture == null) break :controls null;
             const measured = file_control_origin.observeKinds(paint.NativeInputParts, init.gpa, html, state.generation, .none_for_this_frame) catch break :controls null;
             break :controls .{
                 .source_sha256 = measured.bytes_sha256,
@@ -836,6 +840,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 if (receipt.admitted_mask_definition) |definition| {
                     diagnostics.print("CSS linked SVG mask definition: node {d}, mode {s}, {d} linked of {d} source lists, {d} circle children, source tape {s}; used paint unproved\n", .{
                         definition.node, @tagName(definition.mode), definition.linked, definition.sheets, definition.circles, std.fmt.bytesToHex(definition.transcript, .lower),
+                    }) catch {};
+                }
+                if (receipt.first_independent_passive_highlight) |highlight| {
+                    diagnostics.print("CSS source-bound passive ::selection: normalized rule {d}, byte {d}, sha256 {s}; no active ranges\n", .{
+                        highlight.rule.index, highlight.rule.offset, std.fmt.bytesToHex(highlight.source_sha256, .lower),
                     }) catch {};
                 }
                 if (receipt.blocked_post_definition_inline) |blocked| {
