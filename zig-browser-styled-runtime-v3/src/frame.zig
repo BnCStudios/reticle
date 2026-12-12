@@ -1749,7 +1749,9 @@ fn enqueueScaleInk(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloca
             @as(usize, graphic.start) + graphic.count > page.svg_path_count)
             return error.UnprovedScalePaintMaterial;
         for (page.svg_paths[graphic.start..][0..graphic.count]) |path|
-            if (path.vector_lab != null or path.shape_hint == .crisp_edges) return error.UnprovedScalePaintMaterial;
+            if (path.vector_lab != null or path.shape_hint == .crisp_edges or
+                (page.requires_native_svg_coverage and !path.shape_hint.antialiased()))
+                return error.UnprovedScalePaintMaterial;
         try addEvent(events, allocator, anchor, .{ .signed_scale_svg = .{ .page = page, .graphic = graphic, .rect = rect, .overflow = owned.ink.vector.? } });
     }
 }
@@ -2874,6 +2876,10 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wid
 const CrispSourceSvg = struct { svg: SvgPaint, x: i64, y: i64, w: i64, h: i64 };
 fn writeSourceSvgTape(w: *std.Io.Writer, page: *const intake.Frame, graphic: intake.SvgGraphic, native_wide_gamut_first: bool, ink_layers: ?*SvgInkLayers, crisp: ?CrispSourceSvg) !void {
     for (page.svg_paths[graphic.start..][0..graphic.count], 0..) |path, path_index| {
+        // The independent CSS profile never treats a serialized rendering
+        // hint as proof of off-mode device coverage on another material.
+        if (page.requires_native_svg_coverage and !path.shape_hint.antialiased() and path.vector_lab != null)
+            return error.UnsupportedUsedSvgShapeRendering;
         if (path.vector_lab != null) {
             if (!native_wide_gamut_first or path_index != 0) return error.UnsupportedSvgFill;
             if (ink_layers) |layers| layers.complete = false;
@@ -2883,6 +2889,8 @@ fn writeSourceSvgTape(w: *std.Io.Writer, page: *const intake.Frame, graphic: int
         if (ink_layers == null) if (crisp) |p| {
             if (try writeNativeCrispSvgRect(w, p.svg, path, p.x, p.y, p.w, p.h)) continue;
         };
+        if (page.requires_native_svg_coverage and !path.shape_hint.antialiased())
+            return error.UnsupportedUsedSvgShapeRendering;
         if (path.oval_index) |slot| {
             const oval = page.svg_ovals[slot];
             switch (oval.kind) {
@@ -4315,4 +4323,47 @@ test "buffered native metadata keeps the existing raw HTML action names and sour
     var insufficient = cap;
     insufficient.actions = 1;
     try std.testing.expectError(error.BufferedFrameCapacity, prepareBufferedOrdinarySnapshot(a, html, options, 72, null, insufficient));
+}
+
+test "independent SVG shape used coverage writes proven rect and rejects active unproved coverage" {
+    const a = std.testing.allocator;
+    const page = try a.create(intake.Frame);
+    defer a.destroy(page);
+    page.requires_native_svg_coverage = true;
+    const path = "M2.25 3.125h8.375v7.5h-8.375z";
+    @memcpy(page.svg_bytes[0..path.len], path);
+    page.svg_bytes_used = path.len;
+    page.svg_path_count = 1;
+    page.svg_paths[0] = .{ .shape_hint = .crisp_edges, .slice = .{ .start = 0, .len = path.len }, .fill = .{ .r = 0, .g = 0, .b = 0, .a = 255 }, .rule = .nonzero };
+    const graphic: intake.SvgGraphic = .{ .start = 0, .count = 1, .view_box = .{ .x = 0, .y = 0, .width = 18, .height = 18 } };
+    const rect: layout.Rect = .{ .x = 0, .y = 0, .width = 18, .height = 18 };
+    const source: SvgPaint = .{ .graphic = graphic, .page = page, .rect = rect, .vertical = layout.VerticalGeometry.fromRect(rect), .scroll_y = 0 };
+    const proven: CrispSourceSvg = .{ .svg = source, .x = 0, .y = 0, .w = 18 * 64, .h = 18 * 64 };
+    var good: std.Io.Writer.Allocating = .init(a);
+    defer good.deinit();
+    try writeSourceSvgTape(&good.writer, page, graphic, false, null, proven);
+    try std.testing.expect(std.mem.indexOf(u8, good.written(), "data-kind=\"native-crisp-svg-rect\" x=\"2\" y=\"3\" width=\"9\" height=\"8\"") != null);
+
+    var wrong: std.Io.Writer.Allocating = .init(a);
+    defer wrong.deinit();
+    var non_unit = proven;
+    non_unit.w = 19 * 64;
+    try std.testing.expectError(error.UnsupportedUsedSvgShapeRendering, writeSourceSvgTape(&wrong.writer, page, graphic, false, null, non_unit));
+    try std.testing.expectError(error.UnsupportedUsedSvgShapeRendering, writeSourceSvgTape(&wrong.writer, page, graphic, false, null, null));
+    var rounded = proven;
+    rounded.svg.graphic.rounded_clip_owner = 0;
+    try std.testing.expectError(error.UnsupportedUsedSvgShapeRendering, writeSourceSvgTape(&wrong.writer, page, rounded.svg.graphic, false, null, rounded));
+    page.svg_paths[0].shape_hint = .optimize_speed;
+    const triangle = "M2.25 3.125 L10.625 6.5 L5.125 11.25Z";
+    @memcpy(page.svg_bytes[0..triangle.len], triangle);
+    page.svg_paths[0].slice.len = triangle.len;
+    try std.testing.expectError(error.UnsupportedUsedSvgShapeRendering, writeSourceSvgTape(&wrong.writer, page, graphic, false, null, proven));
+    try std.testing.expectEqual(@as(usize, 0), wrong.written().len);
+
+    page.svg_paths[0].shape_hint = .geometric_precision;
+    var right: std.Io.Writer.Allocating = .init(a);
+    defer right.deinit();
+    try writeSourceSvgTape(&right.writer, page, graphic, false, null, proven);
+    try std.testing.expect(std.mem.indexOf(u8, right.written(), "shape-rendering=\"geometricPrecision\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, right.written(), triangle) != null);
 }

@@ -1,0 +1,30 @@
+{
+  "parent": "5598058183ad6f693f993ab6dea1d02108c88aae",
+  "parent_tree": "00f06b0777114e51da5275cea96bd735c5d9e57d",
+  "renderer_sha256": "a35a1ff83020e99fce31ef0ae8cd1f72bb5fd123489f64e4e12b03c709e1a0e6",
+  "source_manifest_sha256": "563aa1b70529840e28be601ee4c5f69b36c2f62ab1806acb931b8426912f6804",
+  "compiler_receipt_sha256": "f8d568c6cf25e6b0c3507731a4529278e25fe5581ba301a2317108ff61c887d9",
+  "scope": "CSS cascade tracks each authored SVG shape rendering mode and child override separately. Supported crisp fill rectangles snap in a bounded native device path; unsupported coverage still refuses. No asset, mask painter, or file control work is included.",
+  "authored_native_controls": 2,
+  "standards_new_credit": 0,
+  "hard_and_soft_stack_bytes": [
+    8388608,
+    8388608
+  ],
+  "strict_runtime": 17,
+  "default_css_retained": 2067,
+  "ordinary_math_wpt_retained": 5,
+  "true_originals_with_frames": [
+    2,
+    10
+  ],
+  "unchanged_vercel": {
+    "normalized_rule": 8,
+    "normalized_byte": 7505,
+    "first_unsupported": "::file-selector-button",
+    "reason": "UnsupportedSelector",
+    "native_bytes": 0,
+    "known_requests": 4,
+    "negative_controls": 5
+  }
+}

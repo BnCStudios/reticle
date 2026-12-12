@@ -66,7 +66,7 @@ pub const Receipt = struct {
         // Do not infer a highlight from a selector substring or mark
         // a pruned/invalid rule. This independent profile was selected
         // after both exact source-bound fresh native ranges were proved.
-        if (scope == .container_certified_linked_highlights and parsed.has_selection and self.first_independent_passive_highlight == null) {
+        if (scope.independentPassiveHighlights() and parsed.has_selection and self.first_independent_passive_highlight == null) {
             var digest: [32]u8 = undefined;
             std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
             self.first_independent_passive_highlight = .{ .rule = source_trace, .source_sha256 = digest };
@@ -300,7 +300,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
         (if (css_profile == .integral_svg_mask)
             cascade.checkIntegralSvgMaskInline(raw)
         else if (css_profile.certifiedLinked())
-            cascade.checkLinkedCaptureInlineWithVector(raw, css_profile.archiveEscapes(), css_profile.linkedFontSynthesis(), css_profile.vectorHints())
+            cascade.checkLinkedCaptureInlineFor(raw, css_profile)
         else
             cascade.checkInline(raw)) catch |err| {
             if (receipt.admitted_mask_definition != null) {

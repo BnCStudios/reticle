@@ -611,6 +611,9 @@ pub const OwnedPreviewReplay = struct {
 pub const DocumentOwners = @import("document_owners.zig").View(StyledBox);
 
 pub const Frame = struct {
+    // Only the independent authored shape-mode producer sets this.
+    // A source-bound active off-mode needs a real native consumer.
+    requires_native_svg_coverage: bool = false,
     pending_responsive_aperture: bool = false,
     pending_literal_figure_proof: ?PendingLiteralFigureProof = null,
     pending_opaque_roster: ?*const OfflineImageCapture.PendingOnly.Roster = null,
@@ -5689,7 +5692,7 @@ const SvgAttributes = struct {
         const el = self.indexes[i].element.?;
         var ancestors: [cascade.max_ancestors]cascade.Element = undefined;
         const original = self.parents(self.doc.nodes[i].parent, &ancestors) orelse return false;
-        if (sheet.vectorHintsEnabled()) {
+        if (sheet.shapeRenderingEnabled()) {
             if (cloned_under_use != null or self.owned_translated_group != null) return false;
             const direct = if (self.support_direct_fill) |f|
                 self.doc.nodes[i].parent == f.host and dom.eq(el.tag, "path")
@@ -5797,7 +5800,7 @@ const SvgAttributes = struct {
             return error.UnprovenSvgPrimitiveStyle;
         var chain: [cascade.max_ancestors]cascade.Element = undefined;
         const ancestors = self.parents(self.doc.nodes[i].parent, &chain) orelse return error.UnprovenSvgPrimitiveStyle;
-        switch (if (sheet.vectorHintsEnabled()) sheet.svgPrimitiveFillAndHintProof(element, ancestors, true, true) else sheet.svgPrimitiveFillProof(element, ancestors, true)) {
+        switch (if (sheet.shapeRenderingEnabled()) sheet.svgPrimitiveFillAndHintProof(element, ancestors, true, true) else sheet.svgPrimitiveFillProof(element, ancestors, true)) {
             .unproven => return error.UnprovenSvgPrimitiveStyle,
             .unchanged => return null,
             .owned => {},
@@ -6018,8 +6021,8 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
         .get = SvgAttributes.read,
         .proof = SvgAttributes.known,
         .direct_path_fill = if (direct != null) SvgAttributes.directPathFill else null,
-        .hint = if (sheet != null and sheet.?.vectorHintsEnabled()) SvgAttributes.shapeHint else null,
-        .host_parent_hint = if (sheet != null and sheet.?.vectorHintsEnabled()) try reader_state.hostParentHint(i) else .auto,
+        .hint = if (sheet != null and sheet.?.shapeRenderingEnabled()) SvgAttributes.shapeHint else null,
+        .host_parent_hint = if (sheet != null and sheet.?.shapeRenderingEnabled()) try reader_state.hostParentHint(i) else .auto,
         .owned_color_path_group = owned_group,
         .owned_translated_group = owned_translated,
     }, i, inherited, stroke, stroke_width, style.color orelse initial_color orelse .{ .r = 0, .g = 0, .b = 0 }, viewport);
@@ -7463,7 +7466,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     else if (joint_passive_highlights)
         .container_certified_linked_vectors
     else if (independent_passive_highlights)
-        .container_certified_linked_highlights
+        .container_certified_linked_shape_modes
     else if (joint_definition != null or linked_literal_synthesis)
         .container_certified_linked_synthesis
     else if (linked_plan != null)
@@ -7778,7 +7781,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         return error.UnsupportedPlaceholderScope;
     // This consumer implements ordinary CSS author order. Retained container
     // conditions require a separate transaction-local SVG selector frontier.
-    if (sheet.vectorHintsEnabled()) for (linked_offsets orelse return error.UnprovedSvgShapeRenderingConditional) |entry| {
+    if (sheet.shapeRenderingEnabled()) for (linked_offsets orelse return error.UnprovedSvgShapeRenderingConditional) |entry| {
         if (entry.compiled_ordinal) |ordinal| {
             const offset = entry.compiled_offset orelse return error.UnprovedSvgShapeRenderingConditional;
             const actual = sheet.ruleIdentityAt(offset) orelse return error.UnprovedSvgShapeRenderingConditional;
@@ -10121,6 +10124,7 @@ fn transferSpecializedFrame(out: *Frame, next: *const Frame, sheet: *const casca
     if (sheet.has_author_scale) return error.UnprovedScaleSourcePaint;
     if (sheet.has_touch_action) return error.UnsupportedActiveGesture;
     if (sheet.has_scrollbar_appearance) return error.UnprovedScrollbarProfile;
+    if (sheet.requiresNativeShapeRendering()) return error.UnprovedSpecializedSvgShapeUsage;
     transferRenderFrame(out, next);
 }
 
@@ -10155,6 +10159,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     const next = try allocator.create(Frame);
     defer allocator.destroy(next);
     initRenderFrame(next);
+    next.requires_native_svg_coverage = sheet.requiresNativeShapeRendering();
     if (receipt) |trace| next.certification = trace.*;
     // The two opt-in paths share a bounded render-transaction allocation.
     // Do not reserve the inactive stage or branch temporaries on every stack.

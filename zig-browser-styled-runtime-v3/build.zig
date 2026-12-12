@@ -155,6 +155,14 @@ pub fn build(b: *std.Build) void {
     const test_backend: ?bool = if (self_hosted_tests) false else null;
     const verify_font_backend = b.addRunArtifact(b.addTest(.{ .root_module = font_backend, .use_llvm = test_backend, .use_lld = test_backend }));
     b.step("test-font-backend", "Check font backend without the painter or browser intake").dependOn(&verify_font_backend.step);
+    const shapes = b.step("test-linked-authored-shape-modes", "Check property-only ownership and actual native SVG used coverage");
+    inline for (.{
+        .{ intake.import_table.get("cascade").?, "independent authored shape mode consumes true parent" },
+        .{ painter, "independent SVG shape used coverage writes proven rect" },
+    }) |scope| {
+        const item = b.addTest(.{ .root_module = scope[0], .filters = &.{scope[1]}, .use_llvm = test_backend, .use_lld = test_backend });
+        shapes.dependOn(&b.addRunArtifact(item).step);
+    }
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,

@@ -1350,6 +1350,13 @@ pub fn checkLinkedCaptureInlineWithVector(raw: []const u8, archive: bool, synth:
     _ = try parseDeclarationsWithStorageFor(raw, if (archive) &custom else null, false, max_compact_ordinary_declarations, false, false, if (vector) .capture_vectors else if (synth) .capture_synthesis else .capture);
 }
 
+pub fn checkLinkedCaptureInlineFor(raw: []const u8, profile: SourceProfile) ParseError!void {
+    if (profile != .container_certified_linked_shape_modes)
+        return checkLinkedCaptureInlineWithVector(raw, profile.archiveEscapes(), profile.linkedFontSynthesis(), profile.vectorHints());
+    var custom: [max_declarations]vars.Input = undefined;
+    _ = try parseDeclarationsWithStorageFor(raw, &custom, false, max_compact_ordinary_declarations, false, false, .capture_shape_modes);
+}
+
 pub fn checkIntegralSvgMaskInline(raw: []const u8) ParseError!void {
     _ = try parseDeclarationsWithStorageFor(raw, null, false, max_compact_ordinary_declarations, false, false, .integral_svg_mask);
 }
@@ -1557,6 +1564,17 @@ pub const Program = struct {
         return self.declaration_policy.hasVectorHints();
     }
 
+    /// Independent SVG coverage policy, without enabling list-item,
+    /// disclosure sequencing, file controls or other joint privileges.
+    pub fn shapeRenderingEnabled(self: *const Program) bool {
+        return self.declaration_policy.hasShapeRendering();
+    }
+
+    /// Part of source-to-used-paint admission, not a screen diagnostic.
+    pub fn requiresNativeShapeRendering(self: *const Program) bool {
+        return self.declaration_policy == .capture_shape_modes;
+    }
+
     /// A true computed display:none suppresses the formatting box.
     /// Otherwise accept the HTML hidden UA default only with no winning
     /// author display, ordinary hidden state, and known HTML semantics.
@@ -1584,7 +1602,7 @@ pub const Program = struct {
     /// must settle every live container guard and provide the real parent
     /// hint (never substitute a selector's matched ancestor as the parent).
     pub fn vectorHintFor(self: *const Program, element: Element, ancestors: []const Element, inline_source: ?[]const u8, inherited: SvgShapeRendering, presentation: ?SvgShapeRendering) (ParseError || error{ElementLimit})!SvgShapeRendering {
-        if (!self.vectorHintsEnabled() or ancestors.len > max_ancestors) return error.UnsupportedValue;
+        if (!self.shapeRenderingEnabled() or ancestors.len > max_ancestors) return error.UnsupportedValue;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
         const field = comptime fieldIndex("svg_shape_hint");
@@ -1607,7 +1625,8 @@ pub const Program = struct {
         }
         if (inline_source) |raw| {
             var scratch: [max_declarations]vars.Input = undefined;
-            const decl = try parseDeclarationsWithStorageFor(raw, &scratch, false, max_compact_ordinary_declarations, false, false, .capture_vectors);
+            const policy: DeclarationPolicy = if (self.vectorHintsEnabled()) .capture_vectors else .capture_shape_modes;
+            const decl = try parseDeclarationsWithStorageFor(raw, &scratch, false, max_compact_ordinary_declarations, false, false, policy);
             if ((decl.style.svg_shape_hint != null or decl.inherit[field]) and declarationOrder(inline_bit, null, self.layer_aware, decl.important[field]) >= rank_seen)
                 chosen = decl.style.svg_shape_hint orelse inherited;
         }
@@ -1618,7 +1637,7 @@ pub const Program = struct {
     /// additional property separately. Existing unrelated raster/shape
     /// shortcuts retain the stricter prior proof.
     pub fn svgPrimitiveFillAndHintProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool, allow_zero_border: bool) PrimitiveFillProof {
-        return self.svgPrimitiveScopedProof(element, ancestors, allow_fill, allow_zero_border, self.vectorHintsEnabled());
+        return self.svgPrimitiveScopedProof(element, ancestors, allow_fill, allow_zero_border, self.shapeRenderingEnabled());
     }
 
     /// Prove that matching author rules cannot change SVG primitive ink.
@@ -7083,6 +7102,7 @@ const DeclarationPolicy = enum {
     legacy,
     capture,
     capture_synthesis,
+    capture_shape_modes,
     capture_vectors,
     capture_passive_block_fit,
     integral_svg_mask,
@@ -7091,7 +7111,11 @@ const DeclarationPolicy = enum {
         return self == .capture or self.acceptsSynthesis();
     }
     fn acceptsSynthesis(self: DeclarationPolicy) bool {
-        return self == .capture_synthesis or self.hasVectorHints();
+        return self == .capture_synthesis or self.hasShapeRendering();
+    }
+
+    fn hasShapeRendering(self: DeclarationPolicy) bool {
+        return self == .capture_shape_modes or self.hasVectorHints();
     }
 
     fn hasVectorHints(self: DeclarationPolicy) bool {
@@ -7868,7 +7892,7 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "shape-rendering")) {
-            if (!policy.hasVectorHints() or contains_var) return error.UnsupportedProperty;
+            if (!policy.hasShapeRendering() or contains_var) return error.UnsupportedProperty;
             const hint = "svg_shape_hint";
             const slot = comptime fieldIndex(hint);
             if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
@@ -8139,6 +8163,7 @@ pub const SourceProfile = enum {
     container_certified_linked,
     container_certified_linked_synthesis,
     container_certified_linked_highlights,
+    container_certified_linked_shape_modes,
     container_certified_linked_vectors,
     container_certified_linked_file_pseudo,
     container_certified_linked_input_parts,
@@ -8165,7 +8190,10 @@ pub const SourceProfile = enum {
     }
 
     fn retainsSelection(profile: SourceProfile) bool {
-        return profile == .container_certified_linked_highlights or profile.vectorHints();
+        return profile.independentPassiveHighlights() or profile.vectorHints();
+    }
+    pub fn independentPassiveHighlights(profile: SourceProfile) bool {
+        return profile == .container_certified_linked_highlights or profile == .container_certified_linked_shape_modes;
     }
     pub fn vectorHints(profile: SourceProfile) bool {
         return profile == .container_certified_linked_vectors or profile.retainsFileButton();
@@ -8290,7 +8318,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile == .container_certified_linked_shape_modes) .capture_shape_modes else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -12060,4 +12088,39 @@ test "the actual winning foreground retains direct inline or var Lab with real p
     try std.testing.expectError(error.UnsupportedValue, sheet.computeExplicitWideForeground(plain, &.{}, "color:lab(72% 4 -8);color:red!important", .{}, a, a));
     const ordinary = try sheet.computeResolved(plain, &.{}, "color:lab(72% 4 -8)", .{}, a);
     try std.testing.expect(ordinary.style.color != null);
+}
+
+test "independent authored shape mode consumes true parent and direct priority without vector side effects" {
+    const a = std.testing.allocator;
+    const sheet = try a.create(Program);
+    defer a.destroy(sheet);
+    var scratch: std.heap.ArenaAllocator = .init(a);
+    defer scratch.deinit();
+    const profile: SourceProfile = .container_certified_linked_shape_modes;
+    const css = "svg{shape-rendering:crispEdges!important}svg path,svg circle{shape-rendering:geometricPrecision}" ++
+        "svg circle.override{shape-rendering:optimizeSpeed!important}svg .inherit{shape-rendering:inherit}" ++
+        "svg .reset{shape-rendering:initial}p::selection{background-color:red}";
+    try std.testing.expectError(error.UnsupportedProperty, parseInto(css, .container_certified_linked_highlights, sheet));
+    try parseCertifiedCaptureFor(css, sheet, scratch.allocator(), null, profile);
+    try std.testing.expect(sheet.shapeRenderingEnabled() and !sheet.vectorHintsEnabled() and sheet.has_selection);
+    try std.testing.expect(!profile.nativeInputParts() and !profile.vectorHints());
+    for (0..5) |ordinal| try std.testing.expect(sheet.ruleOwnsVectorHint(ordinal));
+    const svg: Element = .{ .tag = "svg" };
+    const group: Element = .{ .tag = "g" };
+    const circle: Element = .{ .tag = "circle" };
+    const host = try sheet.vectorHintFor(svg, &.{}, null, .auto, .geometric_precision);
+    try std.testing.expectEqual(SvgShapeRendering.crisp_edges, host);
+    const inherited = try sheet.vectorHintFor(group, &.{svg}, null, host, null);
+    try std.testing.expectEqual(SvgShapeRendering.crisp_edges, inherited);
+    // A parent's !important does not beat this element's own declarations.
+    try std.testing.expectEqual(SvgShapeRendering.geometric_precision, try sheet.vectorHintFor(circle, &.{ group, svg }, null, inherited, .crisp_edges));
+    try std.testing.expectEqual(SvgShapeRendering.optimize_speed, try sheet.vectorHintFor(.{ .tag = "circle", .classes = &.{"override"} }, &.{svg}, "shape-rendering:crispEdges", host, null));
+    try std.testing.expectEqual(SvgShapeRendering.geometric_precision, try sheet.vectorHintFor(.{ .tag = "circle", .classes = &.{"override"} }, &.{svg}, "shape-rendering:geometricPrecision!important", host, null));
+    try std.testing.expectEqual(SvgShapeRendering.crisp_edges, try sheet.vectorHintFor(.{ .tag = "circle", .classes = &.{"inherit"} }, &.{svg}, null, host, null));
+    try std.testing.expectEqual(SvgShapeRendering.auto, try sheet.vectorHintFor(.{ .tag = "circle", .classes = &.{"reset"} }, &.{svg}, null, host, null));
+    try std.testing.expectError(error.UnsupportedValue, parseInto("li{display:list-item}", profile, sheet));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("::file-selector-button{color:red}", profile, sheet));
+    try std.testing.expectError(error.UnsupportedProperty, parseInto("svg{shape-rendering:var(--mode)}", profile, sheet));
+    try std.testing.expectError(error.UnsupportedValue, checkLinkedCaptureInlineFor("display:list-item", profile));
+    try checkLinkedCaptureInlineFor("shape-rendering:crispEdges", profile);
 }
