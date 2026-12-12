@@ -349,6 +349,8 @@ pub const GridSolidCellScene = struct { source: u32, host_slot: usize, cells: us
 const gap_rule_frame_capacity = 96;
 pub const OutlinePaint = struct { width: u32, offset: i32, color: cascade.Color, stroke: cascade.Outline.Stroke };
 
+pub const HostedSvgObjectFit = @import("hosted_svg_object_fit.zig");
+
 const InlineSvgLine = struct {
     width: u32,
     image_width_64: ?u32 = null,
@@ -522,6 +524,7 @@ pub const ClippedSvgLabel = struct {
     y_64: i64,
 };
 pub const SvgGraphic = struct {
+    hosted_contain: ?HostedSvgObjectFit.Natural = null,
     clipped_label_index: ?u8 = null,
     rounded_followed_by_label: ?u16 = null,
     rounded_clip_owner: ?u16 = null,
@@ -2261,6 +2264,7 @@ const Plan = struct {
     grid_responsive_block: ?layout.GridReplacedFlex = null,
     grid_replaced_svg: ?struct { source: u16, fit: layout.GridReplacedFlex } = null,
     replaced_block_size: ?html_image.Size = null,
+    hosted_contain: ?HostedSvgObjectFit.Natural = null,
     verified_failed_image_box: bool = false,
     unpainted_responsive_image: bool = false,
     pending_replacement: ?struct { source: u32, selection: responsive_image_sizes.Result } = null,
@@ -11549,6 +11553,18 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     .inspect_ordinary_inline_math = affine_scope != .none,
                     .ordinary_html_hidden_hint = ordinary_html_hidden_hint,
                 });
+                // Only the ordinary measured hosted SVG consumer below
+                // owns this replacement geometry. All other previously
+                // unsupported roles continue to reject the value before
+                // any special layout path can erase it.
+                if (computed.style.object_fit == .contain and
+                    (!dom.eq(tag, "img") or !fixed_stock_interaction or !standards_body or attrs != null or
+                        prefs.offline_images == null or !prefs.offline_images.?.verified or container_stage != null or
+                        !prefs.initial_pointer_outside or prefs.initial_focus != .fresh_scripts_off or
+                        !prefs.fragmentless_initial_snapshot or options.scroll_y != 0 or prefs.navigation_links or
+                        !isDirectBodyChild(doc, i, frontier.body_index) or state.owner != null or
+                        computed.style.display != .block or flex_item or grid_item))
+                    return error.UnprovedHostedSvgObjectFit;
                 if (ordinary_html_hidden_hint and computed.style.display == .block and
                     ((computed.style.position orelse .static) != .static or generated.active() or generated.first_letter != null))
                     return error.UnprovedHtmlHiddenDisplay;
@@ -14763,6 +14779,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         continue;
                     }
                     if (dom.eq(tag, "img") and prefs.offline_images != null) {
+                        if (style.object_fit == .contain and (icon_only_host != null or responsive_candidate != null or
+                            prefs.offline_images.?.pending_only != null or style.transform != null or style.scale != null or
+                            style.clip_path != null or style.backdrop_filter != null or style.mix_blend_mode != null or
+                            style.contain != null or style.content_visibility != null or style.isolation != null))
+                            return error.UnprovedHostedSvgObjectFit;
                         if (icon_only_host) |owner| {
                             // For a sole inline replacement in this shrink-to-fit
                             // flex item, percentage max-width is cyclic during
@@ -14995,6 +15016,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             continue;
                         };
                         const art = try static_svg_background.readHostedSvg(bytes, null);
+                        const hosted_contain = if (style.object_fit == .contain)
+                            try HostedSvgObjectFit.natural(art.width, art.height, art.picture.view_box.width, art.picture.view_box.height, art.dimensions_present)
+                        else
+                            null;
                         if (style.object_fit == .cover and art.dimensions_present) {
                             const vb = art.picture.view_box;
                             // The hosted SVG's internal (meet) viewport maps
@@ -15018,6 +15043,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const owner = try addPlan(plans, &frontier.count, i, state, false, style);
                         plans[owner].svg_picture = picture;
                         plans[owner].replaced_block_size = dims;
+                        plans[owner].hosted_contain = hosted_contain;
                         state.paint_clipped = true;
                         states[i] = state;
                         continue;
@@ -19374,6 +19400,29 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     return error.UnsupportedSvgFill;
                 next.svg_graphics[i].?.exact_block_viewport = true;
             };
+            if (plan.hosted_contain) |natural| {
+                const dims = plan.replaced_block_size orelse return error.UnprovedHostedSvgObjectFit;
+                const w = if (box.horizontal) |n| n.width_px64 else box.rect.width * 64;
+                const h = if (box.precise) |n| n.height_64 else box.rect.height * 64;
+                // A host with insets needs a distinct measured content box.
+                // Until then, do not clip to an approximate border or padding box.
+                if (plan.style.object_fit != .contain or plan.inline_svg_child != null or plan.inline_svg_line != null or
+                    plan.flex_item or plan.positioned_parent != null or next.boxes[i].source_node != box.id or
+                    box.actionable or box.visible == null or box.continuations != null or box.line_count != 0 or
+                    hasPhysicalBorder(plan.style) or plan.style.hasCornerPaint() or
+                    !std.meta.eql(blocks[i].padding orelse layout.Insets{}, layout.Insets{}) or
+                    percentagePaddingFor(plan.style).any() or
+                    plan.style.filter != null or (plan.style.opacity orelse 1) != 1 or
+                    w != dims.width * 64 or h != dims.height_64)
+                    return error.UnprovedHostedSvgObjectFit;
+                _ = try HostedSvgObjectFit.centeredContain(.{
+                    .x = if (box.horizontal) |n| n.x_px64 else @as(i64, box.rect.x) * 64,
+                    .y = if (box.precise) |n| n.y_64 else @as(i64, box.rect.y) * 64,
+                    .w = dims.width * 64,
+                    .h = dims.height_64,
+                }, natural);
+                next.svg_graphics[i].?.hosted_contain = natural;
+            }
             if (plan.replaced_block_size != null and plan.style.object_fit == .cover)
                 next.svg_graphics[i].?.cover = true;
         }

@@ -1746,7 +1746,7 @@ fn enqueueScaleInk(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloca
     const svg = page.svg_graphics[slot];
     if ((svg != null) != (owned.ink.vector != null)) return error.UnprovedScalePaintMaterial;
     if (svg) |graphic| {
-        if (graphic.cover or graphic.rounded_clip_owner != null or graphic.rounded_followed_by_label != null or
+        if (graphic.hosted_contain != null or graphic.cover or graphic.rounded_clip_owner != null or graphic.rounded_followed_by_label != null or
             graphic.owned_inline_root_clip or graphic.clipped_label_index != null or graphic.count == 0 or
             @as(usize, graphic.start) + graphic.count > page.svg_path_count)
             return error.UnprovedScalePaintMaterial;
@@ -2799,7 +2799,50 @@ fn writeNativeCrispSvgRect(w: *std.Io.Writer, svg: SvgPaint, path: intake.SvgPat
     return true;
 }
 
+noinline fn writeContainedHostedSvg(w: *std.Io.Writer, svg: SvgPaint, natural: intake.HostedSvgObjectFit.Natural, event_id: usize) !void {
+    if (svg.scroll_y != 0 or svg.inline_strut or svg.positioned_clip != null or svg.wide_stroke != null or
+        svg.graphic.blockified_flex or svg.graphic.exact_block_viewport or svg.graphic.owned_inline_root_clip or svg.graphic.cover or
+        svg.graphic.rounded_clip_owner != null or svg.graphic.rounded_followed_by_label != null or svg.graphic.clipped_label_index != null)
+        return error.UnprovedHostedSvgObjectFit;
+    const v = svg.graphic.view_box;
+    const used = try intake.HostedSvgObjectFit.centeredContain(.{
+        .x = if (svg.horizontal) |n| n.x_px64 else @as(i64, svg.rect.x) * 64,
+        .y = svg.vertical.y_64,
+        .w = if (svg.horizontal) |n| n.width_px64 else svg.rect.width * 64,
+        .h = svg.vertical.height_64,
+    }, natural);
+    // The fitter proves a positive material subset of the measured host
+    // content box. An SVG child viewport still supplies local source mapping;
+    // it is not a portable clipping primitive for exported product output.
+    // Explicitly clip the authored source tape in its parent's coordinate
+    // space, without moving or cropping its viewBox/phase.
+    try w.print("<defs><clipPath id=\"object-contain-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"", .{event_id});
+    try writePoint64(w, used.x);
+    try w.writeAll("\" y=\"");
+    try writePoint64(w, used.y);
+    try w.writeAll("\" width=\"");
+    try writePoint64(w, used.w);
+    try w.writeAll("\" height=\"");
+    try writePoint64(w, used.h);
+    try w.print("\"/></clipPath></defs><g clip-path=\"url(#object-contain-{d})\">\n", .{event_id});
+    try w.writeAll("<svg data-kind=\"svg-path-viewport\" data-object-fit=\"contain\" x=\"");
+    try writePoint64(w, used.x);
+    try w.writeAll("\" y=\"");
+    try writePoint64(w, used.y);
+    try w.writeAll("\" width=\"");
+    try writePoint64(w, used.w);
+    try w.writeAll("\" height=\"");
+    try writePoint64(w, used.h);
+    try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"hidden\">\n", .{ v.x, v.y, v.width, v.height });
+    try writeSourceSvgTape(w, svg.page, svg.graphic, false, null, null);
+    try w.writeAll("</svg></g>\n");
+}
+
 fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wide_gamut_first: bool, ink_layers: ?*SvgInkLayers) !void {
+    if (svg.graphic.hosted_contain) |natural| {
+        if (native_wide_gamut_first or ink_layers != null) return error.UnprovedHostedSvgObjectFit;
+        return writeContainedHostedSvg(w, svg, natural, event_id);
+    }
     const v = svg.graphic.view_box;
     const exact_viewport = if (svg.graphic.exact_block_viewport or svg.graphic.owned_inline_root_clip)
         try svg_viewport_geometry.exactBlockViewport(

@@ -184,7 +184,7 @@ pub const FontFeatures = @import("font_feature_settings.zig").Settings;
 pub const FontNumeric = enum { normal, tabular };
 pub const FontVariations = enum { normal };
 pub const TextOverflow = enum { clip, ellipsis };
-pub const ObjectFit = enum { fill, cover };
+pub const ObjectFit = enum { fill, cover, contain };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
 pub const Outline = @import("outline_value.zig");
@@ -4582,7 +4582,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         if (!std.math.isFinite(n) or n < 1 or n > 64 or @trunc(n) != n) return error.UnsupportedValue;
         return .{ .number = @intFromFloat(n) };
     }
-    if (comptime std.mem.eql(u8, field, "object_fit")) return keyword(value, ObjectFit, &.{ .{ "fill", .fill }, .{ "cover", .cover } });
+    if (comptime std.mem.eql(u8, field, "object_fit")) return keyword(value, ObjectFit, &.{ .{ "fill", .fill }, .{ "cover", .cover }, .{ "contain", .contain } });
     if (comptime std.mem.eql(u8, field, "text_box_trim")) return textBoxTrim(value);
     if (comptime std.mem.eql(u8, field, "text_box_edge")) return textBoxEdge(value);
     if (comptime std.mem.eql(u8, field, "box_decoration_break")) return keyword(value, BoxDecorationBreak, &.{ .{ "slice", .slice }, .{ "clone", .clone } });
@@ -12723,4 +12723,9 @@ pub fn declaresInlineWordBreak(raw: []const u8) bool {
         if (std.ascii.eqlIgnoreCase(pair.name, "word-break")) return true;
     }
     return false;
+}
+
+test "hosted SVG object fit contains through the ordinary cascade value" {
+    try std.testing.expectEqual(ObjectFit.contain, try parseLonghand("object_fit", "contain"));
+    try std.testing.expectEqual(ObjectFit.cover, try parseLonghand("object_fit", "cover"));
 }
