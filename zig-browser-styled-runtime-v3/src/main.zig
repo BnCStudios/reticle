@@ -54,6 +54,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const Absence = struct { family: []const u8, evidence_sha: []const u8 };
     var capture_absence: ?Absence = null;
     var stock_profile: paint.StockProfile = .tailwind;
+    var archive_noto_italic_path: ?[]const u8 = null;
     var stock_font_paths: ?[4][]const u8 = null;
     const FontArgs = struct { family: []const u8, weight: u16, style: paint.CapturedFonts.Style, route: []const u8, woff_sha: [32]u8, sfnt_sha: [32]u8, woff_file: []const u8, sfnt_file: []const u8 };
     var font_args: [paint.CapturedFonts.max_faces]FontArgs = undefined;
@@ -61,7 +62,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var capture_routes: [paint.max_expanded_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
     var image_digest: ?[32]u8 = null;
-    var image_routes: [paint.OfflineImageCapture.max_routes]paint.OfflineImageCapture.Route = undefined;
+    var image_routes: [paint.OfflineImageCapture.exact_react_terminal_route_count]paint.OfflineImageCapture.Route = undefined;
+    var image_envelope: paint.OfflineImageCapture.Envelope = .ordinary;
     var image_route_count: usize = 0;
     var expanded_capture_css_budget = false;
     var capture_css_imports = false;
@@ -120,6 +122,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--capture-unavailable-local-font") and capture_absence == null and i + 2 < args.len) {
             capture_absence = .{ .family = args[i + 1], .evidence_sha = args[i + 2] };
             i += 3;
+        } else if (std.mem.eql(u8, args[i], "--capture-react-stock-italic") and archive_noto_italic_path == null and i + 1 < args.len) {
+            archive_noto_italic_path = args[i + 1];
+            i += 2;
         } else if ((std.mem.eql(u8, args[i], "--capture-tailwind-stock-fonts") or std.mem.eql(u8, args[i], "--capture-react-stock-fonts") or std.mem.eql(u8, args[i], "--capture-vercel-stock-fonts")) and stock_font_paths == null and i + 4 < args.len) {
             if (std.mem.eql(u8, args[i], "--capture-react-stock-fonts")) stock_profile = .react;
             if (std.mem.eql(u8, args[i], "--capture-vercel-stock-fonts")) stock_profile = .vercel;
@@ -135,6 +140,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             font_args[font_count] = .{ .family = args[i + 1], .weight = try number(u16, args[i + 2], error.InvalidCaptureFontWeight), .style = if (std.mem.endsWith(u8, args[i], "-italic")) .italic else .normal, .route = args[i + 3], .woff_sha = woff_sha, .sfnt_sha = sfnt_sha, .woff_file = args[i + 6], .sfnt_file = args[i + 7] };
             font_count += 1;
             i += 8;
+        } else if (std.mem.eql(u8, args[i], "--capture-react-terminal-image-envelope") and image_envelope == .ordinary and image_route_count == 0) {
+            image_envelope = .react_terminal_v1;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--capture-image-input") and image_digest == null and i + 1 < args.len) {
             var digest: [32]u8 = undefined;
             if (args[i + 1].len != 64) return error.UnprovedBackgroundCaptureSource;
@@ -146,7 +154,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             const is_jpeg_header = std.mem.eql(u8, args[i], "--expect-image-jpeg-header");
             const is_rgb8_png = std.mem.eql(u8, args[i], "--expect-image-rgb8-png");
             const is_png = is_rgb8_png or std.mem.eql(u8, args[i], "--expect-image-png");
-            if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
+            if (image_route_count == (if (image_envelope == .ordinary) @as(usize, paint.OfflineImageCapture.max_routes) else image_routes.len) or !paint.OfflineImageCapture.rootResourcePath(route))
                 return error.UnprovedBackgroundImageRoute;
             for (image_routes[0..image_route_count]) |row| if (std.mem.eql(u8, route, row.path))
                 return error.UnprovedBackgroundImageRoute;
@@ -168,7 +176,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             std.mem.eql(u8, args[i], "--expect-figure-rgb-geometry")) and i + 5 < args.len)
         {
             const route = args[i + 1];
-            if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
+            if (image_route_count == (if (image_envelope == .ordinary) @as(usize, paint.OfflineImageCapture.max_routes) else image_routes.len) or !paint.OfflineImageCapture.rootResourcePath(route))
                 return error.UnprovedBackgroundImageRoute;
             for (image_routes[0..image_route_count]) |row| if (std.mem.eql(u8, route, row.path))
                 return error.UnprovedBackgroundImageRoute;
@@ -194,7 +202,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 6;
         } else if (std.mem.eql(u8, args[i], "--expect-image-unavailable") and i + 1 < args.len) {
             const route = args[i + 1];
-            if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
+            if (image_route_count == (if (image_envelope == .ordinary) @as(usize, paint.OfflineImageCapture.max_routes) else image_routes.len) or
+                !paint.OfflineImageCapture.permitsRoute(image_envelope, route))
                 return error.UnprovedBackgroundImageRoute;
             for (image_routes[0..image_route_count]) |row| if (std.mem.eql(u8, route, row.path))
                 return error.UnprovedBackgroundImageRoute;
@@ -440,10 +449,20 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const ahem = if (css_bytes) |bytes| try paint.AhemRegistration.init(bytes, ahem_bytes.?) else null;
     const punctuation_bytes = if (font_punctuation_fallback) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(4 * 1024 * 1024)) else null;
     defer if (punctuation_bytes) |bytes| init.gpa.free(bytes);
-    const fonts = if (font_count != 0) paint.TrustedFonts.withCaptured(&captured_fonts) else if (stock_fonts) |*host| paint.TrustedFonts.withStock(host) else if (regular_bytes) |bytes| try paint.TrustedFonts.initWithFallback(bytes, bold_bytes, ahem_bytes, punctuation_bytes) else null;
+    var fonts = if (font_count != 0) paint.TrustedFonts.withCaptured(&captured_fonts) else if (stock_fonts) |*host| paint.TrustedFonts.withStock(host) else if (regular_bytes) |bytes| try paint.TrustedFonts.initWithFallback(bytes, bold_bytes, ahem_bytes, punctuation_bytes) else null;
+    var archived_italic: ?[]u8 = null;
+    defer if (archived_italic) |bytes| init.gpa.free(bytes);
+    if (archive_noto_italic_path) |path| {
+        if (stock_fonts == null or stock_profile != .react) return error.InvalidArchiveFontFallbackArguments;
+        archived_italic = try std.Io.Dir.cwd().readFileAlloc(init.io, path, init.gpa, .limited(1024 * 1024));
+        if (fonts) |*set| try set.registerReactNotoItalic(archived_italic.?) else return error.InvalidArchiveFontFallbackArguments;
+    }
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
     if ((image_digest == null) != (image_route_count == 0)) return error.UnprovedBackgroundCaptureScope;
+    if (image_envelope == .react_terminal_v1 and (stock_fonts == null or stock_profile != .react or image_digest == null or
+        image_route_count != paint.OfflineImageCapture.exact_react_terminal_route_count))
+        return error.UnprovedBackgroundCaptureScope;
     if (image_digest != null) {
         if (port == null or capture_origin == null or capture_route_count == 0 or foreign_count != 0 or
             !certify_static or !fixed_first_frame or !standards_body_flow or options.scroll_y != 0 or
@@ -457,12 +476,13 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 return error.UnprovedBackgroundImageRoute;
         }
     }
-    var image_wire: ImageWire = .{ .io = init.io, .port = port orelse 0, .storage = init.arena.allocator() };
+    var image_wire: ImageWire = .{ .io = init.io, .port = port orelse 0, .storage = init.arena.allocator(), .react_terminal = image_envelope == .react_terminal_v1 };
     var image_capture: ?paint.OfflineImageCapture.Capture = if (image_digest) |digest| .{
         .expected = digest,
         .origin = capture_origin_raw.?,
         .document_path = document_path orelse transport.fixture_path,
         .routes = image_routes[0..image_route_count],
+        .envelope = image_envelope,
         .witness = .{ .ctx = &image_wire, .observe = ImageWire.observe, .observe_svg = ImageWire.observeSvg, .observe_png = ImageWire.observePng, .observe_picture_png = ImageWire.observePicturePng, .observe_jpeg = ImageWire.observeJpeg },
     } else null;
     if (port == null and document_path != null) return error.InvalidViewportArgument;
@@ -1008,6 +1028,7 @@ const ImageWire = struct {
     io: std.Io,
     port: u16,
     storage: std.mem.Allocator,
+    react_terminal: bool = false,
 
     fn observeSvg(ctx: *anyopaque, path: []const u8, count: usize) ![]const u8 {
         const self: *ImageWire = @ptrCast(@alignCast(ctx));
@@ -1039,7 +1060,11 @@ const ImageWire = struct {
 
     fn observe(ctx: *anyopaque, path: []const u8) !paint.OfflineImageCapture.Status {
         const self: *ImageWire = @ptrCast(@alignCast(ctx));
-        return switch (try transport.observeMissingImage(self.io, self.port, path)) {
+        const loopback_path = if (self.react_terminal and !paint.OfflineImageCapture.rootResourcePath(path))
+            paint.OfflineImageCapture.exactReactOptimizerAlias(path) orelse return error.UnprovedBackgroundImageRoute
+        else
+            path;
+        return switch (try transport.observeMissingImage(self.io, self.port, loopback_path)) {
             .not_found => .not_found,
             .gone => .gone,
         };

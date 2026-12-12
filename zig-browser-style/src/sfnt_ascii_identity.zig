@@ -179,9 +179,11 @@ fn contextCoverage(b: []const u8, run: []const u16, start: usize) Error!bool {
     for (0..n) |k| if (try covering(try off(b, 6 + k * 2), run[start + k], false) == null) return false;
     return true;
 }
-fn ligature(b: []const u8, run: []const u16, i: usize) Error!bool {
+const LigatureMatch = struct { glyph: u16, consumed: u16 };
+
+fn ligatureAt(b: []const u8, run: []const u16, i: usize) Error!?LigatureMatch {
     if (try u(b, 0) != 1) return error.UnsupportedIdentityTable;
-    const k = (try covering(try off(b, 2), run[i], false)) orelse return false;
+    const k = (try covering(try off(b, 2), run[i], false)) orelse return null;
     if (k >= try len(b, 4, 2)) return error.InvalidIdentityTable;
     const sets = try off(b, 6 + k * 2);
     for (0..try len(sets, 0, 2)) |j| {
@@ -192,10 +194,19 @@ fn ligature(b: []const u8, run: []const u16, i: usize) Error!bool {
         const hit = for (1..n) |m| {
             if (try u(sub, 4 + 2 * (m - 1)) != run[i + m]) break false;
         } else true;
-        if (hit) return true;
+        if (hit) {
+            const chosen = try u(sub, 0);
+            if (chosen == 0) return error.InvalidIdentityTable;
+            return .{ .glyph = chosen, .consumed = n };
+        }
     }
-    return false;
+    return null;
 }
+
+fn ligature(b: []const u8, run: []const u16, i: usize) Error!bool {
+    return (try ligatureAt(b, run, i)) != null;
+}
+
 fn verifyLookup(lookup: []const u8, run: []const u16, mark: bool, local_noto: bool, stock: bool) Error!void {
     const flags = try u(lookup, 2);
     if (flags != 0 and flags != 8 and !(mark and local_noto and flags == 16)) return error.UnsupportedIdentityTable;
@@ -331,12 +342,20 @@ pub fn verifyPinnedStockReference(font: []const u8, run: []const u16) Error!void
 }
 
 fn verifyBound(font: []const u8, run: []const u16, local_noto: bool, disable_optional_ligatures: bool, stock: bool) Error!void {
+    return verifyWithMaterializedLigatures(font, run, local_noto, disable_optional_ligatures, stock, &.{});
+}
+fn verifyWithMaterializedLigatures(font: []const u8, run: []const u16, local_noto: bool, disable_optional_ligatures: bool, stock: bool, ligatures: []const u16) Error!void {
     if (run.len == 0 or run.len > 256) return error.UnsupportedIdentityTable;
     const gdef = try table(font, "GDEF");
     const version = try big(gdef, 0);
     if (version != 0x00010000 and version != 0x00010002 and version != 0x00010003) return error.UnsupportedIdentityTable;
     const classes = try off(gdef, 4);
-    for (run) |g| if (g == 0 or (try covering(classes, g, true) orelse 0) > 1) return error.UnsupportedIdentityTable;
+    for (run) |g| {
+        const cls = try covering(classes, g, true) orelse 0;
+        if (g == 0 or (cls > 1 and (cls != 2 or
+            std.mem.indexOfScalar(u16, ligatures, g) == null)))
+            return error.UnsupportedIdentityTable;
+    }
     try verifyLayout(try table(font, "GSUB"), run, false, local_noto, disable_optional_ligatures, stock, "latn");
     try verifyLayout(try table(font, "GPOS"), run, true, local_noto, false, stock, "latn");
 }
@@ -471,6 +490,75 @@ pub fn verifyPinnedStockNeutralSingleton(font: []const u8, glyph: u16) Error!voi
     if (!eq(latin[0..a], neutral[0..b])) return error.UnsupportedIdentityTable;
     try verifyPinnedStockReference(font, &.{glyph});
     try verifyLayout(try table(font, "GPOS"), &.{glyph}, true, true, false, true, "DFLT");
+}
+
+fn stockLatinLiga(data: []const u8, script: []const u8) Error!u16 {
+    const language = try defaultScript(data, script);
+    const features = try off(data, 6);
+    const count = try len(features, 0, 6);
+    var selected: ?u16 = null;
+    for (0..try len(language, 4, 2)) |i| {
+        const n = try u(language, 6 + i * 2);
+        if (n >= count) return error.InvalidIdentityTable;
+        const index = 2 + @as(usize, n) * 6;
+        const name = try tag(features, index);
+        if (oneOf(name, &.{ "clig", "calt" })) return error.UnsupportedIdentityTable;
+        if (!eq(name, "liga")) continue;
+        const feature = try off(features, index + 4);
+        if (selected != null or try u(feature, 0) != 0 or try len(feature, 2, 2) != 1) return error.UnsupportedIdentityTable;
+        selected = try u(feature, 4);
+    }
+    return selected orelse error.UnsupportedIdentityTable;
+}
+
+/// Opt-in default Latin width-only shaping for an already SHA-pinned
+/// normal stock face. One validated default liga lookup; same lookup
+/// in DFLT and Latin; all other authored active features prove identity.
+/// This does not provide cursor boundaries, glyph fallback, or ink.
+pub fn applyPinnedStockDefaultLigatures(font: []const u8, run: []const u16, out: []u16) Error!usize {
+    if (run.len == 0 or run.len > 256 or out.len < run.len) return error.UnsupportedIdentityTable;
+    // Ensure the optional feature is the only difference before and
+    // after; no contextual or language-specific substitutions hidden.
+    try verifyPinnedStockUnsubstitutedIdentity(font, run, &.{}, true);
+    const data = try table(font, "GSUB");
+    const lookup_index = try stockLatinLiga(data, "latn");
+    if (lookup_index != try stockLatinLiga(data, "DFLT")) return error.UnsupportedIdentityTable;
+    const lookups = try off(data, 8);
+    if (lookup_index >= try len(lookups, 0, 2)) return error.InvalidIdentityTable;
+    const lookup = try off(lookups, 2 + @as(usize, lookup_index) * 2);
+    const flags = try u(lookup, 2);
+    if (flags != 0 and flags != 8) return error.UnsupportedIdentityTable;
+    const kind = try u(lookup, 0);
+    const sub_count = try len(lookup, 4, 2);
+    if (sub_count == 0 or sub_count > 8) return error.UnsupportedIdentityTable;
+    var subs: [8][]const u8 = undefined;
+    for (subs[0..sub_count], 0..) |*sub, i| {
+        const entry = try extension(try off(lookup, 6 + i * 2), kind, 7);
+        if (entry.kind != 4) return error.UnsupportedIdentityTable;
+        sub.* = entry.body;
+    }
+    var at: usize = 0;
+    var count: usize = 0;
+    var staged: [256]u16 = undefined;
+    var ligatures: [128]u16 = undefined;
+    var used: usize = 0;
+    while (at < run.len) : (count += 1) {
+        const replacement = found: {
+            for (subs[0..sub_count]) |sub| if (try ligatureAt(sub, run, at)) |lig| break :found lig;
+            break :found LigatureMatch{ .glyph = run[at], .consumed = 1 };
+        };
+        at += replacement.consumed;
+        if (replacement.consumed > 1) {
+            if (used == ligatures.len) return error.InvalidIdentityTable;
+            ligatures[used] = replacement.glyph;
+            used += 1;
+        }
+        staged[count] = replacement.glyph;
+    }
+    if (count == run.len) return error.SubstitutionNeeded;
+    try verifyWithMaterializedLigatures(font, staged[0..count], true, false, true, ligatures[0..used]);
+    @memcpy(out[0..count], staged[0..count]);
+    return count;
 }
 
 fn defaultLatin(layout_table: []const u8) Error![]const u8 {

@@ -35,6 +35,28 @@ pub fn encode(a: std.mem.Allocator, g: cascade.StaticBackground.Conic.Gradient, 
     return encodeRows(a, raw, w, h, channels);
 }
 
+/// Bound only the emitted crop. The source tile retains its original
+/// positioning dimensions and modulo phase, including a painted border.
+pub fn encodeAperture(a: std.mem.Allocator, g: cascade.StaticBackground.Conic.Gradient, aperture: @import("intake").ConicAperture.Used) ![]u8 {
+    const w = aperture.crop.w;
+    const h = aperture.crop.h;
+    if (w == 0 or h == 0 or aperture.tile.w == 0 or aperture.tile.h == 0 or g.hasAlpha() or g.axis != .conic or
+        @as(u64, w) * h > @import("intake").ConicAperture.max_pixels)
+        return error.ConicRasterLimit;
+    const stride = w * 3 + 1;
+    const raw = try a.alloc(u8, stride * h);
+    defer a.free(raw);
+    for (0..h) |y| {
+        const row = raw[y * stride ..][0..stride];
+        row[0] = 0;
+        for (0..w) |x| {
+            const u = aperture.at(@intCast(x), @intCast(y));
+            row[1 + x * 3 ..][0..3].* = g.pixel(aperture.tile.w, aperture.tile.h, u[0], u[1]);
+        }
+    }
+    return encodeRows(a, raw, w, h, 3);
+}
+
 /// Device-space raster tile whose final opaque RGB pixels have already been
 /// computed by the native compositor, not raw-author PNG or SVG data.
 pub fn encodeOpaqueTile(a: std.mem.Allocator, pixels: []const [3]u8, w: u32, h: u32) ![]u8 {

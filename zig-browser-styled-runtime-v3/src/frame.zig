@@ -293,6 +293,15 @@ fn badgeIntersects(a: interrupted_badge.Rect, b: interrupted_badge.Rect) bool {
 
 fn validateInterruptedBadge(page: *const intake.Frame, options: layout.Options, generation: u32, fonts: *const TrustedFonts, proof: InterruptedBadgeProof) !void {
     const fail = error.UnprovedBadgePaint;
+    if (page.owned_preview_replay) |preview| {
+        // A cold frame's viewport-excluded material can never be replayed
+        // under a scroll or resized capture while still held for active ink.
+        if (!preview.first_frame_only or options.scroll_y != 0 or preview.compound_viewport[0] != options.width or
+            preview.compound_viewport[1] != options.height or preview.host.top < @as(i64, options.height) * 64 or
+            preview.editor.top < @as(i64, options.height) * 64 or preview.panel.top < @as(i64, options.height) * 64 or
+            preview.overlay.top < @as(i64, options.height) * 64 or preview.filter.len < 2)
+            return error.UnprovedVisibleContainedPreviewPaint;
+    }
     const input = try PaintInput.borrow(page);
     if (options.scroll_y != 0 or page.backdrops.count != 0 or page.local_polygon != null or
         page.calibrated_peel != null or page.calibrated_svg_rect != null or page.card_decoration_count != 0 or
@@ -540,8 +549,11 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         if (barriers.visit(box_index, item.source_node) catch return error.UnsupportedBackdropFilterPaint) |effect| {
             // Only the current ordered prefix is available here. Vector
             // material or groups may affect it; no guessed bound for them.
-            if (events.items.len != 0) return error.UnsupportedBackdropFilterPaint;
-            if (!verifyBackdropBarrier(item, options, canvas_color, effect, instances.storage[0..instances.count])) {
+            const prefix = instances.storage[0..instances.count];
+            const isolated_identity = page.isolated_initial_backdrop == item.source_node and
+                verifySeparatedUniformBackdrop(page, item, options, effect, prefix, events.items, fonts);
+            if (!isolated_identity and events.items.len != 0) return error.UnsupportedBackdropFilterPaint;
+            if (!isolated_identity and !verifyBackdropBarrier(item, options, canvas_color, effect, prefix)) {
                 // Only the first owner on the actual root canvas can use
                 // the active constant-prefix material. This record is
                 // born at the same checked ledger cursor, not from a DOM
@@ -1165,15 +1177,94 @@ fn prepareRootUniformBackdrop(page: *const intake.Frame, item: intake.StyledBox,
         box.continuations != null or box.visible_text_overflow or
         !std.meta.eql(visible, box.rect) or visible.x != 0 or visible.y != 0 or
         visible.width == 0 or visible.width != options.width or visible.height == 0 or visible.height > 64 or
-        visible.height > options.height or !cascade.PaintRadius.squareAll(item.radii) or item.border_edges != null or
-        item.border_width != 0 or item.outline != null or item.exterior_shadow != null or item.inset_shadow != null)
+        visible.height > options.height or !cascade.PaintRadius.squareAll(item.radii) or
+        (if (item.border_edges) |edges|
+            page.isolated_initial_backdrop != item.source_node or !std.meta.eql(edges.widths(), layout.Insets{})
+        else
+            false) or item.border_width != 0 or item.outline != null or item.exterior_shadow != null or item.inset_shadow != null)
+    {
+        if (page.isolated_initial_backdrop != null)
+            std.debug.print("Archive actual sticky reader initial owner={d} sourceColor={any} body={any} box={any} border={any} radii={any} opacity={d} background={any}\n", .{ item.source_node, source, page.body_paint, box, item.border_edges, item.radii, item.opacity, item.background_color });
         return fail;
+    }
     return .{
         .owner = item.source_node,
         .width = visible.width,
         .height = visible.height,
         .ink = uniform_backdrop.filteredConstant(.{ source.r, source.g, source.b }, op.sigma_px, op.saturation) catch return fail,
     };
+}
+
+// At the real reader position, prove that every already-emitted
+// command is below the mirrored crop. A spatially uniform opaque color
+// after the authored effect is an identity only if its RGB is unchanged.
+noinline fn verifySeparatedUniformBackdrop(page: *const intake.Frame, item: intake.StyledBox, options: layout.Options, effect: cascade.BackdropFilter, instances: []const Instance, events: []const PaintEvent, fonts: ?*const TrustedFonts) bool {
+    const filtered = prepareRootUniformBackdrop(page, item, options, effect) catch return false;
+    const source = page.canvas_color orelse return false;
+    if (!std.meta.eql(filtered.ink, [3]u8{ source.r, source.g, source.b })) return false;
+    const aperture = @import("separated_static_backdrop.zig");
+    for (instances) |inst| {
+        const y = inst.rect[1];
+        const h = inst.rect[3];
+        if (inst.kind != @backingInt(Kind.rect) or inst.flags != 0 or inst.shadow_blur != 0 or inst.shadow_rgba[3] != 0 or
+            !std.math.isFinite(h) or h <= 0 or !aperture.belowCrop(filtered.height, y, 1))
+        {
+            std.debug.print("Archive sticky original earlier rect kind={d} flags={d} y={d} h={d} clip={d}\n", .{ inst.kind, inst.flags, y, h, filtered.height });
+            return false;
+        }
+    }
+    for (events) |event| {
+        const above: f64 = switch (event.material) {
+            .glyph => |g| value: {
+                const provider = (fonts orelse return false).provider();
+                const support = provider.archive_ink_vertical_support orelse return false;
+                const hull = support(provider.ctx, g.face_id, g.font_px) orelse return false;
+                break :value @as(f64, @floatFromInt(g.y_64 - @as(i64, hull[0]))) / 64;
+            },
+            .svg => |svg| value: {
+                // Ordinary native SVG emits a closed nested viewport.
+                // Other graphical owners are not substitutes for this
+                // proof, even if their declarative box looks disjoint.
+                if (svg.scroll_y != 0 or svg.positioned_clip != null or svg.graphic.rounded_clip_owner != null or
+                    svg.inline_strut or svg.graphic.cover)
+                {
+                    std.debug.print("Archive sticky original nonordinary prior SVG rect={any}\n", .{svg.rect});
+                    return false;
+                }
+                if (svg.graphic.owned_inline_root_clip) {
+                    if (svg.graphic.exact_block_viewport) return false;
+                    const h = svg.horizontal orelse return false;
+                    const vp = svg_viewport_geometry.exactBlockViewport(.{
+                        .x = h.x_px64,
+                        .y = svg.vertical.y_64,
+                        .width = h.width_px64,
+                        .height = svg.vertical.height_64,
+                    }, false, false) catch return false;
+                    const clip_box = svg_viewport_geometry.inlineRootHostClip(vp) catch return false;
+                    break :value @as(f64, @floatFromInt(clip_box.y)) / 64;
+                }
+                break :value @as(f64, @floatFromInt(svg.vertical.y_64)) / 64;
+            },
+            .conic => |c| value: {
+                if (c.scroll != 0) return false;
+                const ap = c.paint.aperture orelse return false;
+                break :value @floatFromInt(ap.crop.y);
+            },
+            .rounded => |r| r.outer.y,
+            .same_owner_cta_fill => |p| @floatFromInt(p.contour.y),
+            .same_owner_rounded_inset => |p| @floatFromInt(p.outer.y),
+            .border => |p| @as(f64, @floatFromInt(@min(p.points[0].y, p.points[1].y, p.points[2].y, p.points[3].y))) / 64,
+            else => {
+                std.debug.print("Archive sticky original earlier unproved command {s}\n", .{@tagName(event.material)});
+                return false;
+            },
+        };
+        if (!aperture.belowCrop(filtered.height, above, 1)) {
+            std.debug.print("Archive sticky original earlier command {s}: support y={d} clip={d}\n", .{ @tagName(event.material), above, filtered.height });
+            return false;
+        }
+    }
+    return true;
 }
 
 const PaintPoint = struct { x: i64, y: i64 };
@@ -2897,6 +2988,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     var scale_depth: usize = 0;
     var scale_stack: [cascade.ScalePaint.max_depth]*const cascade.ScalePaint.Group = undefined;
     var conic_pixels: u32 = 0;
+    var aperture_conic_pixels: usize = 0;
     var layered_pixels: u64 = 0;
     for (0..rects.len + 1) |i| {
         while (p < placed.len and placed[p].before_rect == i) : (p += 1) {
@@ -3076,10 +3168,23 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                 },
                 .ordered_plate => |plate| try writeOrderedPlate(w, allocator, canvas, plate, rects[0..i], placed[0..p], fonts orelse return error.UnprovedNativePlate, in_group),
                 .conic => |c| {
-                    const rect = c.paint.rect;
-                    conic_pixels += rect.width * rect.height;
-                    if (conic_pixels > 131072) return error.ConicRasterLimit;
-                    const png = try conic_png.encode(allocator, c.paint.gradient, rect.width, rect.height);
+                    const rect = if (c.paint.aperture) |used| r: {
+                        if (c.scroll != 0 or in_group or in_scroll_clip or c.paint.radius != 0 or
+                            @as(u64, used.crop.x) + used.crop.w > options.width or
+                            @as(u64, used.crop.y) + used.crop.h > options.height)
+                            return error.ConicRasterLimit;
+                        break :r layout.Rect{ .x = used.crop.x, .y = used.crop.y, .width = used.crop.w, .height = used.crop.h };
+                    } else c.paint.rect;
+                    if (c.paint.aperture == null) {
+                        conic_pixels += rect.width * rect.height;
+                        if (conic_pixels > 131072) return error.ConicRasterLimit;
+                    } else if (aperture_conic_pixels != 0) return error.ConicRasterLimit else {
+                        aperture_conic_pixels = rect.width * rect.height;
+                    }
+                    const png = if (c.paint.aperture) |used|
+                        try conic_png.encodeAperture(allocator, c.paint.gradient, used)
+                    else
+                        try conic_png.encode(allocator, c.paint.gradient, rect.width, rect.height);
                     defer allocator.free(png);
                     const encoder = std.base64.standard.Encoder;
                     const base64 = try allocator.alloc(u8, encoder.calcSize(png.len));

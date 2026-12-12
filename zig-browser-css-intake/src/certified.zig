@@ -380,9 +380,13 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
                 }
             }
         }
-        if (escaped and css_profile.archiveEscapes() and index.stock_html_rtl_attr_absent and
-            cascade.archiveAllArmsRequireRtlAttribute(selector))
-        {
+        if (escaped and css_profile.archiveEscapes() and cascade.archiveAllArmsRequireRtlAttribute(selector)) {
+            // A generic affine syntax parser is not proof that an escaped
+            // RTL selector is covered by this exact archive profile.
+            if (!index.stock_html_rtl_attr_absent) {
+                receipt.blocked = .{ .rule = trace, .reason = "EscapedArchiveRtlSelectorUnproven" };
+                return error.UncertifiedStylesheet;
+            }
             // This certificate already binds the complete frozen HTML. No
             // event or class absence is deduced from authored direction.
             receipt.rules_proven_absent += 1;

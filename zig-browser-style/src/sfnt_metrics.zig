@@ -6,6 +6,9 @@ const Cmap = union(enum) { bmp: []const u8, full: []const u8 };
 
 pub const Font = struct {
     units_per_em: u16,
+    /// Global design-unit ink hull from the enrolled SFNT head.
+    glyph_y_min: i16 = 0,
+    glyph_y_max: i16 = 0,
     ascent: i16,
     descent: i16,
     line_gap: i16,
@@ -59,6 +62,8 @@ pub const Font = struct {
         if (hmtx.len < @as(usize, metrics) * 4 + @as(usize, glyphs - metrics) * 2) return error.InvalidSfnt;
         return .{
             .units_per_em = units,
+            .glyph_y_min = @bitCast(read16(head, 38)),
+            .glyph_y_max = @bitCast(read16(head, 42)),
             .ascent = @bitCast(read16(hhea, 4)),
             .descent = @bitCast(read16(hhea, 6)),
             .line_gap = @bitCast(read16(hhea, 8)),

@@ -19,6 +19,7 @@ pub const Stack = struct {
     storage: [2]Layer = @splat(.{ .x = 0, .y = 0, .blur = 0, .spread = 0, .rgba = @splat(0) }),
     live_len: u8 = 0,
     source_len: u8 = 0,
+    live_source_mask: u8 = 0,
 
     pub fn authorOrder(stack: *const Stack) []const Layer {
         return stack.storage[0..stack.live_len];
@@ -71,7 +72,8 @@ fn simpleSrgbLiteral(raw: []const u8) bool {
     return count == if (rgba) @as(usize, 4) else 3;
 }
 
-fn parseLayer(raw: []const u8, bases: Bases) Error!?Layer {
+const ParsedLayer = struct { layer: Layer, decimal_alpha: ?f64 };
+fn parseLayer(raw: []const u8, bases: Bases, max_blur: u16) Error!?ParsedLayer {
     // Existing term scanner does not split inside rgb(...). The accepted
     // grammar is ordered lengths then one explicit bounded sRGB color.
     var tokens: Tokens = .{ .raw = raw };
@@ -85,7 +87,7 @@ fn parseLayer(raw: []const u8, bases: Bases) Error!?Layer {
             total += 1;
             continue;
         }
-        if (total < 2 or (try tokens.next()) != null or geometry[2] > 32) return error.UnsupportedValue;
+        if (total < 2 or (try tokens.next()) != null or geometry[2] > max_blur) return error.UnsupportedValue;
         if (explicitlyTransparent(term)) {
             // Proof of zero ink is deliberately stricter than RGBA8 rounding.
             // These certified placeholders are valid zero-geometry terms only.
@@ -95,12 +97,41 @@ fn parseLayer(raw: []const u8, bases: Bases) Error!?Layer {
         if (!simpleSrgbLiteral(term)) return error.UnsupportedValue;
         const rgba = color.paintSolidBackground(term, .{}) orelse return error.UnsupportedValue;
         if (rgba[3] == 0) return error.UnsupportedValue;
-        return .{ .x = geometry[0], .y = geometry[1], .blur = @intCast(geometry[2]), .spread = geometry[3], .rgba = rgba };
+        const alpha = if (std.ascii.startsWithIgnoreCase(term, "rgba(")) blk: {
+            const comma = std.mem.lastIndexOfScalar(u8, term, ',') orelse return error.UnsupportedValue;
+            break :blk font.number(std.mem.trim(u8, term[comma + 1 .. term.len - 1], " \t\r\n\x0c"));
+        } else null;
+        return .{ .layer = .{ .x = geometry[0], .y = geometry[1], .blur = @intCast(geometry[2]), .spread = geometry[3], .rgba = rgba }, .decimal_alpha = alpha };
     }
     return error.UnsupportedValue;
 }
 
 pub fn parseResolved(raw: []const u8, bases: Bases) Error!Stack {
+    return parseResolvedBounded(raw, bases, 32, null);
+}
+
+/// This type retains source material without conferring paint authority. The
+/// transparent slots are proved zero geometry; the one live slot is not.
+pub const ObservedExterior = struct {
+    layer: Layer,
+    source_len: u8,
+    live_source_mask: u8,
+    decimal_alpha: f64,
+};
+
+pub fn observeExterior(raw: []const u8, bases: Bases) Error!ObservedExterior {
+    var alpha: [2]?f64 = @splat(null);
+    const stack = try parseResolvedBounded(raw, bases, 64, &alpha);
+    if (stack.live_len != 1 or stack.source_len < 2) return error.UnsupportedValue;
+    const layer = stack.storage[0];
+    const decimal_alpha = alpha[0] orelse return error.UnsupportedValue;
+    if (@abs(layer.x) > 64 or @abs(layer.y) > 64 or @abs(layer.spread) > 64 or
+        layer.blur == 0 or !std.math.isFinite(decimal_alpha) or decimal_alpha <= 0 or decimal_alpha > 1)
+        return error.UnsupportedValue;
+    return .{ .layer = layer, .source_len = stack.source_len, .live_source_mask = stack.live_source_mask, .decimal_alpha = decimal_alpha };
+}
+
+fn parseResolvedBounded(raw: []const u8, bases: Bases, max_blur: u16, alpha: ?*[2]?f64) Error!Stack {
     if (raw.len == 0 or raw.len > 1024 or
         !std.math.isFinite(bases.em) or !std.math.isFinite(bases.rem) or
         bases.em <= 0 or bases.rem <= 0 or bases.em > font.max_px or bases.rem > font.max_px)
@@ -115,9 +146,11 @@ pub fn parseResolved(raw: []const u8, bases: Bases) Error!Stack {
             if (depth != 0) return error.UnsupportedValue;
             if (out.source_len == 8) return error.LayerLimit;
             out.source_len += 1;
-            if (try parseLayer(raw[start..i], bases)) |layer| {
+            if (try parseLayer(raw[start..i], bases, max_blur)) |parsed| {
                 if (out.live_len == out.storage.len) return error.LayerLimit;
-                out.storage[out.live_len] = layer;
+                out.storage[out.live_len] = parsed.layer;
+                if (alpha) |values| values[out.live_len] = parsed.decimal_alpha;
+                out.live_source_mask |= @as(u8, 1) << @intCast(out.source_len - 1);
                 out.live_len += 1;
             }
             start = i + 1;
@@ -218,4 +251,41 @@ test "complementary authority is never inferred from a rounded-zero or unsupport
         "0 0 0 1px black,0 0 0 2px black",
         "0 0 0 1px black",
     }) |raw| try std.testing.expectError(error.UnsupportedValue, complementaryBlackPair(raw, fixture_bases));
+}
+
+/// One actual positive-spread exterior layer, plus explicitly transparent
+/// source slots. Preserve the authored sparse topology without inventing a
+/// synthetic second layer. No permission to paint this as an inset.
+pub fn ringWithTransparentSlots(raw: []const u8, bases: Bases) Error!Stack {
+    const stack = try parseResolved(raw, bases);
+    if (stack.live_len != 1 or stack.source_len < 2) return error.UnsupportedValue;
+    const item = stack.storage[0];
+    if (item.x != 0 or item.y != 0 or item.blur != 0 or item.spread <= 0 or item.spread > 64)
+        return error.UnsupportedValue;
+    return stack;
+}
+
+test "an authentic exterior ring retains the skipped slots before its live layer" {
+    const resolved = try ringWithTransparentSlots("0 0 #0000, 0 0 #0000, 0 0 0 1px rgba(0,0,0,.1)", fixture_bases);
+    try std.testing.expectEqual(@as(u8, 3), resolved.source_len);
+    try std.testing.expectEqual(@as(u8, 4), resolved.live_source_mask);
+    const ring = resolved.authorOrder()[0];
+    try std.testing.expectEqual(Layer{ .x = 0, .y = 0, .blur = 0, .spread = 1, .rgba = .{ 0, 0, 0, 26 } }, ring);
+    // Changing either transparent source slot into real ink cannot enter
+    // this narrower path or borrow its future paint exclusion.
+    try std.testing.expectError(error.UnsupportedValue, ringWithTransparentSlots("0 0 #0001, 0 0 #0000, 0 0 0 1px rgba(0,0,0,.1)", fixture_bases));
+}
+
+test "observing an authored high blur retains ordered slots without altering the painter grammar" {
+    const raw = "0 0 #0000,0 0 #0000,0 25px 50px -12px rgba(0,0,0,.25)";
+    const observed = try observeExterior(raw, fixture_bases);
+    try std.testing.expectEqual(@as(u8, 3), observed.source_len);
+    try std.testing.expectEqual(@as(u8, 4), observed.live_source_mask);
+    try std.testing.expectEqual(@as(i32, 25), observed.layer.y);
+    try std.testing.expectEqual(@as(i32, -12), observed.layer.spread);
+    try std.testing.expectEqual(@as(u32, 50), observed.layer.blur);
+    try std.testing.expectEqual(@as(f64, 0.25), observed.decimal_alpha);
+    try std.testing.expectError(error.UnsupportedValue, parseResolved(raw, fixture_bases));
+    try std.testing.expectError(error.UnsupportedValue, observeExterior("0 0 #0000,1px 0 #0000,0 25px 50px -12px rgba(0,0,0,.25)", fixture_bases));
+    try std.testing.expectError(error.UnsupportedValue, observeExterior("0 0 #0000,0 25px 65px -12px rgba(0,0,0,.25)", fixture_bases));
 }

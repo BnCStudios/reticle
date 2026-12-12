@@ -2,6 +2,7 @@ pub const ContainedAutoColumn = @import("contained_auto_column.zig");
 pub const ContainedFlexBoundary = @import("contained_flex_boundary.zig");
 pub const root_scroll_axis = @import("root_scroll_axis.zig");
 pub const inline_grid_text = @import("inline_grid_text.zig");
+const builtin = @import("builtin");
 const std = @import("std");
 const tab_strip = @import("tab_strip.zig");
 pub const TabRole = enum { none, row, item, wrapper, anchor };
@@ -572,6 +573,14 @@ pub const OwnedGridNestedContent = struct {
     };
 };
 
+pub const OwnedInitialBlockExtent = struct {
+    source: u32,
+    parent_source: u32,
+    height_64: u32,
+    preceding_source: ?u32 = null,
+    role: enum { contained, ordinary_footer },
+};
+
 pub const Block = struct {
     /// A caller-bound, single text link can carry exact intrinsic geometry.
     owned_intrinsic_action: bool = false,
@@ -594,11 +603,14 @@ pub const Block = struct {
     replaced_block_height_64: ?u32 = null,
     replaced_column_height_64: ?u32 = null,
     /// Single anonymous in-flow text item in a source-owned flex heading.
-    owned_column_flex_text: ?struct { source: u32, parent: u32 } = null,
+    owned_column_flex_text: ?struct { source: u32, parent: u32, kind: enum { word_heading, fitting_caption } = .word_heading } = null,
     owned_paired_cta_row: ?*const PairedCtaLayout.Row = null,
     ordinary_raster_figure: ?OrdinaryRasterFigure = null,
     /// Exact used block size of a separately proved terminal inert leaf.
     terminal_block_height_64: ?u32 = null,
+    // A separately measured, source-bound block keeps its real parent,
+    // margins and border. The caller must validate final aperture paint.
+    owned_initial_block_extent: ?OwnedInitialBlockExtent = null,
     relative_height: ?u32 = null,
     aspect_ratio: ?AspectRatio = null,
     min_height: ?Width = null,
@@ -1922,7 +1934,7 @@ fn ownedRowOrdinary(block: Block) bool {
         (block.padding orelse Insets{}).bounded() and
         (block.border_edges orelse Insets.uniform(block.border_width)).bounded() and
         !block.clip_contained_child_overflow and block.clipped_initial_indent == null and
-        block.terminal_block_height_64 == null and block.replaced_block_height_64 == null and
+        block.terminal_block_height_64 == null and block.owned_initial_block_extent == null and block.replaced_block_height_64 == null and
         std.meta.eql(block.margin, Margins{}) and std.meta.eql(block.percent_margin, Margins{}) and
         std.meta.eql(block.auto_margin, AutoMargins{}) and !block.allow_visible_child_overflow and
         !block.allow_visible_text_overflow;
@@ -2682,13 +2694,24 @@ fn preciseTrackGroup(row: FlexRow, children: []const Block) bool {
     return true;
 }
 
+fn sourcedFooterOverlap(block: Block) bool {
+    const extent = block.owned_initial_block_extent orelse return false;
+    return extent.role == .ordinary_footer and extent.preceding_source != null and
+        block.margin.top == -1 and block.margin.bottom == 0;
+}
+
+fn nestedFlexExactHold(gate: u8, source: u32, parent: u32) error{UnsupportedNestedFlex} {
+    if (comptime builtin.os.tag != .freestanding) std.debug.print("Native nested-flex refusal gate={d} source={d} parent={d}\n", .{ gate, source, parent });
+    return error.UnsupportedNestedFlex;
+}
+
 fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
     if (blocks[container].capped_nested_row) {
         if (row.direction != .row or row.wrap or row.wrap_reverse or row.justify != .space_between or
             row.alignment != .start or end <= start or end - start > 16)
-            return error.UnsupportedNestedFlex;
+            return nestedFlexExactHold(1, blocks[container].id, 0);
         return finishAdvancedFlex(container, end, blocks, prepared, opt, true);
     }
     if ((blocks[container].nested_max_row and blocks[container].measured_nested_row_inline_64 != null) or
@@ -3283,7 +3306,7 @@ fn plainOwnedFlowChild(block: Block) bool {
         std.meta.eql(block.padding orelse Insets{}, Insets{}) and block.margin.top == 0 and block.margin.left == 0 and
         block.margin.right == 0)) and block.relative_height == null and
         block.min_height == null and block.max_height == null and block.intrinsic_width == null and block.aspect_ratio == null and
-        block.terminal_block_height_64 == null and block.replaced_line == null and block.replaced_block_height_64 == null and
+        block.terminal_block_height_64 == null and block.owned_initial_block_extent == null and block.replaced_line == null and block.replaced_block_height_64 == null and
         block.measured_compound_row == null and block.columns == null and block.floating == null and !block.flow_root and
         block.clear_float == .none and !block.stretch.any() and block.resolved_inline_basis_64 == null and
         !block.rtl_containing and !block.percent_padding.any() and std.meta.eql(block.percent_margin, Margins{}) and
@@ -4140,7 +4163,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             if (parent >= i or (blocks[parent].intrinsic_width != null and !prepared[parent].fit_content_children) or block.flex_item or
                 blocks[parent].flex_row != null or blocks[parent].grid_template != null or blocks[parent].flex_item or
                 blocks[parent].kind != .text or blocks[parent].text.len != 0 or
-                (block.margin.top < 0 and !block.allow_nested_leading_margin and block.owned_grid_card_role != .card) or block.margin.bottom < 0 or
+                (block.margin.top < 0 and !block.allow_nested_leading_margin and block.owned_grid_card_role != .card and !sourcedFooterOverlap(block)) or block.margin.bottom < 0 or
                 opt.margin_collapse == null)
                 return error.UnsupportedNestedFlow;
             if (prepared[parent].columns) |geometry| {
@@ -4177,18 +4200,18 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                     const row = block.flex_row.?;
                     if (h.id != containing_id or h.owned_contained_child != block.id or !h.flow_root or !h.clip_contained_child_overflow or
                         h.flex_row != null or h.content_height != null or row.direction != .column or row.wrap or row.wrap_reverse or block.flex_item or
-                        block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null) return error.UnsupportedNestedFlex;
+                        block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null) return nestedFlexExactHold(10, block.id, blocks[parent].id);
                     break :owned true;
                 };
                 if (block.fixed_nested_row and
                     (blocks[parent].flow_parent == null or block.capped_nested_row or
                         block.flex_row.?.direction != .row or block.flex_row.?.wrap or block.flex_row.?.wrap_reverse))
-                    return error.UnsupportedNestedFlex;
+                    return nestedFlexExactHold(11, block.id, blocks[parent].id);
                 if (block.sticky_backdrop_nested_row and
                     (blocks[parent].flow_parent == null or blocks[blocks[parent].flow_parent.?].flow_parent != null or
                         block.capped_nested_row or block.fixed_nested_row or block.flex_row.?.direction != .row or
                         block.flex_row.?.wrap or block.flex_row.?.wrap_reverse))
-                    return error.UnsupportedNestedFlex;
+                    return nestedFlexExactHold(12, block.id, blocks[parent].id);
                 if (block.owned_nested_replaced_column) {
                     const row = block.flex_row.?;
                     if (row.direction != .column or row.wrap or row.wrap_reverse or block.flex_item or
@@ -4197,7 +4220,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                         block.capped_nested_row or block.fixed_nested_row or block.sticky_backdrop_nested_row or
                         block.flow_root or i + 1 >= blocks.len or
                         blocks[i + 1].admitted_flex_owner != i or blocks[i + 1].replaced_column_height_64 == null)
-                        return error.UnsupportedNestedFlex;
+                        return nestedFlexExactHold(13, block.id, blocks[parent].id);
                     // The ordinary ancestors remain independently sized.
                     // This is no anonymous/flattened wrapper substitute.
                     var ancestor: ?usize = parent;
@@ -4206,19 +4229,19 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                         if (p.flex_item or p.flex_row != null or p.grid_template != null or p.kind != .text or
                             p.floating != null or p.clear_float != .none or p.columns != null or
                             (p.flow_parent != null and p.flow_parent.? >= at))
-                            return error.UnsupportedNestedFlex;
+                            return nestedFlexExactHold(14, block.id, blocks[parent].id);
                     }
                 }
                 if (block.kind != .text or block.text.len != 0 or block.font != null or
                     (!block.capped_nested_row and !block.fixed_nested_row and !block.sticky_backdrop_nested_row and !block.owned_nested_replaced_column and !owned_contained_member and blocks[parent].flow_parent != null) or
                     blocks[parent].columns != null or block.columns != null or block.floating != null or block.clear_float != .none)
-                    return error.UnsupportedNestedFlex;
+                    return nestedFlexExactHold(15, block.id, blocks[parent].id);
                 const bp = blocks[parent];
                 const border = bp.border_edges orelse Insets.uniform(bp.border_width);
                 const inset = prepared[parent].model.content_inset;
                 if (block.margin.left < -@as(i32, @intCast(inset.left -| border.left)) or
                     block.margin.right < -@as(i32, @intCast(inset.right -| border.right)))
-                    return error.UnsupportedNestedFlex;
+                    return nestedFlexExactHold(16, block.id, blocks[parent].id);
                 container = i;
             }
         } else if (block.column_spanner) {
@@ -4360,7 +4383,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             block.owned_grid_margin_after_64 > 128 * subpixels_per_px or local.margin_collapse == null or block.flow_parent == null and grid_basis_64 == null))
             return error.UnsupportedGridScope;
         if (block.flow_parent != null and (block.margin.bottom < 0 or
-            (block.margin.top < 0 and !block.allow_nested_leading_margin and block.owned_grid_card_role != .card)))
+            (block.margin.top < 0 and !block.allow_nested_leading_margin and block.owned_grid_card_role != .card and !sourcedFooterOverlap(block))))
             return error.UnsupportedNestedFlow;
         if (block.owned_grid_card_role == .card) {
             const owner = block.flow_parent orelse return error.UnsupportedOwnedGridCard;
@@ -4485,14 +4508,14 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         var model = if (owned_column_parent) |p|
             try modelForOwnedColumnItem(local, block, prepared[p].model, blocks[p].owned_auto_column_start)
         else if (block.capped_nested_row) capped: {
-            const parent = block.flow_parent orelse return error.UnsupportedNestedFlex;
+            const parent = block.flow_parent orelse return nestedFlexExactHold(20, block.id, 0);
             if (blocks[parent].flow_parent == null or prepared[parent].model.inline_px64 != null or
                 block.flex_row == null or block.relative_width != 100 or block.box_sizing != .border_box or
                 block.max_width == null or block.max_width.? != .px or block.content_width != null or
                 block.min_width != null or block.margin.left != 0 or block.margin.right != 0 or
                 !block.auto_margin.left or !block.auto_margin.right or block.percent_padding.any() or
                 block.rtl_containing or block.fractional_width != null or block.flow_root)
-                return error.UnsupportedNestedFlex;
+                return nestedFlexExactHold(21, block.id, blocks[parent].id);
             break :capped try modelFor(local, block);
         } else if (block.flow_parent != null and block.flex_row != null)
             try modelForNestedFlex(local, block, prepared[block.flow_parent.?].model)
@@ -4657,20 +4680,29 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 block.white_space != .normal or block.forced_break or block.inline_metric_runs.len != 0 or
                 block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null or
                 block.content_width != null or block.relative_width != null or block.fractional_width != null or
-                block.min_width != null or block.max_width != null or block.intrinsic_width != null or
+                block.min_width != null or block.intrinsic_width != null or
                 block.aspect_ratio != null or block.replaced_column_height_64 != null or block.flex_flow_height_64 != null or
-                block.percent_padding.any() or model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
+                block.percent_padding.any() or model.content_inset.horizontal() != 0 or
                 !std.meta.eql(block.margin, Margins{}) or block.auto_margin.left or block.auto_margin.right or
                 block.flex_overflow != .visible or sizing.alignment_override != .center or
                 sizing.basis != .auto or sizing.grow != 0 or sizing.shrink != 1 or sizing.order != 0)
                 return error.UnsupportedFlexDescendantFlow;
             const font = block.font.?;
-            if (!((font.font_px == 40 and lineHeight64(block, local) == 3520) or
-                (font.font_px == 52 and lineHeight64(block, local) == 4576)))
+            const caption = ownership.kind == .fitting_caption;
+            const cap = block.max_width;
+            if (caption) {
+                // A caption is still real normal text. Its authored max-inline
+                // rule and offer keep a real proven single fitted line here.
+                if (font.font_px != 32 or lineHeight64(block, local) != 44 * subpixels_per_px or
+                    font.alignment != .center or model.content_inset.top != 4 or model.content_inset.bottom != 4 or
+                    cap == null or cap.? != .percent or cap.?.percent != 100) return error.UnsupportedFlexDescendantFlow;
+            } else if (!((font.font_px == 40 and lineHeight64(block, local) == 3520) or
+                (font.font_px == 52 and lineHeight64(block, local) == 4576)) or model.content_inset.vertical() != 0 or cap != null)
                 return error.UnsupportedFlexDescendantFlow;
-            for (block.text) |ch| if (!std.ascii.isAlphanumeric(ch)) return error.UnsupportedFlexDescendantFlow;
+            for (block.text) |ch| if (!std.ascii.isAlphanumeric(ch) and !(caption and ch == ' '))
+                return error.UnsupportedFlexDescendantFlow;
             const shape = try intrinsicInlineSize(block);
-            if (shape.min_64 == 0 or shape.min_64 != shape.max_64 or shape.max_64 > prepared[parent].model.exactWidth())
+            if (shape.min_64 == 0 or (!caption and shape.min_64 != shape.max_64) or shape.max_64 > prepared[parent].model.exactWidth())
                 return error.UnsupportedFlexDescendantFlow;
             model.content_width = shape.max_64 / subpixels_per_px;
             model.inline_px64 = shape.max_64;
@@ -4754,6 +4786,54 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 !std.meta.eql(block.margin, Margins{}))
                 return error.InvalidMetrics;
         }
+        const initial_extent: ?u32 = if (block.owned_initial_block_extent) |extent| initial: {
+            const parent = block.flow_parent orelse return error.InvalidMetrics;
+            if (extent.source != block.id or extent.parent_source == 0 or extent.parent_source == extent.source or
+                parent >= i or blocks[parent].id != extent.parent_source or
+                extent.height_64 == 0 or extent.height_64 > max_viewport_axis * subpixels_per_px or
+                block.kind != .text or block.text.len != 0 or block.font != null or
+                block.flex_item or block.flex_row != null or block.grid_template != null or block.grid_item != null or
+                block.floating != null or block.clear_float != .none or block.columns != null or
+                block.content_height != null or block.relative_height != null or block.min_height != null or
+                block.max_height != null or block.aspect_ratio != null or block.replaced_line != null or
+                block.measured_compound_row != null or block.flex_flow_height_64 != null or
+                block.replaced_block_height_64 != null or block.terminal_block_height_64 != null or
+                block.ordinary_raster_figure != null or block.ordered_grid_picture != null or
+                block.owned_grid_nested_content != null or block.intrinsic_width != null or
+                block.percent_padding.any())
+            {
+                if (comptime builtin.os.tag != .freestanding) std.debug.print("Native initial extent source={d} parent={d} fixedHeight={any} relativeHeight={any} styleRoot={any} count={d}\n", .{ block.id, blocks[parent].id, block.content_height, block.relative_height, block.flow_root, block.text.len });
+                return error.InvalidMetrics;
+            }
+            if ((block.auto_margin.left or block.auto_margin.right) and
+                !(block.auto_margin.left and block.auto_margin.right and block.relative_width == 100 and
+                    block.margin.left == 0 and block.margin.right == 0 and block.box_sizing == .border_box and
+                    model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px == prepared[parent].model.exactWidth()))
+                return error.InvalidMetrics;
+            for (blocks[i + 1 ..]) |child| {
+                if (child.flow_parent == i or child.admitted_flex_owner == i or child.grid_owner == i)
+                    return error.InvalidMetrics;
+            }
+            if (extent.role == .contained) {
+                if (!block.flow_root or block.margin.top < 0 or block.margin.bottom < 0)
+                    return error.InvalidMetrics;
+            } else {
+                // The footer is ordinary formatting. Its real signed
+                // margin and background remain in layout, not containment.
+                if (block.flow_root or block.margin.left != 0 or block.margin.right != 0 or model.content_inset.vertical() != 0 or
+                    (block.margin.top < 0 and !sourcedFooterOverlap(block)))
+                    return error.InvalidMetrics;
+                if (sourcedFooterOverlap(block)) {
+                    var preceding: ?u32 = null;
+                    for (blocks[parent + 1 .. i]) |sibling|
+                        if (sibling.flow_parent == parent) {
+                            preceding = sibling.id;
+                        };
+                    if (preceding != extent.preceding_source) return error.InvalidMetrics;
+                }
+            }
+            break :initial extent.height_64;
+        } else null;
         const picture_height: ?u32 = if (block.ordered_grid_picture) |fit| picture: {
             const width = grid_basis_64 orelse return error.UnsupportedGridScope;
             if (!block.owned_grid_flow_leaf or block.owned_grid_column_order == null or
@@ -4804,7 +4884,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 return error.UnsupportedGridScope;
             break :measured fit.block_px64;
         } else null;
-        var content_64: u32 = nested_grid_height orelse figure_line orelse picture_height orelse block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse block.replaced_column_height_64 orelse
+        var content_64: u32 = nested_grid_height orelse figure_line orelse picture_height orelse initial_extent orelse block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse block.replaced_column_height_64 orelse
             (if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0);
         if (block.clipped_initial_indent) |indent| {
             const now = block.font orelse return error.UnsupportedTextIndent;
@@ -5340,6 +5420,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             }
         };
         var empty_overlap = false;
+        var previous_in_flow: ?u32 = null;
         for (blocks[p + 1 ..], p + 1..) |block, i| {
             if (block.flow_parent != p) continue;
             const child = &prepared[i];
@@ -5351,12 +5432,19 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                 const ordered_cards = blocks[p].owned_grid_card_role == .list and block.owned_grid_card_role == .carrier and
                     child.used_before.positive == 0 and child.used_before.negative >= -4 * subpixels_per_px and
                     previous_end - child.y_64 <= 4 * subpixels_per_px and child.height_64 >= 4 * subpixels_per_px and floating.count == 0;
-                if (!ordered_cards) {
-                    if (!overlap_scope or child.propagated_before or floating.count != 0)
+                const bound_footer = sourcedFooterOverlap(block) and block.owned_initial_block_extent.?.preceding_source == previous_in_flow and
+                    child.used_before.positive == 0 and child.used_before.negative == -subpixels_per_px and
+                    previous_end - child.y_64 == subpixels_per_px and child.height_64 > subpixels_per_px and
+                    !child.propagated_before and floating.count == 0;
+                if (!ordered_cards and !bound_footer) {
+                    if (!overlap_scope or child.propagated_before or floating.count != 0) {
+                        if (comptime builtin.os.tag != .freestanding) std.debug.print("Native actual overlapping nested flow source={d} parent={d} previous={any} offset64={d} signs={any}\n", .{ block.id, blocks[p].id, previous_in_flow, previous_end - child.y_64, child.used_before });
                         return error.UnsupportedNestedFlow;
+                    }
                     empty_overlap = true;
                 }
             }
+            if (in_flow) previous_in_flow = block.id;
             // The nested flex host's model is already in parent-border
             // space; each leaf still uses the actual row content box.
             if (block.flex_row == null or block.capped_nested_row) child.x += inset.left;
@@ -6101,32 +6189,42 @@ fn modelForNestedFlex(opt: Options, block: Block, parent: BoxModel) LayoutError!
     // and all content-box cases; the cascade retains the authored percentage.
     const whole_parent_border_box = block.relative_width == 100 and block.box_sizing == .border_box and
         block.margin.left == 0 and block.margin.right == 0 and parent.inline_px64 == null;
+    // Reciprocal contained-column ownership was checked before this
+    // helper. A true 100% border box has no remaining inline space:
+    // the used pair of CSS auto margins is exactly zero, not an assumed
+    // start alignment and not authority for ordinary one-sided margins.
+    const exact_auto_pair = whole_parent_border_box and block.owned_contained_parent != null and
+        block.auto_margin.left and block.auto_margin.right;
     if (block.content_width != null or (block.relative_width != null and !whole_parent_border_box) or block.fractional_width != null or
         block.intrinsic_width != null or block.min_width != null or block.max_width != null or block.stretch.any() or
-        block.auto_margin.left or block.auto_margin.right or block.rtl_containing or block.aspect_ratio != null or
+        ((block.auto_margin.left or block.auto_margin.right) and !exact_auto_pair) or block.rtl_containing or block.aspect_ratio != null or
         block.flow_root or block.percent_padding.any() or block.percent_margin.left != 0 or block.percent_margin.right != 0)
-        return error.UnsupportedNestedFlex;
+        return nestedFlexExactHold(30, block.id, 0);
     const left = @as(i64, parent.content_inset.left) + block.margin.left;
     const right = @as(i64, parent.content_inset.right) + block.margin.right;
     // The validated parent insets include borders. See prepare's independent
     // padding check below; the outer border does not count as borrowable ink.
     if (left < 0 or right < 0 or @max(left, right) > max_viewport_axis)
-        return error.UnsupportedNestedFlex;
+        return nestedFlexExactHold(31, block.id, 0);
     var local = opt;
     local.width += parent.content_inset.horizontal();
-    if (local.width > max_viewport_axis) return error.UnsupportedNestedFlex;
+    if (local.width > max_viewport_axis) return nestedFlexExactHold(32, block.id, 0);
     var projected = block;
     if (whole_parent_border_box) projected.relative_width = null;
+    if (exact_auto_pair) {
+        projected.auto_margin.left = false;
+        projected.auto_margin.right = false;
+    }
     projected.margin.left = @intCast(left);
     projected.margin.right = @intCast(right);
     var result = try modelFor(local, projected);
     if (parent.inline_px64) |exact| {
         if (!block.fit_auto_scroll or block.flex_row == null or block.flex_row.?.direction != .column or
             block.margin.left < 0 or block.margin.right < 0)
-            return error.UnsupportedNestedFlex;
+            return nestedFlexExactHold(33, block.id, 0);
         const used_inset = (@as(u32, @intCast(block.margin.left + block.margin.right)) +
             result.content_inset.horizontal()) * subpixels_per_px;
-        if (used_inset >= exact) return error.UnsupportedNestedFlex;
+        if (used_inset >= exact) return nestedFlexExactHold(34, block.id, 0);
         result.inline_px64 = exact - used_inset;
         result.content_width = result.inline_px64.? / subpixels_per_px;
     }

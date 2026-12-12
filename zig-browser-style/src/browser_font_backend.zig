@@ -357,6 +357,38 @@ pub const FontSet = struct {
         self.stock_italic = try italic_latin.Face.init(source);
     }
 
+    pub fn registerReactNotoItalic(self: *FontSet, bytes: []const u8) !void {
+        const host = self.stock orelse return error.WrongReferenceFace;
+        if (host.host.profile != .react) return error.WrongReferenceFace;
+        self.stock_italic = try italic_latin.Face.initFor(.noto_sans, bytes);
+    }
+
+    fn measureArchiveEmphasis(raw: *const anyopaque, req: font_contract.FontRequest) ?font_contract.MeasuredArchiveProse {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const host = self.stock orelse return null;
+        if (host.host.profile != .react or !host.source.finished() or !host.source.binding.authenticated or
+            req.allow_ahem or req.allow_latin or req.font_px != 20 or req.weight != 400 or req.ligatures != .normal or
+            !req.features.isNormal() or req.letter_spacing_px != 0 or req.measure_positioned_inline_ink or req.text.len == 0 or req.text.len > 16)
+            return null;
+        const family = req.family orelse return null;
+        if (stock_fallback.StockFaces.selectReact(&family, 400, req.text, host.source.binding) != .inter_regular) return null;
+        const face = self.stock_italic orelse return null;
+        var glyphs: [16]italic_latin.Glyph = undefined;
+        const width = face.position(20, 400, true, &.{}, req.text, glyphs[0..req.text.len]) catch return null;
+        const native = face.metrics;
+        const scale = req.font_px / @as(f64, @floatFromInt(native.units_per_em));
+        const a = @as(f64, @floatFromInt(native.ascent)) * scale;
+        const d = @as(f64, @floatFromInt(-@as(i32, native.descent))) * scale;
+        const g = @as(f64, @floatFromInt(native.line_gap)) * scale;
+        return .{ .width = width, .face = .{
+            .face_id = 0,
+            .ascent_64 = fixed(a),
+            .descent_64 = fixed(d),
+            .normal_line_height = @intFromFloat(@ceil(a + d + g)),
+            .advances_64 = @splat(0),
+        } };
+    }
+
     /// The style side must prove direct UA emphasis from the same pinned
     /// render transaction. ID 0 keeps this a sizing result, not paint
     /// authorization; the emitted glyphs belong to the exact supplied face.
@@ -510,6 +542,13 @@ pub const FontSet = struct {
             .position_ascii = positionStock,
             .position_single_nbsp = positionStockNbsp,
             .position_latin_prose = positionStockLatinApostrophe,
+            .position_archive_latin_prose = positionArchiveStockApostrophe,
+            .position_archive_placeholder_ink = positionArchivePlaceholderInk,
+            .measure_archive_regular_ligatures = measureArchiveRegularLigatures,
+            .measure_archive_emphasis = measureArchiveEmphasis,
+            .measure_archive_nonbreaking_prose = measureArchiveNonbreakingProse,
+            .archive_ink_vertical_support = archiveInkVerticalSupport,
+            .archive_pre_inline_upper = archivePreInlineUpper,
         };
         return .{
             .ctx = self,
@@ -853,6 +892,135 @@ pub const FontSet = struct {
         return metrics_for_run;
     }
 
+    fn archiveInkVerticalSupport(raw: *const anyopaque, face_id: u32, px: f64) ?[2]u32 {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const held = self.stock orelse return null;
+        if (!held.source.finished() or held.host.profile != .react or
+            face_id < first_stock_face_id or face_id >= first_stock_face_id + 2 or
+            !std.math.isFinite(px) or px < 8 or px > 96) return null;
+        const f = held.host.face(@fromBackingInt(@intCast(face_id - first_stock_face_id))).view.metrics;
+        if (f.glyph_y_min >= f.glyph_y_max or f.glyph_y_min < -2 * @as(i32, f.units_per_em) or f.glyph_y_max > 2 * @as(i32, f.units_per_em))
+            return null;
+        const scale = px * 64 / @as(f64, @floatFromInt(f.units_per_em));
+        return .{ @intFromFloat(@ceil(@as(f64, @floatFromInt(@max(f.glyph_y_max, 0))) * scale)), @intFromFloat(@ceil(@as(f64, @floatFromInt(-@min(@as(i32, f.glyph_y_min), 0))) * scale)) };
+    }
+
+    fn measureArchiveNonbreakingProse(raw: *const anyopaque, req: font_contract.FontRequest) ?font_contract.MeasuredArchiveProse {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const stock = self.stock orelse return null;
+        const copyright = std.mem.indexOf(u8, req.text, "©") != null;
+        if (stock.host.profile != .react or (req.weight != 400 and !(copyright and req.weight == 500)) or req.ligatures != .normal or
+            req.letter_spacing_px != 0 or !req.features.isNormal() or req.text.len < 2 or req.text.len > stock_fallback.limit or
+            req.measure_positioned_inline_ink) return null;
+        var face_request = req;
+        face_request.text = "A";
+        const id = self.selectStockFace(face_request) orelse return null;
+        if (id != .inter_regular) return null;
+        const font = stock.host.face(id);
+        var source: [stock_fallback.limit]u16 = undefined;
+        var n: usize = 0;
+        var has_authored_nonascii = false;
+        var chars = (std.unicode.Utf8View.init(req.text) catch return null).iterator();
+        while (chars.nextCodepoint()) |cp| {
+            if ((cp < ' ' or cp > '~') and cp != 0x00a0 and cp != 0x2019 and cp != 0x2014 and cp != 0x00a9) return null;
+            has_authored_nonascii = has_authored_nonascii or cp == 0x00a0 or cp == 0x2014 or cp == 0x2019 or cp == 0x00a9;
+            source[n] = font.view.metrics.glyphForCodepoint(cp) orelse return null;
+            n += 1;
+        }
+        if (!has_authored_nonascii or n < 2) return null;
+        var replaced: [stock_fallback.limit]u16 = undefined;
+        const original = source[0..n];
+        const run = use: {
+            ascii_identity.verifyPinnedStockReference(font.sfnt, original) catch |err| {
+                if (err != error.SubstitutionNeeded) return null;
+                const k = ascii_identity.applyPinnedStockDefaultLigatures(font.sfnt, original, &replaced) catch return null;
+                break :use replaced[0..k];
+            };
+            break :use original;
+        };
+        const pairs = pair_position.PairTable.fromPinnedStockMarkFree(font.sfnt, run) catch return null;
+        var steps: [stock_fallback.limit]ascii_run.Step = undefined;
+        var slots: [stock_fallback.limit]ascii_run.Slot = undefined;
+        for (run, 0..) |g, i| steps[i] = .{
+            .hmtx_advance = font.view.metrics.advanceForGlyph(g) orelse return null,
+            .gpos_delta = if (i + 1 == run.len) 0 else pairs.adjustment(g, run[i + 1]) catch return null,
+        };
+        const scale = req.font_px;
+        if (!std.math.isFinite(scale) or scale < 8 or scale > 96 or scale != @floor(scale)) return null;
+        const width = ascii_run.positionLocalNoto(steps[0..run.len], font.view.metrics.units_per_em, @intFromFloat(scale), slots[0..run.len]) catch return null;
+        return .{ .width = width, .face = self.stockFaceMetrics(id, scale) orelse return null };
+    }
+
+    fn measureArchiveRegularLigatures(raw: *const anyopaque, req: font_contract.FontRequest) ?font_contract.MeasuredArchiveProse {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        if (self.stock == null or self.stock.?.host.profile != .react or req.weight != 400 or
+            req.ligatures != .normal or req.letter_spacing_px != 0 or !req.features.isNormal() or
+            req.text.len < 2 or req.text.len > stock_fallback.limit or req.measure_positioned_inline_ink)
+            return null;
+        const id = self.selectStock(req) orelse return null;
+        if (id != .inter_regular) return null;
+        const font = self.stock.?.host.face(id);
+        var source: [stock_fallback.limit]u16 = undefined;
+        for (req.text, source[0..req.text.len]) |byte, *glyph| {
+            if (byte < ' ' or byte > '~') return null;
+            glyph.* = font.view.metrics.glyphForCodepoint(byte) orelse return null;
+        }
+        var rendered: [stock_fallback.limit]u16 = undefined;
+        const count = ascii_identity.applyPinnedStockDefaultLigatures(font.sfnt, source[0..req.text.len], &rendered) catch return null;
+        const run = rendered[0..count];
+        const pairs = pair_position.PairTable.fromPinnedStockMarkFree(font.sfnt, run) catch return null;
+        var steps: [stock_fallback.limit]ascii_run.Step = undefined;
+        var slots: [stock_fallback.limit]ascii_run.Slot = undefined;
+        for (run, 0..) |glyph, i| steps[i] = .{
+            .hmtx_advance = font.view.metrics.advanceForGlyph(glyph) orelse return null,
+            .gpos_delta = if (i + 1 == run.len) 0 else pairs.adjustment(glyph, run[i + 1]) catch return null,
+        };
+        const total = ascii_run.positionLocalTracked(steps[0..count], font.view.metrics.units_per_em, @intFromFloat(req.font_px), 0, slots[0..count]) catch return null;
+        return .{ .width = total, .face = self.stockFaceMetrics(id, req.font_px) orelse return null };
+    }
+
+    fn archivePreInlineUpper(raw: *const anyopaque, req: font_contract.FontRequest) ?u32 {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        if (self.stock == null or self.stock.?.host.profile != .react or !std.math.isFinite(req.font_px) or
+            req.font_px < 8 or req.font_px > 96 or req.allow_latin or req.allow_ahem or req.text.len == 0 or
+            req.text.len > stock_fallback.limit or !req.features.isNormal() or req.ligatures != .normal or req.letter_spacing_px != 0)
+            return null;
+        var integer = req;
+        integer.font_px = @ceil(req.font_px);
+        // Family/weight selection is separate from proving the real
+        // scalar's glyph in the authenticated monospace face.
+        integer.text = "A";
+        const id = self.selectStockFace(integer) orelse return null;
+        if (id != .mono_regular) return null;
+        const font = self.stock.?.host.face(id);
+        var trace: [stock_fallback.limit]u16 = undefined;
+        var maximum: u16 = 0;
+        var count: usize = 0;
+        var at: usize = 0;
+        while (at < req.text.len) {
+            const size = std.unicode.utf8ByteSequenceLength(req.text[at]) catch return null;
+            if (size > req.text.len - at) return null;
+            const scalar = std.unicode.utf8Decode(req.text[at..][0..size]) catch return null;
+            if ((scalar < ' ' or scalar > '~') and scalar != 0x201c and scalar != 0x201d) return null;
+            const glyph = font.view.metrics.glyphForCodepoint(scalar) orelse return null;
+            if (glyph == 0) return null;
+            trace[count] = glyph;
+            maximum = @max(maximum, font.view.metrics.advanceForGlyph(glyph) orelse return null);
+            at += size;
+            count += 1;
+        }
+        const glyphs = trace[0..count];
+        ascii_identity.verifyPinnedStockUnsubstitutedIdentity(font.sfnt, glyphs, &.{}, false) catch return null;
+        if ((pair_position.PairTable.fromPinnedStockMarkFree(font.sfnt, glyphs) catch return null).len != 0 or
+            (pair_position.PairTable.fromDefaultScriptForRun(font.sfnt, glyphs) catch return null).len != 0)
+            return null;
+        if (maximum == 0 or font.view.metrics.units_per_em == 0) return null;
+        const upem = font.view.metrics.units_per_em;
+        const numerator = @as(u64, @intFromFloat(integer.font_px)) * maximum;
+        const cell = (numerator + upem - 1) / upem * 64;
+        return std.math.cast(u32, cell * count);
+    }
+
     fn selectStock(self: *const FontSet, req: font_contract.FontRequest) ?stock_fallback.Id {
         if (req.letter_spacing_px != 0) return null;
         return self.selectStockFace(req);
@@ -951,6 +1119,24 @@ pub const FontSet = struct {
         if (req.features.hasReference() or req.letter_spacing_px != 0) return null;
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         const id = self.selectStockFace(req) orelse return null;
+        return positionStockLatinBound(self, id, req, output, false);
+    }
+
+    fn positionArchiveStockApostrophe(raw: *const anyopaque, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const archive = self.stock orelse return null;
+        if (archive.host.profile != .react or !archive.source.finished() or req.weight != 400 or
+            !req.features.isNormal() or req.letter_spacing_px != 0 or
+            font_contract.StockApostrophe.slots(req.text) != output.len) return null;
+        var family = req;
+        family.text = "A"; // face identification only
+        const id = self.selectStockFace(family) orelse return null;
+        if (id != .inter_regular) return null;
+        // Real Unicode cmap/GPOS on the unchanged authored bytes.
+        return positionStockLatinBound(self, id, req, output, true);
+    }
+
+    fn positionStockLatinBound(self: *const FontSet, id: stock_fallback.Id, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph, react_archive: bool) ?font_contract.FaceMetrics {
         if (output.len > stock_fallback.limit or req.ligatures != .normal) return null;
         var scalars: [stock_fallback.limit]u21 = undefined;
         if (!decodeScalarSlots(req.text, scalars[0..output.len])) return null;
@@ -960,6 +1146,8 @@ pub const FontSet = struct {
         const enabled = req.features.write(&tags);
         if (req.text.len == 1 and (req.text[0] == '.' or req.text[0] == ' ' or req.text[0] == ',')) {
             _ = self.stock.?.host.positionLatinNeutralSingleton(id, @intFromFloat(req.font_px), req.text[0], enabled, slots[0..output.len], ids[0..output.len]) catch return null;
+        } else if (react_archive) {
+            _ = self.stock.?.host.positionReactArchiveApostrophe(id, @intFromFloat(req.font_px), scalars[0..output.len], slots[0..output.len], ids[0..output.len]) catch return null;
         } else {
             _ = self.stock.?.host.positionLatinApostrophe(id, @intFromFloat(req.font_px), scalars[0..output.len], enabled, slots[0..output.len], ids[0..output.len]) catch return null;
         }
@@ -987,19 +1175,30 @@ pub const FontSet = struct {
     /// Exact host-pinned outlines from the real glyphs that the native
     /// writer uses. Hull all actual quadratic controls; do not infer a
     /// line strut or substitute a nominal glyph's bbox.
-    noinline fn stockPositionedInkHull(face: Face, text: []const u8, slots: []const stock_fallback.Slot, ids: []const u16) ?[3]u32 {
+    noinline fn stockPositionedInkHull(face: Face, px: u16, text: []const u8, slots: []const stock_fallback.Slot, ids: []const u16) ?[3]u32 {
         var segments: [4096]outline.Segment = undefined;
+        return stockInkHullWithScratch(face, px, text, slots, ids, &segments);
+    }
+
+    noinline fn archivePlaceholderInkHull(face: Face, px: u16, text: []const u8, slots: []const stock_fallback.Slot, ids: []const u16) ?[3]u32 {
+        const allocator = std.heap.page_allocator;
+        const segments = allocator.alloc(outline.Segment, 4096) catch return null;
+        defer allocator.free(segments);
+        return stockInkHullWithScratch(face, px, text, slots, ids, segments);
+    }
+
+    noinline fn stockInkHullWithScratch(face: Face, px: u16, text: []const u8, slots: []const stock_fallback.Slot, ids: []const u16, segments: []outline.Segment) ?[3]u32 {
         var upper: i64 = 0;
         var lower: i64 = 0;
         var right: i64 = 0;
         const em = @as(i64, face.metrics.units_per_em);
         const divisor = 2 * em * 1024;
-        const xy_unit = 17 * 64 * 1024;
+        const xy_unit = @as(i64, px) * 64 * 1024;
         for (text, slots, ids) |byte, slot, chosen| {
             if (byte == ' ' and chosen != 0) return null;
             const id = if (chosen != 0) chosen else face.metrics.glyphForCodepoint(byte) orelse return null;
             if (id == 0) return null;
-            const path = face.outlines.glyphSegments(id, &segments) catch return null;
+            const path = face.outlines.glyphSegments(id, segments) catch return null;
             if ((path.len == 0) != (byte == ' ')) return null;
             const pen = @as(i64, slot.draw_pen_65536) * 2 * em;
             for (path) |segment| {
@@ -1024,6 +1223,20 @@ pub const FontSet = struct {
 
     fn positionStock(raw: *const anyopaque, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
+        return self.positionStockScoped(req, output, false);
+    }
+
+    fn positionArchivePlaceholderInk(raw: *const anyopaque, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const stock = self.stock orelse return null;
+        if (!stock.source.finished() or stock.host.profile != .react or
+            !req.measure_positioned_inline_ink or req.font_px != 15 or req.weight != 400 or
+            !req.features.isNormal() or req.letter_spacing_px != 0 or req.ligatures != .normal)
+            return null;
+        return self.positionStockScoped(req, output, true);
+    }
+
+    fn positionStockScoped(self: *const FontSet, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph, archive_placeholder: bool) ?font_contract.FaceMetrics {
         const id = self.selectStockFace(req) orelse return null;
         if (req.text.len < @as(usize, if (req.features.isNormal()) 2 else 1) or req.text.len > stock_fallback.limit or req.text.len != output.len) return null;
         var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
@@ -1048,7 +1261,7 @@ pub const FontSet = struct {
         // The dense run retains per-occurrence positioning. Lay out only
         // mapped ASCII clusters backed by real, positive nominal hmtx
         // metrics, never a synthetic default for unmapped characters.
-        if (self.stock.?.host.profile == .tailwind) {
+        if (self.stock.?.host.profile == .tailwind or self.stock.?.host.profile == .react) {
             const font = self.stock.?.host.face(id).view.metrics;
             for (req.text) |byte| {
                 const glyph = font.glyphForCodepoint(byte) orelse return null;
@@ -1058,11 +1271,16 @@ pub const FontSet = struct {
             }
         }
         if (req.measure_positioned_inline_ink and self.stock.?.host.profile == .react and
-            id == .inter_bold and req.font_px == 17 and req.weight == 700 and
+            ((id == .inter_bold and req.font_px == 17 and req.weight == 700) or
+                (archive_placeholder and id == .inter_regular and req.font_px == 15 and req.weight == 400)) and
             req.letter_spacing_px == 0 and req.features.isNormal())
         {
             const face = self.stock.?.host.face(id).view;
-            if (stockPositionedInkHull(face, req.text, slots[0..output.len], ids[0..output.len])) |envelope| {
+            const support = if (archive_placeholder)
+                archivePlaceholderInkHull(face, @intFromFloat(req.font_px), req.text, slots[0..output.len], ids[0..output.len])
+            else
+                stockPositionedInkHull(face, @intFromFloat(req.font_px), req.text, slots[0..output.len], ids[0..output.len]);
+            if (support) |envelope| {
                 out.positioned_inline_ink = .{ .above = envelope[0], .below = envelope[1], .right = envelope[2] };
             }
         }

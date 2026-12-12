@@ -193,6 +193,7 @@ pub const ExteriorList = @import("exterior_shadow_stack.zig");
 pub const BoxShadow = union(enum) {
     none,
     exterior_pair: [2]ExteriorList.Layer,
+    observed_clipped_exterior: ExteriorList.ObservedExterior,
     inset: struct { spread: u32, x: i32 = 0, y: i32 = 0, color: Color },
     exterior: struct {
         x: font.Length,
@@ -200,6 +201,8 @@ pub const BoxShadow = union(enum) {
         blur: font.Length,
         spread: font.Length = .{ .magnitude = 0, .unit = .px },
         color: Color,
+        source_slots: u8 = 1,
+        live_source_mask: u8 = 1,
 
         pub fn exactRasterSubset(item: @This()) bool {
             return item.spread.magnitude == 0 and item.color.r == 0 and item.color.g == 0 and item.color.b == 0;
@@ -330,7 +333,8 @@ pub const BackgroundAttachment = enum { scroll, fixed, local };
 /// separate stacking/isolation and containing-block semantics.
 pub const PeelComposition = @import("peel_composition.zig");
 pub const NativeGray = @import("grayscale.zig");
-pub const Filter = enum { none, calibrated_peel10, calibrated_svg_rect2 };
+pub const OrderedDropShadow = @import("ordered_drop_shadow.zig");
+pub const Filter = union(enum) { none, calibrated_peel10, calibrated_svg_rect2, ordered_drop_shadow: OrderedDropShadow.Chain };
 pub const BackdropFilter = union(enum) {
     none,
     blur_saturate: struct { sigma_px: f32, saturation: f32 },
@@ -342,6 +346,7 @@ pub const IndependentScale = @import("independent_scale.zig");
 pub const ScalePaint = @import("scaled_paint_group.zig");
 pub const TouchAction = @import("touch_action.zig");
 pub const Scrollbar = @import("scrollbar_appearance.zig");
+pub const AffineGeometry = @import("affine_matrix.zig");
 pub const AxisExchange = @import("axis_exchange.zig");
 pub const SvgLab = @import("svg_vector_lab.zig").Lab;
 pub const SvgFill = union(enum) { none, current_color, rgb: Color, vector_lab: SvgLab };
@@ -690,6 +695,14 @@ pub const ListStylePosition = enum { outside, inside };
 pub const FormRequirement = enum { required, optional, not_applicable };
 
 pub const Element = struct {
+    // Private source-binder diagnostic, never inferred by selector matching.
+    inspect_archive_local_translation: bool = false,
+    inspect_archive_sparse_ring: bool = false,
+    inspect_owned_identity_context: bool = false,
+    inspect_owned_planar_affine: bool = false,
+    inspect_owned_contained_paint_geometry: bool = false,
+    inspect_owned_ordered_filter: bool = false,
+
     tag: []const u8,
     /// Capture-owned node identity, not selector matching state.
     background_consumer: ?u16 = null,
@@ -1356,6 +1369,7 @@ pub const PendingBackgroundSink = struct {
     ctx: *anyopaque,
     enroll: *const fn (*anyopaque, u16, []const u8) bool,
 };
+
 pub const Program = struct {
     certify_values: bool = false,
     border_device_snap_1x: bool = false,
@@ -2032,7 +2046,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .archive_local_translation = (element.inspect_archive_local_translation and target == null) or (element.inspect_owned_contained_paint_geometry and (target == .before or target == .after)), .computed_line_height = out.line_height, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -2128,7 +2142,24 @@ pub const Program = struct {
         if (out.box_shadow) |shadow| if (shadow == .exterior) {
             out.box_shadow = .{ .exterior = try shadow.exterior.resolve(font_px, root_font_px) };
         };
-        if (!self.probe_identity_transform_context and (if (out.transform) |t| t.identity_context else false))
+        if ((if (out.background_image) |image| image.horizontal == .observed_ramp else false) and
+            (!element.inspect_owned_contained_paint_geometry or (target != .before and target != .after) or
+                out.position != .absolute or out.pointer_events != .none or out.animation_effect == .possible or
+                (out.filter orelse .none) != .none)) return error.UncertifiedComputedValue;
+        if (out.box_shadow) |shadow| {
+            if (shadow == .exterior and shadow.exterior.source_slots > 1 and !element.inspect_archive_sparse_ring)
+                return error.UncertifiedComputedValue;
+        }
+        if ((out.box_shadow orelse .none) == .observed_clipped_exterior and
+            (!element.inspect_owned_contained_paint_geometry or (target != .before and target != .after) or
+                out.position != .absolute or out.opacity != 0 or out.pointer_events != .none or
+                out.animation_effect == .possible or (out.filter orelse .none) != .none))
+            return error.UncertifiedComputedValue;
+        if ((if (out.transform) |t| t.planar_rotation_rad != null else false) and
+            (!element.inspect_owned_planar_affine or target != null)) return error.UncertifiedComputedValue;
+        if (!self.probe_identity_transform_context and !element.inspect_owned_identity_context and (if (out.transform) |t| t.identity_context else false))
+            return error.UncertifiedComputedValue;
+        if ((out.filter orelse .none) == .ordered_drop_shadow and (!element.inspect_owned_ordered_filter or target != null))
             return error.UncertifiedComputedValue;
         if (out.animation_effect == .possible and out.display != .none) animation_sample: {
             const sampler = self.initial_keyframes orelse return error.UncertifiedComputedValue;
@@ -4398,12 +4429,16 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Scrollbar.Width => Scrollbar.width(value) catch return error.UnsupportedValue,
         Scrollbar.Gutter => Scrollbar.gutter(value) catch return error.UnsupportedValue,
         Scrollbar.Material => Scrollbar.material(value, .{}) catch return error.UnsupportedValue,
-        Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) Translate.list(value) catch (AxisExchange.Transform.parse(value) catch return error.UnsupportedValue).typed() else try Translate.individual(value),
+        Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) Translate.list(value) catch ((if (AxisExchange.Transform.parse(value)) |v| v.typed() else |_| Translate.listWithPlanarRotation(value) catch return error.UnsupportedValue)) else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
         Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),
         Filter => filter: {
             if (std.ascii.eqlIgnoreCase(value, "none")) break :filter .none;
+            if (OrderedDropShadow.parse(value)) |chain| {
+                if (chain.len >= 2) break :filter .{ .ordered_drop_shadow = chain };
+            } else |_| {}
+
             const parsed = PeelComposition.DropShadow.parse(value) catch return error.UnsupportedValue;
             if (parsed.x_64 == 0 and parsed.y_64 == 64 and parsed.blur_64 == 128 and parsed.alpha == 0.04 and
                 std.meta.eql(parsed.rgb, [3]f64{ 0, 0, 0 })) break :filter .calibrated_svg_rect2;
@@ -4571,7 +4606,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
+const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, archive_local_translation: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -5750,7 +5785,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime std.mem.eql(u8, field, "background_size")) {
             return .{ .raw = "", .tiled_sizes = StaticBackground.Layered.sizes(value) catch return error.UncertifiedComputedValue };
         }
-        return StaticBackground.ownedHorizontalDeclaration(comptime cssName(field), value) catch return error.UncertifiedComputedValue;
+        return StaticBackground.ownedHorizontalDeclaration(comptime cssName(field), value) catch {
+            if (comptime std.mem.eql(u8, field, "background_image")) {
+                const ramp = StaticBackground.ObservedRamp.parse(value) catch return error.UncertifiedComputedValue;
+                return .{ .raw = "", .horizontal = .{ .observed_ramp = ramp } };
+            }
+            return error.UncertifiedComputedValue;
+        };
     }
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
         if (comptime std.mem.eql(u8, field, "appearance")) return error.UncertifiedComputedValue;
@@ -5982,6 +6023,21 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             if (ExteriorList.complementaryBlackPair(value, .{ .em = bases.em, .rem = bases.rem })) |pair|
                 return .{ .exterior_pair = pair }
             else |_| {}
+            if (ExteriorList.ringWithTransparentSlots(value, .{ .em = bases.em, .rem = bases.rem })) |ring| {
+                const layer = ring.authorOrder()[0];
+                return .{ .exterior = .{
+                    .x = .{ .magnitude = @floatFromInt(layer.x), .unit = .px },
+                    .y = .{ .magnitude = @floatFromInt(layer.y), .unit = .px },
+                    .blur = .{ .magnitude = @floatFromInt(layer.blur), .unit = .px },
+                    .spread = .{ .magnitude = @floatFromInt(layer.spread), .unit = .px },
+                    .color = .{ .r = layer.rgba[0], .g = layer.rgba[1], .b = layer.rgba[2], .a = layer.rgba[3] },
+                    .source_slots = ring.source_len,
+                    .live_source_mask = ring.live_source_mask,
+                } };
+            } else |_| {}
+            if (ExteriorList.observeExterior(value, .{ .em = bases.em, .rem = bases.rem })) |observed|
+                return .{ .observed_clipped_exterior = observed }
+            else |_| {}
         }
     }
     if (comptime std.mem.eql(u8, field, "grid_template_columns") or std.mem.eql(u8, field, "grid_template_rows")) {
@@ -6001,6 +6057,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             error.Invalid => .none,
             else => error.UncertifiedComputedValue,
         };
+    }
+    if (comptime std.mem.eql(u8, field, "transform")) {
+        if (bases.archive_local_translation) {
+            if (Translate.listArchiveLocal(value)) |local| return local else |_| {}
+        }
     }
     if (comptime std.mem.eql(u8, field, "fill")) {
         if (bases.direct_vector_fill) {
@@ -11649,4 +11710,62 @@ test "CSS dimension functions reach native width height margin padding inset and
     try std.testing.expectEqual(@as(u32, 9), r.style.padding_top.?.px);
     try std.testing.expectEqual(5.0, r.style.left.?.length_percentage.px);
     try std.testing.expectEqual(18.0, r.style.line_height.?.px);
+}
+
+test "contained generated exterior only observes the winning noninteractive zero-opacity phase" {
+    const a = std.testing.allocator;
+    var sheet = try parse("div{--ring:0 0 #0000;--effect:0 25px 50px -12px rgba(0,0,0,.25)}" ++
+        "div::before{content:'';position:absolute;pointer-events:none;opacity:0;" ++
+        "box-shadow:var(--ring),var(--ring),var(--effect)}" ++
+        ".reveal::before{opacity:1}.hits::before{pointer-events:auto}.static::before{position:static}");
+    sheet.certify_values = true;
+    var source: Element = .{ .tag = "div" };
+    const base = try sheet.computeResolved(source, &.{}, null, .{}, a);
+    defer a.free(base.custom);
+    defer a.free(base.custom_storage);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeGeneratedWithScratch(.before, source, &.{}, base, a, a));
+    source.inspect_owned_contained_paint_geometry = true;
+    const pseudo = try sheet.computeGeneratedWithScratch(.before, source, &.{}, base, a, a);
+    try std.testing.expect(pseudo.style.box_shadow.? == .observed_clipped_exterior);
+    try std.testing.expectEqual(@as(u8, 4), pseudo.style.box_shadow.?.observed_clipped_exterior.live_source_mask);
+    try std.testing.expectEqual(@as(?f64, 0), pseudo.style.opacity);
+    for ([_][]const u8{ "reveal", "hits", "static" }) |name| {
+        source.classes = &.{name};
+        try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeGeneratedWithScratch(.before, source, &.{}, base, a, a));
+    }
+}
+
+test "contained generated ramp keeps straight alpha and does not become ordinary paint" {
+    var sheet = try parse("div{--stops:transparent , hsla(0,0%,100%,.1) , transparent }" ++
+        "div::before{content:'';position:absolute;pointer-events:none;transform:translateX(-100%);" ++
+        "background-image:linear-gradient(to right,var(--stops))}");
+    sheet.certify_values = true;
+    const a = std.testing.allocator;
+    var source: Element = .{ .tag = "div" };
+    const base = try sheet.computeResolved(source, &.{}, null, .{}, a);
+    defer a.free(base.custom);
+    defer a.free(base.custom_storage);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeGeneratedWithScratch(.before, source, &.{}, base, a, a));
+    source.inspect_owned_contained_paint_geometry = true;
+    const pseudo = try sheet.computeGeneratedWithScratch(.before, source, &.{}, base, a, a);
+    try std.testing.expectEqual(@as(f64, 0.1), pseudo.style.background_image.?.horizontal.observed_ramp.middle_alpha);
+    try std.testing.expectEqual(@as(f64, -100), pseudo.style.transform.?.x.percent);
+}
+
+test "closed archive observations do not widen ordinary shadow or transform paint" {
+    const a = std.testing.allocator;
+    var scratch: std.heap.ArenaAllocator = .init(a);
+    defer scratch.deinit();
+    const alloc = scratch.allocator();
+    var sheet = try parse(
+        ".ring { box-shadow:var(--slots) }" ++
+            ".ring { --slots:0 0 #0000, 0 0 0 1px rgba(0,0,0,.1) }",
+    );
+    sheet.certify_values = true;
+    var el: Element = .{ .tag = "div", .classes = &.{"ring"} };
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(el, &.{}, null, .{}, alloc));
+    el.inspect_archive_sparse_ring = true;
+    const captured = try sheet.computeResolved(el, &.{}, null, .{}, alloc);
+    try std.testing.expectEqual(@as(u8, 2), captured.style.box_shadow.?.exterior.source_slots);
+    try std.testing.expectEqual(@as(u8, 2), captured.style.box_shadow.?.exterior.live_source_mask);
 }

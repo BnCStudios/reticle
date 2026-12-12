@@ -56,6 +56,19 @@ fn exactOne(raw: []const u8) bool {
     return true;
 }
 
+/// A neutral 2D translate for a source-owned affine composition. Keep it
+/// separate from the legacy ordinary translate profile's chosen identity
+/// classification, but never infer exact zero from underflowed numbers.
+pub fn exactPlanarTranslation(name: []const u8, arguments: []const u8) bool {
+    var args = std.mem.splitScalar(u8, arguments, ',');
+    const x = args.next() orelse return false;
+    if (!zeroIn(x, &.{ "px", "%", "em", "rem" })) return false;
+    const y = args.next();
+    if (!match(name, "translate")) return (match(name, "translateX") or match(name, "translateY")) and y == null;
+    if (y) |next| if (!zeroIn(next, &.{ "px", "%", "em", "rem" })) return false;
+    return args.next() == null;
+}
+
 pub fn classify(resolved: []const u8) Error!Role {
     var src = clean(resolved);
     if (match(src, "none")) return .absent;

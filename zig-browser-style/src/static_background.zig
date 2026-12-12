@@ -19,6 +19,7 @@ pub const OfflineImages = struct {
 pub const HorizontalBands = @import("horizontal_bands.zig");
 pub const HardStop = enum { color_toward_top_left, color_toward_top_right };
 pub const DiagonalInk = union(enum) { current, rgba: [4]u8 };
+pub const ObservedRamp = @import("observed_horizontal_ramp.zig");
 pub const Decl = struct {
     raw: []const u8,
     external_root: ?[]const u8 = null,
@@ -35,6 +36,7 @@ pub const Decl = struct {
     horizontal: union(enum) {
         untyped,
         image: HorizontalBands.Bands,
+        observed_ramp: ObservedRamp.Ramp,
         position: HorizontalBands.Position,
         diagonal_authored,
         diagonal_computed: *const DiagonalLinear.Gradient,

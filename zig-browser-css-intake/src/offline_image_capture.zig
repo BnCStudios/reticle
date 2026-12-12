@@ -34,6 +34,26 @@ pub const Route = struct {
     bytes: ?[]const u8 = null,
 };
 pub const max_routes = 32;
+
+// Only the exact held React origin, HTML and active stylesheet may ask
+// for this closed initial network-hint roster. Legacy/default callers
+// retain the 32-route limit and root-path grammar.
+pub const exact_react_terminal_route_count = 39;
+pub const Envelope = enum { ordinary, react_terminal_v1 };
+const react_terminal_transcript = "93b9c26b859a802e06bcb20a2a177fb248a12964e699bfe5dc92484d623c2a78";
+const ReactImageRoster = @import("react_terminal_image_roster.zig");
+
+pub fn exactReactOptimizerAlias(path: []const u8) ?[]const u8 {
+    return ReactImageRoster.optimizerAlias(path);
+}
+
+pub fn permitsRoute(envelope: Envelope, path: []const u8) bool {
+    return switch (envelope) {
+        .ordinary => bg.rootResourcePath(path),
+        .react_terminal_v1 => ReactImageRoster.contains(path),
+    };
+}
+
 pub const Witness = struct {
     ctx: *anyopaque,
     observe: *const fn (*anyopaque, []const u8) anyerror!Status,
@@ -74,6 +94,7 @@ pub const Capture = struct {
     document_path: []const u8,
     routes: []Route,
     witness: Witness,
+    envelope: Envelope = .ordinary,
     verified: bool = false,
 
     pub fn prepare(self: *Capture, actual: [32]u8, allocator: std.mem.Allocator) !void {
@@ -83,14 +104,29 @@ pub const Capture = struct {
             row.bytes = null;
             row.picture_geometry = null;
         }
-        if (!std.mem.eql(u8, &self.expected, &actual) or
-            self.routes.len == 0 or self.routes.len > max_routes)
+        if (!std.mem.eql(u8, &self.expected, &actual) or self.routes.len == 0)
             return error.UnprovedBackgroundCaptureSource;
+        switch (self.envelope) {
+            .ordinary => if (self.routes.len > max_routes) return error.UnprovedBackgroundCaptureSource,
+            .react_terminal_v1 => {
+                if (self.routes.len != exact_react_terminal_route_count or !std.mem.eql(u8, self.origin, "https://react.dev") or
+                    !std.mem.eql(u8, self.document_path, "/") or
+                    !std.mem.eql(u8, &std.fmt.bytesToHex(actual, .lower), react_terminal_transcript))
+                    return error.UnprovedBackgroundCaptureSource;
+                for (self.routes, ReactImageRoster.ordered) |route, path| {
+                    // The capture has unavailable responses only. Bytes
+                    // supplied later need a different pinned capture.
+                    if (!std.mem.eql(u8, route.path, path) or route.svg != null or route.png != null or
+                        route.jpeg_header != null or route.picture != null)
+                        return error.UnprovedBackgroundImageRoute;
+                }
+            },
+        }
         const Outcome = union(enum) { missing: Status, image: []const u8, picture: PictureGeometry };
-        var outcomes: [max_routes]Outcome = undefined;
+        var outcomes: [exact_react_terminal_route_count]Outcome = undefined;
         var total_picture_bytes: usize = 0;
         for (self.routes, 0..) |row, i| {
-            if (!bg.rootResourcePath(row.path)) return error.UnprovedBackgroundImageRoute;
+            if (!permitsRoute(self.envelope, row.path)) return error.UnprovedBackgroundImageRoute;
             if (row.svg) |pin| if (pin.size == 0 or pin.size > max_svg_bytes or self.witness.observe_svg == null)
                 return error.UnprovedBackgroundImageRoute;
             if (row.png_rgb8 and row.png == null) return error.UnprovedBackgroundImageRoute;
@@ -265,3 +301,48 @@ pub const Capture = struct {
         return .{ .ctx = self, .read = read, .svg = readSvg, .png = readPng, .rgb8_png = readRgb8Png };
     }
 };
+
+test "exact React terminal envelope authorizes no reordered, altered or wrong-origin observations" {
+    const WitnessCount = struct {
+        fn observe(raw: *anyopaque, _: []const u8) !Status {
+            const count: *usize = @ptrCast(@alignCast(raw));
+            count.* += 1;
+            return .not_found;
+        }
+    };
+    var count: usize = 0;
+    var digest: [32]u8 = undefined;
+    _ = try std.fmt.hexToBytes(&digest, react_terminal_transcript);
+    var recorded: [exact_react_terminal_route_count]Route = undefined;
+    for (&recorded, ReactImageRoster.ordered) |*slot, path| slot.* = .{ .path = path };
+    var capture: Capture = .{
+        .expected = digest,
+        .origin = "https://react.dev",
+        .document_path = "/",
+        .routes = &recorded,
+        .witness = .{ .ctx = &count, .observe = WitnessCount.observe },
+        .envelope = .react_terminal_v1,
+    };
+    var wrong = digest;
+    wrong[0] ^= 1;
+    try std.testing.expectError(error.UnprovedBackgroundCaptureSource, capture.prepare(wrong, std.testing.allocator));
+    try std.testing.expectEqual(@as(usize, 0), count);
+    const first = recorded[0].path;
+    recorded[0].path = recorded[1].path;
+    recorded[1].path = first;
+    try std.testing.expectError(error.UnprovedBackgroundImageRoute, capture.prepare(digest, std.testing.allocator));
+    try std.testing.expectEqual(@as(usize, 0), count);
+    recorded[1].path = recorded[0].path;
+    recorded[0].path = first;
+    capture.envelope = .ordinary;
+    try std.testing.expectError(error.UnprovedBackgroundCaptureSource, capture.prepare(digest, std.testing.allocator));
+    try std.testing.expectEqual(@as(usize, 0), count);
+    capture.envelope = .react_terminal_v1;
+    capture.origin = "https://another.invalid";
+    try std.testing.expectError(error.UnprovedBackgroundCaptureSource, capture.prepare(digest, std.testing.allocator));
+    try std.testing.expectEqual(@as(usize, 0), count);
+    capture.origin = "https://react.dev";
+    try capture.prepare(digest, std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 39), count);
+    try std.testing.expect(capture.verified);
+}

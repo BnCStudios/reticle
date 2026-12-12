@@ -1,4 +1,5 @@
 const owned_keyboard = @import("owned_keyboard_focus.zig");
+const archive_trace = @import("archive_trace.zig").log;
 const std = @import("std");
 const datetime_hosts = @import("datetime_hosts.zig");
 const stages = @import("container_frame_stage.zig");
@@ -301,7 +302,7 @@ pub const BorderEdges = struct {
     bottom: BorderEdge = .{},
     left: BorderEdge = .{},
 
-    fn widths(self: BorderEdges) layout.Insets {
+    pub fn widths(self: BorderEdges) layout.Insets {
         return .{ .top = self.top.width, .right = self.right.width, .bottom = self.bottom.width, .left = self.left.width };
     }
 };
@@ -501,7 +502,13 @@ pub const LocalPolygonPaint = struct {
 };
 const max_diagonal_gradients = 8;
 pub const LayeredPaint = struct { value: cascade.StaticBackground.Layered.Resolved, rect: layout.Rect };
-pub const ConicPaint = struct { gradient: cascade.StaticBackground.Conic.Gradient, rect: layout.Rect, radius: u32 };
+pub const ConicAperture = @import("conic_aperture.zig");
+pub const ConicPaint = struct {
+    gradient: cascade.StaticBackground.Conic.Gradient,
+    rect: layout.Rect,
+    radius: u32,
+    aperture: ?ConicAperture.Used = null,
+};
 const static_svg_background = @import("static_svg_background.zig");
 const html_image = @import("html_image.zig");
 
@@ -533,13 +540,32 @@ pub const TouchPolicyCapture = struct {
     }
 };
 
+pub const OwnedPreviewReplay = struct {
+    owner_source: u32,
+    child_sources: [3]u32,
+    host: layout.ContainedFlexBoundary.Rect,
+    editor: layout.ContainedFlexBoundary.Rect,
+    panel: layout.ContainedFlexBoundary.Rect,
+    overlay: layout.ContainedFlexBoundary.Rect,
+    filter_source: u32,
+    filter: cascade.OrderedDropShadow.Chain,
+    compound_viewport: [2]u32,
+    overlay_source: u32,
+    ring_source: u32,
+    source_range: [2]u16,
+    first_frame_only: bool,
+};
+
 pub const Frame = struct {
+    owned_preview_replay: ?OwnedPreviewReplay = null,
+    deferred_preview_count: u8 = 0,
     // Same-frame source-owned signed geometry and complete stack intervals
     // are separate from viewport-clipped ordinary layout action boxes.
     scale_paint: cascade.ScalePaint.Store = .{},
     touch_policy: ?TouchPolicyCapture = null,
     retained_scrollbar_chrome: ?owned_scrollbar_chrome.Store = null,
     backdrops: BackdropLedger = .{},
+    isolated_initial_backdrop: ?u32 = null,
     badge_source_paint: ?BadgeSourcePaint = null,
     result: layout.Result = .{ .boxes_written = 0, .lines_written = 0, .document_height = 0 },
     boxes: [layout.max_blocks]StyledBox = undefined,
@@ -1201,6 +1227,19 @@ fn computeSubject(program: *const cascade.Program, doc: dom.Document, indexes: [
 }
 
 fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes, stage: ?*stages.Stage, native_ink: cascade.Program.NativeInkScope, native_plate: ?*cascade.Program.NativePlateInk, positively_owned_picture_subject: bool) !cascade.Computed {
+    return computeScopedSubjectAffine(program, doc, indexes, index, inherited, allocator, scratch_allocator, implied_shell, boxes, stage, native_ink, native_plate, positively_owned_picture_subject, .{});
+}
+
+const ArchiveStyleInspection = struct {
+    inspect_archive_local_translation: bool = false,
+    inspect_archive_sparse_ring: bool = false,
+    inspect_owned_identity_context: bool = false,
+    inspect_owned_ordered_filter: bool = false,
+    inspect_owned_planar_affine: bool = false,
+    inspect_owned_contained_paint_geometry: bool = false,
+};
+
+fn computeScopedSubjectAffine(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes, stage: ?*stages.Stage, native_ink: cascade.Program.NativeInkScope, native_plate: ?*cascade.Program.NativePlateInk, positively_owned_picture_subject: bool, archive: ArchiveStyleInspection) !cascade.Computed {
     const inline_source = indexes[index].attrs.style;
     if (inline_source) |source| {
         if (source.len > max_inline) return error.InlineStyleLimit;
@@ -1227,6 +1266,11 @@ fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, inde
         count += 1;
     }
     var element = indexes[index].element.?;
+    element.inspect_archive_local_translation = archive.inspect_archive_local_translation;
+    element.inspect_archive_sparse_ring = archive.inspect_archive_sparse_ring;
+    element.inspect_owned_identity_context = archive.inspect_owned_identity_context;
+    element.inspect_owned_ordered_filter = archive.inspect_owned_ordered_filter;
+    element.inspect_owned_planar_affine = archive.inspect_owned_planar_affine;
     if (positively_owned_picture_subject) {
         if (program.responsive_image_origin == null or stage != null)
             return error.UnsupportedOrderedGridPicture;
@@ -1279,39 +1323,98 @@ fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, inde
         };
         break :computed computed;
     } else try program.computeResolvedWithScratchForRender(element, parents, inline_source, inherited, allocator, scratch_allocator);
+    // Generated targets do not inherit this diagnostic authority.
+    element.inspect_archive_sparse_ring = false;
+    element.inspect_owned_identity_context = false;
+    element.inspect_owned_ordered_filter = false;
+    element.inspect_owned_planar_affine = false;
+    element.inspect_owned_contained_paint_geometry = archive.inspect_owned_contained_paint_geometry;
     if (!indexes[index].attrs.hidden and resolved.style.display != .none) {
-        if (resolved.style.filter == .calibrated_peel10 or resolved.style.filter == .calibrated_svg_rect2) return error.UnprovedCalibratedPeelScope;
+        if ((resolved.style.filter orelse .none) == .calibrated_peel10 or (resolved.style.filter orelse .none) == .calibrated_svg_rect2) return error.UnprovedCalibratedPeelScope;
         if (resolved.style.text_overflow == .ellipsis and !dom.eq(element.tag, "select"))
             return error.UnsupportedTextOverflowScope;
         if (clipTag(resolved.style.clip_path) == .polygon) return error.UnsupportedClipPathGeometry;
-        boxes.* = try observeGenerated(program, element, parents, resolved, scratch_allocator);
+        if (boxes.owned_placeholder_form) |form| {
+            if (!dom.eq(element.tag, "input") or form >= index or !isDescendant(doc, index, form))
+                return error.UnprovedContainedPlaceholderStyle;
+            boxes.* = try observeGeneratedOwned(program, element, parents, resolved, scratch_allocator, allocator);
+        } else {
+            boxes.* = try observeGenerated(program, element, parents, resolved, scratch_allocator);
+        }
     }
     return resolved;
 }
 
 const GeneratedBoxes = struct {
+    owned_placeholder_form: ?u16 = null,
+    placeholder: ?*const cascade.Computed = null,
     before: ?cascade.Style = null,
     after: ?cascade.Style = null,
     first_letter: ?cascade.Computed = null,
 
     // Called throughout the normal planner; borrowing two tags must not
     // materialize two Styles and one Computed value at every branch.
-    fn active(self: *const GeneratedBoxes) bool {
+    pub fn active(self: *const GeneratedBoxes) bool {
         return self.before != null or self.after != null;
     }
 };
 
 /// Generated boxes have a separate cascade target; no synthetic DOM nodes.
 fn observeGenerated(program: *const cascade.Program, element: cascade.Element, ancestors: []const cascade.Element, origin: cascade.Computed, scratch_allocator: std.mem.Allocator) !GeneratedBoxes {
+    return observeGeneratedOwned(program, element, ancestors, origin, scratch_allocator, null);
+}
+
+fn observeGeneratedOwned(program: *const cascade.Program, element: cascade.Element, ancestors: []const cascade.Element, origin: cascade.Computed, scratch_allocator: std.mem.Allocator, archive_owner: ?std.mem.Allocator) !GeneratedBoxes {
     if (!program.has_generated) return .{};
-    // A supported selector is not a supported placeholder rasterizer.
-    // This invocation is reached only for a visible origin's own cascade;
-    // the tree walk already excludes a display:none/hidden ancestor.
-    if (isAny(element.tag, &.{ "input", "textarea" }) and try program.matchesPlaceholder(element, ancestors))
-        return error.UnsupportedVisiblePlaceholder;
     var result: GeneratedBoxes = .{};
     var storage: std.heap.ArenaAllocator = .init(scratch_allocator);
     defer storage.deinit();
+    // A supported selector is not a supported placeholder rasterizer.
+    // A new proof slot can measure only this source's real pseudo; all
+    // ordinary/visible unowned origins keep the existing refusal.
+    if (isAny(element.tag, &.{ "input", "textarea" }) and try program.matchesPlaceholder(element, ancestors)) {
+        if (archive_owner == null or element.placeholder_shown != true) return error.UnsupportedVisiblePlaceholder;
+        const pseudo = try program.computeGeneratedWithScratch(.placeholder, element, ancestors, origin, storage.allocator(), scratch_allocator);
+        const ps = pseudo.style;
+        archive_trace("Placeholder CSS observed font={d}/{d} familyMatch={any} weight={any}/{any} line={any}/{any} direction={any}/{any} align={any}/{any} last={any}/{any} transform={any}/{any} letter={any}/{any} color={any} opacity={any}\n", .{
+            pseudo.font_px,          origin.font_px,              std.meta.eql(ps.font_family, origin.style.font_family), ps.font_weight,         origin.style.font_weight,
+            ps.line_height,          origin.style.line_height,    ps.direction,                                           origin.style.direction, ps.text_align,
+            origin.style.text_align, ps.text_align_last,          origin.style.text_align_last,                           ps.text_transform,      origin.style.text_transform,
+            ps.letter_spacing,       origin.style.letter_spacing, ps.color,                                               ps.opacity,
+        });
+        if (!std.meta.eql(ps.font_family, origin.style.font_family) or ps.font_weight != origin.style.font_weight or
+            pseudo.font_px != origin.font_px or (ps.line_height != null and ps.line_height.? != .normal and
+            !std.meta.eql(ps.line_height, origin.style.line_height)) or
+            ps.direction != origin.style.direction or ps.text_align != origin.style.text_align or
+            ps.text_align_last != origin.style.text_align_last or ps.text_transform != origin.style.text_transform or
+            ps.letter_spacing != origin.style.letter_spacing or !std.meta.eql(ps.font_feature_settings, origin.style.font_feature_settings) or
+            ps.font_variant_ligatures != origin.style.font_variant_ligatures or
+            ps.overflow_wrap != origin.style.overflow_wrap or !std.meta.eql(ps.tab_size, origin.style.tab_size) or
+            ps.font_variation_settings != origin.style.font_variation_settings or ps.color == null or (ps.opacity orelse 1) != 1)
+            return error.UnprovedContainedPlaceholderStyle;
+        var remainder = ps;
+        inline for (.{ "color", "font_size", "font_weight", "font_family", "line_height", "direction", "text_align", "text_align_last", "text_transform", "letter_spacing", "font_feature_settings", "font_variant_ligatures", "caption_side", "white_space", "text_wrap_mode", "color_scheme", "opacity", "vertical_align", "overflow_wrap", "tab_size", "font_variation_settings" }) |field|
+            @field(remainder, field) = null;
+        if (!std.meta.eql(remainder, cascade.Style{})) {
+            const initial: cascade.Style = .{};
+            inline for (@typeInfo(cascade.Style).@"struct".field_names) |f| {
+                if (!std.meta.eql(@field(remainder, f), @field(initial, f)))
+                    archive_trace("Placeholder unresolved additional CSS field={s}\n", .{f});
+            }
+            return error.UnprovedContainedPlaceholderStyle;
+        }
+        // Never retain storage owned by the temporary CSS arena.
+        const material = try archive_owner.?.create(cascade.Computed);
+        material.* = .{ .font_px = pseudo.font_px, .style = .{
+            .font_family = origin.style.font_family,
+            .font_weight = ps.font_weight,
+            .line_height = origin.style.line_height,
+            .color = ps.color,
+            .font_variant_ligatures = ps.font_variant_ligatures,
+            .font_feature_settings = ps.font_feature_settings,
+        } };
+        result.placeholder = material;
+    }
     if (try program.matchesFirstLetter(element, ancestors)) {
         const first = try program.computeGeneratedWithScratch(.first_letter, element, ancestors, origin, storage.allocator(), scratch_allocator);
         var reject_unmodeled = first.style;
@@ -1347,7 +1450,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
     inline for (.{ .before, .after }) |target| {
         const generated = try program.computeGeneratedWithScratch(target, element, ancestors, origin, storage.allocator(), scratch_allocator);
         if (generated.style.display != .none) {
-            if ((generated.style.filter == .calibrated_peel10 or generated.style.filter == .calibrated_svg_rect2) and generated.style.content != null)
+            if (((generated.style.filter orelse .none) == .calibrated_peel10 or (generated.style.filter orelse .none) == .calibrated_svg_rect2) and generated.style.content != null)
                 return error.UnprovedCalibratedPeelScope;
             if (generated.style.content) |content| switch (content) {
                 .suppressed => {},
@@ -1410,7 +1513,12 @@ fn boxlessCaptureStyle(style: cascade.Style) bool {
     return std.meta.eql(noninherited, cascade.Style{});
 }
 
+const InitialMaterialOwner = union(enum) { terminal: u2, footer };
+
 const State = struct {
+    // Exclusive source-material ownership before final physical exclusion.
+    // This is neither CSS paint clipping nor a visibility state.
+    initial_material_owner: ?InitialMaterialOwner = null,
     computed: cascade.Computed = .{},
     owner: ?usize = null,
     color: ?cascade.Color = null,
@@ -1874,6 +1982,7 @@ const Plan = struct {
     paint_containment: bool = false,
     owned_contained_column: ?OwnedContainedColumn = null,
     owned_contained_member: ?u32 = null,
+    owned_preview_column_block64: ?u32 = null,
     auto_visibility: bool = false,
     intrinsic_height: u32 = 0,
     color: ?cascade.Color,
@@ -1945,6 +2054,7 @@ const Plan = struct {
     svg_replaced_column_height_64: ?u32 = null,
     nested_isolation_svg_host: ?usize = null,
     owned_column_heading_text: bool = false,
+    owned_column_caption_text: bool = false,
     owned_grid_replaced_flex: bool = false,
     grid_responsive_block: ?layout.GridReplacedFlex = null,
     grid_replaced_svg: ?struct { source: u16, fit: layout.GridReplacedFlex } = null,
@@ -1952,6 +2062,7 @@ const Plan = struct {
     verified_failed_image_box: bool = false,
     unpainted_responsive_image: bool = false,
     terminal_block_height_64: ?u32 = null,
+    owned_initial_block_extent: ?layout.OwnedInitialBlockExtent = null,
     inline_svg_child: ?usize = null,
     rounded_svg_child: ?usize = null,
     rounded_label_source: ?usize = null,
@@ -4444,7 +4555,11 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
         .ligatures = computed.style.font_variant_ligatures orelse .normal,
         .synthesis = font_contract.uprightSynthesis(&computed.style),
         .features = usedFontFeatures(computed),
-    }) orelse return if (has_latin) error.UnsupportedText else error.UnsupportedFontFamilyMetrics;
+    }) orelse {
+        if (provider.measure_archive_nonbreaking_prose != null)
+            archive_trace("Archive real font request unresolved: prefix={s} size={d} weight={d} family-slots={d} metrics-only Latin={any} features={any}\n", .{ run[0..@min(42, run.len)], computed.font_px, weightFor(computed), if (computed.style.font_family) |family| family.count else 0, has_latin, usedFontFeatures(computed) });
+        return if (has_latin) error.UnsupportedText else error.UnsupportedFontFamilyMetrics;
+    };
     if (contains_break) {
         if (metrics.unicode_count > metrics.unicode.len) return error.UnsupportedText;
         var offset: usize = 0;
@@ -5848,7 +5963,7 @@ fn rowStyleBase(style: cascade.Style) bool {
     if (hiddenVisibility(style)) return false;
     return (style.opacity orelse 1) == 1 and (style.float orelse .none) == .none and (style.clear orelse .none) == .none and
         (style.pointer_events orelse .auto) == .auto and !hasTranslation(style) and !style.hasColumns() and
-        (style.container_type orelse .normal) == .normal and (style.filter == null or style.filter == .none) and
+        (style.container_type orelse .normal) == .normal and (style.filter == null or (style.filter orelse .none) == .none) and
         style.aspect_ratio == null and (style.box_shadow == null or style.box_shadow.? == .none) and style.text_decoration_line != .underline and
         (style.direction == null or style.direction == .ltr);
 }
@@ -7535,12 +7650,1015 @@ const OwnedContainedSiblings = struct {
     }
 };
 
+const archive_intro_prose = @import("archived_intro_prose.zig");
+const ArchivedPreviewRoot = @This();
+const ArchivedPreview = @import("archived_contained_preview.zig").Bound(struct {
+    pub const BodyFlow = ArchivedPreviewRoot.BodyFlow;
+    pub const BorderEdges = ArchivedPreviewRoot.BorderEdges;
+    pub const ExteriorPairFootprint = ArchivedPreviewRoot.ExteriorPairFootprint;
+    pub const FaceMetrics = ArchivedPreviewRoot.FaceMetrics;
+    pub const FontRequest = ArchivedPreviewRoot.FontRequest;
+    pub const Frame = ArchivedPreviewRoot.Frame;
+    pub const GeneratedBoxes = ArchivedPreviewRoot.GeneratedBoxes;
+    pub const ImpliedShell = ArchivedPreviewRoot.ImpliedShell;
+    pub const NodeInfo = ArchivedPreviewRoot.NodeInfo;
+    pub const OfflineImageCapture = ArchivedPreviewRoot.OfflineImageCapture;
+    pub const OwnedContainedColumn = ArchivedPreviewRoot.OwnedContainedColumn;
+    pub const Plan = ArchivedPreviewRoot.Plan;
+    pub const PositionedAsciiGlyph = ArchivedPreviewRoot.PositionedAsciiGlyph;
+    pub const Preferences = ArchivedPreviewRoot.Preferences;
+    pub const Span = ArchivedPreviewRoot.Span;
+    pub const State = ArchivedPreviewRoot.State;
+    pub const TextMetricsProvider = ArchivedPreviewRoot.TextMetricsProvider;
+    pub const addPlan = ArchivedPreviewRoot.addPlan;
+    pub const attachBlockSvgPictureWithFill = ArchivedPreviewRoot.attachBlockSvgPictureWithFill;
+    pub const cascade = ArchivedPreviewRoot.cascade;
+    pub const compute = ArchivedPreviewRoot.compute;
+    pub const computeScopedSubjectAffine = ArchivedPreviewRoot.computeScopedSubjectAffine;
+    pub const dom = ArchivedPreviewRoot.dom;
+    pub const fixedHeight = ArchivedPreviewRoot.fixedHeight;
+    pub const font_contract = ArchivedPreviewRoot.font_contract;
+    pub const hasBackgroundImage = ArchivedPreviewRoot.hasBackgroundImage;
+    pub const hasPhysicalBorder = ArchivedPreviewRoot.hasPhysicalBorder;
+    pub const hasTranslation = ArchivedPreviewRoot.hasTranslation;
+    pub const heightBound = ArchivedPreviewRoot.heightBound;
+    pub const hiddenVisibility = ArchivedPreviewRoot.hiddenVisibility;
+    pub const historyFreeHref = ArchivedPreviewRoot.historyFreeHref;
+    pub const intersects = ArchivedPreviewRoot.intersects;
+    pub const intro_card = ArchivedPreviewRoot.intro_card;
+    pub const intro_prose = ArchivedPreviewRoot.archive_intro_prose;
+    pub const isAutoPositionInset = ArchivedPreviewRoot.isAutoPositionInset;
+    pub const isDescendant = ArchivedPreviewRoot.isDescendant;
+    pub const layout = ArchivedPreviewRoot.layout;
+    pub const mapFlexRow = ArchivedPreviewRoot.mapFlexRow;
+    pub const mapOutline = ArchivedPreviewRoot.mapOutline;
+    pub const marginIsAuto = ArchivedPreviewRoot.marginIsAuto;
+    pub const max_inline = ArchivedPreviewRoot.max_inline;
+    pub const metricsWithLineHeight = ArchivedPreviewRoot.metricsWithLineHeight;
+    pub const nonPercentMargin = ArchivedPreviewRoot.nonPercentMargin;
+    pub const paddingFor = ArchivedPreviewRoot.paddingFor;
+    pub const percentHeight = ArchivedPreviewRoot.percentHeight;
+    pub const percentagePaddingFor = ArchivedPreviewRoot.percentagePaddingFor;
+    pub const positioned = ArchivedPreviewRoot.positioned;
+    pub const resolveBorderEdges = ArchivedPreviewRoot.resolveBorderEdges;
+    pub const resolveMargin = ArchivedPreviewRoot.resolveMargin;
+    pub const rowPadding = ArchivedPreviewRoot.rowPadding;
+    pub const rowStyleBase = ArchivedPreviewRoot.rowStyleBase;
+    pub const sizeContainer = ArchivedPreviewRoot.sizeContainer;
+    pub const soleInlineGraphicChild = ArchivedPreviewRoot.soleInlineGraphicChild;
+    pub const stages = ArchivedPreviewRoot.stages;
+    pub const std = ArchivedPreviewRoot.std;
+    pub const stepAppendLabel = ArchivedPreviewRoot.stepAppendLabel;
+    pub const stepGlyphs = ArchivedPreviewRoot.stepGlyphs;
+    pub const stepPushLine = ArchivedPreviewRoot.stepPushLine;
+    pub const stickyViewportVisible = ArchivedPreviewRoot.stickyViewportVisible;
+    pub const stretchFor = ArchivedPreviewRoot.stretchFor;
+    pub const svgIntegerGeometry = ArchivedPreviewRoot.svgIntegerGeometry;
+    pub const svg_shapes = ArchivedPreviewRoot.svg_shapes;
+    pub const usedFontFeatures = ArchivedPreviewRoot.usedFontFeatures;
+    pub const weightFor = ArchivedPreviewRoot.weightFor;
+    pub const widthBound = ArchivedPreviewRoot.widthBound;
+    pub const zeroIntrinsicPadding = ArchivedPreviewRoot.zeroIntrinsicPadding;
+    pub const zeroRowMargins = ArchivedPreviewRoot.zeroRowMargins;
+});
+const ArchivedContainedIntro = ArchivedPreview.OwnedContainedIntro;
+const ArchivedContainedSiblings = ArchivedPreview.OwnedContainedSiblings;
+
+fn exactReactInitial(prefs: Preferences, options: layout.Options) bool {
+    const capture = prefs.offline_images orelse return false;
+    return capture.verified and capture.envelope == .react_terminal_v1 and
+        !prefs.navigation_links and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
+        prefs.scroll_behavior == .static_fixed_offset and
+        prefs.initial_pointer_outside and prefs.initial_focus == .fresh_scripts_off and
+        prefs.fragmentless_initial_snapshot and prefs.color == .light and
+        options.scroll_y == 0 and options.width == 1280 and options.height == 800;
+}
+
+const OwnedCommunity = struct {
+    const err = error.UnprovedCommunitySource;
+    const Roster = struct {
+        section: u16,
+        stack: u16,
+        body: u16,
+        intro_wrap: u16,
+        intro: u16,
+        gallery: u16,
+        prose_wrap: u16,
+        prose: u16,
+        outro: u16,
+        outro_roster: [4]u16,
+    };
+
+    fn identify(doc: dom.Document, section: u16, stack: u16) ?Roster {
+        const s = ArchivedContainedSiblings;
+        const blocks = s.exactChildren(doc, stack, &.{ "div", "div" }) catch return null;
+        const body = s.exactChildren(doc, blocks[0], &.{ "div", "div", "div" }) catch return null;
+        const cta = s.exactChildren(doc, blocks[1], &.{ "div", "svg", "h2", "a" }) catch return null;
+        const intro = s.scanChild(doc, body[0], "div") catch return null;
+        _ = s.exactChildren(doc, intro, &.{ "h2", "p" }) catch return null;
+        const prose_box = s.scanChild(doc, body[2], "div") catch return null;
+        const prose = s.scanChild(doc, prose_box, "p") catch return null;
+        _ = s.exactChildren(doc, body[1], &.{ "div", "div" }) catch return null;
+        return .{
+            .section = section,
+            .stack = stack,
+            .body = blocks[0],
+            .intro_wrap = body[0],
+            .intro = intro,
+            .gallery = body[1],
+            .prose_wrap = body[2],
+            .prose = prose,
+            .outro = blocks[1],
+            .outro_roster = cta,
+        };
+    }
+
+    const Shaper = struct {
+        provider: TextMetricsProvider,
+        computed: *const cascade.Computed,
+        pub fn advance64(self: Shaper, bytes: []const u8) !u32 {
+            const cs = self.computed.*;
+            if (std.mem.indexOf(u8, bytes, "’") != null) {
+                // The actual paragraph contains both an U+2019 substitution
+                // and default shaping (e.g. "find"). The strict ASCII+
+                // apostrophe positioned path is not the same algorithm as
+                // native GSUB/GPOS width. Keep the literal full candidate.
+                if (!usedFontFeatures(cs).isNormal()) return err;
+                const measure_regular = self.provider.measure_archive_nonbreaking_prose orelse return err;
+                const run = measure_regular(self.provider.ctx, .{ .text = bytes, .family = cs.style.font_family, .font_px = cs.font_px, .weight = weightFor(cs) }) orelse return err;
+                return run.width;
+            }
+            return (try ArchivedContainedIntro.shape(self.provider, cs, bytes)).width;
+        }
+    };
+    fn oneText(doc: dom.Document, n: u16) ![]const u8 {
+        const t = @as(usize, n) + 1;
+        if (t >= doc.nodes.len or doc.nodes[t].kind != .text or doc.nodes[t].parent != n or
+            (t + 1 < doc.nodes.len and isDescendant(doc, t + 1, n))) return err;
+        return doc.nodes[t].value;
+    }
+    fn css(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: u16, inherited: cascade.Computed) !cascade.Computed {
+        return ArchivedContainedSiblings.naturalShape(owned, scratch, doc, indexes, sheet, shell, source, inherited);
+    }
+
+    const Track = @import("contained_gallery_fallback.zig").Track;
+    const Tile = @import("contained_gallery_fallback.zig").Tile;
+    const GalleryAffine = @import("contained_gallery_affine.zig");
+    const ShapeOwner = GalleryAffine.Shape;
+    const TrackOwner = struct {
+        authored: Track,
+        shapes: []const ShapeOwner,
+        true_transform: ?cascade.Translate.Value,
+    };
+    const Subject = struct {
+        computed: cascade.Computed,
+        before: cascade.Style,
+    };
+    fn subjectInsideClip(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: u16, parent: cascade.Computed, rotation: bool) !Subject {
+        if (indexes[source].attrs.hidden) return err;
+        var generated: GeneratedBoxes = .{};
+        const computed = computeScopedSubjectAffine(sheet, doc, indexes, source, parent, owned, scratch, shell, &generated, null, .ordinary, null, false, .{ .inspect_owned_planar_affine = rotation, .inspect_owned_contained_paint_geometry = true }) catch |cause| {
+            archive_trace("Archived community CSS subject={d} tag={s} affine={any} held={s}\n", .{ source, doc.nodes[source].value, rotation, @errorName(cause) });
+            return cause;
+        };
+        if (generated.first_letter != null or generated.placeholder != null or generated.after != null) return err;
+        const resolved = generated.before orelse return err;
+        if (resolved.position != .absolute or resolved.pointer_events != .none or
+            (resolved.content == null or resolved.content.? != .empty) or resolved.width != null or resolved.height != null or
+            resolved.clip != null or resolved.clip_path != null or resolved.z_index != null or
+            (resolved.float orelse .none) != .none or (resolved.clear orelse .none) != .none or
+            (resolved.filter orelse .none) != .none or (resolved.backdrop_filter orelse .none) != .none or
+            (resolved.outline_style orelse .none) != .none or hasPhysicalBorder(resolved) or
+            !zeroIntrinsicPadding(resolved) or !zeroRowMargins(resolved) or
+            !ArchivedContainedSiblings.previewZeroInset(resolved.top) or !ArchivedContainedSiblings.previewZeroInset(resolved.right) or
+            !ArchivedContainedSiblings.previewZeroInset(resolved.bottom) or !ArchivedContainedSiblings.previewZeroInset(resolved.left)) return err;
+        // Inspect only by-value computed variants. Never read background
+        // descriptor pointers owned by the generated cascade's scratch.
+        if (rotation) {
+            if (resolved.opacity != 0 or (resolved.box_shadow orelse .none) != .observed_clipped_exterior or
+                resolved.background_image != null or resolved.transform != null or resolved.translate != null)
+                return err;
+        } else {
+            const bg = resolved.background_image orelse return err;
+            if ((resolved.opacity orelse 1) != 1 or bg.horizontal != .observed_ramp or (resolved.box_shadow orelse .none) != .none or
+                resolved.transform == null or resolved.translate != null or resolved.background_color != null) return err;
+        }
+        return .{ .computed = computed, .before = resolved };
+    }
+    noinline fn measureTrack(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: u16, parent: u16, inherited: cascade.Computed, inline64: u32, is_repeat: bool, provider: TextMetricsProvider, images: *const OfflineImageCapture.Capture) !TrackOwner {
+        const s = ArchivedContainedSiblings;
+        const own = try css(owned, scratch, doc, indexes, sheet, shell, source, inherited);
+        const box = own.style;
+        const pads = try rowPadding(box);
+        if (box.display != .flex or (box.flex_direction orelse .row) != .row or (box.flex_wrap orelse .nowrap) != .nowrap or
+            box.white_space != .nowrap or box.width == null or box.width.? != .percent or box.width.?.percent != 100 or
+            box.height != null or box.min_height != null or box.max_height != null or box.row_gap != null or box.flexGridColumnGap() != 0 or
+            box.animation_play != .paused or pads.left != 0 or pads.right != 0 or hasPhysicalBorder(box) or
+            (box.position orelse .static) != (if (is_repeat) @as(cascade.Position, .absolute) else .static) or
+            (is_repeat and !s.previewZeroInset(box.top))) return err;
+        const members = try owned.alloc(Tile, 16);
+        const shapes = try owned.alloc(ShapeOwner, 16);
+        var count: usize = 0;
+        var minimum: ?u16 = null;
+        var pads64: ?u32 = null;
+        for (doc.nodes[@as(usize, source) + 1 ..], @as(usize, source) + 1..) |part, at| {
+            if (!isDescendant(doc, at, source)) break;
+            if (part.parent != source) continue;
+            if (part.kind != .element or !dom.eq(part.value, "div") or count == members.len) return err;
+            const child: u16 = @intCast(at);
+            const child_css = try css(owned, scratch, doc, indexes, sheet, shell, child, own);
+            const child_min = child_css.style.min_width orelse return err;
+            const child_pad = try rowPadding(child_css.style);
+            if (child_min != .percent or child_min.percent == 0 or child_min.percent > 100 or
+                child_css.style.display != .flex or (child_css.style.flex_direction orelse .row) != .row or
+                child_css.style.justify_content != .center or child_css.style.width != null or
+                (child_css.style.position orelse .static) != .static or hasPhysicalBorder(child_css.style) or
+                child_pad.top != 0 or child_pad.bottom != 0) return err;
+            if (minimum != null and minimum.? != child_min.percent or
+                pads64 != null and pads64.? != 64 * (child_pad.left + child_pad.right)) return err;
+            minimum = @intCast(child_min.percent);
+            pads64 = 64 * (child_pad.left + child_pad.right);
+            const outer = try s.scanChild(doc, child, "div");
+            const mid = try s.scanChild(doc, outer, "div");
+            const image = try s.scanChild(doc, mid, "img");
+            const rotation_owner = try subjectInsideClip(owned, scratch, doc, indexes, sheet, shell, outer, child_css, true);
+            const outer_style = rotation_owner.computed;
+            const clip_owner = try subjectInsideClip(owned, scratch, doc, indexes, sheet, shell, mid, outer_style, false);
+            const mid_style = clip_owner.computed;
+            const image_style = try css(owned, scratch, doc, indexes, sheet, shell, image, mid_style);
+            const transform = outer_style.style.transform orelse return err;
+            const angle = transform.planar_rotation_rad orelse return err;
+            if (!transform.enabled or transform.identity_context or transform.exchange != null or transform.reflected() or
+                outer_style.style.translate != null or !std.math.isFinite(angle) or angle == 0 or @abs(angle) >= std.math.pi or
+                hasPhysicalBorder(outer_style.style) or !zeroIntrinsicPadding(outer_style.style) or
+                !zeroRowMargins(outer_style.style) or (outer_style.style.align_self orelse .auto) != .auto)
+                return err;
+            shapes[count] = .{
+                .element = outer,
+                .clip_owner = mid,
+                .radians = angle,
+                .reference = outer_style.style.transform_origin,
+                .generated = .{
+                    .shadow_source = outer,
+                    .shadow = rotation_owner.before.box_shadow.?.observed_clipped_exterior,
+                    .ramp_source = mid,
+                    .ramp = clip_owner.before.background_image.?.horizontal.observed_ramp,
+                    .ramp_transform = clip_owner.before.transform.?,
+                },
+            };
+            if ((outer_style.style.position orelse .static) != .static or mid_style.style.position != .relative or
+                mid_style.style.overflow_x != .clip or mid_style.style.overflow_y != .clip or
+                box.height != null or image_style.style.object_fit != .cover or image_style.style.white_space != .nowrap or
+                hasPhysicalBorder(image_style.style) or !zeroIntrinsicPadding(image_style.style)) return err;
+            const route = try s.conferenceImageSource(doc, indexes, image);
+            const alternate = s.tailSvgAttribute(doc, indexes, image, "alt") orelse return err;
+            const loading = s.tailSvgAttribute(doc, indexes, image, "loading") orelse return error.UnprovedCommunityImageReceipt;
+            if (!dom.eq(loading, "lazy") or s.tailSvgAttribute(doc, indexes, image, "srcset") != null or
+                s.tailSvgAttribute(doc, indexes, image, "width") != null or s.tailSvgAttribute(doc, indexes, image, "height") != null or
+                images.unavailableSrc(route) == null) return error.UnprovedCommunityImageReceipt;
+            // The authored lazy hint does not disprove loader relevance.
+            // The exact initial capture already observed each source route;
+            // size this actually unavailable replacement, not its hypothetical decode.
+            const ratio = image_style.style.aspect_ratio orelse return err;
+            if (ratio != .ratio or ratio.ratio.content_basis) return err;
+            members[count] = .{
+                .source = child,
+                .image = image,
+                .source_route = route,
+                .text = alternate,
+                .shaped_alt_inline64 = try (Shaper{ .provider = provider, .computed = &image_style }).advance64(alternate),
+                .ratio = .{ .w = std.math.cast(u16, ratio.ratio.wide) orelse return err, .h = std.math.cast(u16, ratio.ratio.tall) orelse return err },
+                .unavailable = true,
+                // Pinned stock UA failed-image shadow icon, not a path- or template-specific measured width.
+                .fallback_icon_inline64 = 16 * 64,
+            };
+            count += 1;
+        }
+        return .{ .authored = .{
+            .source = source,
+            .parent = parent,
+            .scope = 1,
+            .laid_out_inline64 = inline64,
+            .top_padding64 = pads.top * 64,
+            .bottom_padding64 = pads.bottom * 64,
+            .minimum_tile_percent = minimum orelse return err,
+            .inner_inline_padding64 = pads64 orelse return err,
+            .nowrap = true,
+            .both_unbroken_and_relative_clip = true,
+            .tiles = members[0..count],
+        }, .shapes = shapes[0..count], .true_transform = box.transform };
+    }
+    fn translateTrack(subject: ?cascade.Translate.Value, used: @import("contained_gallery_fallback.zig").Used) ![2]i64 {
+        const t = subject orelse return .{ 0, 0 };
+        if (t.reflected() or t.exchange != null or t.planar_rotation_rad != null) return err;
+        return .{
+            try t.x.resolve(@as(f64, @floatFromInt(used.inline64)) / 64),
+            try t.y.resolve(@as(f64, @floatFromInt(used.track_block64)) / 64),
+        };
+    }
+
+    const Section = @import("contained_community_flow.zig");
+    const Sealed = struct {
+        root: u16,
+        end: u16,
+        width64: u32,
+        used_block64: u32,
+        slot: usize,
+    };
+
+    noinline fn measure(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, r: Roster, section_style: cascade.Computed, width64: u32, prefs: Preferences) !Section.Used {
+        const s = ArchivedContainedSiblings;
+        const provider = prefs.text_metrics orelse return err;
+        const images = prefs.offline_images orelse return error.UnprovedCommunityImageReceipt;
+        const stack = try css(owned, scratch, doc, indexes, sheet, shell, r.stack, section_style);
+        const body = try css(owned, scratch, doc, indexes, sheet, shell, r.body, stack);
+        const iw = try css(owned, scratch, doc, indexes, sheet, shell, r.intro_wrap, body);
+        const intro = try css(owned, scratch, doc, indexes, sheet, shell, r.intro, iw);
+        if (!images.verified or !OwnedContainedColumn.member(stack.style) or
+            (body.style.display orelse .block) != .block or !OwnedContainedColumn.fullInlineAuto(body.style) or
+            !zeroRowMargins(body.style) or !zeroIntrinsicPadding(body.style) or
+            (body.style.position orelse .static) != .static or hasPhysicalBorder(body.style) or
+            iw.style.display != .flex or iw.style.flex_direction != .column or
+            !marginIsAuto(iw.style.margin_left) or !marginIsAuto(iw.style.margin_right) or
+            !cascade.MarginLength.isZero(iw.style.margin_top) or !cascade.MarginLength.isZero(iw.style.margin_bottom) or
+            !zeroIntrinsicPadding(iw.style) or hasPhysicalBorder(iw.style))
+            return err;
+        const intro_measure = try ArchivedContainedIntro.stage(owned, scratch, doc, indexes, sheet, shell, r.intro, r.intro_wrap, intro, provider);
+        const intro_piece = try intro_measure.atWidth(@min(width64, try ArchivedContainedIntro.cap(iw.style)));
+        const gc = try css(owned, scratch, doc, indexes, sheet, shell, r.gallery, body);
+        if (gc.style.display != .flex or gc.style.position != .relative or gc.style.overflow_x != .clip or
+            (gc.style.overflow_y orelse .visible) != .visible or !zeroIntrinsicPadding(gc.style) or
+            hasPhysicalBorder(gc.style) or !zeroRowMargins(gc.style) or gc.style.height != null)
+            return err;
+        const tracks = try s.exactChildren(doc, r.gallery, &.{ "div", "div" });
+        const first = try measureTrack(owned, scratch, doc, indexes, sheet, shell, tracks[0], r.gallery, gc, width64, false, provider, images);
+        const second = try measureTrack(owned, scratch, doc, indexes, sheet, shell, tracks[1], r.gallery, gc, width64, true, provider, images);
+        const gallery = try @import("contained_gallery_fallback.zig").place(first.authored, second.authored);
+        const main_transform = try translateTrack(first.true_transform, gallery);
+        const duplicate_transform = try translateTrack(second.true_transform, gallery);
+        const main_bounds = try GalleryAffine.place(gallery, first.authored, first.shapes, main_transform);
+        const duplicate_bounds = try GalleryAffine.place(gallery, second.authored, second.shapes, duplicate_transform);
+        if (main_bounds.material_count != duplicate_bounds.material_count or main_transform[1] != 0 or duplicate_transform[1] != 0)
+            return err;
+        archive_trace("Community real owned rotated footprints source={d} main={any} second={any} signed-track={any}/{any}; outside clip still depends on final Layout\n", .{
+            r.gallery, main_bounds.outer_corner_bounds, duplicate_bounds.outer_corner_bounds, main_transform, duplicate_transform,
+        });
+
+        const prose_wrap = try css(owned, scratch, doc, indexes, sheet, shell, r.prose_wrap, body);
+        const prose_parent = doc.nodes[r.prose].parent orelse return err;
+        const prose_parent_cs = try css(owned, scratch, doc, indexes, sheet, shell, prose_parent, prose_wrap);
+        const prose_cs = try css(owned, scratch, doc, indexes, sheet, shell, r.prose, prose_parent_cs);
+        if (!ArchivedContainedIntro.neutral(prose_cs.style) or !zeroIntrinsicPadding(prose_cs.style) or
+            !ArchivedContainedIntro.stableMargins(prose_cs.style, false) or prose_wrap.style.display != .flex or
+            prose_wrap.style.flex_direction != .column or !zeroIntrinsicPadding(prose_wrap.style) or
+            !zeroIntrinsicPadding(prose_parent_cs.style)) return err;
+        const para_cap = @min(width64, try ArchivedContainedIntro.cap(prose_cs.style));
+        const paragraph = @import("bounded_long_prose.zig").place(Shaper{ .provider = provider, .computed = &prose_cs }, try oneText(doc, r.prose), para_cap, try s.authoredStrut(prose_cs)) catch |e| {
+            archive_trace("Gallery adjacent paragraph held at original source={d} available64={d} error={s}\n", .{ r.prose, para_cap, @errorName(e) });
+            return e;
+        };
+        const tail = try css(owned, scratch, doc, indexes, sheet, shell, r.outro, stack);
+        const outro_block = measureOutro(owned, scratch, doc, indexes, sheet, shell, r, tail, provider) catch |e| {
+            archive_trace("Community original outro held source={d} roster={any} e={s}\n", .{ r.outro, r.outro_roster, @errorName(e) });
+            return e;
+        };
+        const css_border = section_style.style.borders orelse return err;
+        const margin_top = try resolveMargin(stack.style.margin_top, 0, null);
+        const margin_bottom = try resolveMargin(stack.style.margin_bottom, 0, null);
+        const outro_top = try resolveMargin(tail.style.margin_top, 0, null);
+        const outro_bottom = try resolveMargin(tail.style.margin_bottom, 0, null);
+        if (margin_top < 0 or margin_bottom < 0 or outro_top < 0 or outro_bottom < 0) return err;
+        const used = try Section.place(.{
+            .section = r.section,
+            .stack = r.stack,
+            .body = r.body,
+            .title = r.intro_wrap,
+            .gallery = r.gallery,
+            .prose = r.prose_wrap,
+            .outro = r.outro,
+            .body_parent = doc.nodes[r.body].parent orelse return err,
+            .title_parent = doc.nodes[r.intro_wrap].parent orelse return err,
+            .gallery_parent = doc.nodes[r.gallery].parent orelse return err,
+            .prose_parent = doc.nodes[r.prose_wrap].parent orelse return err,
+            .outro_parent = doc.nodes[r.outro].parent orelse return err,
+        }, .{
+            .live_epoch = 1,
+            .measured_epoch = 1,
+            .inline64 = width64,
+            .top_border64 = css_border.edges[0].width * 64,
+            .outer_before64 = @as(u32, @intCast(margin_top)) * 64,
+            .title_block64 = intro_piece.geometry.card.height,
+            .gallery_block64 = gallery.track_block64,
+            .prose_block64 = paragraph.block64,
+            .stack_gap64 = (stack.style.row_gap orelse 0) * 64,
+            .outro_before64 = @as(u32, @intCast(outro_top)) * 64,
+            .outro_block64 = outro_block,
+            .outro_after64 = @as(u32, @intCast(outro_bottom)) * 64,
+            .outer_after64 = @as(u32, @intCast(margin_bottom)) * 64,
+            .owning_paint_containment = (section_style.style.contain orelse return err).content(),
+            .equal_flow_clip_and_material_scope = true,
+        });
+        archive_trace("Native Community composed source={d} intro={d} gallery={d} paragraphs={d} long-lines={d} outro={d} complete-block={d}; no paint yet\n", .{
+            r.section,       intro_piece.geometry.card.height, gallery.track_block64, paragraph.block64,
+            paragraph.count, outro_block,                      used.section_block64,
+        });
+        return used;
+    }
+
+    noinline fn measureOutro(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, r: Roster, tail: cascade.Computed, provider: TextMetricsProvider) !u32 {
+        const s = ArchivedContainedSiblings;
+        const ends = r.outro_roster;
+        const hidden = try css(owned, scratch, doc, indexes, sheet, shell, ends[0], tail);
+        if (hidden.style.display != .none or (tail.style.display orelse .block) != .block or
+            (tail.style.position orelse .static) != .static or (tail.style.text_align orelse .start) != .center or
+            tail.style.width != null or tail.style.height != null or !zeroIntrinsicPadding(tail.style) or hasPhysicalBorder(tail.style)) return err;
+        const icon = try css(owned, scratch, doc, indexes, sheet, shell, ends[1], tail);
+        const icon_parts = try s.exactChildren(doc, ends[1], &.{ "circle", "g" });
+        _ = try s.exactChildren(doc, icon_parts[1], &.{ "ellipse", "ellipse", "ellipse" });
+        const view = try svg_shapes.viewBox(s.tailSvgAttribute(doc, indexes, ends[1], "viewBox") orelse return err);
+        const icon_width = try s.previewPx(icon.style.width);
+        if (view.height <= 0 or view.width <= 0 or (icon.style.height orelse .auto) != .auto or
+            (icon.style.position orelse .static) != .static or !zeroIntrinsicPadding(icon.style) or hasPhysicalBorder(icon.style) or
+            !marginIsAuto(icon.style.margin_left) or !marginIsAuto(icon.style.margin_right)) return err;
+        const icon_ratio_block = @floor(@as(f64, @floatFromInt(icon_width)) * @as(f64, view.height) / @as(f64, view.width));
+        if (!std.math.isFinite(icon_ratio_block) or icon_ratio_block <= 0 or icon_ratio_block >= 512 * 64) return err;
+        const icon_block: u32 = @intFromFloat(icon_ratio_block);
+
+        const heading = try css(owned, scratch, doc, indexes, sheet, shell, ends[2], tail);
+        const lead = try ArchivedContainedIntro.sourceText(doc, @as(usize, ends[2]) + 1, ends[2]);
+        const br = lead.node + 1;
+        if (doc.nodes[br].parent != ends[2] or !dom.eq(doc.nodes[br].value, "br")) return err;
+        const hard = try css(owned, scratch, doc, indexes, sheet, shell, br, heading);
+        if ((hard.style.display orelse .inline_box) != .inline_box) return err;
+        const follow = try ArchivedContainedIntro.sourceText(doc, @as(usize, br) + 1, ends[2]);
+        if (follow.node + 1 != ends[3]) return err;
+        const hshape: Shaper = .{ .provider = provider, .computed = &heading };
+        const first_width = try hshape.advance64(std.mem.trimEnd(u8, lead.raw, " "));
+        const second_width = try hshape.advance64(std.mem.trimStart(u8, follow.raw, " "));
+        if (heading.style.width == null or heading.style.width.? != .percent or heading.style.width.?.percent != 100 or
+            @max(first_width, second_width) > try ArchivedContainedIntro.cap(heading.style) or
+            (heading.style.display orelse .block) != .block or !zeroIntrinsicPadding(heading.style)) return err;
+
+        const link = try css(owned, scratch, doc, indexes, sheet, shell, ends[3], tail);
+        const href = s.tailSvgAttribute(doc, indexes, ends[3], "href") orelse return err;
+        const link_width = try (Shaper{ .provider = provider, .computed = &link }).advance64(try oneText(doc, ends[3]));
+        const link_pad = try rowPadding(link.style);
+        if (!OfflineImageCapture.rootResourcePath(href) or link.style.display != .inline_flex or
+            (link.style.position orelse .static) != .static or hasPhysicalBorder(link.style) or
+            link.style.width != null or link.style.height != null or !zeroRowMargins(link.style) or
+            (link.style.align_items orelse .normal) != .center or
+            link_width + (link_pad.left + link_pad.right) * 64 > @max(first_width, second_width)) return err;
+        const flow_before = try resolveMargin(icon.style.margin_top, 0, null);
+        const icon_after = try resolveMargin(icon.style.margin_bottom, 0, null);
+        const heading_before = try resolveMargin(heading.style.margin_top, 0, null);
+        const heading_after = try resolveMargin(heading.style.margin_bottom, 0, null);
+        if (flow_before < 0 or icon_after < 0 or heading_before > 0 or icon_after + heading_before < 0 or heading_after < 0) return err;
+        const link_h = try s.authoredStrut(link) + (link_pad.top + link_pad.bottom) * 64;
+        if (link_h < try s.authoredStrut(tail)) return err;
+        return icon_block + @as(u32, @intCast(flow_before + icon_after + heading_before + heading_after)) * 64 +
+            2 * try s.authoredStrut(heading) + link_h;
+    }
+};
+
+const OwnedPlatformSection = struct {
+    const flow = @import("terminal_section_flow.zig");
+    const prose = @import("terminal_mixed_prose.zig");
+    const s = ArchivedContainedSiblings;
+    const community = OwnedCommunity;
+    const hold = error.UnprovedPlatformSection;
+    fn platformGate(gate: u8) error{UnprovedPlatformSection} {
+        archive_trace("Platform typed actual refusal gate={d}\n", .{gate});
+        return hold;
+    }
+    const Roster = struct {
+        root: u16,
+        stack: u16,
+        body: u16,
+        intro: u16,
+        media: u16,
+        tail: u16,
+        platform_cards: [2]u16,
+        web: u16,
+        device: u16,
+    };
+    fn identify(doc: dom.Document, root: u16, stack: u16) ?Roster {
+        const body = s.scanChild(doc, stack, "div") catch return null;
+        const children = s.exactChildren(doc, body, &.{ "div", "div", "div" }) catch return null;
+        _ = s.exactChildren(doc, children[0], &.{ "h2", "p" }) catch return null;
+        const duo = s.exactChildren(doc, children[1], &.{ "div", "div" }) catch return null;
+        const desktop = s.exactChildren(doc, duo[0], &.{ "div", "div" }) catch return null;
+        const device = s.exactChildren(doc, duo[1], &.{ "div", "figure" }) catch return null;
+        _ = s.exactChildren(doc, children[2], &.{ "p", "div" }) catch return null;
+        return .{ .root = root, .stack = stack, .body = body, .intro = children[0], .media = children[1], .tail = children[2], .platform_cards = duo, .web = desktop[1], .device = device[1] };
+    }
+
+    fn positiveMargin(m: ?cascade.MarginLength) !u32 {
+        const v = try resolveMargin(m, 0, null);
+        if (v < 0 or v > 512) return platformGate(1);
+        return @as(u32, @intCast(v)) * 64;
+    }
+    const MixShape = struct {
+        provider: TextMetricsProvider,
+        body: *const cascade.Computed,
+        pub fn width64(self: MixShape, role: prose.Face, raw: []const u8) !u32 {
+            if (role == .body) {
+                if (std.mem.indexOf(u8, raw, "\xc2\xa0") != null or std.mem.indexOf(u8, raw, "—") != null) {
+                    const no_break_measure = self.provider.measure_archive_nonbreaking_prose orelse return error.UnprovedPlatformNoBreak;
+                    const run = no_break_measure(self.provider.ctx, .{
+                        .family = self.body.style.font_family,
+                        .text = raw,
+                        .font_px = self.body.font_px,
+                        .weight = weightFor(self.body.*),
+                    }) orelse return error.UnprovedPlatformNoBreak;
+                    return run.width;
+                }
+                return (try ArchivedContainedIntro.shape(self.provider, self.body.*, raw)).width;
+            }
+            const callback = self.provider.measure_archive_emphasis orelse return error.UnprovedPlatformItalicFace;
+            const expected = try ArchivedContainedIntro.shape(self.provider, self.body.*, raw);
+            const italic_run = callback(self.provider.ctx, .{
+                .family = self.body.style.font_family,
+                .text = raw,
+                .font_px = self.body.font_px,
+                .weight = weightFor(self.body.*),
+            }) orelse return error.UnprovedPlatformItalicFace;
+            if (italic_run.width == 0 or italic_run.face.face_id != 0 or
+                italic_run.face.ascent_64 != expected.face.ascent_64 or italic_run.face.descent_64 != expected.face.descent_64)
+                return error.UnprovedPlatformItalicStrut;
+            return italic_run.width;
+        }
+    };
+
+    noinline fn paragraph(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: u16, cs: cascade.Computed, offered: u32, provider: TextMetricsProvider) !u32 {
+        if ((cs.style.display orelse .block) != .block or (cs.style.position orelse .static) != .static or
+            !zeroIntrinsicPadding(cs.style) or hasPhysicalBorder(cs.style) or (cs.style.white_space orelse .normal) != .normal or
+            (cs.style.letter_spacing orelse 0) != 0 or cs.style.text_indent != null) return platformGate(2);
+        var pieces: [16]prose.Piece = undefined;
+        var count: usize = 0;
+        for (doc.nodes[@as(usize, source) + 1 ..], @as(usize, source) + 1..) |node, ix| {
+            if (!isDescendant(doc, ix, source)) break;
+            if (node.parent != source) continue;
+            if (count == pieces.len) return platformGate(3);
+            const id: u16 = @intCast(ix);
+            if (node.kind == .text) {
+                pieces[count] = .{ .source = id, .parent = source, .text = node.value, .kind = .outer_text };
+            } else {
+                const child = try community.css(owned, scratch, doc, indexes, sheet, shell, id, cs);
+                if ((child.style.display orelse .inline_box) != .inline_box or
+                    (child.style.position orelse .static) != .static or !zeroIntrinsicPadding(child.style) or
+                    cs.font_px != child.font_px or weightFor(cs) != weightFor(child) or
+                    !std.meta.eql(cs.style.font_family, child.style.font_family) or
+                    !std.meta.eql(cs.style.line_height, child.style.line_height)) return platformGate(4);
+                const word = try community.oneText(doc, id);
+                if (dom.eq(node.value, "a")) {
+                    if (hasPhysicalBorder(child.style)) {
+                        // These source links use a transparent bottom rule
+                        // which does not contribute to their inline advance.
+                        const borders = child.style.borders orelse return platformGate(5);
+                        for (borders.edges, 0..) |edge, edge_index| if (edge.width != 0 and (edge_index != 2 or switch (edge.color) {
+                            .transparent => false,
+                            .rgb => |color| color.a != 0,
+                            else => true,
+                        })) return platformGate(6);
+                    }
+                    pieces[count] = .{ .source = id, .parent = source, .text = word, .kind = .link, .own_inline_box_metrics = hasPhysicalBorder(child.style), .href = s.tailSvgAttribute(doc, indexes, id, "href") orelse return platformGate(7) };
+                } else if (dom.eq(node.value, "i") and indexes[id].element.?.attributes.len == 0 and !hasPhysicalBorder(child.style)) {
+                    pieces[count] = .{ .source = id, .parent = source, .text = word, .kind = .emphasis };
+                } else return platformGate(8);
+            }
+            count += 1;
+        }
+        const guarded: prose.Mix(MixShape) = .{ .shape = .{ .provider = provider, .body = &cs } };
+        return (try guarded.measure(source, pieces[0..count], offered, try s.authoredStrut(cs))).block64;
+    }
+
+    fn title(owned: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: u16, cs: cascade.Computed, width64: u32, provider: TextMetricsProvider) !u32 {
+        const shaper = community.Shaper{ .computed = &cs, .provider = provider };
+        if ((cs.style.display orelse .block) != .block or hasPhysicalBorder(cs.style) or !zeroIntrinsicPadding(cs.style) or
+            (cs.style.position orelse .static) != .static) return platformGate(9);
+        _ = owned;
+        _ = scratch;
+        _ = indexes;
+        _ = sheet;
+        _ = shell;
+        return (try @import("bounded_long_prose.zig").place(shaper, try community.oneText(doc, source), width64, try s.authoredStrut(cs))).block64;
+    }
+
+    const Scope = struct {
+        owned: std.mem.Allocator,
+        scratch: std.mem.Allocator,
+        doc: dom.Document,
+        indexes: []const NodeInfo,
+        sheet: *const cascade.Program,
+        shell: ImpliedShell,
+        provider: TextMetricsProvider,
+        fn subject(x: Scope, node: u16, parent: cascade.Computed) !cascade.Computed {
+            return community.css(x.owned, x.scratch, x.doc, x.indexes, x.sheet, x.shell, node, parent);
+        }
+        fn heightParagraph(x: Scope, node: u16, parent: cascade.Computed, width: u32) !u32 {
+            const p = try x.subject(node, parent);
+            return paragraph(x.owned, x.scratch, x.doc, x.indexes, x.sheet, x.shell, node, p, width, x.provider);
+        }
+        fn heightTitle(x: Scope, node: u16, parent: cascade.Computed, width: u32) !u32 {
+            const h = try x.subject(node, parent);
+            return title(x.owned, x.scratch, x.doc, x.indexes, x.sheet, x.shell, node, h, width, x.provider);
+        }
+    };
+    fn lightTextSection(x: Scope, node: u16, p: cascade.Computed, width: u32) !u32 {
+        const children = try s.exactChildren(x.doc, node, &.{ "h4", "p" });
+        const own = try x.subject(node, p);
+        const pd = try rowPadding(own.style);
+        if (own.style.display != .flex or own.style.flex_direction != .column or (own.style.align_items != .start and own.style.align_items != .flex_start) or
+            own.style.justify_content != .center or !zeroRowMargins(own.style) or hasPhysicalBorder(own.style) or
+            (pd.left + pd.right) * 64 >= width) return platformGate(10);
+        const w = width - (pd.left + pd.right) * 64;
+        const title_height = try x.heightTitle(children[0], own, w);
+        const para_height = try x.heightParagraph(children[1], own, w);
+        return (pd.top + pd.bottom) * 64 + title_height + (own.style.row_gap orelse 0) * 64 + para_height;
+    }
+    fn onlyRelativeBackdrop(p: cascade.Style) bool {
+        return p.position == .absolute and s.previewZeroInset(p.left) and s.previewZeroInset(p.right) and
+            s.previewZeroInset(p.top) and s.previewZeroInset(p.bottom) and !hasTranslation(p);
+    }
+    fn browserPanel(x: Scope, node: u16, p: cascade.Computed, width: u32) !u32 {
+        const frame_css = try x.subject(node, p);
+        const children = try s.exactChildren(x.doc, node, &.{ "div", "div" });
+        const chrome = try x.subject(children[0], frame_css);
+        const page = try x.subject(children[1], frame_css);
+        const content = try s.scanChild(x.doc, children[1], "div");
+        const content_css = try x.subject(content, page);
+        const document = try s.exactChildren(x.doc, content, &.{ "div", "div", "div" });
+        const backdrop = try x.subject(document[0], content_css);
+        const wash = try x.subject(document[1], content_css);
+        if (frame_css.style.position != .relative or frame_css.style.overflow_x != .hidden or frame_css.style.overflow_y != .hidden or
+            chrome.style.position != .absolute or !s.previewZeroInset(chrome.style.top) or
+            content_css.style.position != .relative or content_css.style.overflow_x != .hidden or content_css.style.overflow_y != .hidden or
+            !onlyRelativeBackdrop(backdrop.style) or (wash.style.position orelse .static) != .relative)
+            return platformGate(11);
+        const wash_height = try s.previewPx(wash.style.height);
+        return wash_height + try lightTextSection(x, document[2], content_css, width);
+    }
+    fn devicePanel(x: Scope, node: u16, p: cascade.Computed, width: u32) !u32 {
+        const proxy = try x.subject(node, p);
+        const border = try s.scanChild(x.doc, node, "div");
+        const skin = try x.subject(border, proxy);
+        const inner = try s.scanChild(x.doc, border, "div");
+        const glass = try x.subject(inner, skin);
+        const kids = try s.exactChildren(x.doc, inner, &.{ "div", "div" });
+        const indicators = try x.subject(kids[0], glass);
+        const pad = try rowPadding(skin.style);
+        const inside = try rowPadding(glass.style);
+        const status_height = try s.previewPx(indicators.style.height);
+        const head_after = try resolveMargin(indicators.style.margin_bottom, 0, null);
+        const w = std.math.sub(u32, width, (pad.left + pad.right + inside.left + inside.right) * 64) catch return platformGate(12);
+        if (!zeroRowMargins(skin.style) or !zeroRowMargins(glass.style) or hasPhysicalBorder(skin.style) or hasPhysicalBorder(glass.style) or
+            glass.style.overflow_x != .hidden or glass.style.overflow_y != .hidden or head_after > 0 or
+            @as(i64, status_height) + @as(i64, head_after) * 64 < 0) return platformGate(13);
+        return (pad.top + pad.bottom + inside.top + inside.bottom) * 64 + status_height -
+            @as(u32, @intCast(-head_after * 64)) + try lightTextSection(x, kids[1], glass, w);
+    }
+    fn ctaBlock(x: Scope, carrier: u16, cs: cascade.Computed) !u32 {
+        const raw_link = try s.scanChild(x.doc, carrier, "a");
+        const link_cs = try x.subject(raw_link, cs);
+        const href = s.tailSvgAttribute(x.doc, x.indexes, raw_link, "href") orelse return platformGate(14);
+        if (!historyFreeHref(href) or (!std.mem.startsWith(u8, href, "/") and !std.mem.startsWith(u8, href, "https://")) or
+            cs.style.display != .flex or link_cs.style.display != .inline_flex or hasPhysicalBorder(cs.style) or hasPhysicalBorder(link_cs.style))
+            return platformGate(15);
+        const first_svg: u16 = raw_link + 1;
+        if (first_svg >= x.doc.nodes.len or x.doc.nodes[first_svg].parent != raw_link or
+            !dom.eq(x.doc.nodes[first_svg].value, "svg")) return platformGate(16);
+        var text_node = @as(usize, first_svg) + 1;
+        while (text_node < x.doc.nodes.len and isDescendant(x.doc, text_node, first_svg)) : (text_node += 1) {}
+        if (text_node + 1 >= x.doc.nodes.len or x.doc.nodes[text_node].parent != raw_link or x.doc.nodes[text_node].kind != .text or
+            x.doc.nodes[text_node + 1].parent != raw_link or !dom.eq(x.doc.nodes[text_node + 1].value, "svg"))
+            return platformGate(17);
+        const final_svg: u16 = @intCast(text_node + 1);
+        const icon_a = try x.subject(first_svg, link_cs);
+        const icon_b = try x.subject(final_svg, link_cs);
+        const size_a = try s.exactPreviewSvgSize(x.indexes[first_svg].element.?, icon_a.style);
+        const size_b = try s.exactPreviewSvgSize(x.indexes[final_svg].element.?, icon_b.style);
+        const txt = try ArchivedContainedIntro.shape(x.provider, link_cs, x.doc.nodes[text_node].value);
+        if (txt.width == 0) return platformGate(18);
+        const outer_pad = try rowPadding(cs.style);
+        const inner_pad = try rowPadding(link_cs.style);
+        return (outer_pad.top + outer_pad.bottom + inner_pad.top + inner_pad.bottom) * 64 +
+            @max(try s.authoredStrut(link_cs), @max(size_a[1], size_b[1]) * 64) +
+            try positiveMargin(link_cs.style.margin_top) + try positiveMargin(link_cs.style.margin_bottom);
+    }
+
+    fn outer(section: cascade.Computed, stack: cascade.Computed, root: u16, node: u16, width64: u32) !flow.Owner {
+        const border = section.style.borders orelse return platformGate(19);
+        if (!OwnedContainedColumn.member(stack.style) or border.edges[0].width != 1 or
+            !(section.style.contain orelse return platformGate(20)).content()) return platformGate(20);
+        return .{
+            .section = root,
+            .stack = node,
+            .stack_parent = root,
+            .revision = 1,
+            .current_revision = 1,
+            .authored_paint_containment = true,
+            .inline64 = width64,
+            .border_top64 = border.edges[0].width * 64,
+            .stack_before64 = try positiveMargin(stack.style.margin_top),
+            .stack_after64 = try positiveMargin(stack.style.margin_bottom),
+        };
+    }
+
+    noinline fn measure(x: Scope, r: Roster, root: cascade.Computed, width64: u32) !u32 {
+        const stack = try x.subject(r.stack, root);
+        const body = try x.subject(r.body, stack);
+        const intro = try x.subject(r.intro, body);
+        const first = try s.exactChildren(x.doc, r.intro, &.{ "h2", "p" });
+        const hc = try x.subject(first[0], intro);
+        const pc = try x.subject(first[1], intro);
+        const intro_pads = try rowPadding(intro.style);
+        if (!OwnedContainedColumn.fullInlineAuto(body.style) or (body.style.flex_direction orelse .row) != .column or
+            !cascade.MarginLength.isZero(body.style.margin_top) or !cascade.MarginLength.isZero(body.style.margin_bottom) or
+            (!zeroRowMargins(body.style) and !(marginIsAuto(body.style.margin_left) and marginIsAuto(body.style.margin_right))) or
+            !zeroIntrinsicPadding(body.style) or hasPhysicalBorder(body.style) or
+            intro.style.display != .flex or intro.style.flex_direction != .column or intro_pads.top != 0 or intro_pads.bottom != 0 or
+            !marginIsAuto(intro.style.margin_left) or !marginIsAuto(intro.style.margin_right))
+            return platformGate(21);
+        const body_width = @min(width64 - (intro_pads.left + intro_pads.right) * 64, try ArchivedContainedIntro.cap(pc.style));
+        const head_width = @min(body_width, try ArchivedContainedIntro.cap(hc.style));
+        archive_trace("Platform real intro authored cap body64={d} head64={d}; stage metrics\n", .{ body_width, head_width });
+        const head_block = try x.heightTitle(first[0], intro, head_width);
+        const intro_para = try paragraph(x.owned, x.scratch, x.doc, x.indexes, x.sheet, x.shell, first[1], pc, body_width, x.provider);
+        const signed_before = try resolveMargin(hc.style.margin_top, 0, null);
+        if (signed_before > 0 or signed_before < -128 or intro_para <= try s.authoredStrut(pc)) return platformGate(22);
+        const intro_block = @as(i64, head_block) + @as(i64, signed_before) * 64 +
+            try positiveMargin(hc.style.margin_bottom) + intro_para;
+        if (intro_block <= 0) return platformGate(23);
+
+        const mc = try x.subject(r.media, body);
+        const pd = try rowPadding(mc.style);
+        const inner64 = std.math.sub(u32, @min(width64, try ArchivedContainedIntro.cap(mc.style)), (pd.left + pd.right) * 64) catch return platformGate(24);
+        if (mc.style.display != .flex or mc.style.flex_direction != .row or (mc.style.flex_wrap orelse .nowrap) != .nowrap or
+            pd.top != 0 or pd.bottom != 0 or hasPhysicalBorder(mc.style)) return platformGate(25);
+        const gap64 = mc.style.flexGridColumnGap() * 64;
+        const two_width = try flow.weightedHalfShrink(inner64, gap64, .{ .left = 0, .right = 0 }, .{ .left = 1, .right = 1 });
+        const lhs = try x.subject(r.platform_cards[0], mc);
+        const rhs = try x.subject(r.platform_cards[1], mc);
+        for ([_]cascade.Style{ lhs.style, rhs.style }) |side| {
+            if (side.width == null or side.width.? != .percent or side.width.?.percent != 50 or
+                (side.flex_shrink orelse 1) != 1 or (side.flex_basis orelse .auto) != .auto or
+                side.position != .relative or side.display != .flex or
+                !zeroRowMargins(side) or !zeroIntrinsicPadding(side) or hasPhysicalBorder(side)) return platformGate(26);
+        }
+        const web_block = try browserPanel(x, r.web, lhs, two_width.left);
+        const native_block = try devicePanel(x, r.device, rhs, two_width.right);
+        const tail = try x.subject(r.tail, body);
+        const tail_nodes = try s.exactChildren(x.doc, r.tail, &.{ "p", "div" });
+        const tail_text = try x.subject(tail_nodes[0], tail);
+        const tail_cta = try x.subject(tail_nodes[1], tail);
+        const tail_cap = @min(width64, try ArchivedContainedIntro.cap(tail_text.style));
+        const tail_text_block = try paragraph(x.owned, x.scratch, x.doc, x.indexes, x.sheet, x.shell, tail_nodes[0], tail_text, tail_cap, x.provider);
+        const tail_cta_block = try ctaBlock(x, tail_nodes[1], tail_cta);
+        const used = try flow.platform(try outer(root, stack, r.root, r.stack, width64), .{
+            .source = r.body,
+            .intro = r.intro,
+            .pair = r.media,
+            .concluding = r.tail,
+            .pair_parent = x.doc.nodes[r.media].parent orelse return platformGate(27),
+            .current_owner = r.root,
+            .intro_block64 = @intCast(intro_block),
+            .pair_before64 = try positiveMargin(mc.style.margin_top),
+            .panel_main64 = .{ .left = web_block, .right = native_block },
+            .pair_after64 = try positiveMargin(mc.style.margin_bottom),
+            .conclusion_block64 = tail_text_block + tail_cta_block,
+            .clipping_retains_real_assets = true,
+        });
+        archive_trace("Platform actual extent source={d} body={d} panels={d}/{d}, tail={d}/{d}, complete={d}; no paint yet\n", .{
+            r.root, intro_block, web_block, native_block, tail_text_block, tail_cta_block, used,
+        });
+        return used;
+    }
+};
+
+const OwnedUpgradeSection = struct {
+    const p = OwnedPlatformSection;
+    const s = ArchivedContainedSiblings;
+    const community = OwnedCommunity;
+    const flow = @import("terminal_section_flow.zig");
+    const hold = error.UnprovedUpgradeSection;
+    const Roster = struct { root: u16, stack: u16, wrap: u16, row: u16, cols: [2]u16, l: [3]u16, r: [3]u16 };
+    fn identify(doc: dom.Document, root: u16, stack: u16) ?Roster {
+        const wrap = s.scanChild(doc, stack, "div") catch return null;
+        const row = s.scanChild(doc, wrap, "div") catch return null;
+        const cols = s.exactChildren(doc, row, &.{ "div", "div" }) catch return null;
+        const left = s.exactChildren(doc, cols[0], &.{ "h2", "p", "div" }) catch return null;
+        const right = s.exactChildren(doc, cols[1], &.{ "p", "div", "div" }) catch return null;
+        _ = s.exactChildren(doc, right[1], &.{ "div", "div", "div", "div" }) catch return null;
+        return .{ .root = root, .stack = stack, .wrap = wrap, .row = row, .cols = cols, .l = left, .r = right };
+    }
+    fn positiveHalf(sizing: cascade.Style) bool {
+        const w = sizing.width orelse return false;
+        return w == .percent and w.percent == 50 and (sizing.flex_shrink orelse 1) == 1 and
+            (sizing.flex_basis orelse .auto) == .auto and (sizing.flex_grow orelse 0) == 0 and
+            (sizing.position orelse .static) == .static and zeroRowMargins(sizing) and !hasPhysicalBorder(sizing);
+    }
+    fn card(x: p.Scope, owner: u16, root: u16, enclosing: cascade.Computed, offer64: u32) !flow.News {
+        const physical = try x.subject(root, enclosing);
+        const root_s = physical.style;
+        if ((root_s.flex_grow orelse 0) != 1 or root_s.flex_basis == null or root_s.flex_basis.? != .percent or
+            root_s.flex_basis.?.percent != 0 or (root_s.flex_shrink orelse 1) != 1 or hasPhysicalBorder(root_s) or
+            !zeroIntrinsicPadding(root_s) or !zeroRowMargins(root_s)) return hold;
+        if (root_s.min_width) |minimum| {
+            if (minimum != .percent or minimum.percent == 0 or minimum.percent > 50) return hold;
+        }
+        const anchor_source = try s.scanChild(x.doc, root, "a");
+        const href = s.tailSvgAttribute(x.doc, x.indexes, anchor_source, "href") orelse return hold;
+        if (!historyFreeHref(href) or !OfflineImageCapture.rootResourcePath(href)) return hold;
+        const ac = try x.subject(anchor_source, physical);
+        const fill = try s.scanChild(x.doc, anchor_source, "div");
+        const mat = try x.subject(fill, ac);
+        const direct = try s.exactChildren(x.doc, fill, &.{ "div", "div" });
+        const head = try s.scanChild(x.doc, direct[0], "h2");
+        const heading_carrier = try x.subject(direct[0], mat);
+        const heading = try x.subject(head, heading_carrier);
+        const foot = try x.subject(direct[1], mat);
+        const footer_parts = try s.exactChildren(x.doc, direct[1], &.{ "div", "span" });
+        const foot_material = try x.subject(footer_parts[0], foot);
+        const pd = try rowPadding(mat.style);
+        if (ac.style.display != .block or mat.style.display != .flex or mat.style.flex_direction != .column or
+            mat.style.justify_content != .space_between or heading_carrier.style.display != .flex or
+            foot_material.style.display != .flex or
+            hasPhysicalBorder(mat.style) or !zeroRowMargins(mat.style) or
+            offer64 <= (pd.left + pd.right) * 64)
+            return hold;
+        const available = offer64 - (pd.left + pd.right) * 64;
+        const title = try @import("bounded_long_prose.zig").place(community.Shaper{ .provider = x.provider, .computed = &heading }, try community.oneText(x.doc, head), available, try s.authoredStrut(heading));
+        // The metadata's alternate sibling is real, but contains no
+        // text after trimming. Preserve it as a non-contributing source.
+        if (@as(usize, footer_parts[1]) + 1 < x.doc.nodes.len and isDescendant(x.doc, @as(usize, footer_parts[1]) + 1, footer_parts[1])) return hold;
+        return .{
+            .source = root,
+            .news_owner = owner,
+            .text_lines = title.count,
+            .text_strut64 = try s.authoredStrut(heading),
+            .title_end_margin64 = try p.positiveMargin(heading.style.margin_bottom),
+            .meta_block64 = try s.authoredStrut(foot_material),
+            .frame_pads64 = (pd.top + pd.bottom) * 64,
+            .action_and_text_preserved = true,
+        };
+    }
+    noinline fn measure(x: p.Scope, q: Roster, root: cascade.Computed, width64: u32) !u32 {
+        const stack = try x.subject(q.stack, root);
+        const wrap = try x.subject(q.wrap, stack);
+        const row = try x.subject(q.row, wrap);
+        const left = try x.subject(q.cols[0], row);
+        const right = try x.subject(q.cols[1], row);
+        const wp = try rowPadding(wrap.style);
+        const rp = try rowPadding(row.style);
+        const lp = try rowPadding(left.style);
+        const rr = try rowPadding(right.style);
+        if (wrap.style.display != .flex or wrap.style.flex_direction != .row or row.style.display != .flex or
+            row.style.flex_direction != .row or (row.style.flex_wrap orelse .nowrap) != .nowrap or
+            !positiveHalf(left.style) or !positiveHalf(right.style) or
+            (right.style.display orelse .block) != .block or left.style.display != .flex or left.style.flex_direction != .column or
+            wp.top != 0 or wp.bottom != 0 or rp.top != 0 or rp.bottom != 0 or lp.top != 0 or lp.bottom != 0 or
+            rr.top != 0 or rr.bottom != 0 or hasPhysicalBorder(wrap.style) or hasPhysicalBorder(row.style)) return hold;
+        const shell64 = @min(width64, try ArchivedContainedIntro.cap(wrap.style));
+        const row64 = std.math.sub(u32, shell64, (wp.left + wp.right + rp.left + rp.right) * 64) catch return hold;
+        const used = try flow.weightedHalfShrink(row64, row.style.flexGridColumnGap() * 64, .{ .left = (lp.left + lp.right) * 64, .right = (rr.left + rr.right) * 64 }, .{ .left = 1, .right = 1 });
+        const left_w = used.left - (lp.left + lp.right) * 64;
+        const right_w = used.right - (rr.left + rr.right) * 64;
+        const heading = try x.subject(q.l[0], left);
+        const h_b = try x.heightTitle(q.l[0], left, left_w);
+        const p_b = try x.heightParagraph(q.l[1], left, left_w);
+        const extra = try x.subject(q.l[2], left);
+        const extra_pads = try rowPadding(extra.style);
+        const extra_nodes = try s.exactChildren(x.doc, q.l[2], &.{ "p", "div" });
+        const extra_p = try x.heightParagraph(extra_nodes[0], extra, left_w);
+        const extra_cta = try x.subject(extra_nodes[1], extra);
+        const cta = try p.ctaBlock(x, extra_nodes[1], extra_cta);
+        const mt = try resolveMargin(heading.style.margin_top, 0, null);
+        if (mt > 0 or mt < -128 or extra_pads.left != 0 or extra_pads.right != 0 or (extra.style.position orelse .static) != .static)
+            return hold;
+        const left_block = @as(i64, h_b) + p_b + extra_p + cta + (extra_pads.top + extra_pads.bottom) * 64 +
+            @as(i64, mt) * 64 + try p.positiveMargin(heading.style.margin_bottom);
+        if (left_block <= 0) return hold;
+        const news_title = try x.subject(q.r[0], right);
+        const grid = try x.subject(q.r[1], right);
+        const phone_cta = try x.subject(q.r[2], right);
+        const cast_cards = try s.exactChildren(x.doc, q.r[1], &.{ "div", "div", "div", "div" });
+        if (phone_cta.style.display != .none or news_title.style.display != .flex or grid.style.display != .flex or
+            grid.style.flex_direction != .row or grid.style.flex_wrap != .wrap or
+            !zeroIntrinsicPadding(grid.style) or hasPhysicalBorder(grid.style)) return hold;
+        const gap = grid.style.flexGridColumnGap() * 64;
+        if (right_w <= gap or (right_w - gap) % 2 != 0) return hold;
+        var measured: [4]flow.News = undefined;
+        for (cast_cards, &measured) |c, *out| out.* = try card(x, q.cols[1], c, grid, (right_w - gap) / 2);
+        const news_margin = try resolveMargin(news_title.style.margin_top, 0, null);
+        const used_block = try flow.upgrade(try p.outer(root, stack, q.root, q.stack, width64), .{
+            .source = q.row,
+            .left = q.cols[0],
+            .right = q.cols[1],
+            .actual_parent = q.row,
+            .present_owner = q.root,
+            .left_block64 = @intCast(left_block),
+            .news_column_heading64 = try s.authoredStrut(news_title),
+            .heading_signed_margin64 = news_margin * 64,
+            .news_gap64 = (grid.style.row_gap orelse 0) * 64,
+            .grid_before64 = try p.positiveMargin(grid.style.margin_top),
+            .grid_after64 = try p.positiveMargin(grid.style.margin_bottom),
+            .four_cards = measured,
+        });
+        archive_trace("Upgrade actual extent source={d} halves64={d}/{d} full-height64={d}; retained news action sources, no paint yet\n", .{
+            q.root, used.left, used.right, used_block,
+        });
+        return used_block;
+    }
+};
+
+const footer_source_ports = .{
+    .Context = OwnedPlatformSection.Scope,
+    .oneText = OwnedCommunity.oneText,
+    .rowStyleBase = rowStyleBase,
+    .weightFor = weightFor,
+    .usedFontFeatures = usedFontFeatures,
+    .zeroIntrinsicPadding = zeroIntrinsicPadding,
+    .zeroRowMargins = zeroRowMargins,
+    .hasPhysicalBorder = hasPhysicalBorder,
+    .hasBackgroundImage = hasBackgroundImage,
+    .marginIsAuto = marginIsAuto,
+    .resolveMargin = resolveMargin,
+    .rowPadding = rowPadding,
+    .isDescendant = isDescendant,
+};
+
+const OwnedInitialFooter = @import("owned_initial_footer.zig").Collector(struct {
+    pub const Context = footer_source_ports.Context;
+    pub const oneText = footer_source_ports.oneText;
+    pub const rowStyleBase = footer_source_ports.rowStyleBase;
+    pub const weightFor = footer_source_ports.weightFor;
+    pub const usedFontFeatures = footer_source_ports.usedFontFeatures;
+    pub const zeroIntrinsicPadding = footer_source_ports.zeroIntrinsicPadding;
+    pub const zeroRowMargins = footer_source_ports.zeroRowMargins;
+    pub const hasPhysicalBorder = footer_source_ports.hasPhysicalBorder;
+    pub const hasBackgroundImage = footer_source_ports.hasBackgroundImage;
+    pub const marginIsAuto = footer_source_ports.marginIsAuto;
+    pub const resolveMargin = footer_source_ports.resolveMargin;
+    pub const rowPadding = footer_source_ports.rowPadding;
+    pub const isDescendant = footer_source_ports.isDescendant;
+    pub const Source = struct {
+        pub const scanChild = ArchivedContainedSiblings.scanChild;
+        pub const exactChildren = ArchivedContainedSiblings.exactChildren;
+        pub const tailSvgAttribute = ArchivedContainedSiblings.tailSvgAttribute;
+        pub const naturalShape = ArchivedContainedSiblings.naturalShape;
+        pub const authoredStrut = ArchivedContainedSiblings.authoredStrut;
+    };
+    pub const Text = struct {
+        pub const shape = ArchivedContainedIntro.shape;
+        pub const Run = ArchivedContainedIntro.Run;
+        pub const cap = ArchivedContainedIntro.cap;
+    };
+});
+
+const OwnedTerminalSection = struct {
+    const kind = union(enum) { platform: OwnedPlatformSection.Roster, upgrade: OwnedUpgradeSection.Roster, community: OwnedCommunity.Roster };
+    fn identify(doc: dom.Document, root: u16, stack: u16) ?kind {
+        if (OwnedPlatformSection.identify(doc, root, stack)) |r| return .{ .platform = r };
+        if (OwnedUpgradeSection.identify(doc, root, stack)) |r| return .{ .upgrade = r };
+        if (OwnedCommunity.identify(doc, root, stack)) |r| return .{ .community = r };
+        return null;
+    }
+    fn verifyNoUnownedResources(doc: dom.Document, indexes: []const NodeInfo, root: u16) !void {
+        for (doc.nodes[@as(usize, root) + 1 ..], @as(usize, root) + 1..) |node, i| {
+            if (!isDescendant(doc, i, root)) break;
+            if (node.kind == .text) continue;
+            if (isAny(node.value, &.{ "img", "video", "audio", "image", "iframe", "object", "embed", "source", "use", "form", "textarea", "input", "select", "script", "link" }))
+                return error.UnprovedTerminalResource;
+            const e = indexes[i].element orelse return error.UnprovedTerminalResource;
+            for (e.attributes) |attr| {
+                if (dom.eq(attr.name, "src") or dom.eq(attr.name, "srcset") or dom.eq(attr.name, "xlink:href") or
+                    dom.eq(attr.name, "autofocus") or dom.eq(attr.name, "contenteditable") or
+                    (dom.eq(attr.name, "style") and std.ascii.findIgnoreCase(attr.value, "url(") != null))
+                    return error.UnprovedTerminalResource;
+            }
+        }
+    }
+    noinline fn measure(x: OwnedPlatformSection.Scope, roster: kind, subroot: cascade.Computed, width64: u32, prefs: Preferences) !u32 {
+        return switch (roster) {
+            .platform => |p| b: {
+                try verifyNoUnownedResources(x.doc, x.indexes, p.root);
+                break :b OwnedPlatformSection.measure(x, p, subroot, width64);
+            },
+            .upgrade => |u| b: {
+                try verifyNoUnownedResources(x.doc, x.indexes, u.root);
+                break :b OwnedUpgradeSection.measure(x, u, subroot, width64);
+            },
+            .community => |c| (try OwnedCommunity.measure(x.owned, x.scratch, x.doc, x.indexes, x.sheet, x.shell, c, subroot, width64, prefs)).section_block64,
+        };
+    }
+};
+
 const OwnedContainedColumn = struct {
     frame_parent: usize,
     source_child: u16,
     outer_isolation_source: u16,
 
-    fn fullInlineAuto(s: cascade.Style) bool {
+    pub fn fullInlineAuto(s: cascade.Style) bool {
         return s.width != null and s.width.? == .percent and s.width.?.percent == 100 and
             (s.height == null or s.height.? == .auto) and s.min_width == null and s.max_width == null and
             s.min_height == null and s.max_height == null and s.aspect_ratio == null;
@@ -7611,7 +8729,7 @@ const OwnedContainedColumn = struct {
         return top == bottom;
     }
 
-    fn precise(box: layout.Box) layout.ContainedFlexBoundary.Rect {
+    pub fn precise(box: layout.Box) layout.ContainedFlexBoundary.Rect {
         const h = box.horizontal orelse layout.HorizontalGeometry{ .x_px64 = box.rect.x * 64, .width_px64 = box.rect.width * 64, .content_px64 = 0 };
         const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
         return .{ .left = h.x_px64, .right = @as(i64, h.x_px64) + h.width_px64, .top = v.y_64, .bottom = @as(i64, v.y_64) + v.height_64 };
@@ -7696,6 +8814,209 @@ const OwnedContainedColumn = struct {
     }
 };
 
+const InitialSectionsPosition = struct {
+    const hold = error.UnprovedInitialSectionPosition;
+    const separation = @import("initial_band_separation.zig");
+    header: usize,
+    relative_in_header: usize,
+    section: [7]usize,
+    width: u32,
+    height: u32,
+
+    fn owns(self: InitialSectionsPosition, slot: usize) bool {
+        for (self.section) |candidate| if (candidate == slot) return true;
+        return false;
+    }
+    fn zeroOrAuto(v: ?cascade.Offset) bool {
+        return isAutoPositionInset(v) or ArchivedContainedSiblings.previewZeroInset(v);
+    }
+    fn heldAt(gate: u8, first: usize, second: usize) error{UnprovedInitialSectionPosition} {
+        archive_trace("Archive section-position proof held gate={d} first={d} second={d}\n", .{ gate, first, second });
+        return hold;
+    }
+    fn bind(doc: dom.Document, plans: []const Plan, loc: []const positioned.Placement, f: *const RenderOwnerFrontier, prefs: Preferences, options: layout.Options) !InitialSectionsPosition {
+        const capture = prefs.offline_images orelse return hold;
+        if (plans.len != loc.len or f.initial_footer == null or f.owned_preview_count != f.owned_previews.len or
+            f.terminal_count != f.terminal.len or options.scroll_y != 0 or options.width != 1280 or options.height != 800 or
+            !prefs.initial_pointer_outside or prefs.initial_focus != .fresh_scripts_off or prefs.navigation_links or
+            !prefs.fragmentless_initial_snapshot or !capture.verified or capture.envelope != .react_terminal_v1)
+            return heldAt(1, f.owned_preview_count, f.terminal_count);
+        var roots: [7]usize = undefined;
+        var count: usize = 0;
+        var stick: ?usize = null;
+        var rel: ?usize = null;
+        for (plans, loc, 0..) |plan, placement, at| {
+            if (plan.id == 0 or plan.id > doc.nodes.len or plan.generated) return hold;
+            switch (placement.position) {
+                .static => {},
+                .sticky => {
+                    if (stick != null or placement.parent != null or placement.owned_auto_port != null or
+                        placement.sticky_port != .visible or !ArchivedContainedSiblings.previewZeroInset(plan.style.top) or
+                        !zeroOrAuto(plan.style.left) or !zeroOrAuto(plan.style.right) or !zeroOrAuto(plan.style.bottom) or
+                        plan.flow_root or plan.paint_containment or plan.style.z_index == null or
+                        !dom.eq(doc.nodes[plan.id - 1].value, "div"))
+                    {
+                        archive_trace("Archive sticky actual source={d} port={s} offsets={any}/{any}/{any}/{any}\n", .{ plan.id, @tagName(placement.sticky_port), plan.style.top, plan.style.right, plan.style.bottom, plan.style.left });
+                        return heldAt(2, plan.id, at);
+                    }
+                    stick = at;
+                },
+                .relative => {
+                    if (rel != null or placement.parent != null or placement.owned_auto_port != null or plan.style.z_index != null or
+                        !zeroOrAuto(plan.style.top) or !zeroOrAuto(plan.style.left) or !zeroOrAuto(plan.style.right) or !zeroOrAuto(plan.style.bottom) or
+                        plan.flow_root or plan.paint_containment) return heldAt(3, plan.id, at);
+                    rel = at;
+                },
+                .absolute, .fixed => return hold,
+            }
+            if (!plan.flow_root) continue;
+            if (!plan.paint_containment or (plan.style.contain orelse return hold).content() == false or
+                (placement.position != .static or placement.parent != null or plan.positioned_parent != null) or
+                plan.style.z_index != null or plan.auto_visibility or count == roots.len)
+                return heldAt(4, plan.id, at);
+            roots[count] = at;
+            count += 1;
+        }
+        const h = stick orelse return hold;
+        const r = rel orelse return hold;
+        if (count != roots.len or !isDescendant(doc, plans[r].id - 1, plans[h].id - 1) or h >= r or r >= roots[0])
+            return heldAt(5, plans[h].id, plans[r].id);
+        var nav_seen = false;
+        for (doc.nodes[plans[h].id..], plans[h].id..) |node, i| {
+            if (!isDescendant(doc, i, plans[h].id - 1)) break;
+            if (node.parent == @as(u16, @intCast(plans[h].id - 1)) and node.kind == .element and dom.eq(node.value, "nav")) {
+                if (nav_seen) return hold;
+                nav_seen = true;
+            }
+        }
+        if (!nav_seen) return heldAt(6, plans[h].id, h);
+        const holder = plans[roots[0]].flow_parent orelse return heldAt(7, roots[0], plans[roots[0]].id);
+        if (holder >= roots[0]) return heldAt(8, holder, roots[0]);
+        const source_holder: u16 = @intCast(plans[holder].id - 1);
+        const article = if (dom.eq(doc.nodes[source_holder].value, "article")) source_holder else doc.nodes[source_holder].parent orelse return heldAt(9, holder, source_holder);
+        if (!dom.eq(doc.nodes[article].value, "article") or
+            isDescendant(doc, article, plans[h].id - 1) or isDescendant(doc, plans[h].id - 1, article))
+            return heldAt(10, holder, article);
+        for (roots) |slot| {
+            const plan = plans[slot];
+            if (plan.flow_parent != holder or doc.nodes[plan.id - 1].parent != source_holder or
+                isDescendant(doc, plan.id - 1, plans[h].id - 1) or isDescendant(doc, plans[h].id - 1, plan.id - 1))
+                return heldAt(11, plan.id, source_holder);
+            if (plan.owned_contained_column == null) {
+                var found = false;
+                for (f.terminal[0..f.terminal_count]) |terminal| if (terminal.slot == slot and terminal.root + 1 == plan.id) {
+                    found = true;
+                    break;
+                };
+                if (!found) return heldAt(12, plan.id, slot);
+            }
+        }
+        return .{ .header = h, .relative_in_header = r, .section = roots, .width = options.width, .height = options.height };
+    }
+
+    fn settle(self: InitialSectionsPosition, doc: dom.Document, plans: []const Plan, boxes: []const layout.Box, options: layout.Options) !void {
+        if (plans.len != boxes.len or options.width != self.width or options.height != self.height or options.scroll_y != 0 or
+            self.header >= self.relative_in_header or self.relative_in_header >= plans.len)
+            return hold;
+        const nav = OwnedContainedColumn.precise(boxes[self.header]);
+        const relative = OwnedContainedColumn.precise(boxes[self.relative_in_header]);
+        if (nav.top != 0 or nav.left != 0 or nav.right != self.width * 64 or nav.bottom <= 0 or
+            relative.left < nav.left or relative.right > nav.right or relative.top < nav.top or relative.bottom > nav.bottom)
+            return heldAt(13, self.header, self.relative_in_header);
+        var front: [64]separation.Band = undefined;
+        var count: usize = 0;
+        for (plans[self.header..], boxes[self.header..], self.header..) |p, b, slot| {
+            if (slot != self.header and !isDescendant(doc, p.id - 1, plans[self.header].id - 1)) continue;
+            if (count == front.len or p.generated or hasTranslation(p.style) or
+                (p.style.filter orelse .none) != .none or (p.style.outline_style orelse .none) != .none or
+                ((p.style.box_shadow orelse .none) != .none and (p.style.box_shadow orelse .none) != .inset))
+                return heldAt(14, p.id, slot);
+            // A backdrop samples behind its own clip but does not paint
+            // outside it. Unbounded forward filter/outline geometry above
+            // is deliberately refused. Hit boxes remain native.
+            const r = OwnedContainedColumn.precise(b);
+            if (r.left < nav.left or r.right > nav.right or r.top < nav.top or r.bottom > nav.bottom)
+                return heldAt(15, p.id, slot);
+            front[count] = .{ .top64 = r.top, .bottom64 = r.bottom };
+            count += 1;
+        }
+        var roots: [self.section.len]separation.Band = undefined;
+        for (self.section, &roots) |slot, *value| {
+            if (slot >= boxes.len or boxes[slot].actionable or !plans[slot].paint_containment) return hold;
+            const rect = OwnedContainedColumn.precise(boxes[slot]);
+            value.* = .{ .top64 = rect.top, .bottom64 = rect.bottom };
+        }
+        try separation.verify(front[0..count], &roots, true, 0);
+        archive_trace("Archive actual positioned sources={d}/{d} disjoint header-end64={d} from {d} independently owned material roots\n", .{ plans[self.header].id, plans[self.relative_in_header].id, nav.bottom, roots.len });
+    }
+};
+
+/// The native plane keeps all original painters. This certifies that flat
+/// ordering across the separate content-containment contexts is equivalent
+/// for this initial viewport. Unknown ink remains a refusal.
+noinline fn certifySeparateOriginalPaint(owned: InitialSectionsPosition, doc: dom.Document, plans: []const Plan, blocks: []const layout.Block, boxes: []const layout.Box, lines: []const layout.Line, host: usize, other: usize, prefs: Preferences, options: layout.Options) !void {
+    const hold = error.UnprovedSeparateOriginalPaint;
+    if (host >= plans.len or other >= plans.len or boxes.len != plans.len or blocks.len != plans.len or options.scroll_y != 0 or
+        options.width != owned.width or options.height != owned.height or !owned.owns(host) or
+        plans[host].id == 0 or plans[host].id > doc.nodes.len or plans[other].id == 0 or plans[other].id > doc.nodes.len)
+        return hold;
+    const outside = plans[other];
+    const b = blocks[other];
+    const box = boxes[other];
+    const target = OwnedContainedColumn.precise(boxes[host]);
+    const v_bottom: i64 = @as(i64, options.height) * 64;
+    if (target.top >= v_bottom or target.bottom <= 0) return;
+    if (other == owned.header or isDescendant(doc, outside.id - 1, plans[owned.header].id - 1)) return;
+    const is_parent = isDescendant(doc, plans[host].id - 1, outside.id - 1);
+    const style = outside.style;
+    const ordinary = !outside.generated and !hasTranslation(style) and (style.filter orelse .none) == .none and
+        (style.backdrop_filter orelse .none) == .none and
+        (style.outline_style orelse .none) == .none and
+        ((style.box_shadow orelse .none) == .none or (style.box_shadow orelse .none) == .inset) and !box.visible_text_overflow;
+    if (is_parent) {
+        // Transparent ordinary ancestors are actual grouping/containing
+        // owners, not independently painted sibling rectangles.
+        if (ordinary and (style.opacity orelse 1) == 1 and outside.svg_picture == null and outside.inline_svg_line == null and
+            b.text.len == 0 and !box.actionable and !hasPhysicalBorder(style) and !hasBackgroundImage(style) and
+            (style.background_color == null or style.background_color.?.a == 0) and
+            (style.box_shadow orelse .none) == .none) return;
+        archive_trace("Archive separate ancestor has independent paint host={d} source={d}\\n", .{ plans[host].id, outside.id });
+        return hold;
+    }
+    if (!ordinary) {
+        archive_trace("Archive separate external unknown paint support host={d} source={d}\\n", .{ plans[host].id, outside.id });
+        return hold;
+    }
+    const outer = OwnedContainedColumn.precise(box);
+    var low = outer.top;
+    var high = outer.bottom;
+    if (outside.svg_picture != null or outside.inline_svg_line != null) {
+        // Only exact nested viewport renderers are known to physically
+        // clip real vector ink to the placed SVG source aperture.
+        if (!(outside.nested_isolation_svg_host != null or outside.fixed_block_svg) or
+            outside.inline_svg_line != null or style.overflow_x != null or style.overflow_y != null)
+            return hold;
+        low -= 64;
+        high += 64;
+    }
+    if (b.text.len != 0) {
+        const provider = prefs.text_metrics orelse return hold;
+        const support = provider.archive_ink_vertical_support orelse return hold;
+        if (b.inline_metric_runs.len != 0 or box.continuations != null or box.first_line + box.line_count > lines.len) return hold;
+        for (lines[box.first_line .. box.first_line + box.line_count]) |line| {
+            const glyphs = line.font orelse return hold;
+            const hull = support(provider.ctx, glyphs.face_id, glyphs.font_px) orelse return hold;
+            low = @min(low, @as(i64, glyphs.baseline_64) - hull[0] - 64);
+            high = @max(high, @as(i64, glyphs.baseline_64) + hull[1] + 64);
+        }
+    }
+    if (high <= target.top or low >= @min(target.bottom, v_bottom)) return;
+    // A real different source with possibly overlapping effect or hit
+    // bounds has not established equivalent active stacking/clip order.
+    archive_trace("Archive separate external actual overlap host={d} source={d} vertical={d}/{d} with={d}/{d}\\n", .{ plans[host].id, outside.id, low, high, target.top, target.bottom });
+    return hold;
+}
+
 const RenderOwnerFrontier = struct {
     inline_blend_pending: usize,
     isolation_hosts: [16]usize,
@@ -7714,6 +9035,11 @@ const RenderOwnerFrontier = struct {
     control_group: ?StaticControlGroup,
     icon_control: ?CompoundIconControl,
     search_plate: ?*OwnedSearchPlate,
+    owned_previews: [4]*ArchivedContainedSiblings.Attached = undefined,
+    owned_preview_count: usize = 0,
+    terminal: [3]OwnedCommunity.Sealed = undefined,
+    terminal_count: usize = 0,
+    initial_footer: ?OwnedInitialFooter.Receipt,
     adjacent_desktop: ?struct {
         marker: usize,
         basis: *const layout.AdjacentNavBasis,
@@ -7907,12 +9233,134 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         .states = states,
         .pending_backgrounds = if (prove_backgrounds) &pending_backgrounds else null,
     };
-    try collectRenderOwners(&owner_context, frontier);
+    const cursor = try prepared.proof_storage.allocator().create(RenderOwnerCursor);
+    cursor.* = .{};
+    while (try collectRenderOwners(&owner_context, frontier, cursor)) {
+        const pending = &cursor.chapter;
+        if (pending.source + 1 != cursor.next or pending.source >= doc.nodes.len)
+            return error.UnprovedContainedPreviewSource;
+        if (!try collectExactArchivedIntro(&owner_context, frontier, pending.source, pending.admitted_owner, &pending.computed, &pending.state)) {
+            if (pending.state.owner) |owner| if (plans[owner].owned_auto_column_gap != null)
+                return error.UnsupportedOwnedAutoColumnMember;
+            return error.UnsupportedFlexContainer;
+        }
+    }
     try finishRenderOwners(&owner_context, frontier);
     transferRenderFrame(out, next);
 }
 
-noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier) !void {
+// Separate the archive-specific multi-owner measurement from ordinary owner
+// scratch. None of its temporary chapter/style records span the general loop.
+noinline fn collectExactArchivedIntro(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, i: usize, admitted_flex_owner: ?usize, computed: *const cascade.Computed, state: *const State) !bool {
+    const doc = ctx.doc;
+    const allocator = ctx.allocator;
+    const plans = ctx.plans;
+    const states = ctx.states;
+    const prefs = ctx.prefs;
+    const options = ctx.options;
+    const proof_storage = ctx.prepared.proof_storage;
+    const indexes = ctx.prepared.indexes;
+    const sheet = ctx.prepared.sheet;
+    const implied_shell = ctx.prepared.implied_shell;
+    if (frontier.owned_preview_count != 0) archive_trace("Contained intro after prior owner source={d} parent={any} owner={any}\n", .{ i, doc.nodes[i].parent, admitted_flex_owner });
+    const p = admitted_flex_owner orelse return false;
+    const parent = doc.nodes[i].parent orelse return false;
+    const host = &plans[p];
+    if (host.id != @as(u32, parent) + 1 or host.owned_contained_member == null or
+        @as(usize, parent) + 1 != i)
+    {
+        if (frontier.owned_preview_count != 0) archive_trace("Contained intro host gate source={d} host.id={d} contained={any} index={d}\n", .{ i, host.id, host.owned_contained_member != null, parent });
+        return false;
+    }
+    const intro = ArchivedContainedIntro.stage(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, @intCast(i), parent, computed.*, prefs.text_metrics.?) catch |err| switch (err) {
+        error.UnsupportedContainedIntroSource, error.UnprovedMetric => {
+            if (frontier.owned_preview_count != 0) archive_trace("Contained intro stage failed after first owner source={d} reason={s}\n", .{ i, @errorName(err) });
+            return false;
+        },
+        else => return err,
+    };
+    if (intro.owner != @as(u32, @intCast(i)) + 1) return error.UnsupportedContainedIntroSource;
+    const local = intro.bindLocal(doc, plans[0..frontier.count], p, frontier.body_index orelse
+        return error.UnsupportedContainedIntroPlacement, frontier.body_flow orelse
+        return error.UnsupportedContainedIntroPlacement) catch |err| switch (err) {
+        error.UnsupportedNestedFlex, error.UnsupportedContainedIntroSource, error.UnprovedMetric, error.UnprovedContainedIntroCard => return error.UnsupportedContainedIntroPlacement,
+        else => return err,
+    };
+    if (local.owner != intro.owner or local.parent != plans[p].id or local.pieces.geometry.card.height == 0)
+        return error.UnsupportedContainedIntroPlacement;
+    if (intro.heading_break != null or intro.paragraph_links != null) {
+        archive_trace("Actual authored mixed intro source={d} forced-break={any} linked-spans={d} heading-lines={d} paragraph-lines={d} width64={d} height64={d}\n", .{
+            i,                                                   if (intro.heading_break) |cut| cut.source else null,
+            if (intro.paragraph_links) |links| links.len else 0, local.pieces.heading_line_count,
+            local.pieces.paragraph_lines.count,                  local.pieces.geometry.card.width,
+            local.pieces.geometry.card.height,
+        });
+    }
+    const tail = ArchivedContainedSiblings.tail(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, parent, local.source_children[2], states[parent].computed, prefs.text_metrics.?, local.offer.content_inline_64) catch |err| switch (err) {
+        error.UnsupportedContainedSiblingSource, error.UnsupportedContainedIntroSource => return error.UnsupportedContainedIntroRoster,
+        else => return err,
+    };
+    if (tail.source != local.source_children[2] or tail.block == 0) return error.UnsupportedContainedIntroRoster;
+    const editor = ArchivedContainedSiblings.editor(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, parent, local.source_children[1], states[parent].computed, prefs.text_metrics.?, local.offer, host.flex_row orelse return error.UnsupportedContainedDemoEditor) catch |err| switch (err) {
+        error.UnsupportedContainedSiblingSource, error.UnsupportedContainedIntroSource => return error.UnsupportedContainedDemoEditor,
+        else => return err,
+    };
+    if (editor.child != local.source_children[1] or editor.preview <= editor.editor or editor.rows.len == 0 or
+        editor.code_block == 0 or editor.editor_border_block == 0 or
+        editor.authored_outer_inline.source != @as(u32, editor.child) + 1 or editor.authored_outer_inline.parent != local.offer.source or
+        editor.authored_outer_inline.border_inline_64 + editor.authored_outer_inline.start_64 + editor.authored_outer_inline.end_64 != local.offer.content_inline_64)
+        return error.UnsupportedContainedDemoEditor;
+    const allocation = proof_storage.allocator();
+    if (frontier.owned_preview_count == frontier.owned_previews.len)
+        return error.UnprovedContainedPreviewSource;
+    const preview = if (frontier.owned_preview_count == 0)
+        ArchivedContainedSiblings.inspectPreview(allocation, allocator, doc, indexes, sheet, implied_shell, states[parent].computed, editor, prefs.text_metrics.?)
+    else
+        ArchivedContainedSiblings.inspectRepeatedPreview(allocation, allocator, doc, indexes, sheet, implied_shell, states[parent].computed, editor, prefs.text_metrics.?, prefs, options);
+    const resolved_preview = preview catch |err| {
+        archive_trace("Owned preview typed structure held source={d} err={s}\n", .{ i, @errorName(err) });
+        return err;
+    };
+    const demo_css = try ArchivedContainedSiblings.naturalShape(allocation, allocator, doc, indexes, sheet, implied_shell, editor.child, states[parent].computed);
+    const tail_css = try ArchivedContainedSiblings.naturalShape(allocation, allocator, doc, indexes, sheet, implied_shell, tail.source, states[parent].computed);
+    const first = try ArchivedContainedSiblings.Attached.register(plans, &frontier.count, state.*, p, @intCast(i), .{ local.pieces.geometry.card.width, local.pieces.geometry.card.height }, computed.style, false);
+    const second = try ArchivedContainedSiblings.Attached.register(plans, &frontier.count, state.*, p, editor.child, .{ editor.authored_outer_inline.border_inline_64, resolved_preview.outer_block_64 }, demo_css.style, editor.authored_outer_inline.start_64 == 0 and editor.authored_outer_inline.end_64 == 0);
+    const third = try ArchivedContainedSiblings.Attached.register(plans, &frontier.count, state.*, p, tail.source, .{ tail.width, tail.block }, tail_css.style, false);
+    var end = @as(usize, tail.source) + 1;
+    while (end < doc.nodes.len and isDescendant(doc, end, parent)) : (end += 1) {}
+    if (end > std.math.maxInt(u16)) return error.UnprovedContainedPreviewSource;
+    const native = try allocation.create(ArchivedContainedSiblings.Attached);
+    native.* = .{ .parent_source = parent, .source_range = .{ @intCast(i), @intCast(end) }, .slot = .{ first, second, third }, .intro = intro, .local = local, .editor = editor, .tail_record = tail, .preview = resolved_preview };
+    frontier.owned_previews[frontier.owned_preview_count] = native;
+    frontier.owned_preview_count += 1;
+    archive_trace("React actual Frame owner staged parent={d} owners={any} source-range={any} used-heights64={d}/{d}/{d} (not published)\n", .{
+        parent, local.source_children, native.source_range, local.pieces.geometry.card.height, resolved_preview.outer_block_64, tail.block,
+    });
+    ctx.states[i] = state.*;
+    return true;
+}
+
+/// Bounded DOM transaction continuation. The large ordinary node walker
+/// returns before entering the separate, deeply measured archive chapter.
+const RenderOwnerCursor = struct {
+    const GeneratedScope = struct { index: usize, after: ?cascade.Style };
+
+    next: usize = 0,
+    body_seen: bool = false,
+    detached_root: ?struct { index: usize, style: cascade.Style } = null,
+    anonymous_body: ?usize = null,
+    generated_scopes: []GeneratedScope = &.{},
+    generated_scope_count: usize = 0,
+    disclosures: ?disclosure_slot.Proof = null,
+    chapter: struct {
+        source: usize,
+        admitted_owner: ?usize,
+        computed: cascade.Computed,
+        state: State,
+    } = undefined,
+};
+
+noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, cursor: *RenderOwnerCursor) !bool {
     const allocator = ctx.allocator;
     const source = ctx.source;
     const doc = ctx.doc;
@@ -7940,122 +9388,125 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
     const unproved_direction = prepared.unproved_direction;
     const standards_body = prefs.body_geometry == .standards_block_fixture;
     const fixed_author_control_scope = attrs == null and receipt != null and standards_body and initialFocusAbsent(prefs, source);
-    frontier.body_flow = null;
-    frontier.body_index = null;
-    var body_seen = implied_shell == .html_and_body;
-    frontier.root_background = null;
-    var detached_root: ?struct { index: usize, style: cascade.Style } = null;
-    frontier.root_viewport_overflow_visible = true;
-    frontier.body_background = null;
-    // Contiguous inline siblings share one anonymous body-level layout
-    // block, including text nodes split by comments or inline elements.
-    var anonymous_body: ?usize = null;
-    frontier.fragment_state = .{};
-    if (implied_shell != .none) {
-        const html_style = try sheet.computeResolvedWithScratch(fragment_html, &.{}, null, .{}, variable_storage.allocator(), allocator);
-        frontier.fragment_state.computed = if (implied_shell == .html_and_body)
-            try sheet.computeResolvedWithScratch(fragment_body, &.{fragment_html}, null, html_style, variable_storage.allocator(), allocator)
+    if (cursor.next == 0) {
+        frontier.body_flow = null;
+        frontier.body_index = null;
+        cursor.body_seen = implied_shell == .html_and_body;
+        frontier.root_background = null;
+
+        frontier.root_viewport_overflow_visible = true;
+        frontier.body_background = null;
+        // Contiguous inline siblings share one anonymous body-level layout
+        // block, including text nodes split by comments or inline elements.
+
+        frontier.fragment_state = .{};
+        if (implied_shell != .none) {
+            const html_style = try sheet.computeResolvedWithScratch(fragment_html, &.{}, null, .{}, variable_storage.allocator(), allocator);
+            frontier.fragment_state.computed = if (implied_shell == .html_and_body)
+                try sheet.computeResolvedWithScratch(fragment_body, &.{fragment_html}, null, html_style, variable_storage.allocator(), allocator)
+            else
+                html_style;
+            try sheet.proveIntrinsicHeightUse(fragment_html, html_style);
+            if (implied_shell == .html_and_body and html_style.style.display != .none)
+                try sheet.proveIntrinsicHeightUse(fragment_body, frontier.fragment_state.computed);
+            if (container_stage != null and (sizeContainer(html_style.style) or sizeContainer(frontier.fragment_state.computed.style) or
+                unresolvedContainerHeight(html_style.style) or unresolvedContainerHeight(frontier.fragment_state.computed.style))) return error.UnprovenContainerFrame;
+            if (html_style.style.display != .none) {
+                if (html_style.style.isolation == .isolate or
+                    (frontier.fragment_state.computed.style.display != .none and frontier.fragment_state.computed.style.isolation == .isolate))
+                    return error.UnsupportedIsolationScope;
+                if (clipTag(html_style.style.clip_path) == .empty_border_box or clipTag(html_style.style.clip_path) == .local_polygon or
+                    (frontier.fragment_state.computed.style.display != .none and (clipTag(frontier.fragment_state.computed.style.clip_path) == .empty_border_box or
+                        clipTag(frontier.fragment_state.computed.style.clip_path) == .local_polygon)))
+                    return error.UnsupportedClipPathGeometry;
+                if (html_style.style.text_overflow == .ellipsis or
+                    (frontier.fragment_state.computed.style.display != .none and frontier.fragment_state.computed.style.text_overflow == .ellipsis))
+                    return error.UnsupportedTextOverflowScope;
+                if (html_style.style.appearance != null or
+                    (frontier.fragment_state.computed.style.display != .none and frontier.fragment_state.computed.style.appearance != null))
+                    return error.UnsupportedAuthorAppearanceScope;
+                const root_generated = try observeGenerated(sheet, fragment_html, &.{}, html_style, allocator);
+                if (root_generated.active()) return error.UnsupportedGeneratedBox;
+                if (root_generated.first_letter != null) return error.UnsupportedFirstLetter;
+                if (implied_shell == .html_and_body and frontier.fragment_state.computed.style.display != .none) {
+                    const body_generated = try observeGenerated(sheet, fragment_body, &.{fragment_html}, frontier.fragment_state.computed, allocator);
+                    if (body_generated.active()) return error.UnsupportedGeneratedBox;
+                    if (body_generated.first_letter != null) return error.UnsupportedFirstLetter;
+                }
+            }
+            frontier.fragment_state.color = frontier.fragment_state.computed.style.color orelse html_style.style.color;
+            const live_root = !standards_body or html_style.style.display != .none;
+            if ((live_root and hasBackgroundImage(html_style.style)) or
+                (!standards_body and !frontier.fragment_state.hidden and hasBackgroundImage(frontier.fragment_state.computed.style)))
+                return error.UnsupportedBackgroundSvgScope;
+            if (live_root) if (html_style.style.color_scheme) |scheme| {
+                next.canvas_color = cascade.systemRgb(.canvas, scheme);
+            };
+            if (html_style.style.color_scheme) |scheme| frontier.fragment_state.ua_text_color = cascade.systemRgb(.canvas_text, scheme);
+            frontier.fragment_state.ws = frontier.fragment_state.computed.style.white_space orelse html_style.style.white_space;
+            frontier.fragment_state.hidden = html_style.style.display == .none or frontier.fragment_state.computed.style.display == .none;
+            if (!frontier.fragment_state.hidden and (html_style.style.text_decoration_line == .underline or frontier.fragment_state.computed.style.text_decoration_line == .underline))
+                return error.UnsupportedTextDecorationScope;
+            frontier.fragment_state.computed.style.color = frontier.fragment_state.color;
+            if (hiddenVisibility(frontier.fragment_state.computed.style) or hiddenVisibility(html_style.style))
+                return error.UnsupportedVisibilityScope;
+            frontier.fragment_state.computed.style.white_space = frontier.fragment_state.ws;
+            if (standards_body) {
+                if (live_root) {
+                    frontier.root_viewport_overflow_visible = stickyViewportVisible(html_style.style);
+                    frontier.root_background = try standardsRootBackground(html_style.style);
+                    if (frontier.root_background) |color| next.canvas_color = color;
+                }
+                if (implied_shell == .html_and_body and !frontier.fragment_state.hidden) {
+                    if (unproved_direction and complexMargin(frontier.fragment_state.computed.style)) return error.UnsupportedTextDirection;
+                    frontier.body_flow = try BodyFlow.fromStyle(frontier.fragment_state.computed.style, options.width);
+                    frontier.body_background = frontier.fragment_state.computed.style.background_color;
+                }
+            }
+        }
+        frontier.count = 0;
+        frontier.nested_table = null;
+        frontier.responsive_table = null;
+        frontier.control_group = null;
+        frontier.icon_control = null;
+        frontier.search_plate = null;
+        frontier.adjacent_desktop = null;
+        frontier.owned_preview_count = 0;
+        frontier.terminal_count = 0;
+        frontier.initial_footer = null;
+        frontier.paired_anchor = null;
+        frontier.positioned_label_count = 0;
+        frontier.fixed_painted_count = 0;
+        frontier.inline_atom_count = 0;
+        frontier.fixed_row_count = 0;
+        // Each queued pseudo may hold a complete typed Style. Keep this
+        // fixed-capacity document scratch off the caller's small stack.
+        cursor.generated_scopes = try proof_storage.allocator().alloc(RenderOwnerCursor.GeneratedScope, cascade.max_ancestors);
+        // The certified source program rejects a live ::details-content
+        // author target. No CSS, layout, or pointer observations are removed
+        // from NodeInfo; only the native inactive UA slot has no paint.
+        cursor.disclosures = if (sheet.vectorHintsEnabled() and fixed_stock_interaction and !prefs.navigation_links)
+            try disclosure_slot.prepare(proof_storage.allocator(), doc, indexes)
         else
-            html_style;
-        try sheet.proveIntrinsicHeightUse(fragment_html, html_style);
-        if (implied_shell == .html_and_body and html_style.style.display != .none)
-            try sheet.proveIntrinsicHeightUse(fragment_body, frontier.fragment_state.computed);
-        if (container_stage != null and (sizeContainer(html_style.style) or sizeContainer(frontier.fragment_state.computed.style) or
-            unresolvedContainerHeight(html_style.style) or unresolvedContainerHeight(frontier.fragment_state.computed.style))) return error.UnprovenContainerFrame;
-        if (html_style.style.display != .none) {
-            if (html_style.style.isolation == .isolate or
-                (frontier.fragment_state.computed.style.display != .none and frontier.fragment_state.computed.style.isolation == .isolate))
-                return error.UnsupportedIsolationScope;
-            if (clipTag(html_style.style.clip_path) == .empty_border_box or clipTag(html_style.style.clip_path) == .local_polygon or
-                (frontier.fragment_state.computed.style.display != .none and (clipTag(frontier.fragment_state.computed.style.clip_path) == .empty_border_box or
-                    clipTag(frontier.fragment_state.computed.style.clip_path) == .local_polygon)))
-                return error.UnsupportedClipPathGeometry;
-            if (html_style.style.text_overflow == .ellipsis or
-                (frontier.fragment_state.computed.style.display != .none and frontier.fragment_state.computed.style.text_overflow == .ellipsis))
-                return error.UnsupportedTextOverflowScope;
-            if (html_style.style.appearance != null or
-                (frontier.fragment_state.computed.style.display != .none and frontier.fragment_state.computed.style.appearance != null))
-                return error.UnsupportedAuthorAppearanceScope;
-            const root_generated = try observeGenerated(sheet, fragment_html, &.{}, html_style, allocator);
-            if (root_generated.active()) return error.UnsupportedGeneratedBox;
-            if (root_generated.first_letter != null) return error.UnsupportedFirstLetter;
-            if (implied_shell == .html_and_body and frontier.fragment_state.computed.style.display != .none) {
-                const body_generated = try observeGenerated(sheet, fragment_body, &.{fragment_html}, frontier.fragment_state.computed, allocator);
-                if (body_generated.active()) return error.UnsupportedGeneratedBox;
-                if (body_generated.first_letter != null) return error.UnsupportedFirstLetter;
-            }
-        }
-        frontier.fragment_state.color = frontier.fragment_state.computed.style.color orelse html_style.style.color;
-        const live_root = !standards_body or html_style.style.display != .none;
-        if ((live_root and hasBackgroundImage(html_style.style)) or
-            (!standards_body and !frontier.fragment_state.hidden and hasBackgroundImage(frontier.fragment_state.computed.style)))
-            return error.UnsupportedBackgroundSvgScope;
-        if (live_root) if (html_style.style.color_scheme) |scheme| {
-            next.canvas_color = cascade.systemRgb(.canvas, scheme);
-        };
-        if (html_style.style.color_scheme) |scheme| frontier.fragment_state.ua_text_color = cascade.systemRgb(.canvas_text, scheme);
-        frontier.fragment_state.ws = frontier.fragment_state.computed.style.white_space orelse html_style.style.white_space;
-        frontier.fragment_state.hidden = html_style.style.display == .none or frontier.fragment_state.computed.style.display == .none;
-        if (!frontier.fragment_state.hidden and (html_style.style.text_decoration_line == .underline or frontier.fragment_state.computed.style.text_decoration_line == .underline))
-            return error.UnsupportedTextDecorationScope;
-        frontier.fragment_state.computed.style.color = frontier.fragment_state.color;
-        if (hiddenVisibility(frontier.fragment_state.computed.style) or hiddenVisibility(html_style.style))
-            return error.UnsupportedVisibilityScope;
-        frontier.fragment_state.computed.style.white_space = frontier.fragment_state.ws;
-        if (standards_body) {
-            if (live_root) {
-                frontier.root_viewport_overflow_visible = stickyViewportVisible(html_style.style);
-                frontier.root_background = try standardsRootBackground(html_style.style);
-                if (frontier.root_background) |color| next.canvas_color = color;
-            }
-            if (implied_shell == .html_and_body and !frontier.fragment_state.hidden) {
-                if (unproved_direction and complexMargin(frontier.fragment_state.computed.style)) return error.UnsupportedTextDirection;
-                frontier.body_flow = try BodyFlow.fromStyle(frontier.fragment_state.computed.style, options.width);
-                frontier.body_background = frontier.fragment_state.computed.style.background_color;
-            }
-        }
+            null;
     }
-    frontier.count = 0;
-    frontier.nested_table = null;
-    frontier.responsive_table = null;
-    frontier.control_group = null;
-    frontier.icon_control = null;
-    frontier.search_plate = null;
-    frontier.adjacent_desktop = null;
-    frontier.paired_anchor = null;
-    frontier.positioned_label_count = 0;
-    frontier.fixed_painted_count = 0;
     // The same fully measured fixed-row type can enter both phases of a
     // source-bound one-shot linked render. It never contributes to flow.
     const quiet_fixed_rows = quiet_stock_geometry and prefs.allowsProgrammaticCss(.literal_inert_metadata);
-    frontier.inline_atom_count = 0;
-    frontier.fixed_row_count = 0;
-    // Each queued pseudo may hold a complete typed Style. Keep this
-    // fixed-capacity document scratch off the caller's small stack.
-    const GeneratedScope = struct { index: usize, after: ?cascade.Style };
-    const generated_scopes = try proof_storage.allocator().alloc(GeneratedScope, cascade.max_ancestors);
-    var generated_scope_count: usize = 0;
-    // The certified source program rejects a live ::details-content
-    // author target. No CSS, layout, or pointer observations are removed
-    // from NodeInfo; only the native inactive UA slot has no paint.
-    const disclosures: ?disclosure_slot.Proof = if (sheet.vectorHintsEnabled() and fixed_stock_interaction and !prefs.navigation_links)
-        try disclosure_slot.prepare(proof_storage.allocator(), doc, indexes)
-    else
-        null;
-    for (doc.nodes, 0..) |node, i| {
-        while (generated_scope_count != 0) {
-            const scope = generated_scopes[generated_scope_count - 1];
+    for (doc.nodes[cursor.next..], cursor.next..) |node, i| {
+        while (cursor.generated_scope_count != 0) {
+            const scope = cursor.generated_scopes[cursor.generated_scope_count - 1];
             if (isDescendant(doc, i, scope.index)) break;
             if (scope.after) |style| try addGeneratedPlan(plans, &frontier.count, scope.index, true, style);
-            generated_scope_count -= 1;
+            cursor.generated_scope_count -= 1;
         }
         var state: State = if (node.parent) |p| states[p] else frontier.fragment_state;
-        if (disclosures) |slots| if (slots.suppressOrdinaryChild(node, i)) {
+        if (cursor.disclosures) |slots| if (slots.suppressOrdinaryChild(node, i)) {
             state.hidden = true;
             states[i] = state;
             continue;
         };
-        const disclosure_summary = if (disclosures) |slots| slots.isPrimary(node, i) else false;
+        const disclosure_summary = if (cursor.disclosures) |slots| slots.isPrimary(node, i) else false;
         // Combine two different topologies without changing selector,
         // event or inherited-style parentage. Only a proved boxless state
         // can be skipped when finding the surrounding layout owner.
@@ -8070,6 +9521,32 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
             state.select_label = null;
             states[i] = state;
             continue;
+        }
+        if (frontier.initial_footer) |f| {
+            if (i > f.source and i < f.end) {
+                if (!isDescendant(doc, i, f.source)) return error.UnprovedInitialFooter;
+                state.initial_material_owner = .footer;
+                states[i] = state;
+                continue;
+            }
+        }
+        if (frontier.terminal_count != 0) {
+            const stage = frontier.terminal[frontier.terminal_count - 1];
+            if (i > stage.root and i < stage.end) {
+                if (!isDescendant(doc, i, stage.root)) return error.UnprovedCommunitySource;
+                state.initial_material_owner = .{ .terminal = @intCast(frontier.terminal_count - 1) };
+                states[i] = state;
+                continue;
+            }
+        }
+        if (frontier.owned_preview_count != 0) owned: {
+            const preview = frontier.owned_previews[frontier.owned_preview_count - 1];
+            if (i > preview.source_range[0] and i < preview.source_range[1]) {
+                if (!isDescendant(doc, i, preview.parent_source)) return error.UnprovedContainedPreviewSource;
+                states[i] = state;
+                continue;
+            }
+            break :owned;
         }
         if (state.paint_clipped) {
             // A separate clipped paint path keeps the parser and selector
@@ -8086,9 +9563,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
         state.admitted_flex_parent = null;
         state.grid_parent = null;
         if (standards_body and node.kind == .element and dom.eq(node.value, "body")) {
-            if (body_seen or (node.parent != null and !dom.eq(doc.nodes[node.parent.?].value, "html")))
+            if (cursor.body_seen or (node.parent != null and !dom.eq(doc.nodes[node.parent.?].value, "html")))
                 return error.UnsupportedBodyGeometryDocument;
-            body_seen = true;
+            cursor.body_seen = true;
             frontier.body_index = i;
         }
         if (!state.hidden and node.kind == .element) {
@@ -8185,7 +9662,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     generated.first_letter == null and !node_attrs.hidden and !unproved_direction and dom.eq(tag, "div") and
                     (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i))) and
                     exactEmptySeparatedTable(computed.style) and (!inline_empty_table or
-                    (state.owner == null and anonymous_body == null and
+                    (state.owner == null and cursor.anonymous_body == null and
                         (state.computed.style.direction orelse .ltr) == .ltr and
                         (state.computed.style.text_align orelse .start) == .start and
                         (state.computed.style.white_space orelse .normal) == .normal and
@@ -8268,7 +9745,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 };
                 if (computed.style.backdrop_filter) |filter| if (filter != .none and computed.style.display != .none) {
                     const fs = computed.style;
-                    if (!fixed_stock_interaction or generated.active() or generated.first_letter != null or generated_scope_count != 0 or container_stage != null)
+                    if (!fixed_stock_interaction or generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or container_stage != null)
                         return error.UnsupportedBackdropFilterStructure;
                     if (!nested_backdrop_row) {
                         if (state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index) or !dom.eq(tag, "div") or
@@ -8329,7 +9806,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 (style.position orelse .static) != .static or (style.vertical_align orelse .baseline) != .baseline or
                                 (style.white_space orelse .normal) != .normal or (style.text_transform orelse .none) != .none or
                                 (style.text_align orelse .start) != .start or (style.text_decoration_line orelse .none) != .none or
-                                generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                                generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                                 ink == null or ink.?.a != 255 or !std.meta.eql(ink, plan.color) or
                                 !soleBolderText(doc, parent, i))
                                 break :whole_bolder false;
@@ -8424,7 +9901,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (!contain_active or !live_box or !fixed_stock_interaction or !fixed_capture_attributes or
                         !authenticated_archive or !standards_body or receipt == null or prefs.navigation_links or options.scroll_y != 0 or
                         container_stage != null or unproved_direction or generated.active() or generated.first_letter != null or
-                        generated_scope_count != 0 or flex_item or grid_item or state.within_flex_item)
+                        cursor.generated_scope_count != 0 or flex_item or grid_item or state.within_flex_item)
                         break :owned null;
                     const parent_plan = state.owner orelse break :owned null;
                     break :owned OwnedContainedColumn.source(doc, indexes, plans, frontier.isolation_hosts[0..frontier.isolation_host_count], i, parent_plan, style);
@@ -8446,7 +9923,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         hasPhysicalBorder(style) or style.hasCornerPaint() or !std.meta.eql(pad, layout.Insets{}) or
                         (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
                         style.z_index != null or style.outline_style != null or style.box_shadow != null or hasBackgroundImage(style) or
-                        (style.filter != null and style.filter != .none) or
+                        (style.filter != null and (style.filter orelse .none) != .none) or
                         (auto_visibility and (options.scroll_y != 0 or contain_active)))
                         return error.UnsupportedContainmentScope;
                 }
@@ -8630,7 +10107,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 const closed_select = select and fixed_stock_interaction and standards_body and
                     !prefs.navigation_links and trusted and container_stage == null and !unproved_direction and
                     !element.disabled and !flex_item and !grid_item and !state.within_flex_item and
-                    !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                    !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
                     closedSelectPaintProven(computed, style);
                 if (select and node_attrs.hidden and style.display != .none and style.display != null)
                     return error.UnsupportedClosedSelectHiddenOverride;
@@ -8800,7 +10277,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             placed.background_color = null;
                             if (isAutoPositionInset(placed.left) and isAutoPositionInset(placed.right)) placed.left = .{ .px = 0 };
                             if (isAutoPositionInset(placed.top) and isAutoPositionInset(placed.bottom)) placed.top = .{ .px = 0 };
-                            detached_root = .{ .index = i, .style = placed };
+                            cursor.detached_root = .{ .index = i, .style = placed };
                             if (frontier.root_background) |color| next.canvas_color = color;
                             state.color = style.color orelse state.color;
                             state.ws = style.white_space orelse state.ws;
@@ -8898,7 +10375,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         } else true;
                         if (prefs.plain_root_programmatic and dom.eq(tag, "div") and !grid_item and
                             state.owner == null and isDirectBodyChild(doc, i, frontier.body_index) and tail_is_inert and
-                            !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                            !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
                             !hiddenVisibility(style) and (style.opacity orelse 1) == 1 and
                             style.min_height == null and style.max_height == null and style.z_index == null and
                             !hasPhysicalBorder(style) and !style.hasCornerPaint() and !hasBackgroundImage(style) and
@@ -8920,7 +10397,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (frontier.fixed_subtree_node == null or !fixed_stock_interaction or !trusted or !standards_body or
                             prefs.navigation_links or !flex_item or grid_item or !dom.eq(tag, "a") or
                             node_attrs.href == null or node_attrs.duplicate_href or generated.active() or
-                            generated.first_letter != null or generated_scope_count != 0 or
+                            generated.first_letter != null or cursor.generated_scope_count != 0 or
                             style.text_decoration_line != .none or (style.position orelse .static) != .static or
                             (style.display != null and style.display != .block and style.display != .inline_box) or
                             hasFixedReplacedAnchorBox(style) or !fixedSubtreeStyle(style) or
@@ -8937,7 +10414,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const only_inline_svg: ?usize = icon: {
                         if (!fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
                             !flex_item or grid_item or !dom.eq(tag, "a") or node_attrs.href == null or node_attrs.duplicate_href or
-                            generated.active() or generated_scope_count != 0 or style.color == null or
+                            generated.active() or cursor.generated_scope_count != 0 or style.color == null or
                             (style.white_space orelse .normal) != .normal or (style.direction orelse .ltr) != .ltr or
                             (style.display != null and style.display != .block and style.display != .inline_box) or
                             (style.position orelse .static) != .static or hasBoxStyle(style) or !zeroRowMargins(style) or
@@ -8952,7 +10429,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const sole_replaced_image: ?usize = img: {
                         if (prefs.offline_images == null or !fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
                             !flex_item or grid_item or !dom.eq(tag, "a") or node_attrs.href == null or node_attrs.duplicate_href or
-                            generated.active() or generated_scope_count != 0 or style.color == null or
+                            generated.active() or cursor.generated_scope_count != 0 or style.color == null or
                             (style.white_space orelse .normal) != .normal or (style.direction orelse .ltr) != .ltr or
                             (style.display != null and style.display != .block and style.display != .inline_box and style.display != .inline_block) or
                             (style.position orelse .static) != .static or hasBoxStyle(style) or !zeroRowMargins(style) or
@@ -9087,7 +10564,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const child = i + 1;
                         if (!fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
                             container_stage != null or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or !isAny(tag, &.{ "span", "label", "div" }) or
+                            cursor.generated_scope_count != 0 or !isAny(tag, &.{ "span", "label", "div" }) or
                             !simpleInlineGridStyle(style) or child >= doc.nodes.len or doc.nodes[child].parent != @as(?u16, @intCast(i)) or
                             doc.nodes[child].kind != .text or dom.trim(doc.nodes[child].value).len == 0 or
                             (child + 1 < doc.nodes.len and doc.nodes[child + 1].parent == @as(?u16, @intCast(i))))
@@ -9102,7 +10579,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style.display = .block;
                         } else {
                             const parent = state.computed;
-                            if (flex_item or state.within_flex_item or state.owner != null or anonymous_body != null or
+                            if (flex_item or state.within_flex_item or state.owner != null or cursor.anonymous_body != null or
                                 !isDirectBodyChild(doc, i, frontier.body_index) or hasPhysicalBorder(style) or
                                 (parent.style.direction orelse .ltr) != .ltr or
                                 (parent.style.text_align orelse .start) != .start or
@@ -9123,7 +10600,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
                             container_stage != null or options.scroll_y != 0 or style.display != .flex or
                             (style.position orelse .static) != .static or flex_item or grid_item or state.within_flex_item or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             !isAny(tag, &.{ "div", "nav", "ul", "ol", "section", "aside", "li" }) or
                             style.height != null or style.min_height != null or style.max_height != null or
                             !stickyViewportVisible(style) or style.aspect_ratio != null or hasTranslation(style))
@@ -9159,7 +10636,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const owner = state.owner orelse break :anchor false;
                         if (!fixed_stock_interaction or prefs.navigation_links or !trusted or !dom.eq(tag, "a") or
                             !plans[owner].owned_auto_column_start or node.parent == null or plans[owner].id != node.parent.? + 1 or
-                            !hasOnlyInlineChildren(doc, i) or generated.active() or generated_scope_count != 0 or
+                            !hasOnlyInlineChildren(doc, i) or generated.active() or cursor.generated_scope_count != 0 or
                             (style.display != null and style.display != .inline_box and style.display != .inline_block and style.display != .block))
                             break :anchor false;
                         break :anchor true;
@@ -9187,7 +10664,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !cascade.MarginLength.isZero(style.margin_top) or style.margin_left == null or style.margin_right == null or
                             style.margin_left.? != .px or style.margin_right.? != .px or
                             style.margin_left.?.px >= 0 or style.margin_right.?.px >= 0 or style.margin_left.?.px < -128 or style.margin_right.?.px < -128 or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0)
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0)
                             break :tabs false;
                         break :tabs true;
                     };
@@ -9203,7 +10680,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.flex_basis orelse .auto) != .auto or (style.height != null and fixedHeight(style.height) == null) or
                             hasPhysicalBorder(style) or style.hasCornerPaint() or hasBackgroundImage(style) or
                             style.box_shadow != null or style.outline_style != null or !zeroRowMargins(style) or
-                            percentagePaddingFor(style).any() or generated.active() or generated_scope_count != 0)
+                            percentagePaddingFor(style).any() or generated.active() or cursor.generated_scope_count != 0)
                             return error.UnsupportedSignedTabsMember;
                         // Keep a sole actual member. Auto block size is
                         // admitted only after its owned row measures it.
@@ -9223,7 +10700,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (node.parent == null or parent.id != node.parent.? + 1) return error.UnsupportedSignedTabsMember;
                         if ((style.position orelse .static) != .static or !staticFlexStackStyle(style) or
                             !stickyViewportVisible(style) or hiddenVisibility(style) or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or !noUsedSize(style) or style.hasCornerPaint() or
+                            cursor.generated_scope_count != 0 or !noUsedSize(style) or style.hasCornerPaint() or
                             style.box_shadow != null or style.outline_style != null or hasBackgroundImage(style) or
                             percentagePaddingFor(style).any() or style.z_index != null)
                             return error.UnsupportedSignedTabsMember;
@@ -9272,7 +10749,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const is_flex = style.display == .flex or is_grid;
                     const passive_flex_rule = rule: {
                         if (!horizontal_rule or !fixed_stock_interaction or !flex_item or grid_item or is_flex or
-                            state.owner != null or generated.active() or generated_scope_count != 0 or
+                            state.owner != null or generated.active() or cursor.generated_scope_count != 0 or
                             (style.position orelse .static) != .static or
                             (style.display != null and style.display != .block) or style.width != null or style.height != null or
                             style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
@@ -9304,7 +10781,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             options.scroll_y != 0 or prefs.navigation_links or container_stage != null or
                             (style.position orelse .static) != .sticky or overflow_x != .auto or overflow_y != .auto or
                             is_flex or flex_item or grid_item or state.within_flex_item or !normalBlockTag(tag) or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             style.height == null or style.height.? != .percent or style.height.?.percent != 100 or
                             style.max_height == null or style.max_height.? != .px or style.max_height.?.px == 0 or
                             (style.width != null and style.width.? != .px) or style.min_width != null or style.max_width != null or
@@ -9360,7 +10837,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !isAutoPositionInset(style.top) or !isAutoPositionInset(style.bottom) or
                             complexMargin(style) or nonPercentMargin(style.margin_left) != 0 or nonPercentMargin(style.margin_right) != 0 or
                             marginIsNegative(style.margin_top) or marginIsNegative(style.margin_bottom) or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or style.animation_effect == .possible or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or style.animation_effect == .possible or
                             (style.flex_grow orelse 0) != 0 or (style.flex_shrink orelse 1) != 1 or
                             (style.flex_basis orelse .auto) != .auto or (style.order orelse 0) != 0)
                             return error.UnsupportedSvgFlexViewport;
@@ -9432,7 +10909,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style.hasColumns() or preferredAspectRatio(style) != null or sizeContainer(style) or style.contain != null or
                             style.clip != null or style.clip_path != null or style.filter != null or style.backdrop_filter != null or
                             style.isolation == .isolate or hasTranslation(style) or opacity != 1 or hiddenVisibility(style) or
-                            unproved_direction or generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            unproved_direction or generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
                             (style.justify_content orelse .start) != .start or style.align_items != .center)
                             break :clip null;
@@ -9470,7 +10947,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const child = i + 1;
                         if (amount > 0 or !fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
                             !hidden_bfc or state.button or container_stage != null or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or (!author_custom_button and
+                            cursor.generated_scope_count != 0 or (!author_custom_button and
                             (style.display != .block or !isAny(tag, &.{ "div", "a", "p" }) or (style.position orelse .static) != .static)) or
                             style.width == null or style.width.? != .px or style.height == null or style.height.? != .px or
                             (style.white_space orelse .normal) != .nowrap or style.direction == .rtl or hasTranslation(style) or
@@ -9489,12 +10966,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const fit_auto_scroll = is_flex and !is_grid and !flex_item and sticky_profile and
                         (style.position orelse .static) == .static and overflow_x == .auto and overflow_y == .auto and
                         style.flex_direction == .column and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
-                        opacity == 1 and (style.filter == null or style.filter == .none);
+                        opacity == 1 and (style.filter == null or (style.filter orelse .none) == .none);
                     if (overflow_x == .auto and overflow_y == .auto and !is_flex and !flex_item and
                         !grid_item and !unproved_direction and sticky_profile and fixed_stock_interaction and
                         trusted and container_stage == null and options.scroll_y == 0 and
                         !generated.active() and generated.first_letter == null and
-                        generated_scope_count == 0 and state.english_default_latin and dom.eq(tag, "div") and
+                        cursor.generated_scope_count == 0 and state.english_default_latin and dom.eq(tag, "div") and
                         ResponsiveTable.wrapperStyle(style))
                     {
                         if (ResponsiveTable.onlyChild(doc, i)) |table_node| {
@@ -9524,7 +11001,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if ((overflow_x != .visible or overflow_y != .visible) and !hidden_bfc and !sticky_clip and !fit_auto_scroll and !svg_leaf and !signed_tabs and !sticky_svg_anchor and owned_auto_port == null and
                         (!flex_item or grid_item or overflow_x == .scroll or overflow_y == .scroll or style.hasCornerPaint()))
                         return error.UnsupportedFlexOverflow;
-                    if (is_grid and (opacity != 1 or generated_scope_count != 0 or shapeUnsupportedInGrid(style)))
+                    if (is_grid and (opacity != 1 or cursor.generated_scope_count != 0 or shapeUnsupportedInGrid(style)))
                         return error.UnsupportedGridScope;
                     if (grid_item and shapeUnsupportedInGrid(style)) return error.UnsupportedGridScope;
                     const position = style.position orelse .static;
@@ -9537,7 +11014,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.display != null and style.display != .block) or (!normalBlockTag(tag) and !dom.eq(tag, "p")) or
                             (style.position orelse .static) != .static or (style.float orelse .none) != .none or
                             (style.clear orelse .none) != .none or style.hasCornerPaint() or hasTranslation(style) or
-                            (style.opacity orelse 1) != 1 or generated.active() or generated_scope_count != 0)
+                            (style.opacity orelse 1) != 1 or generated.active() or cursor.generated_scope_count != 0)
                             return error.UnsupportedMulticolScope;
                     }
                     const is_multicol = style.hasColumns();
@@ -9545,9 +11022,111 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     // A fixed one-text-child control has no descendant flow to lay out. Its
                     // hidden overflow remains a separate shaped-ink proof, not a generic BFC.
                     const is_flow_root = style.display == .flow_root or (hidden_bfc and !clipped_control_label and rounded_svg_child == null) or paint_containment;
+                    if (frontier.terminal_count == frontier.terminal.len and frontier.initial_footer == null and
+                        fixed_stock_interaction and trusted and standards_body and !prefs.navigation_links and
+                        options.scroll_y == 0 and options.width == 1280 and options.height == 800 and
+                        prefs.initial_pointer_outside and prefs.initial_focus == .fresh_scripts_off and
+                        prefs.fragmentless_initial_snapshot and !generated.active() and generated.first_letter == null and
+                        doc.nodes[i].parent != null and dom.eq(doc.nodes[doc.nodes[i].parent.?].value, "main"))
+                    {
+                        if (OwnedInitialFooter.identify(doc, @intCast(i))) |r| {
+                            const images = prefs.offline_images orelse return error.UnprovedInitialFooter;
+                            const source_parent = node.parent.?;
+                            const measure_parent = state.owner orelse return error.UnprovedInitialFooter;
+                            if (!images.verified or images.envelope != .react_terminal_v1 or plans[measure_parent].id != @as(u32, source_parent) + 1 or
+                                plans[measure_parent].flex_row != null or plans[measure_parent].grid_template != null or
+                                (plans[measure_parent].style.position orelse .static) != .static)
+                                return error.UnprovedInitialFooter;
+                            var preceding_source: ?u32 = null;
+                            for (doc.nodes[@as(usize, source_parent) + 1 .. i], @as(usize, source_parent) + 1..) |sibling, at| {
+                                if (sibling.parent == source_parent and sibling.kind == .element)
+                                    preceding_source = @as(u32, @intCast(at)) + 1;
+                            }
+                            const prev_source = preceding_source orelse return error.UnprovedInitialFooter;
+                            if (!dom.eq(doc.nodes[prev_source - 1].value, "article")) return error.UnprovedInitialFooter;
+                            const previous_plan = for (plans[measure_parent + 1 .. frontier.count]) |prev| {
+                                if (prev.id == prev_source and prev.flow_parent == measure_parent and (prev.style.position orelse .static) == .static)
+                                    break prev.id;
+                            } else return error.UnprovedInitialFooter;
+                            const x: OwnedPlatformSection.Scope = .{ .owned = proof_storage.allocator(), .scratch = allocator, .doc = doc, .indexes = indexes, .sheet = sheet, .shell = implied_shell, .provider = prefs.text_metrics orelse return error.UnprovedInitialFooter };
+                            const w = options.width * 64;
+                            const used = OwnedInitialFooter.measure(x, @intCast(i), r, computed, w, images) catch |e| {
+                                archive_trace("Footer exact ordinary source={d} refused={s}\n", .{ i, @errorName(e) });
+                                return e;
+                            };
+                            const slot = try addPlan(plans, &frontier.count, i, state, false, style);
+                            plans[slot].flow_parent = measure_parent;
+                            plans[slot].owned_initial_block_extent = .{
+                                .source = @intCast(i + 1),
+                                .parent_source = plans[measure_parent].id,
+                                .height_64 = used.block64,
+                                .preceding_source = previous_plan,
+                                .role = .ordinary_footer,
+                            };
+                            var end = i + 1;
+                            while (end < doc.nodes.len and isDescendant(doc, end, i)) : (end += 1) {}
+                            frontier.initial_footer = .{ .source = @intCast(i), .end = @intCast(end), .slot = slot, .used = used, .frame_inline64 = w };
+                            state.owner = slot;
+                            state.computed = computed;
+                            states[i] = state;
+                            cursor.anonymous_body = null;
+                            continue;
+                        }
+                    }
                     if (contained_column) |contained| {
                         if (frontier.isolation_host_count == frontier.isolation_hosts.len or !is_flex or is_grid or position != .static)
                             return error.UnsupportedContainmentScope;
+                        if (frontier.owned_preview_count == 4 and options.width == 1280 and options.height == 800 and
+                            prefs.initial_pointer_outside and prefs.initial_focus == .fresh_scripts_off and
+                            prefs.fragmentless_initial_snapshot and frontier.terminal_count < frontier.terminal.len)
+                        {
+                            if (OwnedTerminalSection.identify(doc, @intCast(i), contained.source_child)) |roster| {
+                                const owned_scope: OwnedPlatformSection.Scope = .{
+                                    .owned = proof_storage.allocator(),
+                                    .scratch = allocator,
+                                    .doc = doc,
+                                    .indexes = indexes,
+                                    .sheet = sheet,
+                                    .shell = implied_shell,
+                                    .provider = prefs.text_metrics orelse return error.UnprovedTerminalResource,
+                                };
+                                const used = OwnedTerminalSection.measure(owned_scope, roster, computed, options.width * 64, prefs) catch |err| {
+                                    archive_trace("Terminal exact source owner={d} kind={s} retained first refusal={s}\n", .{ i, @tagName(roster), @errorName(err) });
+                                    return err;
+                                };
+                                const border_top = style.borders.?.edges[0].width * 64;
+                                var projected = style;
+                                projected.display = .block;
+                                projected.flex_direction = null;
+                                const slot = try addPlan(plans, &frontier.count, i, state, false, projected);
+                                plans[slot].paint_containment = true;
+                                plans[slot].flow_root = true;
+                                plans[slot].flow_parent = contained.frame_parent;
+                                plans[slot].owned_initial_block_extent = .{
+                                    .source = @intCast(i + 1),
+                                    .parent_source = plans[contained.frame_parent].id,
+                                    .height_64 = std.math.sub(u32, used, border_top) catch return error.UnprovedTerminalResource,
+                                    .role = .contained,
+                                };
+                                var end = i + 1;
+                                while (end < doc.nodes.len and isDescendant(doc, end, i)) : (end += 1) {}
+                                frontier.terminal[frontier.terminal_count] = .{
+                                    .root = @intCast(i),
+                                    .end = @intCast(end),
+                                    .width64 = options.width * 64,
+                                    .used_block64 = used,
+                                    .slot = slot,
+                                };
+                                frontier.terminal_count += 1;
+                                state.owner = slot;
+                                state.admitted_flex_parent = null;
+                                state.flex_parent = false;
+                                state.positioned_parent = slot;
+                                states[i] = state;
+                                cursor.anonymous_body = null;
+                                continue;
+                            }
+                        }
                         const owner = try addPlan(plans, &frontier.count, i, state, false, style);
                         plans[owner].paint_containment = true;
                         plans[owner].flow_root = true;
@@ -9560,7 +11139,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         state.flex_parent = false;
                         state.positioned_parent = owner;
                         states[i] = state;
-                        anonymous_body = null;
+                        cursor.anonymous_body = null;
                         continue;
                     }
                     const is_float = (style.float orelse .none) != .none;
@@ -9583,12 +11162,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (float_span) style.display = .block;
                     const clear = (style.clear orelse .none) != .none;
                     if (clear and !is_float and !is_flow_root and state.owner == null and trusted and standards_body and
-                        !generated.active() and generated.first_letter == null and generated_scope_count == 0)
+                        !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0)
                         state.owner = try materializeClearAncestors(plans, &frontier.count, doc, i, frontier.body_index, states);
                     if (is_float or clear or is_flow_root) {
                         if (!standards_body or !trusted or unproved_direction or button or horizontal_rule or flex_item or is_flex or is_multicol or
                             position != .static or opacity != 1 or style.hasCornerPaint() or hasTranslation(style) or
-                            generated.active() or generated_scope_count != 0 or
+                            generated.active() or cursor.generated_scope_count != 0 or
                             (style.display != null and style.display != .block and style.display != .flow_root) or
                             (!normalBlockTag(tag) and !dom.eq(tag, "p") and !float_span and !(style.display == .flow_root and dom.eq(tag, "span"))) or
                             (is_float and is_flow_root))
@@ -9613,7 +11192,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (is_float and (style.width == null or style.width.? != .px)) return error.UnsupportedFloatScope;
                     if (is_multicol and (!standards_body or !trusted or unproved_direction or button or horizontal_rule or flex_item or is_flex or
                         position != .static or opacity != 1 or style.hasCornerPaint() or hasTranslation(style) or
-                        generated.active() or generated_scope_count != 0 or style.text_decoration_line == .underline or
+                        generated.active() or cursor.generated_scope_count != 0 or style.text_decoration_line == .underline or
                         (style.display != null and style.display != .block) or
                         (!normalBlockTag(tag) and !dom.eq(tag, "p"))))
                         return error.UnsupportedMulticolScope;
@@ -9624,12 +11203,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (is_multicol) return error.UnsupportedMulticolScope;
                     };
                     if (style.hasCornerPaint() and rounded_svg_child == null and (!standards_body or state.owner != null or button or horizontal_rule or
-                        is_flex or generated.active() or generated_scope_count != 0 or
+                        is_flex or generated.active() or cursor.generated_scope_count != 0 or
                         (!closed_select and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p" }))))
                         return error.UnsupportedCornerPaintScope;
                     if (hasTranslation(style)) {
                         if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
-                            state.owner != null or generated.active() or generated_scope_count != 0 or opacity != 1 or
+                            state.owner != null or generated.active() or cursor.generated_scope_count != 0 or opacity != 1 or
                             !isDirectBodyChild(doc, i, frontier.body_index) or
                             !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p" }))
                             return error.UnsupportedTranslationScope;
@@ -9637,7 +11216,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const owned_flex_stack = stack: {
                         if (!flex_item or grid_item or is_flex or button or !fixed_stock_interaction or
                             !standards_body or prefs.navigation_links or position != .static or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0)
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0)
                             break :stack false;
                         const row = admitted_flex_owner orelse break :stack false;
                         if (!plans[row].owned_intrinsic_inner or box_parent == null or plans[row].id != box_parent.? + 1)
@@ -9691,7 +11270,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !is_flex or is_grid or !flex_item or position != .static or !normalBlockTag(tag) or
                             node.parent == null or plans[parent].id != node.parent.? + 1 or !plans[parent].owned_zero_offset_grid or
                             !fixedSubtreeStyle(style) or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or style.z_index != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
+                            cursor.generated_scope_count != 0 or style.z_index != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
                             style.background_color != null or style.min_width != null or style.max_width != null or
                             style.height != null or style.min_height != null or style.max_height != null or style.aspect_ratio != null or
                             marginIsNegative(style.margin_right) or
@@ -9717,7 +11296,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !cascade.MarginLength.isZero(style.margin_top) or !cascade.MarginLength.isZero(style.margin_bottom) or
                             is_float or is_flow_root or clear or button or unproved_direction or !stickyViewportVisible(style) or hiddenVisibility(style) or
                             hasPhysicalBorder(style) or hasBackgroundImage(style) or style.hasCornerPaint() or style.box_shadow != null or
-                            style.outline_style != null or percentagePaddingFor(style).any() or generated.active() or generated_scope_count != 0)
+                            style.outline_style != null or percentagePaddingFor(style).any() or generated.active() or cursor.generated_scope_count != 0)
                             break :center false;
                         const columns = style.grid_template_columns orelse break :center false;
                         var local_style = style;
@@ -9743,10 +11322,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (preferredAspectRatio(style) != null and (!standards_body or unproved_direction or
                         (position != .static and !abs_ratio) or is_flex or (flex_item and !flex_ratio) or state.within_flex_item or
                         (style.display != null and style.display != .block) or
-                        !(normalBlockTag(tag) or dom.eq(tag, "p")) or generated.active() or generated_scope_count != 0))
+                        !(normalBlockTag(tag) or dom.eq(tag, "p")) or generated.active() or cursor.generated_scope_count != 0))
                         return error.UnsupportedAspectRatio;
                     if (requiresHeightFlow(style) and (!standards_body or unproved_direction or (is_flex and !is_grid) or (flex_item and !grid_item and !flex_ratio) or
-                        (state.within_flex_item and !grid_item) or position == .relative or button or generated.active() or generated_scope_count != 0))
+                        (state.within_flex_item and !grid_item) or position == .relative or button or generated.active() or cursor.generated_scope_count != 0))
                         return error.UnsupportedHeightScope;
                     const owned_fixed_leaf = prefs.owned_root_scroll and position == .fixed and dom.eq(tag, "div") and
                         isDirectBodyChild(doc, i, frontier.body_index) and (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i))) and
@@ -9826,7 +11405,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!is_flex or is_grid or flex_item or grid_item or !state.within_flex_item or
                             position != .relative or !fixed_stock_interaction or !standards_body or !trusted or
                             unproved_direction or prefs.navigation_links or generated.active() or
-                            generated.first_letter != null or generated_scope_count != 0 or
+                            generated.first_letter != null or cursor.generated_scope_count != 0 or
                             !isAny(tag, &.{ "a", "div" }) or style.width == null or style.width.? != .percent or
                             style.width.?.percent != 100 or style.text_decoration_line == .underline or
                             !isAutoPositionInset(style.left) or !isAutoPositionInset(style.right) or
@@ -9890,7 +11469,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             style.margin_left.? != .px or style.margin_left.?.px < -128 or
                             (style.margin_top != null and (style.margin_top.? != .px or style.margin_top.?.px > 0 or style.margin_top.?.px < -4)) or
                             (style.margin_bottom != null and !cascade.MarginLength.isZero(style.margin_bottom.?)) or
-                            percentagePaddingFor(style).any() or generated.first_letter != null or generated_scope_count != 0 or
+                            percentagePaddingFor(style).any() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             (generated.before == null) != (generated.after == null))
                             break :owned null;
                         const owner = state.owner orelse break :owned null;
@@ -9912,7 +11491,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const zero_offset_relative_grid = is_grid and !flex_item and !grid_item and !state.within_flex_item and
                         fixed_stock_interaction and standards_body and position == .relative and flatFlexStackPosition(style) and
                         staticFlexStackStyle(style) and stickyViewportVisible(style) and !hiddenVisibility(style) and
-                        !prefs.navigation_links and !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                        !prefs.navigation_links and !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
                         !is_float and !clear and !is_flow_root and !unproved_direction and !button;
                     if (state.owner) |owner| {
                         // Any real positioned child needs its own paint/interaction
@@ -9924,7 +11503,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 !state.english_default_latin or unproved_direction or node.parent == null or
                                 plans[owner].id != node.parent.? + 1 or state.positioned_parent != owner or
                                 plans[owner].ordered_positioned_badge != null or generated.active() or
-                                generated.first_letter != null or generated_scope_count != 0)
+                                generated.first_letter != null or cursor.generated_scope_count != 0)
                                 return error.UnsupportedOrderedGridColumnMember;
                             const badge = try measureOrderedBadge(doc, i, element, &style, &computed, style.color orelse state.color orelse state.ua_text_color, prefs.text_metrics.?);
                             const slot = try variable_storage.allocator().create(OrderedBadge);
@@ -9950,7 +11529,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or !zeroFixedAnchorMargins(style) or
                             style.width != null or style.min_width != null or style.max_width != null or
                             style.height != null or style.min_height != null or style.max_height != null or style.aspect_ratio != null or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             is_float or clear or is_flow_root or button or unproved_direction or
                             (style.flex_direction orelse .row) != .column or (style.flex_wrap orelse .nowrap) != .nowrap or
                             (style.align_items != null and style.align_items != .normal and style.align_items != .stretch) or
@@ -9976,7 +11555,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const relative_grid_cell = grid_item and !is_grid and !is_flex and !state.within_flex_item and
                         fixed_stock_interaction and standards_body and position == .relative and flatFlexStackPosition(style) and
                         staticFlexStackStyle(style) and stickyViewportVisible(style) and !hiddenVisibility(style) and
-                        !prefs.navigation_links and !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                        !prefs.navigation_links and !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
                         !is_float and !clear and !is_flow_root and !unproved_direction and !button and
                         normalBlockTag(tag);
                     const relative_subgrid = carrier: {
@@ -9987,7 +11566,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !stickyViewportVisible(style) or hiddenVisibility(style) or !normalBlockTag(tag) or
                             !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or !zeroRowMargins(style) or !noUsedSize(style) or
                             style.box_shadow != null or style.outline_style != null or hasBackgroundImage(style) or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             is_float or clear or is_flow_root or unproved_direction or button)
                             break :carrier false;
                         break :carrier if (style.grid_template_columns) |tracks| tracks.subgrid else false;
@@ -10005,7 +11584,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (absolute_clipped_control) style.display = .block;
                         if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or (flex_item and !sticky_svg_anchor and !ordered_grid_column and !relative_grid_cell and !relative_subgrid) or
                             (is_flex and rounded_svg_child == null and !sticky_flex_host and !zero_offset_relative_grid and !ordered_grid_column and !relative_subgrid) or
-                            generated.active() or generated_scope_count != 0 or opacity != 1 or
+                            generated.active() or cursor.generated_scope_count != 0 or opacity != 1 or
                             (!absolute_clipped_control and !absolute_svg_leaf and rounded_svg_child == null and card_owner == null and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
                             return error.UnsupportedPositionScope;
                         if (position == .absolute and !isDirectBodyChild(doc, i, frontier.body_index)) {
@@ -10090,7 +11669,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!fixed_stock_interaction or !standards_body or receipt == null or !is_grid or
                             position != .static or flex_item or grid_item or state.within_flex_item or
                             is_float or clear or is_flow_root or unproved_direction or prefs.navigation_links or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             style.display != .grid or !ordinaryGridHolderPaint(style) or
                             style.width != null or style.min_width != null or style.max_width != null or
                             style.height != null or style.min_height != null or style.max_height != null or
@@ -10143,7 +11722,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     };
                     const anchor_flex_holder: ?usize = anchor: {
                         if (!dom.eq(tag, "a") or !is_flex or is_grid or flex_item or !state.within_flex_item or
-                            !sticky_profile or position != .static or generated.active() or generated_scope_count != 0 or
+                            !sticky_profile or position != .static or generated.active() or cursor.generated_scope_count != 0 or
                             opacity != 1 or hasTranslation(style) or style.hasCornerPaint() or style.box_shadow != null or
                             style.width != null or style.height != null or complexMargin(style) or
                             overflow_x != .visible or overflow_y != .visible or (style.flex_direction orelse .row) != .row or
@@ -10161,7 +11740,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     };
                     const primary_flex_holder: ?usize = main_row: {
                         if (!is_flex or is_grid or flex_item or !state.within_flex_item or !fixed_stock_interaction or
-                            !dom.eq(tag, "div") or position != .static or generated.active() or generated_scope_count != 0 or
+                            !dom.eq(tag, "div") or position != .static or generated.active() or cursor.generated_scope_count != 0 or
                             opacity != 1 or hasTranslation(style) or style.hasCornerPaint() or style.box_shadow != null or
                             style.width != null or style.height != null or complexMargin(style) or
                             overflow_x != .visible or overflow_y != .visible or (style.flex_direction orelse .row) != .row or
@@ -10183,7 +11762,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const host: *const Plan = &plans[owner];
                         if (!sticky_profile or !is_flex or is_grid or style.display != .flex or
                             position != .static or flex_item or state.within_flex_item or generated.active() or
-                            generated.first_letter != null or generated_scope_count != 0 or
+                            generated.first_letter != null or cursor.generated_scope_count != 0 or
                             host.id != parent + 1 or
                             (if (nested_backdrop_row) !backdropStickyAncestry(doc, frontier.body_index, plans[0..frontier.count], owner) else !isDirectBodyChild(doc, parent, frontier.body_index) or host.flow_parent != null) or
                             (host.style.position orelse .static) != .sticky or
@@ -10198,7 +11777,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     };
                     const contained_column_parent: ?usize = owner: {
                         if (!is_flex or is_grid or flex_item or state.within_flex_item or !dom.eq(tag, "div") or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             !OwnedContainedColumn.member(style)) break :owner null;
                         const parent = state.owner orelse break :owner null;
                         const contract = plans[parent].owned_contained_column orelse break :owner null;
@@ -10237,7 +11816,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // the real holder only when it consumes no offsets.
                         if (!fixed_stock_interaction or !standards_body or !is_flex or is_grid or flex_item or
                             state.within_flex_item or position != .static or unproved_direction or !dom.eq(tag, "div") or
-                            generated.active() or generated_scope_count != 0 or opacity != 1 or
+                            generated.active() or cursor.generated_scope_count != 0 or opacity != 1 or
                             hasTranslation(style) or style.hasCornerPaint() or style.box_shadow != null or
                             style.width == null or style.width.? != .percent or style.width.?.percent != 100 or
                             style.max_width == null or style.max_width.? != .px or style.max_width.?.px == 0 or
@@ -10275,7 +11854,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         const owner = state.owner orelse break :holder null;
                         var at = node.parent orelse break :holder null;
                         if (!is_flex or is_grid or position != .static or flex_item or state.within_flex_item or
-                            generated.active() or generated_scope_count != 0 or !fixedSubtreeStyle(style) or
+                            generated.active() or cursor.generated_scope_count != 0 or !fixedSubtreeStyle(style) or
                             (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap)
                             break :holder null;
                         // The local fixed formatting space must own every
@@ -10303,7 +11882,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     };
                     const nested_flex_item = proof: {
                         if (!is_flex or is_grid or !flex_item or !sticky_profile or position != .static or
-                            generated.active() or generated_scope_count != 0 or opacity != 1 or hasTranslation(style) or
+                            generated.active() or cursor.generated_scope_count != 0 or opacity != 1 or hasTranslation(style) or
                             style.hasCornerPaint() or style.box_shadow != null or overflow_x != .visible or overflow_y != .visible or
                             ((style.flex_direction orelse .row) != .column and
                                 !((style.flex_direction orelse .row) == .row and (style.flex_wrap orelse .nowrap) == .nowrap and
@@ -10325,7 +11904,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const sticky_fill_row = fill: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or position != .static or
                             !dom.eq(tag, "div") or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or unproved_direction or !stickyNeutralPaint(style) or
+                            cursor.generated_scope_count != 0 or unproved_direction or !stickyNeutralPaint(style) or
                             style.z_index != null or style.width == null or style.width.? != .percent or style.width.?.percent != 100 or
                             style.box_sizing != .border_box or fixedHeight(style.height) == null or
                             style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
@@ -10341,7 +11920,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     };
                     if (fixed_stock_interaction and trusted and prefs.text_metrics.?.position_command_badge != null and is_flex and !is_grid and flex_item and
                         !prefs.navigation_links and options.scroll_y == 0 and dom.eq(tag, "div") and !generated.active() and generated.first_letter == null and
-                        generated_scope_count == 0 and !unproved_direction) if (admitted_flex_owner) |parent|
+                        cursor.generated_scope_count == 0 and !unproved_direction) if (admitted_flex_owner) |parent|
                     {
                         if (plans[parent].sticky_fill_row and node.parent != null and plans[parent].id == node.parent.? + 1) {
                             if (try OwnedSearchPlate.stage(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, i, &computed, prefs.text_metrics.?)) |plate| {
@@ -10365,7 +11944,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
                             !trusted or prefs.navigation_links or options.scroll_y != 0 or container_stage != null or
                             !is_flex or is_grid or !flex_item or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or unproved_direction or !dom.eq(tag, "div"))
+                            cursor.generated_scope_count != 0 or unproved_direction or !dom.eq(tag, "div"))
                             break :desktop;
                         const parent = admitted_flex_owner orelse break :desktop;
                         const source_parent = node.parent orelse break :desktop;
@@ -10403,7 +11982,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const sticky_intrinsic_member = header: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or position != .static or
                             !isAny(tag, &.{ "div", "section", "span" }) or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or unproved_direction or !stickyNeutralPaint(style) or
+                            cursor.generated_scope_count != 0 or unproved_direction or !stickyNeutralPaint(style) or
                             style.z_index != null or style.width != null or style.height != null or style.min_width != null or
                             style.max_width != null or style.min_height != null or style.max_height != null or
                             style.aspect_ratio != null or style.hasColumns() or !zeroRowMargins(style) or hasPhysicalBorder(style) or
@@ -10421,7 +12000,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const sticky_single_text_child: ?u16 = one: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or !trusted or
                             !dom.eq(tag, "div") or position != .static or unproved_direction or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or !stickyPlainCenteredRow(&style) or !zeroRowMargins(style) or !zeroIntrinsicPadding(style))
+                            cursor.generated_scope_count != 0 or !stickyPlainCenteredRow(&style) or !zeroRowMargins(style) or !zeroIntrinsicPadding(style))
                             break :one null;
                         const parent = admitted_flex_owner orelse break :one null;
                         if (!plans[parent].sticky_intrinsic_member or node.parent == null or plans[parent].id != node.parent.? + 1)
@@ -10433,7 +12012,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         // under main-axis centering at its own intrinsic width.
                         // Preserve the actual anchor as the text/action box.
                         if (!is_flex or is_grid or !flex_item or !dom.eq(tag, "a") or position != .static or unproved_direction or
-                            !stickyPlainCenteredRow(&style) or generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            !stickyPlainCenteredRow(&style) or generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             hiddenVisibility(style) or node_attrs.href == null or node_attrs.duplicate_href or
                             style.text_decoration_line != .none or style.color == null or style.text_transform != null or
                             style.letter_spacing != null or (state.ws orelse .normal) != .normal or
@@ -10462,14 +12041,14 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         state.owner = owner;
                         state.flex_parent = false;
                         state.admitted_flex_parent = null;
-                        anonymous_body = null;
+                        cursor.anonymous_body = null;
                         states[i] = state;
                         continue;
                     };
                     const sticky_transparent_member = preserve: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or position != .static or
                             !isAny(tag, &.{ "div", "span" }) or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or unproved_direction or !stickyNeutralPaint(style) or
+                            cursor.generated_scope_count != 0 or unproved_direction or !stickyNeutralPaint(style) or
                             style.background_color != null or style.z_index != null or style.width != null or style.height != null or
                             style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
                             style.aspect_ratio != null or style.hasColumns() or !zeroRowMargins(style) or
@@ -10488,7 +12067,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     };
                     const max_content_toolbar = intrinsic_row: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or !dom.eq(tag, "div") or
-                            position != .static or opacity != 1 or generated.active() or generated_scope_count != 0 or
+                            position != .static or opacity != 1 or generated.active() or cursor.generated_scope_count != 0 or
                             hasTranslation(style) or style.hasCornerPaint() or style.box_shadow != null or
                             style.width != null or style.height != null or style.min_width != null or style.max_width != null or
                             style.min_height != null or style.max_height != null or style.aspect_ratio != null or
@@ -10504,7 +12083,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const fixed_intrinsic_flex = measured: {
                         if (!is_flex or is_grid or !flex_item or !fixed_stock_interaction or
                             frontier.fixed_subtree_node == null or position != .static or generated.active() or
-                            generated_scope_count != 0 or !fixedSubtreeStyle(style) or !normalBlockTag(tag) or
+                            cursor.generated_scope_count != 0 or !fixedSubtreeStyle(style) or !normalBlockTag(tag) or
                             style.width != null or style.height != null or style.min_width != null or style.max_width != null or
                             style.min_height != null or style.max_height != null or style.aspect_ratio != null or
                             complexMargin(style) or (style.flex_direction orelse .row) != .row or
@@ -10524,7 +12103,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!state.within_flex_item or !standards_body or receipt == null or !trusted or
                             !fixed_stock_interaction or flex_item or grid_item or is_grid or is_float or clear or
                             is_flow_root or unproved_direction or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or !ownedIntrinsicFlowStyle(style)) break :chain null;
+                            cursor.generated_scope_count != 0 or !ownedIntrinsicFlowStyle(style)) break :chain null;
                         const owner = state.owner orelse break :chain null;
                         const parent = node.parent orelse break :chain null;
                         const given: *const Plan = &plans[owner];
@@ -10559,7 +12138,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (style.position orelse .static) != .static or !ordinaryGridHolderPaint(style) or
                             style.width != null or style.height != null or style.min_width != null or style.max_width != null or
                             style.min_height != null or style.max_height != null or style.aspect_ratio != null or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             (style.flex_direction orelse .row) != .column or (style.flex_wrap orelse .nowrap) != .nowrap or
                             complexMargin(style) or percentagePaddingFor(style).any())
                             break :scope null;
@@ -10584,7 +12163,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !standards_body or receipt == null or prefs.navigation_links or options.scroll_y != 0 or
                             options.width != 1280 or options.height != 800 or !trusted or container_stage != null or
                             state.owner != null or state.within_flex_item or unproved_direction or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0)
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0)
                             break :cta;
                         const parent = admitted_flex_owner orelse break :cta;
                         const source_parent = node.parent orelse break :cta;
@@ -10618,7 +12197,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
                             prefs.navigation_links or options.scroll_y != 0 or !trusted or container_stage != null or
                             state.owner != null or state.within_flex_item or unproved_direction or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             !columnHeadingNeutralBox(style) or position != .static or style.display != .flex or
                             style.align_self != .center or style.animation_effect == .possible or
                             (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
@@ -10650,6 +12229,43 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         break :check seen;
                     };
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
+                    const owned_column_caption_text = check: {
+                        if (is_flex or is_grid or !flex_item or !dom.eq(tag, "p") or
+                            !fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
+                            prefs.navigation_links or options.scroll_y != 0 or !trusted or container_stage != null or
+                            state.owner != null or state.within_flex_item or unproved_direction or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            !rowStyleBase(style) or position != .static or (style.display orelse .block) != .block or
+                            style.align_self != .center or style.animation_effect == .possible or hasPhysicalBorder(style) or
+                            (style.text_align orelse .start) != .center or !zeroRowMargins(style) or
+                            style.width != null or style.min_width != null or style.max_width == null or style.max_width.? != .percent or style.max_width.?.percent != 100 or
+                            style.height != null or style.min_height != null or style.max_height != null or
+                            (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0 or
+                            (style.flex_shrink orelse 1) != 1 or (style.order orelse 0) != 0 or
+                            (style.white_space orelse state.ws orelse .normal) != .normal or
+                            (style.text_transform orelse .none) != .none or computed.font_px != 32 or weightFor(computed) != 400 or
+                            try ArchivedContainedSiblings.authoredStrut(computed) != 44 * 64)
+                            break :check false;
+                        const owner = admitted_flex_owner orelse break :check false;
+                        const source_parent = node.parent orelse break :check false;
+                        const row = plans[owner].flex_row orelse break :check false;
+                        const image_roster = prefs.offline_images orelse break :check false;
+                        if (plans[owner].id != @as(u32, source_parent) + 1 or plans[owner].nested_isolation_svg_host == null or
+                            row.direction != .column or row.wrap or row.wrap_reverse or
+                            !image_roster.verified or image_roster.envelope != .react_terminal_v1 or frontier.count == 0)
+                            break :check false;
+                        const preceding = plans[frontier.count - 1];
+                        if (!preceding.owned_column_heading_text or preceding.admitted_flex_owner != owner or preceding.id + 1 != i)
+                            break :check false;
+                        const pads = rowPadding(style) catch break :check false;
+                        if (pads.top != 4 or pads.bottom != 4 or pads.left != 0 or pads.right != 0 or percentagePaddingFor(style).any())
+                            break :check false;
+                        const label = OwnedCommunity.oneText(doc, @intCast(i)) catch break :check false;
+                        if (label.len < 2 or label.len > 96 or label[0] == ' ' or label[label.len - 1] == ' ' or
+                            std.mem.indexOf(u8, label, "  ") != null) break :check false;
+                        for (label) |ch| if (!std.ascii.isAlphanumeric(ch) and ch != ' ') break :check false;
+                        break :check true;
+                    };
                     if (is_flex and !owned_column_heading_text and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and nested_isolation_svg_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index))) or
@@ -10657,10 +12273,25 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     {
                         // Recognize the real first nested intro before refusing its unsettled containing roster.
                         // There is deliberately no synthetic width, child suppression, or renderer output here.
-                        if (fixed_stock_interaction and trusted and fixed_capture_attributes and options.scroll_y == 0 and
+                        if (exactReactInitial(prefs, options) and fixed_stock_interaction and trusted and fixed_capture_attributes and authenticated_archive and
+                            options.scroll_y == 0 and options.width == 1280 and options.height == 800 and
                             !prefs.navigation_links and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                             flex_item and !is_grid and !unproved_direction and
-                            !generated.active() and generated.first_letter == null and generated_scope_count == 0 and dom.eq(tag, "div"))
+                            !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and dom.eq(tag, "div"))
+                        {
+                            cursor.chapter.source = i;
+                            cursor.chapter.admitted_owner = admitted_flex_owner;
+                            cursor.chapter.computed = computed;
+                            cursor.chapter.state = state;
+                            cursor.next = i + 1;
+                            return true;
+                        }
+                        // Recognize the real first nested intro before refusing its unsettled containing roster.
+                        // There is deliberately no synthetic width, child suppression, or renderer output here.
+                        if (!exactReactInitial(prefs, options) and fixed_stock_interaction and trusted and fixed_capture_attributes and options.scroll_y == 0 and
+                            !prefs.navigation_links and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
+                            flex_item and !is_grid and !unproved_direction and
+                            !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and dom.eq(tag, "div"))
                         proof: {
                             const p = admitted_flex_owner orelse break :proof;
                             const parent = doc.nodes[i].parent orelse break :proof;
@@ -10768,7 +12399,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const owned_grid_flow_parent: ?usize = owned_grid: {
                         if (!standards_body or !fixed_stock_interaction or !trusted or prefs.navigation_links or
                             is_flex or flex_item or grid_item or is_float or clear or is_flow_root or (position != .static and !subgrid_relative_panel) or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             !staticFlexStackStyle(style) or (!signed_tabs and !stickyViewportVisible(style)) or hiddenVisibility(style) or
                             style.hasCornerPaint() or style.hasColumns() or hasBackgroundImage(style) or style.box_shadow != null or
                             (style.z_index != null and !subgrid_relative_panel) or style.width != null or style.min_width != null or
@@ -10799,7 +12430,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     } else 0;
                     const ordinary_flex_descendant = owned_grid_flow_parent != null or (owned_flex_chain != null and !is_flex) or scope: {
                         if (!state.within_flex_item or !standards_body or receipt == null or is_flex or is_float or clear or
-                            is_flow_root or position != .static or generated.active() or generated_scope_count != 0 or
+                            is_flow_root or position != .static or generated.active() or cursor.generated_scope_count != 0 or
                             opacity != 1 or hasTranslation(style) or style.hasCornerPaint() or style.hasColumns() or
                             (!normalBlockTag(tag) and !dom.eq(tag, "p") and !ordinary_heading) or (style.display != null and style.display != .block) or
                             (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible)
@@ -10917,12 +12548,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (generated.active()) {
                         if (options.gap != 0 or options.padding != 0 or state.owner != null or hasBoxStyle(style) or
                             !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer" }) or
-                            (style.display != null and style.display != .block) or generated_scope_count == generated_scopes.len)
+                            (style.display != null and style.display != .block) or cursor.generated_scope_count == cursor.generated_scopes.len)
                             return error.UnsupportedGeneratedBox;
-                        if (isDirectBodyChild(doc, i, frontier.body_index)) anonymous_body = null;
+                        if (isDirectBodyChild(doc, i, frontier.body_index)) cursor.anonymous_body = null;
                         if (generated.before) |before| try addGeneratedPlan(plans, &frontier.count, i, false, before);
-                        generated_scopes[generated_scope_count] = .{ .index = i, .after = generated.after };
-                        generated_scope_count += 1;
+                        cursor.generated_scopes[cursor.generated_scope_count] = .{ .index = i, .after = generated.after };
+                        cursor.generated_scope_count += 1;
                     }
                     // An immediate SVG flex item blockifies. CSS
                     // vertical-align only enters inline line layout or a
@@ -11002,7 +12633,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                     style.display != .block or !computed.height_authored or
                                     computed.width_authored != (style.width != null) or
                                     position != .static or
-                                    generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                                    generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                                     style.z_index != null or !fixedSubtreeStyle(style) or hasPhysicalBorder(style) or
                                     style.hasCornerPaint() or !zeroRowMargins(style) or style.min_width != null or
                                     style.max_width != null or style.min_height != null or style.max_height != null or
@@ -11104,7 +12735,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 fixedHeight(style.height) != null and zeroRowMargins(style) and style.background_color == null and
                                 !hasBackgroundImage(style) and style.clip_path == null and style.filter == null and style.backdrop_filter == null) and
                             (!is_flex or rounded_svg_owner != null) and !is_float and !clear and !is_multicol and
-                            !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                            !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
                             style.z_index == null and style.clip == null and
                             !hasPhysicalBorder(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                             (style.vertical_align == null or (rounded_svg_owner != null and style.vertical_align.? == .baseline)) and
@@ -11121,7 +12752,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         else
                             .none;
                         const picture = try attachSvgPictureScoped(proof_storage.allocator(), doc, indexes, i, style, state.color orelse state.ua_text_color, if (css_len != 0) sheet else null, owned_reset);
-                        if (!flex_item) anonymous_body = null;
+                        if (!flex_item) cursor.anonymous_body = null;
                         style.display = .block;
                         const owner = try addPlan(plans, &frontier.count, i, state, false, style);
                         plans[owner].flex_item = flex_item;
@@ -11214,7 +12845,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                     (host.style.overflow_x orelse .visible) != .visible or (host.style.overflow_y orelse .visible) != .visible)
                                     break :grid_block_image;
                                 if (!standards_body or style.display != .block or !rowStyleBase(style) or
-                                    generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                                    generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                                     style.width != null or computed.width_authored or style.height == null or style.height.? != .auto or
                                     style.max_width == null or style.max_width.? != .percent or style.max_width.?.percent != 100 or
                                     style.min_width != null or style.min_height != null or style.max_height != null or
@@ -11264,7 +12895,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             // axes must be authored and verified after layout.
                             if (!standards_body or !isDirectBodyChild(doc, i, frontier.body_index) or
                                 state.owner != null or flex_item or grid_item or is_flex or is_float or clear or is_multicol or
-                                generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                                generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                                 style.display != .block or !rowStyleBase(style) or style.z_index != null or style.clip != null or
                                 style.clip_path != null or hasPhysicalBorder(style) or style.hasCornerPaint() or
                                 hasBackgroundImage(style) or style.background_color != null or
@@ -11288,7 +12919,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             if (used_height == 0) return error.UnprovedResponsiveImageGeometry;
                             const used_width = style.width.?.px;
                             style.height = null;
-                            anonymous_body = null;
+                            cursor.anonymous_body = null;
                             const owner = try addPlan(plans, &frontier.count, i, state, false, style);
                             plans[owner].replaced_block_size = .{ .width = used_width, .height_64 = used_height * layout.subpixels_per_px };
                             plans[owner].unpainted_responsive_image = true;
@@ -11298,7 +12929,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         }
                         if (!fixed_stock_interaction or !standards_body or !isDirectBodyChild(doc, i, frontier.body_index) or
                             state.owner != null or flex_item or grid_item or is_flex or is_float or clear or is_multicol or
-                            position != .static or generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            position != .static or generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             style.display != .block or !rowStyleBase(style) or style.z_index != null or style.clip != null or
                             hasPhysicalBorder(style) or style.hasCornerPaint() or hasBackgroundImage(style) or
                             (style.outline_style orelse .none) != .none or (style.vertical_align orelse .baseline) != .baseline or
@@ -11348,7 +12979,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             // and provides no alternate-content ink for this
                             // authenticated empty 404/410 and explicit alt="".
                             style.width = .{ .px = 14 };
-                            anonymous_body = null;
+                            cursor.anonymous_body = null;
                             const owner = try addPlan(plans, &frontier.count, i, state, false, style);
                             plans[owner].replaced_block_size = .{ .width = 14, .height_64 = 14 * layout.subpixels_per_px };
                             plans[owner].verified_failed_image_box = true;
@@ -11376,7 +13007,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         style.width = .{ .px = dims.width };
                         style.height = null;
                         style.max_width = null;
-                        anonymous_body = null;
+                        cursor.anonymous_body = null;
                         const owner = try addPlan(plans, &frontier.count, i, state, false, style);
                         plans[owner].svg_picture = picture;
                         plans[owner].replaced_block_size = dims;
@@ -11418,7 +13049,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     // fail-closed path until their line layout is measured.
                     const inert_legacy_flex_leaf = fixed_stock_interaction and standards_body and
                         !prefs.navigation_links and flex_item and !grid_item and position == .static and
-                        !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                        !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
                         (if (admitted_flex_owner) |owner|
                             plans[owner].flex_row != null and box_parent != null and plans[owner].id == box_parent.? + 1
                         else
@@ -11429,7 +13060,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (!plans[owner].owned_zero_offset_grid or !fixed_stock_interaction or !fixed_capture_attributes or !trusted or !standards_body or
                             node.parent == null or plans[owner].id != node.parent.? + 1 or !ordinary_heading or !flex_item or
                             position != .static or !fixedSubtreeStyle(style) or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or style.z_index != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
+                            cursor.generated_scope_count != 0 or style.z_index != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
                             style.background_color != null or style.width != null or style.height != null or style.min_width != null or
                             style.max_width != null or style.min_height != null or style.max_height != null or style.aspect_ratio != null or
                             style.align_content != null or !zeroGridHeadingMargins(style) or !zeroIntrinsicPadding(style) or
@@ -11446,7 +13077,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (plans[owner].owned_grid_card_role != .card or !fixed_stock_interaction or !trusted or !standards_body or
                             node.parent == null or plans[owner].id != node.parent.? + 1 or !isAny(tag, &.{ "span", "div", "strong", "b" }) or
                             !hasOnlyInlineChildren(doc, i) or !flex_item or position != .static or !fixedSubtreeStyle(style) or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             style.z_index != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
                             style.background_color != null or style.width != null or style.height != null or
                             style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
@@ -11465,7 +13096,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (card_grid_text != null) style.display = .block;
                     const blockified_inline_block = style.display == .inline_block and
                         standards_body and receipt != null and !generated.active() and
-                        generated.first_letter == null and generated_scope_count == 0 and
+                        generated.first_letter == null and cursor.generated_scope_count == 0 and
                         (isAny(tag, &.{ "div", "span" }) or inert_legacy_flex_leaf) and
                         ((flex_item and !position.outOfFlow() and (admitted_flex_owner != null or grid_item)) or
                             (position.outOfFlow() and !flex_item and !grid_item and state.owner == null and
@@ -11514,7 +13145,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (dom.eq(tag, "figure") and trusted and fixed_stock_interaction and fixed_capture_attributes and
                         !prefs.navigation_links and options.scroll_y == 0 and container_stage == null and
                         !flex_item and !grid_item and !state.within_flex_item and !button and !generated.active() and
-                        generated.first_letter == null and generated_scope_count == 0 and !unproved_direction)
+                        generated.first_letter == null and cursor.generated_scope_count == 0 and !unproved_direction)
                     {
                         if (prefs.offline_images) |images| {
                             if (try attachCheckedRasterFigure(plans, &frontier.count, doc, indexes, sheet, i, &state, &style, variable_storage.allocator(), allocator, implied_shell, images, prefs.text_metrics.?, loaded_ahem)) {
@@ -11533,7 +13164,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         plans[owner].owned_grid_column = true;
                         state.owner = owner;
                         state.positioned_parent = owner;
-                        anonymous_body = null;
+                        cursor.anonymous_body = null;
                         states[i] = state;
                         continue;
                     }
@@ -11545,7 +13176,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             complexMargin(style) or marginIsNegative(style.margin_top) or marginIsNegative(style.margin_bottom) or
                             (style.white_space orelse .normal) != .normal or (style.text_align orelse .start) != .start or
                             (style.text_transform orelse .none) != .none or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0)
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0)
                             return error.UnsupportedOrderedGridSummary;
                         const cohort = SummaryParagraphShape.check(doc, i) orelse return error.UnsupportedOrderedGridSummary;
                         for (element.attributes) |attr| if (!isAny(attr.name, &.{ "id", "class" }))
@@ -11564,7 +13195,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             (!normalBlockTag(tag) and column_heading == null) or (style.display orelse .block) != .block or
                             position != .static or !ordinaryGridHolderPaint(style) or !fixedSubtreeStyle(style) or
                             is_flex or flex_item or grid_item or is_float or clear or is_flow_root or button or unproved_direction or
-                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
                             style.width != null or style.min_width != null or style.max_width != null or
                             ((style.text_decoration_line orelse .none) != .none and column_heading == null) or
                             style.min_height != null or style.max_height != null or style.aspect_ratio != null or
@@ -11631,12 +13262,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         plans[owner].grid_item = try mapGridItem(style, plans[parent].style);
                         plans[owner].owned_grid_replaced_flex = true;
                         state.owner = owner;
-                        anonymous_body = null;
+                        cursor.anonymous_body = null;
                         states[i] = state;
                         continue;
                     }
                     if (is_flex and !owned_column_heading_text) {
-                        anonymous_body = null;
+                        cursor.anonymous_body = null;
                         if (unproved_direction) return error.UnsupportedTextDirection;
                         if (nested_flex_holder == null and card_owner == null and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
                             return error.UnsupportedFlexContainer;
@@ -11826,7 +13457,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 (!plans[owner].subgrid_relative_panel and (if (owner_style.z_index) |z| z == .level else false))) or
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
                             hasTranslation(style) or hasTranslation(owner_style) or
-                            generated.active() or generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
+                            generated.active() or cursor.generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
                             (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list and plans[owner].owned_auto_column_gap == null and tab_role == .none) or (owner_style.display != null and owner_style.display != .block) or
                             !(normalBlockTag(tag) or ordinary_heading or dom.eq(tag, "p") or style.display == .block or marker_free_item) or
                             marginIsNegative(style.margin_bottom))
@@ -11851,7 +13482,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (direct_body_inline and !generated.active() and
                         (style.display == null or style.display == .inline_box) and !hasBoxStyle(style))
                     {
-                        const owner = try bodyInlinePlan(plans, &frontier.count, &anonymous_body, i, if (node.parent) |p| states[p] else frontier.fragment_state);
+                        const owner = try bodyInlinePlan(plans, &frontier.count, &cursor.anonymous_body, i, if (node.parent) |p| states[p] else frontier.fragment_state);
                         const strut = if (node.parent) |p| states[p].computed else frontier.fragment_state.computed;
                         try compatibleTextRun(strut, computed);
                         if (state.ws != parent_ws or
@@ -11876,14 +13507,14 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             // In-flow inline controls and out-of-flow boxes
                             // need a richer inline fragment/paint model before
                             // they can share an anonymous text line.
-                            if (anonymous_body != null and ((button and style.display != .block) or position.outOfFlow()))
+                            if (cursor.anonymous_body != null and ((button and style.display != .block) or position.outOfFlow()))
                                 return error.UnsupportedBodyAnonymousLine;
-                            anonymous_body = null;
+                            cursor.anonymous_body = null;
                         }
                         if (state.button or (state.owner != null and nested_parent == null)) return error.NestedLayoutBlock;
                         // This compositor does not collapse adjacent vertical margins.
                         // Require explicit zero for descendants with UA block margins.
-                        if (generated_scope_count != 0 and (hasVerticalMargin(style) or
+                        if (cursor.generated_scope_count != 0 and (hasVerticalMargin(style) or
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and tab_role == .none and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedGeneratedBox;
@@ -12024,6 +13655,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (is_multicol) plans[state.owner.?].columns = try mapColumns(style, computed.font_px);
                         plans[state.owner.?].flex_item = flex_item;
                         plans[state.owner.?].owned_column_heading_text = owned_column_heading_text;
+                        plans[state.owner.?].owned_column_caption_text = owned_column_caption_text;
                         if (admitted_flex_owner) |owner| if (plans[owner].rounded_label_in_flow and plans[owner].rounded_label_source == i) {
                             if (!flex_item or grid_item or state.positioned_parent != owner or node.parent == null or
                                 plans[owner].id != @as(u32, node.parent.?) + 1 or !roundedSvgTextStyle(style) or
@@ -12071,7 +13703,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !prefs.navigation_links and !prefs.plain_root_wheel and !is_float and !clear and
                             !is_flow_root and !flex_item and !grid_item and nested_parent == null and
                             position == .static and dom.eq(tag, "div") and isDirectBodyChild(doc, i, frontier.body_index) and
-                            !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
+                            !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
                             AtomicInlineStage.structure(doc, i))
                         {
                             if (frontier.inline_atom_count == frontier.inline_atom_rows.len) return error.InputLimit;
@@ -12160,10 +13792,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
         } else if (!state.hidden and node.kind == .text and state.owner == null) {
             const significant = dom.trim(node.value).len != 0 or state.ws == .pre or state.ws == .pre_wrap or state.ws == .break_spaces or
                 (state.ws == .pre_line and std.mem.indexOfAny(u8, node.value, "\r\n") != null);
-            if (standards_body and trusted and anonymous_body != null and isDirectBodyChild(doc, i, frontier.body_index)) {
-                state.owner = anonymous_body;
+            if (standards_body and trusted and cursor.anonymous_body != null and isDirectBodyChild(doc, i, frontier.body_index)) {
+                state.owner = cursor.anonymous_body;
             } else if (significant) {
-                if (generated_scope_count != 0) return error.UnsupportedGeneratedBox;
+                if (cursor.generated_scope_count != 0) return error.UnsupportedGeneratedBox;
                 if (flex_item) {
                     const parent = node.parent orelse return error.UnsupportedFlexAnonymousItem;
                     // A single source text node becomes one untargetable
@@ -12196,33 +13828,36 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     state.owner = owner;
                 } else if (standards_body) {
                     if (!trusted or !isDirectBodyChild(doc, i, frontier.body_index)) return error.UnsupportedBodyAnonymousLine;
-                    state.owner = try bodyInlinePlan(plans, &frontier.count, &anonymous_body, i, state);
+                    state.owner = try bodyInlinePlan(plans, &frontier.count, &cursor.anonymous_body, i, state);
                 } else state.owner = try addPlan(plans, &frontier.count, i, state, false, .{});
             }
         }
         states[i] = state;
     }
 
-    if (standards_body and !body_seen) return error.UnsupportedBodyGeometryDocument;
-    while (generated_scope_count != 0) {
-        generated_scope_count -= 1;
-        const scope = generated_scopes[generated_scope_count];
+    if (standards_body and !cursor.body_seen) return error.UnsupportedBodyGeometryDocument;
+    while (cursor.generated_scope_count != 0) {
+        cursor.generated_scope_count -= 1;
+        const scope = cursor.generated_scopes[cursor.generated_scope_count];
         if (scope.after) |style| try addGeneratedPlan(plans, &frontier.count, scope.index, true, style);
     }
 
     const body_strut = if (frontier.body_index) |body| states[body] else frontier.fragment_state;
-    if (detached_root) |root| {
+    if (cursor.detached_root) |root| {
         if (frontier.count != 0 or frontier.body_background != null or planBodyCouldPaint(body_strut.computed.style))
             return error.UnsupportedPositionContainingBlock;
         _ = try addPlan(plans, &frontier.count, root.index, states[root.index], false, root.style);
     }
     try requirePlanMaterialization(frontier.count);
+    return false;
 }
 
-noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: dom.Document, states: []const State, plans: []const Plan, geometry: []const layout.Box, options: layout.Options) !void {
+noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: dom.Document, states: []const State, plans: []const Plan, geometry: []const layout.Box, options: layout.Options, owned: ?InitialSectionsPosition, f: *const RenderOwnerFrontier, images: ?*const OfflineImageCapture.Capture) !void {
+    if (owned != null) archive_trace("Archive pending CSS census actual count={d} hasImages={any}\n", .{ census.count, images != null });
     for (plans, geometry) |plan, box| {
         const bg = plan.style.background_image orelse continue;
         if (!bg.pending_placement) continue;
+        if (owned != null) archive_trace("Archive pending existing plan source={d} path={any}\n", .{ plan.id, bg.external_root });
         if (plan.generated or plan.anonymous_body or plan.id == 0 or plan.id > doc.nodes.len or box.id != plan.id or
             (plan.style.background_attachment orelse .scroll) != .scroll or
             (plan.style.background_clip orelse .border_box) != .border_box or
@@ -12260,12 +13895,96 @@ noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: do
         if (!census.place(source, bg.external_root orelse return error.UnprovedBackgroundImageRoute, bound))
             return error.UnprovedBackgroundImageRoute;
     }
+    if (owned) |scoped| {
+        const capture = images orelse return error.UnprovedBackgroundImageRoute;
+        if (!capture.verified or capture.envelope != .react_terminal_v1 or options.scroll_y != 0 or
+            options.width != scoped.width or options.height != scoped.height) return error.UnprovedBackgroundImageRoute;
+        for (0..census.count) |at| {
+            const row = census.unplaced(at) orelse continue;
+            if (row.source >= doc.nodes.len or doc.nodes[row.source].kind != .element)
+                return error.UnprovedBackgroundImageRoute;
+            const unavailable = capture.unavailableSrc(row.path) != null;
+            var preview_pending = false;
+            var bound_slot: ?usize = null;
+            for (f.owned_previews[0..f.owned_preview_count]) |preview| {
+                if (row.source < preview.source_range[0] or row.source >= preview.source_range[1]) continue;
+                archive_trace("Archive pending actual preview row={d} parent={d} slots={any} source-range={any} descendant={any}\n", .{ row.source, preview.parent_source, preview.slot, preview.source_range, isDescendant(doc, row.source, preview.parent_source) });
+                if (bound_slot != null or !isDescendant(doc, row.source, preview.parent_source) or preview.slot[0] >= plans.len)
+                    return error.UnprovedBackgroundImageRoute;
+                const child = plans[preview.slot[0]].admitted_flex_owner orelse return error.UnprovedBackgroundImageRoute;
+                if (child >= plans.len or plans[child].id != @as(u32, preview.parent_source) + 1)
+                    return error.UnprovedBackgroundImageRoute;
+                bound_slot = plans[child].flow_parent orelse return error.UnprovedBackgroundImageRoute;
+                if (!unavailable) {
+                    // NativeSearch exists only after proof of the winning
+                    // canvas content-visibility:auto and its scrollport clip.
+                    const search = preview.preview.search orelse return error.UnprovedBackgroundImageRoute;
+                    if (!isDescendant(doc, row.source, search.content)) return error.UnprovedBackgroundImageRoute;
+                    for (search.assets) |item| {
+                        if (item.source.source == row.source and std.mem.eql(u8, item.source.local_path, row.path)) {
+                            preview_pending = true;
+                            break;
+                        }
+                    }
+                    if (!preview_pending) return error.UnprovedBackgroundImageRoute;
+                    for (capture.routes) |route| {
+                        if (std.mem.eql(u8, route.path, row.path)) return error.UnprovedBackgroundImageRoute;
+                    }
+                }
+            }
+            if (states[row.source].initial_material_owner) |token| switch (token) {
+                .footer => return error.UnprovedBackgroundImageRoute,
+                .terminal => |i| {
+                    if (bound_slot != null or i >= f.terminal_count or
+                        row.source <= f.terminal[i].root or row.source >= f.terminal[i].end or
+                        !isDescendant(doc, row.source, f.terminal[i].root)) return error.UnprovedBackgroundImageRoute;
+                    bound_slot = f.terminal[i].slot;
+                },
+            };
+            const host = bound_slot orelse {
+                archive_trace("Archive unmatched actual CSS background source={d} path={s}\n", .{ row.source, row.path });
+                return error.UnprovedBackgroundImageRoute;
+            };
+            archive_trace("Archive pending actual host candidate={d} for source={d} owned={any}\n", .{ host, row.source, scoped.owns(host) });
+            if (host >= plans.len or !scoped.owns(host) or !plans[host].paint_containment or
+                (plans[host].style.contain orelse return error.UnprovedBackgroundImageRoute).content() == false or
+                !isDescendant(doc, row.source, plans[host].id - 1))
+                return error.UnprovedBackgroundImageRoute;
+            const exact = OwnedContainedColumn.precise(geometry[host]);
+            if (exact.top < @as(i64, options.height) * 64 or exact.bottom <= exact.top or exact.right <= exact.left)
+                return error.UnprovedBackgroundImageRoute;
+            // The exact closed initial envelope is the only authority for
+            // a dormant resource intent. A known response and an unrequested
+            // CSS thumbnail are different states. The exclusion band is a
+            // conservative gate for this initial replay, not a UA threshold.
+            if (!unavailable and (!preview_pending or exact.top <= @as(i64, options.height) * 64 * 3))
+                return error.UnprovedBackgroundImageRoute;
+            // The entire actual border support is a conservative outer
+            // bound of its own descendant's padding-edge paint clip.
+            // Do not borrow a smaller chosen content rect or claim that
+            // the unavailable source has no ink when the clip is active.
+            const support: pending_background.Bound = .{
+                .left = std.math.cast(i32, exact.left) orelse return error.UnprovedBackgroundImageRoute,
+                .top = std.math.cast(i32, exact.top) orelse return error.UnprovedBackgroundImageRoute,
+                .right = std.math.cast(i32, exact.right) orelse return error.UnprovedBackgroundImageRoute,
+                .bottom = std.math.cast(i32, exact.bottom) orelse return error.UnprovedBackgroundImageRoute,
+            };
+            if (!census.place(row.source, row.path, support)) {
+                archive_trace("Archive pending row placed refused source={d} support={any}\n", .{ row.source, support });
+                return error.UnprovedBackgroundImageRoute;
+            }
+            archive_trace("Archive CSS background path={s} source={d} unrequested-in-initial={any} containment={d}\n", .{ row.path, row.source, preview_pending, plans[host].id });
+        }
+    }
     if (!census.certify(.{
         .left = 0,
         .top = 0,
         .right = std.math.cast(i32, @as(u64, options.width) * 64) orelse return error.UnprovedBackgroundImageRoute,
         .bottom = std.math.cast(i32, @as(u64, options.height) * 64) orelse return error.UnprovedBackgroundImageRoute,
-    })) return error.UnprovedBackgroundImageRoute;
+    })) {
+        if (owned != null) archive_trace("Archive real CSS final census refused count={d}\n", .{census.count});
+        return error.UnprovedBackgroundImageRoute;
+    }
 }
 
 noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier) !void {
@@ -12369,6 +14088,29 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     var active: ?usize = null;
     for (doc.nodes, 0..) |node, i| {
         const state = states[i];
+        if (state.initial_material_owner) |scope| {
+            if (options.scroll_y != 0 or !prefs.initial_pointer_outside or prefs.initial_focus != .fresh_scripts_off or
+                !prefs.fragmentless_initial_snapshot) return error.UnprovedTerminalResource;
+            const key = switch (scope) {
+                .terminal => |at| terminal: {
+                    if (at >= frontier.terminal_count) return error.UnprovedTerminalResource;
+                    const record = frontier.terminal[at];
+                    break :terminal [3]usize{ record.root, record.end, record.slot };
+                },
+                .footer => footer: {
+                    const record = frontier.initial_footer orelse return error.UnprovedInitialFooter;
+                    break :footer [3]usize{ record.source, record.end, record.slot };
+                },
+            };
+            if (key[2] >= frontier.count or plans[key[2]].id != key[0] + 1 or i <= key[0] or i >= key[1] or
+                !isDescendant(doc, i, key[0])) return error.UnprovedTerminalResource;
+            // This source subtree was already measured in its real immutable
+            // owner. Refeeding the text here changes layout, concatenates
+            // unrelated CSS font runs, and duplicates material. A frame can
+            // escape only if the later final aperture check on that owner
+            // proves the captured viewport needs none of its own paint.
+            continue;
+        }
         const line_break = node.kind == .element and dom.eq(node.value, "br");
         const select_label = state.select_label;
         const value = select_label orelse node.value;
@@ -12799,7 +14541,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const bounded_scope = fixed_stock_interaction and fixed_capture_attributes and !unproved_direction and
                     !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                     !plan.anonymous_body and !plan.generated and source_index < doc.nodes.len and states[source_index].english_default_latin and
-                    (text.len >= 2 or !usedFontFeatures(strut).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text or plan.grid_item_at_start or plan.grid_card_text != null) and
+                    (text.len >= 2 or !usedFontFeatures(strut).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.owned_column_heading_text or plan.owned_column_caption_text or
+                    plan.blockified_grid_text or plan.grid_item_at_start or plan.grid_card_text != null) and
                     plan.columns == null and plan.navigation_href == null and plan.first_letter == null and strut.style.direction != .rtl and
                     no_decoration_ink and
                     (plan.style.text_transform orelse .none) == .none and (plan.style.text_align orelse .start) != .justify and
@@ -12877,7 +14620,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 }
             }
             const measure_table_lead = if (frontier.nested_table) |table| table.leading_body_paragraph == plan_index else false;
-            stored.* = try resolveTrustedMetricsWithPunctuation(provider, strut, text, allow_breaks, loaded_ahem, mixed != null, measure_table_lead);
+            stored.* = resolveTrustedMetricsWithPunctuation(provider, strut, text, allow_breaks, loaded_ahem, mixed != null, measure_table_lead) catch |e| {
+                if (frontier.initial_footer != null and plan.id > 0 and plan.id <= doc.nodes.len)
+                    archive_trace("Archive normal plan font refused sourceId={d} slot={d} tag={s} flexItem={any} flowParent={any} block={any} generated={any} link={any} anonymous={any} wraps={any} mixed={any} error={s}\n", .{
+                        plan.id,                      plan_index,          doc.nodes[plan.id - 1].value, plan.flex_item, plan.flow_parent, plan.block, plan.generated,
+                        plan.navigation_href != null, plan.anonymous_body, allow_breaks,                 mixed != null,  @errorName(e),
+                    });
+                return e;
+            };
             break :metrics stored;
         } else null;
         const advances: []const u32 = override: {
@@ -13081,8 +14831,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .owned_auto_column_start = plan.owned_auto_column_start,
             .owned_column_text = plan.owned_column_text,
             .replaced_block_height_64 = if (plan.replaced_block_size) |dims| dims.height_64 else null,
-            .replaced_column_height_64 = plan.svg_replaced_column_height_64,
+            .replaced_column_height_64 = plan.owned_preview_column_block64 orelse plan.svg_replaced_column_height_64,
             .terminal_block_height_64 = plan.terminal_block_height_64,
+            .owned_initial_block_extent = plan.owned_initial_block_extent,
             .flex_row = plan.flex_row,
             .admitted_flex_owner = plan.admitted_flex_owner,
             .fit_auto_scroll = plan.fit_auto_scroll,
@@ -13168,8 +14919,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 plan.style.border_width == null and (plan.style.opacity orelse 1) == 1 and
                 plan.style.text_decoration_line != .underline,
             .flex_item = plan.flex_item,
-            .owned_column_flex_text = if (plan.owned_column_heading_text)
-                .{ .source = plan.id, .parent = plans[plan.admitted_flex_owner.?].id }
+            .owned_column_flex_text = if (plan.owned_column_heading_text or plan.owned_column_caption_text)
+                .{ .source = plan.id, .parent = plans[plan.admitted_flex_owner.?].id, .kind = if (plan.owned_column_caption_text) .fitting_caption else .word_heading }
             else
                 null,
             .precise_ordinary_row = plan.primary_flex_row,
@@ -13628,6 +15379,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             // Allow placement to produce a footprint proof; actual
             // visible or indeterminate pairs still return a paint hold.
             .exterior_pair => {},
+            .observed_clipped_exterior => return error.UnsupportedExteriorShadowScope,
             .exterior => |exterior| if (!exterior.exactRasterSubset() or !certified_shadow or !frontier.root_viewport_overflow_visible or plan.flow_parent != null or
                 (!prefs.initial_pointer_outside and !(placement.position == .sticky and box.flex_row != null)))
                 return error.UnsupportedExteriorShadowScope,
@@ -13671,11 +15423,27 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         independentSvgOpacitySibling(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count])
     else
         null;
+    if (any_positioned and frontier.initial_footer != null) {
+        for (plans[0..frontier.count], placements[0..frontier.count], 0..) |record, loc, slot| {
+            if (loc.position == .static and !record.flow_root and !record.paint_containment) continue;
+            archive_trace("Archive position owner slot={d} source={d} position={s} positioned-parent={any} flow-parent={any} local-z={any} flow-root={any} paint-containment={any}\n", .{
+                slot, record.id, @tagName(loc.position), loc.parent, record.flow_parent, record.style.z_index, record.flow_root, record.paint_containment,
+            });
+        }
+    }
+    const separate_positioned_sections = if (any_positioned and frontier.initial_footer != null)
+        try InitialSectionsPosition.bind(doc, plans[0..frontier.count], placements[0..frontier.count], frontier, prefs, options)
+    else
+        null;
     if (any_positioned) for (plans[0..frontier.count], 0..) |plan, slot| {
-        if (plan.generated or plan.columns != null or (plan.flow_root and !(any_sticky and
+        const separately_bound_root = if (separate_positioned_sections) |stage| stage.owns(slot) else false;
+        if (plan.generated or plan.columns != null or (plan.flow_root and !separately_bound_root and !(any_sticky and
             plan.style.overflow_x == .hidden and plan.style.overflow_y == .hidden)) or (plan.style.float orelse .none) != .none or
             (plan.style.clear orelse .none) != .none or ((plan.style.opacity orelse 1) != 1 and !plan.passive_flex_rule and (detached_opacity == null or detached_opacity.?.leaf != slot)))
+        {
+            if (frontier.initial_footer != null) archive_trace("Archive exact position refused source={d} slot={d} flow-root={any} sticky={any} generated={any} opacity={any}\n", .{ plan.id, slot, plan.flow_root, any_sticky, plan.generated, plan.style.opacity });
             return error.UnsupportedPositionScope;
+        }
         if (plan.flex_item and plan.style.z_index != null)
             return error.UnsupportedPositionScope;
     };
@@ -13693,14 +15461,35 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (!block.owned_nested_replaced_column) continue;
         var child = i;
         var at = block.flow_parent;
-        while (at) |parent| : (at = blocks[parent].flow_parent) {
+        leading_chain: while (at) |parent| : (at = blocks[parent].flow_parent) {
             const p = blocks[parent];
             if (parent >= child or p.margin.top < 0 or p.margin.bottom < 0 or
                 blocks[child].margin.top < 0 or blocks[child].margin.bottom < 0 or p.flow_root or
                 p.floating != null or p.clear_float != .none or p.grid_template != null or p.flex_row != null)
+            {
+                if (frontier.initial_footer != null)
+                    archive_trace("Archive leading-child margin hold parent={d} child={d} p-margins={any} child-margins={any} root={any} flex={any}\n", .{ p.id, blocks[child].id, p.margin, blocks[child].margin, p.flow_root, p.flex_row != null });
                 return error.UnsupportedIsolationScope;
-            for (blocks[parent + 1 .. child]) |sibling|
-                if (sibling.flow_parent == parent) return error.UnsupportedIsolationScope;
+            }
+            if (separate_positioned_sections) |scope| {
+                // A sticky box remains in normal flow. It is a real
+                // preceding sibling at this ancestor, not collapsed
+                // through empty content. The region contract proves the
+                // actual positive height after layout, so stop marking
+                // the first-child-only propagation rather than skipping it.
+                if (scope.header > parent and scope.header < child and blocks[scope.header].flow_parent == parent and
+                    placements[scope.header].position == .sticky)
+                {
+                    archive_trace("Archive real in-flow header source={d} stops hero leading-margin propagation at enclosing source={d}\n", .{ blocks[scope.header].id, p.id });
+                    break :leading_chain;
+                }
+            }
+            for (blocks[parent + 1 .. child], parent + 1..) |sibling, slot| {
+                if (sibling.flow_parent == parent) {
+                    if (frontier.initial_footer != null) archive_trace("Archive leading margin preceding sibling source={d} parent={d} child={d} position={s}\n", .{ sibling.id, p.id, blocks[child].id, @tagName(placements[slot].position) });
+                    return error.UnsupportedIsolationScope;
+                }
+            }
             blocks[parent].allow_nested_leading_margin = true;
             child = parent;
         }
@@ -13994,8 +15783,38 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 return error.UnsupportedTranslationScope;
         }
     }
+    if (separate_positioned_sections) |proof| {
+        try proof.settle(doc, plans[0..frontier.count], geometry[0..frontier.count], options);
+    }
+    if (frontier.initial_footer) |f| {
+        if (f.slot >= frontier.count or plans[f.slot].id != @as(u32, f.source) + 1 or
+            geometry[f.slot].actionable or plans[f.slot].paint_containment or options.scroll_y != 0)
+            return error.UnprovedInitialFooter;
+        const rect = OwnedContainedColumn.precise(geometry[f.slot]);
+        if (rect.left != 0 or rect.right != f.frame_inline64 or rect.bottom - rect.top != f.used.block64 or
+            !OwnedInitialFooter.flow.provesNoInitialAperture(f.used, rect.top, @as(i64, options.height) * 64, 0, true) or
+            f.used.action_count == 0)
+            return error.UnprovedInitialFooter;
+        archive_trace("Footer ordinary geometry and signed off-aperture support settled source={d} rect={any}; active fallback not painted or granted\n", .{ f.source, rect });
+    }
+    for (frontier.terminal[0..frontier.terminal_count]) |community| {
+        if (community.slot >= frontier.count or options.scroll_y != 0 or
+            plans[community.slot].id != @as(u32, community.root) + 1 or
+            (plans[community.slot].style.contain orelse return error.UnprovedCommunitySource).content() == false or
+            !plans[community.slot].paint_containment or geometry[community.slot].actionable)
+            return error.UnprovedCommunitySource;
+        const rect = OwnedContainedColumn.precise(geometry[community.slot]);
+        if (rect.left != 0 or rect.right != community.width64 or
+            rect.bottom - rect.top != community.used_block64 or rect.top <= @as(i64, options.height) * 64)
+            return error.UnprovedCommunityPaint;
+        archive_trace("Community exact source flow and paint containment settled source={d} extent={any}; no visible community material in this frame\n", .{ community.root, rect });
+    }
     for (plans[0..frontier.count], 0..) |host_plan, host_index| if (host_plan.owned_contained_column) |contained| {
-        try OwnedContainedColumn.certify(doc, plans[0..frontier.count], blocks[0..frontier.count], geometry[0..frontier.count], options, host_index, contained);
+        OwnedContainedColumn.certify(doc, plans[0..frontier.count], blocks[0..frontier.count], geometry[0..frontier.count], options, host_index, contained) catch |e| {
+            if (frontier.initial_footer != null) archive_trace("Archive actual contained-column failed source={d} slot={d} host={any} child={any} frame-parent={d}\n", .{ host_plan.id, host_index, OwnedContainedColumn.precise(geometry[host_index]), OwnedContainedColumn.precise(geometry[host_index + 1]), contained.frame_parent });
+            return e;
+        };
+        if (frontier.initial_footer != null) archive_trace("Archive actual contained-column confirmed source={d} slot={d} bounds={any}\n", .{ host_plan.id, host_index, OwnedContainedColumn.precise(geometry[host_index]) });
     };
     for (plans[0..frontier.count], 0..) |host_plan, host_index| {
         if (!host_plan.paint_containment) continue;
@@ -14007,11 +15826,44 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             var parent = outside.flow_parent;
             while (parent != null and parent.? != host_index) parent = plans[parent.?].flow_parent;
             if (parent != null) continue;
+            if (separate_positioned_sections) |owned| {
+                if (owned.owns(host_index)) {
+                    if (host_plan.owned_contained_column) |column| {
+                        const attached = for (frontier.owned_previews[0..frontier.owned_preview_count]) |preview_source| {
+                            if (preview_source.parent_source != column.source_child) continue;
+                            if (preview_source.slot[0] != i and preview_source.slot[1] != i and preview_source.slot[2] != i)
+                                continue;
+                            break preview_source;
+                        } else null;
+                        if (attached) |preview_source| {
+                            const carrier = outside.admitted_flex_owner orelse return error.UnsupportedContainmentScope;
+                            if (carrier >= i or plans[carrier].id != @as(u32, preview_source.parent_source) + 1 or
+                                plans[carrier].flow_parent != host_index or outside.id - 1 < preview_source.source_range[0] or
+                                outside.id - 1 >= preview_source.source_range[1] or !isDescendant(doc, outside.id - 1, host_plan.id - 1))
+                            {
+                                archive_trace("Archive attached paint marker refused host={d} actual={d} carrier={d} range={any}\n", .{ host_plan.id, outside.id, plans[carrier].id, preview_source.source_range });
+                                return error.UnsupportedContainmentScope;
+                            }
+                            // The real owner later publishes/rejects this
+                            // attached in-context painter, not the generic
+                            // disjoint outside-sibling path.
+                            continue;
+                        }
+                    }
+                    try certifySeparateOriginalPaint(owned, doc, plans[0..frontier.count], blocks[0..frontier.count], geometry[0..frontier.count], &next.lines, host_index, i, prefs, options);
+                    continue;
+                }
+            }
             if (outside.generated or outside.svg_picture != null or outside.style.box_shadow != null or
                 outside.style.outline_style != null or hasTranslation(outside.style))
+            {
+                if (frontier.initial_footer != null) archive_trace("Archive isolated external material refused owner={d} outside={d} outsideSlot={d} svg={any} shadow={any} origin={any} outer={any}\n", .{ host_plan.id, outside.id, i, outside.svg_picture != null, outside.style.box_shadow, OwnedContainedColumn.precise(geometry[host_index]), OwnedContainedColumn.precise(geometry[i]) });
                 return error.UnsupportedContainmentScope;
-            if (clippedContainedRect(geometry[host_index].visible, geometry[i].visible) != null)
+            }
+            if (clippedContainedRect(geometry[host_index].visible, geometry[i].visible) != null) {
+                if (frontier.initial_footer != null) archive_trace("Archive isolated external intersect owner={d} outside={d} outsideSlot={d} outer={any}\n", .{ host_plan.id, outside.id, i, OwnedContainedColumn.precise(geometry[i]) });
                 return error.UnsupportedContainmentScope;
+            }
         }
     }
     // In this lane simple descendant solid paint is a rectangle, so
@@ -14026,6 +15878,23 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (!host_plan.paint_containment) continue;
             const box = &geometry[i];
             const host = geometry[ancestor];
+            if (separate_positioned_sections) |scoped| {
+                if (scoped.owns(ancestor)) if (host_plan.owned_contained_column) |column| {
+                    if (plan.id == @as(u32, column.source_child) + 1 and plan.owned_contained_member == host_plan.id) {
+                        // This true measured flex carrier contributes flow
+                        // and source ownership; it paints nothing itself.
+                        // The corresponding attached plan closes visible
+                        // glyphs/graphics against the real host aperture.
+                        if (plan.flow_parent != ancestor or plan.generated or plan.block or plan.svg_picture != null or
+                            plan.inline_svg_line != null or blocks[i].text.len != 0 or box.actionable or box.continuations != null or
+                            plan.style.background_color != null or hasBackgroundImage(plan.style) or hasPhysicalBorder(plan.style) or
+                            plan.style.hasCornerPaint() or plan.style.box_shadow != null or plan.style.outline_style != null or
+                            hasTranslation(plan.style) or (plan.style.opacity orelse 1) != 1)
+                            return error.UnsupportedContainmentScope;
+                        continue;
+                    }
+                };
+            }
             if (plan.generated or plan.block or plan.svg_picture != null or plan.inline_svg_line != null or
                 blocks[i].text.len != 0 or box.actionable or box.continuations != null or box.horizontal != null or
                 box.precise != null or host.horizontal != null or host.precise != null or
@@ -14035,7 +15904,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 hasPhysicalBorder(plan.style) or plan.style.hasCornerPaint() or
                 plan.style.outline_style != null or plan.style.box_shadow != null or hasBackgroundImage(plan.style) or
                 (plan.style.background_color != null and plan.style.background_color.?.a != 255))
+            {
+                if (frontier.initial_footer != null) archive_trace("Archive ordinary contained material held owner={d} source={d} geometry={any}\n", .{ host_plan.id, plan.id, OwnedContainedColumn.precise(box.*) });
                 return error.UnsupportedContainmentScope;
+            }
             box.visible = if (skipped_auto[ancestor]) null else clippedContainedRect(box.visible, host.visible);
         }
     }
@@ -14092,7 +15964,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     if (next.backdrops.count != 0) {
         try bindBackdropBoxes(&next.backdrops, doc, frontier.body_index, plans[0..frontier.count], geometry[0..frontier.count], blocks[0..frontier.count]);
     }
-    if (ctx.pending_backgrounds) |census| try finishPendingBackgrounds(census, doc, states, plans[0..frontier.count], geometry[0..frontier.count], options);
+    if (ctx.pending_backgrounds) |census| try finishPendingBackgrounds(census, doc, states, plans[0..frontier.count], geometry[0..frontier.count], options, separate_positioned_sections, frontier, prefs.offline_images);
     const has_measured_nested_row = for (blocks[0..frontier.count]) |block| {
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
@@ -14423,6 +16295,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 next.background_svgs[i] = .{ .diagonal_linear = .{ .index = slot, .rect = box.rect } };
                 break :bg null;
             }
+            if (plan.style.background_image.?.horizontal == .observed_ramp)
+                return error.UnsupportedBackgroundSvgScope;
             if (plan.style.background_image.?.layered) |layers| {
                 const static_shape = @as(u64, box.rect.width) * box.rect.height;
                 if (!std.meta.eql(border, layout.Insets{}) or hasTranslation(plan.style) or percentagePaddingFor(plan.style).any() or
@@ -14455,6 +16329,32 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 break :bg null;
             }
             if (plan.style.background_image.?.conic) |gradient| {
+                if (separate_positioned_sections) |scope| if (scope.owns(i)) {
+                    if (!plan.paint_containment or options.scroll_y != 0 or gradient.axis != .conic or gradient.hasAlpha() or
+                        (plan.style.background_attachment orelse .scroll) != .scroll or
+                        (plan.style.background_clip orelse .border_box) != .border_box or hasTranslation(plan.style) or
+                        percentagePaddingFor(plan.style).any() or plan.style.background_size != null or plan.style.background_position != null or
+                        plan.style.hasCornerPaint() or box.continuations != null or box.actionable or
+                        ((plan.style.box_shadow orelse .none) != .none) or (plan.style.filter orelse .none) != .none or
+                        (plan.style.backdrop_filter orelse .none) != .none or (plan.style.outline_style orelse .none) != .none)
+                        return error.UnsupportedBackgroundSvgScope;
+                    if (plan.style.background_repeat) |repeating| {
+                        if (!std.ascii.eqlIgnoreCase(cascade.StaticBackground.trim(repeating.raw), "repeat"))
+                            return error.UnsupportedBackgroundSvgScope;
+                    }
+                    const used = OwnedContainedColumn.precise(box);
+                    const crop = try ConicAperture.resolve(
+                        .{ .left = used.left, .top = used.top, .right = used.right, .bottom = used.bottom },
+                        .{ .top = border.top, .right = border.right, .bottom = border.bottom, .left = border.left },
+                        options.width,
+                        options.height,
+                    );
+                    if (crop) |aperture| {
+                        next.background_svgs[i] = .{ .conic = .{ .gradient = gradient, .rect = box.rect, .radius = 0, .aperture = aperture } };
+                        archive_trace("Archive source conic aperture source={d} full tile={any} placed crop={any}\n", .{ plan.id, aperture.tile, aperture.crop });
+                    }
+                    break :bg null;
+                };
                 if (!std.meta.eql(border, layout.Insets{}) or percentagePaddingFor(plan.style).any() or
                     (plan.style.background_clip orelse .border_box) != .border_box or
                     (plan.style.background_attachment orelse .scroll) != .scroll or
@@ -14734,6 +16634,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             } else null,
             .inset_shadow = if (plan.style.box_shadow) |shadow| switch (shadow) {
                 .none, .exterior, .exterior_pair => null,
+                .observed_clipped_exterior => return error.UnsupportedExteriorShadowScope,
                 .inset => |v| v,
             } else null,
             .border_color = plan.style.border_color,
@@ -14847,12 +16748,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (plan.svg_replaced_column_height_64 != null)
                 next.svg_graphics[i].?.owned_inline_root_clip = true;
             if (plan.nested_isolation_svg_host) |iso| {
-                const flex = plan.admitted_flex_owner orelse return error.UnsupportedIsolationScope;
+                if (separate_positioned_sections != null) archive_trace("Archive nested SVG source={d}, iso slot={d}, backdrop count={d}, flex slot={any}\n", .{ plan.id, iso, next.backdrops.count, plan.admitted_flex_owner });
+                const flex = plan.admitted_flex_owner orelse return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
                 if (iso >= flex or flex >= i or plans[iso].style.isolation != .isolate or
-                    plans[flex].nested_isolation_svg_host != iso or next.backdrops.count != 0 or
+                    plans[flex].nested_isolation_svg_host != iso or
+                    (next.backdrops.count != 0 and !archiveSeparateBackdrop(separate_positioned_sections, doc, next, plans[0..frontier.count], geometry[0..frontier.count], iso)) or
                     !isolationAncestry(doc, plans[iso].id - 1, plan.id - 1) or
                     !containmentRect(geometry[flex].rect, box.rect))
-                    return error.UnsupportedIsolationScope;
+                    return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
                 // Keep normal order only for the complete, effect-free
                 // isolated subtree. Unknown read/stack coupling holds.
                 for (plans[iso..frontier.count]) |member| {
@@ -14863,7 +16766,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                         (local.mix_blend_mode orelse .normal) != .normal or (local.opacity orelse 1) != 1 or
                         (local.isolation == .isolate and member.id != plans[iso].id) or
                         local.filter != null or local.backdrop_filter != null or hasTranslation(local))
-                        return error.UnsupportedIsolationScope;
+                        return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
                 }
             }
             if (plan.rounded_svg_owner) |owner| {
@@ -14954,21 +16857,60 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (frontier.fixed_row_count != 0 or any_positioned) return error.UnsupportedNestedTableScope;
         try table.publish(next, geometry[0..frontier.count], blocks[0..frontier.count], options);
     }
+    var fixed_owned_storage: [64]FixedOwnedPaint = undefined;
+    const fixed_owned_paints = fixed_owned_storage[0..if (separate_positioned_sections != null) @as(usize, 64) else 22];
+    var fixed_owned_count: usize = 0;
     if (frontier.control_group) |group| try group.publish(next, geometry[group.owner], options);
-    if (frontier.search_plate) |plate| try plate.publish(next, geometry[plate.owner], options, prefs.text_metrics.?);
-    if (frontier.adjacent_desktop) |stage| try stage.stage.publishPaint(next, doc, stage.marker, options);
+    if (frontier.search_plate) |plate| {
+        const before = next.result.boxes_written;
+        try plate.publish(next, geometry[plate.owner], options, prefs.text_metrics.?);
+        if (separate_positioned_sections != null) {
+            for (before..next.result.boxes_written) |at| {
+                const source = next.boxes[at].source_node;
+                const known = source == @as(u32, plate.button) + 1 or source == @as(u32, plate.icon) + 1 or source == @as(u32, plate.shortcut) + 1 or for (plate.keys) |key| {
+                    if (source == @as(u32, key.source) + 1) break true;
+                } else false;
+                if (!known or fixed_owned_count == fixed_owned_paints.len) {
+                    archive_trace("Archive search unknown appended source={d}, slot={d}\n", .{ source, at });
+                    return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
+                }
+                const kind: FixedOwnedPaint.ArchiveRole = for (plate.keys) |key| {
+                    if (source == @as(u32, key.source) + 1 and key.label == null) break .search_glyph_badge;
+                } else .search;
+                fixed_owned_paints[fixed_owned_count] = .{ .owner = plate.owner, .icon = at, .archive_role = kind };
+                fixed_owned_count += 1;
+            }
+        }
+    }
+    if (frontier.adjacent_desktop) |stage| {
+        const before = next.result.boxes_written;
+        try stage.stage.publishPaint(next, doc, stage.marker, options);
+        if (separate_positioned_sections != null) for (before..next.result.boxes_written) |at| {
+            if (fixed_owned_count == fixed_owned_paints.len) return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
+            fixed_owned_paints[fixed_owned_count] = .{ .owner = stage.marker, .icon = at, .archive_role = .desktop };
+            fixed_owned_count += 1;
+        };
+    }
+    for (frontier.owned_previews[0..frontier.owned_preview_count]) |stage| {
+        const before = next.result.boxes_written;
+        try stage.paint(next, doc, plans[0..frontier.count], geometry[0..frontier.count], options);
+        if (next.result.boxes_written == before) continue;
+        if (separate_positioned_sections == null or next.result.boxes_written != before + 1 or fixed_owned_count == fixed_owned_paints.len or
+            next.boxes[before].source_node != @as(u32, stage.intro.heading.node) + 1 or
+            next.boxes[stage.slot[0]].source_node != @as(u32, stage.source_range[0]) + 1)
+            return error.UnsupportedContainmentScope;
+        fixed_owned_paints[fixed_owned_count] = .{ .owner = stage.slot[0], .icon = before, .archive_role = .intro };
+        fixed_owned_count += 1;
+    }
     // The existing complete isolation/source ledger must still assert
     // every published piece. No exception for this group or Search.
-
     if (frontier.icon_control) |staged| try staged.publish(next, geometry[staged.owner], options);
-    var fixed_owned_paints: [22]FixedOwnedPaint = undefined;
-    var fixed_owned_count: usize = 0;
     for (frontier.fixed_painted_controls[0..frontier.fixed_painted_count]) |staged| {
         const before = next.result.boxes_written;
         try staged.publish(next, geometry[staged.owner], options);
         if (next.result.boxes_written != before) {
             if (next.result.boxes_written != before + 1 or fixed_owned_count == fixed_owned_paints.len)
-                return error.UnsupportedIsolationScope;
+                return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
             fixed_owned_paints[fixed_owned_count] = .{ .owner = staged.owner, .icon = before };
             fixed_owned_count += 1;
         }
@@ -14998,10 +16940,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         var seen: usize = 0;
         for (plans[owner + 1 .. frontier.count]) |child| {
             if (child.admitted_flex_owner != owner or child.svg_replaced_column_height_64 == null) continue;
-            if (child.nested_isolation_svg_host != iso) return error.UnsupportedIsolationScope;
+            if (child.nested_isolation_svg_host != iso) return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
             seen += 1;
         }
-        if (seen != 1) return error.UnsupportedIsolationScope;
+        if (seen != 1) return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
     }
     if (frontier.paired_anchor) |stage| {
         fixed_owned_count += try stage.publish(next, doc, plans[0..frontier.count], options, fixed_stock_interaction, prefs.navigation_links, fixed_owned_paints[fixed_owned_count..]);
@@ -15009,22 +16951,37 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     // No later ad-hoc suffix may describe paint inside a separately
     // certified containment context without its own scoped material proof.
     for (plans[0..frontier.count]) |host| if (host.owned_contained_column != null) {
-        for (next.boxes[frontier.count..next.result.boxes_written]) |late| {
-            if (late.source_node == 0 or late.source_node > doc.nodes.len or
-                isDescendant(doc, late.source_node - 1, host.id - 1))
-                return error.UnsupportedContainmentScope;
+        for (next.boxes[frontier.count..next.result.boxes_written], frontier.count..) |late, at| {
+            if (late.source_node == 0 or late.source_node > doc.nodes.len) return error.UnsupportedContainmentScope;
+            if (!isDescendant(doc, late.source_node - 1, host.id - 1)) continue;
+            const bound = for (fixed_owned_paints[0..fixed_owned_count]) |entry| {
+                if (entry.icon == at and entry.archive_role == .intro and entry.owner < frontier.count and
+                    isDescendant(doc, plans[entry.owner].id - 1, host.id - 1)) break true;
+            } else false;
+            if (!bound) return error.UnsupportedContainmentScope;
         }
     };
     if (frontier.isolation_host_count != 0) {
         try certifySignedTabsInk(next, plans[0..frontier.count], blocks[0..frontier.count]);
         const owned_panel = try publishSubgridPanelOrder(doc, next, plans[0..frontier.count], placements[0..frontier.count]);
-        certifyUnchangedIsolation(doc, next, plans[0..frontier.count], frontier.isolation_hosts[0..frontier.isolation_host_count], fixed_owned_paints[0..fixed_owned_count]) catch |err| {
+        certifyUnchangedIsolation(doc, next, plans[0..frontier.count], frontier.isolation_hosts[0..frontier.isolation_host_count], fixed_owned_paints[0..fixed_owned_count], separate_positioned_sections) catch |err| {
             const nested_svg = for (plans[0..frontier.count]) |plan| {
                 if (plan.nested_isolation_svg_host != null) break true;
             } else false;
             if (nested_svg or owned_panel or !fixed_stock_interaction or !try publishOpaqueIsolationOrder(doc, next, plans[0..frontier.count], placements[0..frontier.count], frontier.isolation_hosts[0..frontier.isolation_host_count]))
                 return err;
         };
+        if (separate_positioned_sections) |scope| {
+            const view = plans[0..frontier.count];
+            const isolation_source = archiveAtomicMain(doc, view, frontier.isolation_hosts[0..frontier.isolation_host_count], scope) orelse
+                return error.UnsupportedIsolationScope;
+            const iso = for (view, 0..) |p, at| {
+                if (p.id == isolation_source + 1) break at;
+            } else return error.UnsupportedIsolationScope;
+            if (!archiveSeparateBackdrop(separate_positioned_sections, doc, next, plans[0..frontier.count], geometry[0..frontier.count], iso))
+                return error.UnsupportedIsolationScope;
+            next.isolated_initial_backdrop = next.backdrops.entries[0].owner;
+        }
     }
     for (plans[0..frontier.count], placements[0..frontier.count], 0..) |plan, placement, i| {
         if (!plan.clipped_control_label or placement.position != .absolute) continue;
@@ -15407,7 +17364,7 @@ noinline fn bindSvgRectShadow(alloc: std.mem.Allocator, arena: std.mem.Allocator
         while (j > 0) : (j -= 1) parents[j] = parents[j - 1];
         parents[0] = e;
     }
-    if (values[3].filter != .calibrated_svg_rect2) return false;
+    if ((values[3].filter orelse .none) != .calibrated_svg_rect2) return false;
     values[3].filter = null;
     try peelMetadata(alloc, arena, doc, indexes, sheet, tree[0], head orelse return false, root_computed);
     for (0..values.len) |i| try checkTableTypography(&values[i]);
@@ -16494,7 +18451,7 @@ noinline fn bindCalibratedPeel(alloc: std.mem.Allocator, arena: std.mem.Allocato
         while (j > 0) : (j -= 1) parents[j] = parents[j - 1];
         parents[0] = e;
     }
-    if (values[3].filter != .calibrated_peel10) return false;
+    if ((values[3].filter orelse .none) != .calibrated_peel10) return false;
     try peelMetadata(alloc, arena, doc, indexes, sheet, r, head orelse return false, root_computed);
     for (0..2) |i| {
         try checkTableTypography(&values[i]);
@@ -16947,34 +18904,212 @@ const PairedAnchorPaintStage = struct {
     }
 };
 
-const FixedOwnedPaint = struct { owner: usize, icon: usize, bounded_absolute: bool = false, paired_cta: bool = false };
+const FixedOwnedPaint = struct {
+    const ArchiveRole = enum { none, search, search_glyph_badge, desktop, intro };
 
-fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []const Plan, hosts: []const usize, fixed_owned: []const FixedOwnedPaint) !void {
+    owner: usize,
+    icon: usize,
+    bounded_absolute: bool = false,
+    paired_cta: bool = false,
+    archive_role: ArchiveRole = .none,
+};
+
+// Once root/contained geometry has settled, qualify the one live
+// external reader. This does not certify its actual ordered pixel prefix;
+// that remains the runtime barrier's independent obligation.
+fn archiveSeparateBackdrop(proof: ?InitialSectionsPosition, doc: dom.Document, page: *const Frame, plans: []const Plan, geometry: []const layout.Box, iso: usize) bool {
+    const scope = proof orelse return false;
+    if (page.backdrops.count != 1 or iso >= plans.len or scope.header >= iso or plans.len != geometry.len) return false;
+    const reader = page.backdrops.entries[0];
+    const slot = reader.box_slot orelse return false;
+    if (slot >= plans.len or reader.owner != plans[slot].id or reader.owner == 0 or reader.owner > doc.nodes.len or
+        !isDescendant(doc, reader.owner - 1, plans[scope.header].id - 1) or
+        isDescendant(doc, reader.owner - 1, plans[iso].id - 1) or
+        isDescendant(doc, plans[iso].id - 1, reader.owner - 1)) return false;
+    const nav = OwnedContainedColumn.precise(geometry[scope.header]);
+    const sample = OwnedContainedColumn.precise(geometry[slot]);
+    const target = OwnedContainedColumn.precise(geometry[iso]);
+    const blur = switch (reader.effect) {
+        .none => return false,
+        .blur_saturate => |v| v.sigma_px,
+    };
+    if (!std.math.isFinite(blur) or blur < 0 or blur > 32) return false;
+    // Wider than the physical mirrored crop; this does not approximate
+    // filter pixels. The current native proof separately checks each
+    // actual preceding material against the precise reading window.
+    const gap = @as(i64, @intFromFloat(@ceil(blur * 4))) * 64 + 64;
+    return nav.top == 0 and sample.top == 0 and nav.bottom >= sample.bottom and
+        sample.bottom > 0 and target.top >= sample.bottom + gap;
+}
+
+fn archiveLateIsolationTrace(archive: bool, comptime src: std.builtin.SourceLocation) error{UnsupportedIsolationScope} {
+    if (archive) archive_trace("Archive late isolation exact gate {d}\n", .{src.line});
+    return error.UnsupportedIsolationScope;
+}
+
+fn archiveAtomicMain(doc: dom.Document, plans: []const Plan, hosts: []const usize, scope: InitialSectionsPosition) ?usize {
+    var main: ?usize = null;
+    for (hosts) |source| {
+        if (source >= doc.nodes.len) return null;
+        const at = for (plans, 0..) |plan, n| {
+            if (plan.id == source + 1) break n;
+        } else return null;
+        if (scope.owns(at)) {
+            if (!plans[at].paint_containment or plans[at].owned_contained_column == null or
+                plans[at].style.isolation == .isolate) return null;
+        } else {
+            if (main != null or plans[at].style.isolation != .isolate or !dom.eq(doc.nodes[source].value, "main"))
+                return null;
+            main = source;
+        }
+    }
+    const source = main orelse return null;
+    for (hosts) |child| {
+        if (child != source and !isolationAncestry(doc, source, child)) return null;
+    }
+    return source;
+}
+
+fn archiveIsolationTrace(fixed: []const FixedOwnedPaint, comptime src: std.builtin.SourceLocation) error{UnsupportedIsolationScope} {
+    if (fixed.len != 0 and fixed[0].archive_role != .none)
+        archive_trace("Archive isolation exact gate {d}, ledger-count={d}\n", .{ src.line, fixed.len });
+    return error.UnsupportedIsolationScope;
+}
+
+fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []const Plan, hosts: []const usize, fixed_owned: []const FixedOwnedPaint, proof: ?InitialSectionsPosition) !void {
     const boxes = page.boxes[0..page.result.boxes_written];
-    if (plans.len + fixed_owned.len != boxes.len or boxes.len > layout.max_blocks) return error.UnsupportedIsolationScope;
+    if (plans.len + fixed_owned.len != boxes.len or boxes.len > layout.max_blocks) return archiveIsolationTrace(fixed_owned, @src());
     for (fixed_owned, 0..) |entry, j| {
+        if (entry.archive_role != .none) archive_trace("Archive isolation owner={d} child={d} indexes={d}/{d} rank={d}/{d} source role={s} action={any}/{any} rect={any}/{any}\n", .{ boxes[entry.owner].source_node, boxes[entry.icon].source_node, entry.owner, entry.icon, boxes[entry.owner].paint_order, boxes[entry.icon].paint_order, @tagName(entry.archive_role), boxes[entry.owner].geometry.actionable, boxes[entry.icon].geometry.actionable, boxes[entry.owner].geometry.rect, boxes[entry.icon].geometry.rect });
         if (entry.owner >= plans.len or entry.icon != plans.len + j or
             boxes[entry.owner].geometry.actionable or boxes[entry.icon].geometry.actionable or
             boxes[entry.icon].paint_order != boxes[entry.owner].paint_order)
-            return error.UnsupportedIsolationScope;
+            return archiveIsolationTrace(fixed_owned, @src());
+        if (entry.archive_role != .none) {
+            if (entry.paired_cta or entry.bounded_absolute) return archiveIsolationTrace(fixed_owned, @src());
+            const host = boxes[entry.owner];
+            const leaf = boxes[entry.icon];
+            if (host.source_node == 0 or host.source_node > doc.nodes.len or leaf.source_node == 0 or leaf.source_node > doc.nodes.len or
+                !isDescendant(doc, leaf.source_node - 1, host.source_node - 1) or
+                (entry.archive_role != .intro and !containmentRect(host.geometry.rect, leaf.geometry.rect)) or leaf.opacity != 1)
+                return archiveIsolationTrace(fixed_owned, @src());
+            switch (entry.archive_role) {
+                .intro => {
+                    const preview = page.owned_preview_replay orelse return archiveIsolationTrace(fixed_owned, @src());
+                    const column = plans[entry.owner].admitted_flex_owner orelse return archiveIsolationTrace(fixed_owned, @src());
+                    if (column >= entry.owner) return archiveIsolationTrace(fixed_owned, @src());
+                    const root = plans[column].flow_parent orelse return archiveIsolationTrace(fixed_owned, @src());
+                    if (root >= column or !plans[root].paint_containment or plans[root].owned_contained_column == null or
+                        plans[column].id != preview.owner_source or !isDescendant(doc, host.source_node - 1, plans[root].id - 1) or
+                        doc.nodes[leaf.source_node - 1].parent != @as(u16, @intCast(host.source_node - 1)) or
+                        !stickyViewportVisible(plans[entry.owner].style) or
+                        !containmentRect(boxes[root].geometry.rect, leaf.geometry.rect))
+                        return archiveIsolationTrace(fixed_owned, @src());
+                    // This heading has a legal negative margin within a
+                    // transparent overflow:visible marker. That marker is
+                    // the DOM owner, not an accidental paint clip.
+                    if (leaf.intrinsic_overlay or leaf.geometry.line_count == 0 or host.source_node != preview.child_sources[0] or
+                        leaf.source_node <= preview.source_range[0] or leaf.source_node > preview.source_range[1] or
+                        !dom.eq(doc.nodes[leaf.source_node - 1].value, "h2") or page.svg_graphics[entry.icon] != null)
+                        return archiveIsolationTrace(fixed_owned, @src());
+                },
+                .search, .desktop => {
+                    if (!leaf.intrinsic_overlay or (page.svg_graphics[entry.icon] != null and !page.svg_graphics[entry.icon].?.exact_block_viewport))
+                        return archiveIsolationTrace(fixed_owned, @src());
+                },
+                .search_glyph_badge => {
+                    // The command badge owns a normal native glyph line
+                    // and border/ink plate; unlike the positioned SVG
+                    // member, it is not an intrinsic overlay.
+                    if (leaf.intrinsic_overlay or !dom.eq(doc.nodes[leaf.source_node - 1].value, "kbd") or
+                        leaf.geometry.line_count != 1 or leaf.background_color == null or leaf.border_edges == null or
+                        leaf.geometry.horizontal == null or page.svg_graphics[entry.icon] != null)
+                        return archiveIsolationTrace(fixed_owned, @src());
+                },
+                .none => unreachable,
+            }
+            continue;
+        }
         if (entry.paired_cta) {
             const item = boxes[entry.icon];
-            const token = item.same_owner_rounded_inset orelse return error.UnsupportedIsolationScope;
+            const token = item.same_owner_rounded_inset orelse return archiveIsolationTrace(fixed_owned, @src());
             if (entry.bounded_absolute or item.intrinsic_overlay or token.owner_slot != entry.icon or token.parent_slot != entry.owner or
                 token.source != item.source_node or token.parent_source != boxes[entry.owner].source_node or token.rank != item.paint_order or
                 item.geometry.line_count != 1 or item.opacity != 1 or
                 !containmentRect(boxes[entry.owner].geometry.rect, item.geometry.rect) or
                 page.svg_graphics[entry.icon] != null or page.background_svgs[entry.icon] != null)
-                return error.UnsupportedIsolationScope;
+                return archiveIsolationTrace(fixed_owned, @src());
         } else if (!boxes[entry.owner].intrinsic_overlay or !boxes[entry.icon].intrinsic_overlay or
             (!entry.bounded_absolute and (!containmentRect(boxes[entry.owner].geometry.rect, boxes[entry.icon].geometry.rect) or
                 page.svg_graphics[entry.icon] == null or !page.svg_graphics[entry.icon].?.exact_block_viewport)))
-            return error.UnsupportedIsolationScope;
+            return archiveIsolationTrace(fixed_owned, @src());
         const parent_source = boxes[entry.owner].source_node;
         const child_source = boxes[entry.icon].source_node;
         if (parent_source == 0 or parent_source > doc.nodes.len or child_source == 0 or child_source > doc.nodes.len or
             doc.nodes[child_source - 1].parent != @as(u16, @intCast(parent_source - 1)))
-            return error.UnsupportedIsolationScope;
+            return archiveIsolationTrace(fixed_owned, @src());
+    }
+    if (proof) |scope| {
+        const host = archiveAtomicMain(doc, plans, hosts, scope) orelse return archiveIsolationTrace(fixed_owned, @src());
+        if (fixed_owned.len == 0 or scope.header >= plans.len)
+            return archiveIsolationTrace(fixed_owned, @src());
+        // Transparent, normal-blend source whose paint already stays in
+        // one continuous interval at its native stable-sort rank. The
+        // separately certified internal paint-containment roots remain
+        // part of the source group, with their own authored clips.
+
+        var rank: ?i64 = null;
+        var first: usize = 0;
+        var last: usize = 0;
+        for (boxes, 0..) |box, i| {
+            const source = box.source_node;
+            if (source == 0 or source > doc.nodes.len or doc.nodes[source - 1].kind != .element)
+                return archiveIsolationTrace(fixed_owned, @src());
+            if (source == host + 1) {
+                if (rank != null or i >= plans.len or plans[i].style.isolation != .isolate or
+                    (plans[i].style.position orelse .static) != .static or plans[i].style.z_index != null or
+                    box.background_color != null or box.opacity != 1 or box.control or box.outline != null or
+                    (plans[i].style.mix_blend_mode orelse .normal) != .normal)
+                    return archiveIsolationTrace(fixed_owned, @src());
+                rank = box.paint_order;
+                first = i;
+                last = i;
+            } else if (isolationAncestry(doc, host, source - 1)) {
+                if (rank == null or box.paint_order != rank.? or box.opacity != 1)
+                    return archiveIsolationTrace(fixed_owned, @src());
+                last = i;
+            }
+        }
+        const stable_rank = rank orelse return archiveIsolationTrace(fixed_owned, @src());
+        for (boxes, 0..) |box, at| {
+            const live_edges = if (box.border_edges) |edges|
+                !std.meta.eql(edges.widths(), layout.Insets{})
+            else
+                false;
+            if (at >= first and at <= last and box.paint_order == stable_rank and
+                box.source_node != host + 1 and !isolationAncestry(doc, host, box.source_node - 1))
+                return archiveIsolationTrace(fixed_owned, @src());
+            if ((at < first or at > last) and box.paint_order == stable_rank and
+                (box.geometry.line_count != 0 or box.geometry.actionable or box.control or
+                    (if (box.background_color) |color| color.a != 0 else false) or
+                    box.border_width != 0 or live_edges or box.outline != null or
+                    box.exterior_shadow != null or box.inset_shadow != null or box.inline_bands != null or
+                    box.border_image != null or box.orthogonal_overlay != null or box.native_plate != null or
+                    box.column_rule != null or page.svg_graphics[at] != null or page.background_svgs[at] != null))
+            {
+                const plain_ancestor = at < first and isDescendant(doc, host, box.source_node - 1) and
+                    box.background_color != null and box.opacity == 1 and box.geometry.line_count == 0 and
+                    !box.geometry.actionable and !box.control and box.outline == null and box.border_width == 0 and
+                    !live_edges and box.exterior_shadow == null and box.inset_shadow == null and
+                    box.inline_bands == null and box.border_image == null and box.orthogonal_overlay == null and
+                    box.native_plate == null and box.column_rule == null and page.svg_graphics[at] == null and
+                    page.background_svgs[at] == null;
+                if (plain_ancestor) continue;
+                archive_trace("Archive outside equal-rank source={d} at={d} first={d} last={d} rect={any} bg={any} border={any} lines={d} textdec={any} visible={any}\n", .{ box.source_node, at, first, last, box.geometry.rect, box.background_color, box.border_edges, box.geometry.line_count, box.underline, box.geometry.visible });
+                return archiveIsolationTrace(fixed_owned, @src());
+            }
+        }
+        return;
     }
     var budget: usize = 4 * 4096;
     for (hosts) |host| {
@@ -16989,30 +19124,36 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
             } else false;
             if (source == 0 or source > doc.nodes.len or doc.nodes[source - 1].kind != .element or
                 (box.intrinsic_overlay and !owned))
-                return error.UnsupportedIsolationScope;
+            {
+                if (fixed_owned.len != 0 and fixed_owned[0].archive_role != .none) archive_trace("Archive isolation host={d} slot={d} source={d} unknown intrinsic={any}\n", .{ host, i, source, box.intrinsic_overlay });
+                return archiveIsolationTrace(fixed_owned, @src());
+            }
             const node = source - 1;
             if (node == host) carrying = true;
             in[i] = node == host or isolationAncestry(doc, host, node);
-            if (in[i] and box.paint_order < 0) return error.UnsupportedIsolationScope;
+            if (in[i] and box.paint_order < 0) return archiveIsolationTrace(fixed_owned, @src());
             if (box.geometry.visible == null and !box.geometry.visible_text_overflow and box.outline == null and box.exterior_shadow == null) continue;
             if (box.geometry.continuations != null or box.geometry.visible_text_overflow or
                 box.outline != null or box.exterior_shadow != null or box.underline or box.column_rule != null)
-                return error.UnsupportedIsolationScope;
+            {
+                if (fixed_owned.len != 0 and fixed_owned[0].archive_role != .none) archive_trace("Archive isolation special paint host={d} slot={d} source={d} outline={any} shadow={any} underline={any}\n", .{ host, i, source, box.outline != null, box.exterior_shadow != null, box.underline });
+                return archiveIsolationTrace(fixed_owned, @src());
+            }
             paints[i] = box.geometry.line_count != 0 or box.background_color != null or box.border_edges != null or box.border_width != 0 or
                 box.control or box.native_plate != null or box.same_owner_rounded_inset != null or page.svg_graphics[i] != null or page.background_svgs[i] != null;
             plain_background[i] = isolationAncestry(doc, node, host) and box.background_color != null and !box.control and
                 box.geometry.line_count == 0 and box.opacity == 1 and box.border_edges == null and box.border_width == 0 and
                 box.inset_shadow == null and page.background_svgs[i] == null and page.svg_graphics[i] == null;
         }
-        if (!carrying) return error.UnsupportedIsolationScope;
+        if (!carrying) return archiveIsolationTrace(fixed_owned, @src());
         for (boxes, 0..) |outside, j| {
             if (in[j] or !paints[j]) continue;
-            const outside_visible = outside.geometry.visible orelse return error.UnsupportedIsolationScope;
+            const outside_visible = outside.geometry.visible orelse return archiveIsolationTrace(fixed_owned, @src());
             for (boxes, 0..) |inside, i| {
                 if (!in[i] or !paints[i]) continue;
-                if (budget == 0) return error.UnsupportedIsolationScope;
+                if (budget == 0) return archiveIsolationTrace(fixed_owned, @src());
                 budget -= 1;
-                const inside_visible = inside.geometry.visible orelse return error.UnsupportedIsolationScope;
+                const inside_visible = inside.geometry.visible orelse return archiveIsolationTrace(fixed_owned, @src());
                 if (plain_background[j] and containmentRect(outside_visible, inside_visible) and
                     (outside.paint_order < inside.paint_order or (outside.paint_order == inside.paint_order and j < i))) continue;
                 // This particular SVG uses the owner's complete
@@ -21142,7 +23283,7 @@ const ResponsiveTable = struct {
             (s.position orelse .static) == .static and (s.float orelse .none) == .none and
             (s.clear orelse .none) == .none and !s.hasColumns() and !hasTranslation(s) and !s.hasCornerPaint() and
             !hasPhysicalBorder(s) and s.box_shadow == null and s.outline_style == null and !hasBackgroundImage(s) and
-            (s.opacity orelse 1) == 1 and !hiddenVisibility(s) and (s.filter == null or s.filter == .none) and
+            (s.opacity orelse 1) == 1 and !hiddenVisibility(s) and (s.filter == null or (s.filter orelse .none) == .none) and
             s.width == null and s.min_width == null and s.max_width == null and
             s.height == null and s.min_height == null and s.max_height == null and
             s.aspect_ratio == null and zeroRowMargins(s) and
@@ -21693,6 +23834,7 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
                 .inset => |v| if (pinned_stock) v else return error.UnsupportedInsetShadowScope,
                 .exterior => return error.UnsupportedExteriorShadowScope,
                 .exterior_pair => return error.UnprovedExteriorPairPaint,
+                .observed_clipped_exterior => return error.UnsupportedExteriorShadowScope,
             } else null;
             unmodeled.box_shadow = null;
             var cell_typography = cs;
@@ -23681,7 +25823,7 @@ test "authenticated Tailwind expands only owned plan storage, not materializatio
     try std.testing.expectEqual(@as(usize, 768), count);
     try std.testing.expectEqual(@as(u32, 768), plans[count - 1].id);
     try std.testing.expectError(error.UnsupportedExpandedPlanLayout, requirePlanMaterialization(count));
-    std.debug.print("plan slots default={d} exact={d}; record={d} bytes; exact allocation={d} bytes\n", .{ layout.max_blocks, exact_tailwind_plan_limit, @sizeOf(Plan), exact_tailwind_plan_limit * @sizeOf(Plan) });
+    archive_trace("plan slots default={d} exact={d}; record={d} bytes; exact allocation={d} bytes\n", .{ layout.max_blocks, exact_tailwind_plan_limit, @sizeOf(Plan), exact_tailwind_plan_limit * @sizeOf(Plan) });
 }
 
 test "desktop link subgroup binds computed authored width and title case without a navigation route" {

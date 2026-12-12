@@ -50,6 +50,14 @@ pub const Census = struct {
         return false;
     }
 
+    // A source-owned subtree can place a real winning consumer without
+    // creating an extra ordinary plan. This only reports original unplaced
+    // census rows; it adds neither a route nor a new resource answer.
+    pub fn unplaced(self: *const Census, at: usize) ?struct { source: u16, path: []const u8 } {
+        if (self.certified or at >= self.count or self.rows[at].bound != null) return null;
+        return .{ .source = self.rows[at].source, .path = self.rows[at].path() };
+    }
+
     pub fn certify(self: *Census, viewport: Bound) bool {
         if (self.certified) return false;
         const frame: witness.Frame = .{ .revision = @fromBackingInt(@as(u64, 1)), .mode = .initial_unscrolled, .viewport = viewport };

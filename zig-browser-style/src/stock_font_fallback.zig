@@ -284,7 +284,17 @@ pub const StockFaces = struct {
     /// letters. Latin script and feature verification still apply to every
     /// cluster, exactly as for the previously admitted stock ASCII runs.
     pub fn positionLatinApostrophe(self: *const StockFaces, id: Id, px: u16, text: []const u21, enabled: []const [4]u8, output: []Slot, replacement: []u16) !u32 {
-        if (self.profile != .tailwind or (id != .inter_regular and id != .inter_bold) or px < 8 or px > 96 or
+        if (self.profile != .tailwind or (id != .inter_regular and id != .inter_bold)) return error.UnsupportedStockFontRun;
+        return self.positionLatinApostropheBound(id, px, text, enabled, output, replacement);
+    }
+
+    pub fn positionReactArchiveApostrophe(self: *const StockFaces, id: Id, px: u16, text: []const u21, output: []Slot, replacement: []u16) !u32 {
+        if (self.profile != .react or id != .inter_regular) return error.UnsupportedStockFontRun;
+        return self.positionLatinApostropheBound(id, px, text, &.{}, output, replacement);
+    }
+
+    fn positionLatinApostropheBound(self: *const StockFaces, id: Id, px: u16, text: []const u21, enabled: []const [4]u8, output: []Slot, replacement: []u16) !u32 {
+        if (px < 8 or px > 96 or
             text.len < 3 or text.len > limit or text.len != output.len or text.len != replacement.len)
             return error.UnsupportedStockFontRun;
         const font = self.face(id);

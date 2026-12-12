@@ -2,6 +2,7 @@
 //! grants no shaping, fallback, archive attestation or synthetic face by
 //! itself: optional callbacks and caller evidence preserve those decisions.
 const std = @import("std");
+pub const StockApostrophe = @import("stock_typographic_apostrophe.zig");
 const cascade = @import("cascade");
 const layout = @import("layout");
 
@@ -47,6 +48,8 @@ pub const CommandBadgeGlyph = struct {
     /// left, top, right, bottom in downward viewport coordinates.
     ink_64: [4]i32,
 };
+pub const MeasuredArchiveProse = struct { width: u32, face: FaceMetrics };
+
 pub const TextMetricsProvider = struct {
     ctx: *const anyopaque,
     resolve: *const fn (*const anyopaque, FontRequest) ?FaceMetrics,
@@ -69,8 +72,22 @@ pub const TextMetricsProvider = struct {
     /// One scalar slot per UTF-8 character, with a genuine font glyph on
     /// every admitted typographic apostrophe or an isolated period.
     position_latin_prose: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    /// Authenticates stock React face independently from an actual U+2019 run.
+    position_archive_latin_prose: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    position_archive_placeholder_ink: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     /// Whether sizing may separate the primary strut from a styled prefix.
     punctuation_fallback: bool = false,
+    /// Source-owned UA emphasis measurement from the authenticated React
+    /// static stock runtime. Width and face metrics alone, never glyph ink.
+    measure_archive_regular_ligatures: ?*const fn (*const anyopaque, FontRequest) ?MeasuredArchiveProse = null,
+    measure_archive_emphasis: ?*const fn (*const anyopaque, FontRequest) ?MeasuredArchiveProse = null,
+    /// Authenticated geometry-only source run with real NBSP/typographic
+    /// apostrophe cmap IDs and native regular-face substitutions/GPOS.
+    measure_archive_nonbreaking_prose: ?*const fn (*const anyopaque, FontRequest) ?MeasuredArchiveProse = null,
+    /// Conservative enrolled-face head vertical support, physical px64.
+    /// Not alignment, concealment, or substitute glyph positions.
+    archive_ink_vertical_support: ?*const fn (*const anyopaque, u32, f64) ?[2]u32 = null,
+    archive_pre_inline_upper: ?*const fn (*const anyopaque, FontRequest) ?u32 = null,
 };
 
 pub const CaptureFaceSink = struct {
