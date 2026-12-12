@@ -1,0 +1,19 @@
+{
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "published": "bb98fea25f7f32e114ec0fc277f3d985ca729e7a",
+  "denominator": 53832,
+  "prior_inventory": 10920,
+  "selected_paths": 10920,
+  "checked_modes": 21606,
+  "retain": true,
+  "score_eligible": false,
+  "verified_implementation_gains": [],
+  "verified_preexisting": [],
+  "regression": [],
+  "raw_mode_changes": 0,
+  "candidate_sha256": "0fced980d371b6ed1f0c40aa3ee8b11173d3757262db3c864ed2ddc25e6f3bbf",
+  "baseline_sha256": "7320260976d2b6f2699eba7c168ad09b05f23a23fb01698560a1d601854bc3ae",
+  "chrome_sha256": null,
+  "official_harness_sha256": {},
+  "rows": []
+}

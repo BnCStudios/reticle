@@ -3470,7 +3470,7 @@ const Parser = struct {
                     else => unreachable,
                 });
             }
-            return self.arrayMember(try self.arrayReceiver(receiver), native, args);
+            return self.arrayMethodOnValue(receiver, native, args);
         }
         if (ref.methodAs(ReflectOperation, CallableRef.reflect_native_base)) |operation| {
             try self.charge(true);
@@ -7097,7 +7097,7 @@ const Parser = struct {
         if (std.mem.startsWith(u8, path, "Array.prototype.") and std.mem.endsWith(u8, path, ".call")) {
             const method = std.meta.stringToEnum(ArrayMember, path["Array.prototype.".len .. path.len - ".call".len]) orelse
                 return error.UnsupportedSyntax;
-            return try self.arrayMember(try self.arrayReceiver(first), method, args[1..]);
+            return try self.arrayMethodOnValue(first, method, args[@min(args.len, 1)..]);
         }
         if (std.meta.stringToEnum(heap.ErrorClass, path)) |class| return try self.makeError(class, args);
         if (std.mem.eql(u8, path, "Array.isArray"))
@@ -7129,7 +7129,7 @@ const Parser = struct {
                 return .{ .callable = base };
             }
             if (first == .callable and (self.state.function_owners[@backingInt(FunctionOp.proto)] != null or
-                isBoundFunction(first.callable) or isTypedArrayConstructor(first.callable) or
+                fullyBackedOrdinaryCallable(first.callable) or isTypedArrayConstructor(first.callable) or
                 first.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null))
             {
                 if (try self.callableParent(first.callable)) |parent| return .{ .callable = parent };
@@ -8589,23 +8589,28 @@ const Parser = struct {
             var storage: [max_args]Value = undefined;
             return self.callFunction(target.callable, try self.applyArguments(list, &storage), receiver);
         }
-        if (target == .callable) {
-            if (operation == .getPrototypeOf and isTypedArrayConstructor(target.callable))
-                return .{ .callable = (try self.callableParent(target.callable)).? };
-            return error.UnsupportedSyntax;
+        if (target != .object and target != .callable) return self.raiseNative(.TypeError);
+        const callable: ?CallableRef = if (target == .callable) target.callable else null;
+        if (callable) |ref| {
+            if (operation == .getPrototypeOf and isTypedArrayConstructor(ref))
+                return .{ .callable = (try self.callableParent(ref)).? };
+            if (!fullyBackedOrdinaryCallable(ref)) return error.UnsupportedSyntax;
         }
-        if (target != .object) return self.raiseNative(.TypeError);
+        const owner = try self.ordinaryDescriptorTarget(target);
         const second = if (args.len > 1) args[1] else .undefined;
         switch (operation) {
-            .getPrototypeOf => return self.currentPrototype(target.object),
+            .getPrototypeOf => if (callable) |ref| {
+                const parent = (try self.callableParent(ref)) orelse return error.UnsupportedSyntax;
+                return .{ .callable = parent };
+            } else return self.currentPrototype(owner),
             .setPrototypeOf => {
-                if (second == .callable) return error.UnsupportedSyntax;
+                if (callable != null or second == .callable) return error.UnsupportedSyntax;
                 if (second != .object and second != .null) return self.raiseNative(.TypeError);
-                return .{ .boolean = try self.trySetPrototype(target.object, second) };
+                return .{ .boolean = try self.trySetPrototype(owner, second) };
             },
-            .isExtensible => return .{ .boolean = try self.state.objects.extensible(target.object) },
+            .isExtensible => return .{ .boolean = try self.state.objects.extensible(owner) },
             .preventExtensions => {
-                try self.state.objects.preventExtensions(target.object);
+                try self.state.objects.preventExtensions(owner);
                 return .{ .boolean = true };
             },
             .ownKeys => return self.objectOwnKeysMode(target, .all),
@@ -8613,24 +8618,27 @@ const Parser = struct {
             else => {},
         }
         const key = try self.propertyKey(second);
-        const p: Property = .{ .object = target.object, .key = key };
+        const p: Property = .{ .object = owner, .key = key, .callable_receiver = callable };
         const third = if (args.len > 2) args[2] else .undefined;
         return switch (operation) {
-            .has => .{ .boolean = try self.propertyHas(p, false) },
+            .has => .{ .boolean = if (callable) |ref| (try self.callableSetDescriptor(ref, key)) != null else try self.propertyHas(p, false) },
             .get => blk: {
                 if (args.len < 3) break :blk try self.propertyGet(p);
-                const found = (try self.locateProperty(p, false)) orelse break :blk try self.propertyGet(p);
+                const candidate = if (callable) |ref|
+                    try self.callableSetDescriptor(ref, key)
+                else
+                    try self.locateProperty(p, false);
+                const found = candidate orelse break :blk try self.propertyGet(p);
                 if (!found.accessor) break :blk found.value;
                 if (found.getter == .undefined) break :blk .undefined;
                 break :blk try self.callFunction(found.getter.callable, &.{}, third);
             },
             .set => .{ .boolean = try self.reflectSet(p, third, if (args.len > 3) args[3] else target) },
             .deleteProperty => blk: {
-                if (try self.boxedStringOwn(target.object, key)) break :blk .{ .boolean = false };
-                break :blk .{ .boolean = try self.deleteOwn(target.object, key) };
+                if (try self.boxedStringOwn(owner, key)) break :blk .{ .boolean = false };
+                break :blk .{ .boolean = try self.deleteOwn(owner, key) };
             },
             .defineProperty => blk: {
-                const owner = try self.ordinaryDescriptorTarget(target);
                 const patch = try self.ownDescriptorPatch(third);
                 break :blk .{ .boolean = try self.tryOwnDescriptor(owner, key, patch) };
             },
@@ -8646,7 +8654,11 @@ const Parser = struct {
             }
             if (index == .invalid) return true;
         };
-        if (try self.locateProperty(p, false)) |found| {
+        const located = if (p.callable_receiver) |ref|
+            try self.callableSetDescriptor(ref, p.key)
+        else
+            try self.locateProperty(p, false);
+        if (located) |found| {
             if (found.accessor) {
                 if (found.setter == .undefined) return false;
                 _ = try self.callFunction(found.setter.callable, &.{value}, receiver);
@@ -8660,14 +8672,16 @@ const Parser = struct {
             (try self.actualPrototypeRoots(p.object)).object) return error.UnsupportedSyntax;
 
         if (try self.inheritedInvalidTypedIndex(p)) return true;
-        if (receiver == .callable) return error.UnsupportedSyntax;
-        if (receiver != .object) return false;
-        if (try self.boxedStringOwn(receiver.object, p.key)) return false;
-        if (try self.ownDescriptor(receiver.object, p.key)) |desc| {
+        if (receiver != .object and receiver != .callable) return false;
+        if (receiver == .callable and !fullyBackedOrdinaryCallable(receiver.callable))
+            return error.UnsupportedSyntax;
+        const identity = try self.ordinaryDescriptorTarget(receiver);
+        if (try self.boxedStringOwn(identity, p.key)) return false;
+        if (try self.ownDescriptor(identity, p.key)) |desc| {
             if (desc.accessor or !desc.attributes.writable) return false;
-            return self.tryOwnDescriptor(receiver.object, p.key, .{ .value = value });
+            return self.tryOwnDescriptor(identity, p.key, .{ .value = value });
         }
-        return self.tryOwnDescriptor(receiver.object, p.key, .{
+        return self.tryOwnDescriptor(identity, p.key, .{
             .value = value,
             .writable = true,
             .enumerable = true,
@@ -8700,6 +8714,11 @@ const Parser = struct {
             next = try self.callableParent(ref);
         }
         return error.DepthLimit;
+    }
+
+    fn callablePropertyValue(self: *Parser, ref: CallableRef, key: heap.Key) Error!?Value {
+        const found = (try self.callableSetDescriptor(ref, key)) orelse return null;
+        return try self.concatReadCallableSpreadDescriptor(found, .{ .callable = ref });
     }
 
     fn propertySet(self: *Parser, p: Property, value: Value) Error!void {
@@ -8778,6 +8797,14 @@ const Parser = struct {
         self.putOwn(p.object, p.key, value) catch |err| switch (err) {
             error.PropertyNotWritable, error.ObjectNotExtensible => if (self.tokens.strict) return self.raiseNativeException(.TypeError),
             else => return err,
+        };
+    }
+
+    fn ordinaryStorageReference(original: Value, owner: heap.Ref, key: heap.Key) Property {
+        return .{
+            .object = owner,
+            .key = key,
+            .callable_receiver = if (original == .callable and fullyBackedOrdinaryCallable(original.callable)) original.callable else null,
         };
     }
 
@@ -8905,13 +8932,14 @@ const Parser = struct {
 
     fn ownDescriptorPatch(self: *Parser, attributes: Value) Error!PropertyPatch {
         const owner = try self.ordinaryDescriptorTarget(attributes);
-        const enumerable = try self.descriptorField(owner, "enumerable");
-        const configurable = try self.descriptorField(owner, "configurable");
-        const value = try self.descriptorField(owner, "value");
-        const writable = try self.descriptorField(owner, "writable");
-        const getter = try self.descriptorField(owner, "get");
+        const callable = if (attributes == .callable and fullyBackedOrdinaryCallable(attributes.callable)) attributes.callable else null;
+        const enumerable = try self.descriptorField(owner, callable, "enumerable");
+        const configurable = try self.descriptorField(owner, callable, "configurable");
+        const value = try self.descriptorField(owner, callable, "value");
+        const writable = try self.descriptorField(owner, callable, "writable");
+        const getter = try self.descriptorField(owner, callable, "get");
         if (getter) |candidate| if (candidate != .undefined and candidate != .callable) return self.raiseNativeException(.TypeError);
-        const setter = try self.descriptorField(owner, "set");
+        const setter = try self.descriptorField(owner, callable, "set");
         if (setter) |candidate| if (candidate != .undefined and candidate != .callable) return self.raiseNativeException(.TypeError);
         if ((getter != null or setter != null) and (value != null or writable != null)) return self.raiseNativeException(.TypeError);
         return .{
@@ -8924,8 +8952,10 @@ const Parser = struct {
         };
     }
 
-    fn descriptorField(self: *Parser, source: heap.Ref, key: []const u8) Error!?Value {
-        const property: Property = .{ .object = source, .key = try heap.Key.fromAscii(key) };
+    fn descriptorField(self: *Parser, source: heap.Ref, callable: ?CallableRef, key: []const u8) Error!?Value {
+        const name = try heap.Key.fromAscii(key);
+        if (callable) |owner| return self.callablePropertyValue(owner, name);
+        const property: Property = .{ .object = source, .key = name };
         if (try self.locateProperty(property, false)) |present| return try self.getLocated(present, property.object);
         return self.standardMember(property);
     }
@@ -9017,7 +9047,7 @@ const Parser = struct {
             try self.charge(true);
             const own = (try self.ownDescriptor(source, key)) orelse continue;
             if (!own.attributes.enumerable) continue;
-            const val = try self.propertyGet(.{ .object = source, .key = key });
+            const val = try self.propertyGet(ordinaryStorageReference(properties, source, key));
             patches[i] = try self.ownDescriptorPatch(val);
         }
         for (source_keys, 0..) |key, i| {
@@ -9113,8 +9143,9 @@ const Parser = struct {
                 try self.charge(true);
                 const desc = (try self.ownDescriptor(source, key)) orelse continue;
                 if (!desc.attributes.enumerable) continue;
-                const v = try self.propertyGet(.{ .object = source, .key = key });
-                if (!try self.reflectSet(.{ .object = target_ref, .key = key }, v, target)) return self.raiseNative(.TypeError);
+                const v = try self.propertyGet(ordinaryStorageReference(src, source, key));
+                if (!try self.reflectSet(ordinaryStorageReference(target, target_ref, key), v, target))
+                    return self.raiseNative(.TypeError);
             }
         }
         return target;
@@ -9292,7 +9323,7 @@ const Parser = struct {
         var scratch: [heap.max_own_keys]heap.Key = undefined;
         for (try self.exoticOwnKeys(source, true, &scratch)) |key| {
             if (key == .symbol) continue;
-            const property: Property = .{ .object = source, .key = key };
+            const property = ordinaryStorageReference(input, source, key);
             const desc = (try self.ownDescriptor(source, key)) orelse continue;
             if (!desc.attributes.enumerable) continue;
             try self.objectValuesPush(output, key, try self.propertyGet(property), index, entries);
@@ -9303,9 +9334,16 @@ const Parser = struct {
 
     const IntegrityOperation = enum { preventExtensions, isExtensible, seal, freeze, isSealed, isFrozen };
 
+    /// This realm owns all of an ordinary closure's (or bound callable's)
+    /// descriptors. Native and class callables can still have properties
+    /// mediated by a separate subsystem and are not integrity targets here.
+    fn fullyBackedOrdinaryCallable(ref: CallableRef) bool {
+        return isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
+    }
+
     fn objectIntegrity(self: *Parser, value: Value, operation: IntegrityOperation) Error!Value {
-        if (value != .object and !(value == .callable and isBoundFunction(value.callable))) {
-            if (value == .callable) return error.UnsupportedSyntax;
+        if (value == .callable and !fullyBackedOrdinaryCallable(value.callable)) return error.UnsupportedSyntax;
+        if (value != .object and value != .callable) {
             return switch (operation) {
                 .preventExtensions, .seal, .freeze => value,
                 .isExtensible => .{ .boolean = false },
@@ -9604,7 +9642,7 @@ const Parser = struct {
                 try self.symbolPrototype()
             else
                 return error.UnsupportedSyntax;
-            const managed = receiver == .callable and (isBoundFunction(receiver.callable) or
+            const managed = receiver == .callable and (fullyBackedOrdinaryCallable(receiver.callable) or
                 receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null);
             const property: Property = .{
                 .object = owner,
@@ -9805,13 +9843,19 @@ const Parser = struct {
     fn arrayFrom(self: *Parser, source: Value, mapper: Value, this_arg: Value, allocator: ?CallableRef) Error!Value {
         if (mapper != .undefined and mapper != .callable) return self.raiseNative(.TypeError);
         if (source == .undefined or source == .null) return self.raiseNative(.TypeError);
-        if (source == .callable) return error.UnsupportedSyntax;
+        if (source == .callable and !fullyBackedOrdinaryCallable(source.callable))
+            return error.UnsupportedSyntax;
         var has_explicit_iterator = false;
-        if (source == .object) {
-            const symbol: Property = .{ .object = source.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } };
-            has_explicit_iterator = try self.locateProperty(symbol, false) != null;
-            const record: ?CallableRef = if (has_explicit_iterator) explicit: {
-                const method = try self.propertyGet(symbol);
+        if (source == .object or source == .callable) {
+            const symbol: heap.Key = .{ .symbol = @backingInt(SymbolName.iterator) };
+            const iter_method: ?Value = if (source == .callable)
+                try self.callablePropertyValue(source.callable, symbol)
+            else method: {
+                const prop: Property = .{ .object = source.object, .key = symbol };
+                break :method if ((try self.locateProperty(prop, false)) != null) try self.propertyGet(prop) else null;
+            };
+            has_explicit_iterator = iter_method != null;
+            const record: ?CallableRef = if (iter_method) |method| explicit: {
                 if (method == .undefined or method == .null) break :explicit null;
                 if (method != .callable) return self.raiseNative(.TypeError);
                 break :explicit method.callable;
@@ -9866,6 +9910,22 @@ const Parser = struct {
                 try self.appendFrom(output, mapper, this_arg, index, element);
             }
             if (!output.fresh) try self.setArrayDestinationLength(output, index);
+            return .{ .object = output.ref };
+        }
+        if (source == .callable) {
+            const owner: ArrayReadOwner = .{ .callable = source.callable };
+            const length = try self.readArrayLikeLength(owner);
+            if (length > 4294967295) {
+                if (allocator != null) return error.UnsupportedSyntax;
+                return self.raiseNative(.RangeError);
+            }
+            const snapshot: u32 = @intFromFloat(length);
+            const output = try self.createFromDestination(allocator, snapshot);
+            for (0..snapshot) |index| {
+                const element = (try self.readArrayElement(owner, @intCast(index))) orelse .undefined;
+                try self.appendFrom(output, mapper, this_arg, @intCast(index), element);
+            }
+            if (!output.fresh) try self.setArrayDestinationLength(output, snapshot);
             return .{ .object = output.ref };
         }
         const output = try self.createFromDestination(allocator, 0);
@@ -10896,6 +10956,10 @@ const Parser = struct {
     fn allocateSpeciesArray(self: *Parser, receiver: heap.Ref, length: u32) Error!ArrayDestination {
         if (try self.arraySpeciesAllocator(receiver)) |ctor|
             return self.constructArrayDestination(ctor, &.{.{ .number = @floatFromInt(length) }});
+        return self.createPlainArrayDestination(length);
+    }
+
+    fn createPlainArrayDestination(self: *Parser, length: u32) Error!ArrayDestination {
         const result = try self.state.objects.create(.array);
         if (length != 0) try self.state.objects.setLength(result, length);
         return .{ .ref = result, .fresh = true };
@@ -11014,6 +11078,54 @@ const Parser = struct {
         return .{ .object = result.ref };
     }
 
+    const ArrayReadOwner = union(enum) {
+        object: heap.Ref,
+        callable: CallableRef,
+
+        fn receiver(self: ArrayReadOwner) Value {
+            return switch (self) {
+                .object => |ref| .{ .object = ref },
+                .callable => |ref| .{ .callable = ref },
+            };
+        }
+    };
+
+    fn readArrayElement(self: *Parser, source: ArrayReadOwner, index: u32) Error!?Value {
+        return switch (source) {
+            .object => |object| self.arrayElement(object, index),
+            .callable => |ref| self.callablePropertyValue(ref, .{ .index = index }),
+        };
+    }
+
+    fn readArrayLikeLength(self: *Parser, source: ArrayReadOwner) Error!f64 {
+        if (source == .object) return self.arrayLikeLength(source.object);
+        const size = (try self.callablePropertyValue(source.callable, try heap.Key.fromAscii("length"))) orelse .undefined;
+        return @min(@max(0, try self.arrayInteger(size)), 9007199254740991);
+    }
+
+    fn arrayMethodOnValue(self: *Parser, receiver: Value, method: ArrayMember, args: []const Value) Error!Value {
+        if (receiver != .callable) return self.arrayMember(try self.arrayReceiver(receiver), method, args);
+        if (!fullyBackedOrdinaryCallable(receiver.callable)) return error.UnsupportedSyntax;
+        switch (method) {
+            .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex, .at, .includes, .indexOf, .lastIndexOf, .join, .slice => {},
+            else => return error.UnsupportedSyntax,
+        }
+        const reading: ArrayReadOwner = .{ .callable = receiver.callable };
+        const n = try self.readArrayLikeLength(reading);
+        if (n > 4294967295) return error.UnsupportedSyntax;
+        const length: u32 = @intFromFloat(n);
+        const first: Value = if (args.len != 0) args[0] else .undefined;
+        const second: Value = if (args.len > 1) args[1] else .undefined;
+        return switch (method) {
+            .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex => self.arrayCallbacks(reading, method, length, args),
+            .at => self.arrayAt(reading, length, first),
+            .includes, .indexOf, .lastIndexOf => self.arraySearch(reading, method, length, first, second, args.len),
+            .join => self.arrayJoin(reading, length, first),
+            .slice => self.arraySlice(reading, length, first, second),
+            else => unreachable,
+        };
+    }
+
     fn arrayMember(self: *Parser, receiver: heap.Ref, method: ArrayMember, args: []const Value) Error!Value {
         if (method == .concat) return self.arrayConcat(receiver, args);
         const objects = &self.state.objects;
@@ -11043,7 +11155,6 @@ const Parser = struct {
             .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin => return self.genericArrayMutation(receiver, method, length, args),
             else => {},
         };
-        const end: f64 = @floatFromInt(length);
         const first: Value = if (args.len > 0) args[0] else .undefined;
         const second: Value = if (args.len > 1) args[1] else .undefined;
         switch (method) {
@@ -11052,64 +11163,15 @@ const Parser = struct {
             .toReversed, .with => return self.arrayDenseCopy(receiver, method, length, first, second),
             .sort, .toSorted => return self.arraySort(receiver, method == .toSorted, generic_mutation, length, first),
             .flat, .flatMap => return self.arrayFlat(receiver, method, length, first, second),
-            .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex => return self.arrayCallbacks(receiver, method, length, args),
-            .at => {
-                const n = try self.arrayInteger(first);
-                const index = if (n < 0) end + n else n;
-                if (index < 0 or index >= end) return .undefined;
-                return try self.arrayElement(receiver, @intFromFloat(index)) orelse .undefined;
-            },
-            .indexOf, .includes, .lastIndexOf => {
-                const not_found: Value = if (method == .includes) .{ .boolean = false } else .{ .number = -1 };
-                if (length == 0) return not_found;
-                const backward = method == .lastIndexOf;
-                const n: f64 = if (backward and args.len < 2) end - 1 else try self.arrayInteger(second);
-                const initial = if (n < 0) end + n else n;
-                if ((backward and initial < 0) or (!backward and initial >= end)) return not_found;
-                var index: u32 = @intFromFloat(@min(@max(initial, 0), end - 1));
-                while (index < length) {
-                    try self.charge(true);
-                    const value = try self.arrayElement(receiver, index);
-                    if (value != null or method == .includes) {
-                        const element: Value = value orelse .undefined;
-                        const equal = if (method == .includes and element == .number and first == .number and
-                            std.math.isNan(element.number) and std.math.isNan(first.number))
-                            true
-                        else
-                            (try self.bin(.eq, element, first)).boolean;
-                        if (equal) return if (method == .includes) .{ .boolean = true } else .{ .number = @floatFromInt(index) };
-                    }
-                    if (backward) {
-                        if (index == 0) break;
-                        index -= 1;
-                    } else index += 1;
-                }
-                return not_found;
-            },
-            .slice => {
-                const begin = try self.arrayClamp(first, length);
-                const finish = if (second == .undefined) length else try self.arrayClamp(second, length);
-                const result = try self.createSpeciesArray(receiver, finish -| begin);
-                _ = try self.appendArrayRange(result, receiver, begin, finish, 0);
-                try self.setArrayDestinationLength(result, finish -| begin);
-                return .{ .object = result.ref };
-            },
+            .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex => return self.arrayCallbacks(.{ .object = receiver }, method, length, args),
+            .at => return self.arrayAt(.{ .object = receiver }, length, first),
+            .indexOf, .includes, .lastIndexOf => return self.arraySearch(.{ .object = receiver }, method, length, first, second, args.len),
+            .slice => return self.arraySlice(.{ .object = receiver }, length, first, second),
             .concat => unreachable,
             .join, .toString => {
                 if (method == .toString and try objects.get(receiver, try heap.Key.fromAscii("join")) != null)
                     return error.UnsupportedSyntax;
-                const separator = if (method == .toString or first == .undefined) try String.init(",") else try self.jsString(first);
-                var output: String = .{};
-                var i: u32 = 0;
-                while (i < length) : (i += 1) {
-                    try self.charge(true);
-                    if (i != 0) try output.append(separator.slice());
-                    const element = (try self.arrayElement(receiver, i)) orelse continue;
-                    if (element == .undefined or element == .null) continue;
-                    const text = try self.jsString(element);
-                    try output.append(text.slice());
-                }
-                return .{ .string = output };
+                return self.arrayJoin(.{ .object = receiver }, length, if (method == .toString) .undefined else first);
             },
             .push, .unshift => {
                 const extra: u32 = @intCast(args.len);
@@ -11462,7 +11524,84 @@ const Parser = struct {
         return .{ .object = result.ref };
     }
 
-    fn arrayCallbacks(self: *Parser, receiver: heap.Ref, method: ArrayMember, length: u32, args: []const Value) Error!Value {
+    fn arrayAt(self: *Parser, source: ArrayReadOwner, length: u32, first: Value) Error!Value {
+        const end: f64 = @floatFromInt(length);
+        const n = try self.arrayInteger(first);
+        const index = if (n < 0) end + n else n;
+        if (index < 0 or index >= end) return .undefined;
+        return (try self.readArrayElement(source, @intFromFloat(index))) orelse .undefined;
+    }
+
+    fn arraySearch(self: *Parser, source: ArrayReadOwner, method: ArrayMember, length: u32, first: Value, second: Value, argc: usize) Error!Value {
+        const not_found: Value = if (method == .includes) .{ .boolean = false } else .{ .number = -1 };
+        if (length == 0) return not_found;
+        const end: f64 = @floatFromInt(length);
+        const backward = method == .lastIndexOf;
+        const n: f64 = if (backward and argc < 2) end - 1 else try self.arrayInteger(second);
+        const initial = if (n < 0) end + n else n;
+        if ((backward and initial < 0) or (!backward and initial >= end)) return not_found;
+        var index: u32 = @intFromFloat(@min(@max(initial, 0), end - 1));
+        while (index < length) {
+            try self.charge(true);
+            const value = try self.readArrayElement(source, index);
+            if (value != null or method == .includes) {
+                const element: Value = value orelse .undefined;
+                const equal = if (method == .includes and element == .number and first == .number and
+                    std.math.isNan(element.number) and std.math.isNan(first.number))
+                    true
+                else
+                    (try self.bin(.eq, element, first)).boolean;
+                if (equal) return if (method == .includes) .{ .boolean = true } else .{ .number = @floatFromInt(index) };
+            }
+            if (backward) {
+                if (index == 0) break;
+                index -= 1;
+            } else index += 1;
+        }
+        return not_found;
+    }
+
+    fn readArrayDestination(self: *Parser, source: ArrayReadOwner, length: u32) Error!ArrayDestination {
+        return switch (source) {
+            .object => |ref| self.createSpeciesArray(ref, length),
+            .callable => self.createPlainArrayDestination(length),
+        };
+    }
+
+    fn arraySlice(self: *Parser, source: ArrayReadOwner, length: u32, first: Value, second: Value) Error!Value {
+        const begin = try self.arrayClamp(first, length);
+        const finish = if (second == .undefined) length else try self.arrayClamp(second, length);
+        const result = try self.readArrayDestination(source, finish -| begin);
+        if (source == .object) {
+            _ = try self.appendArrayRange(result, source.object, begin, finish, 0);
+        } else {
+            var index = begin;
+            while (index < finish) : (index += 1) {
+                try self.charge(true);
+                if (try self.readArrayElement(source, index)) |value|
+                    try self.defineArrayDestination(result, index - begin, value);
+            }
+        }
+        try self.setArrayDestinationLength(result, finish -| begin);
+        return .{ .object = result.ref };
+    }
+
+    fn arrayJoin(self: *Parser, source: ArrayReadOwner, length: u32, first: Value) Error!Value {
+        const separator = if (first == .undefined) try String.init(",") else try self.jsString(first);
+        var output: String = .{};
+        var i: u32 = 0;
+        while (i < length) : (i += 1) {
+            try self.charge(true);
+            if (i != 0) try output.append(separator.slice());
+            const element = (try self.readArrayElement(source, i)) orelse continue;
+            if (element == .undefined or element == .null) continue;
+            const text = try self.jsString(element);
+            try output.append(text.slice());
+        }
+        return .{ .string = output };
+    }
+
+    fn arrayCallbacks(self: *Parser, source: ArrayReadOwner, method: ArrayMember, length: u32, args: []const Value) Error!Value {
         if (args.len == 0 or args[0] != .callable) return self.raiseNative(.TypeError);
         const ref = args[0].callable;
         if (ref.epoch != 0) {
@@ -11475,25 +11614,25 @@ const Parser = struct {
         const visits_holes = method == .find or method == .findIndex or method == .findLast or method == .findLastIndex;
         const second: Value = if (args.len > 1) args[1] else .undefined;
         var accumulated: ?Value = if (reducing and args.len > 1) second else null;
-        const result = if (method == .map or method == .filter) try self.createSpeciesArray(receiver, if (method == .map) length else 0) else null;
+        const result = if (method == .map or method == .filter) try self.readArrayDestination(source, if (method == .map) length else 0) else null;
         var written: u32 = 0;
         for (0..length) |step| {
             try self.charge(true);
             const offset: u32 = @intCast(step);
             const i = if (backward) length - offset - 1 else offset;
-            const present = try self.arrayElement(receiver, i);
+            const present = try self.readArrayElement(source, i);
             if (!visits_holes and present == null) continue;
             const value: Value = present orelse .undefined;
             const index: Value = .{ .number = @floatFromInt(i) };
-            const source: Value = .{ .object = receiver };
+            const receiver = source.receiver();
             if (reducing) {
                 if (accumulated) |accumulator| {
-                    const arguments = [_]Value{ accumulator, value, index, source };
+                    const arguments = [_]Value{ accumulator, value, index, receiver };
                     accumulated = try self.callFunction(ref, &arguments, .undefined);
                 } else accumulated = value;
                 continue;
             }
-            const arguments = [_]Value{ value, index, source };
+            const arguments = [_]Value{ value, index, receiver };
             const returned = try self.callFunction(ref, &arguments, second);
             switch (method) {
                 .map => try self.defineArrayDestination(result.?, i, returned),
