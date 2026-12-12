@@ -208,6 +208,7 @@ const programmatic_document = @import("programmatic_document_proof.zig");
 pub const ProgrammaticDocumentProof = programmatic_document.Proof;
 pub const InitialSelectionProof = programmatic_document.InitialSelection;
 pub const InitialFileControlProof = programmatic_document.InitialFileControls;
+pub const IndependentNoFileOwner = programmatic_document.IndependentNoFileOwner;
 pub const NativeInputParts = cascade.NativeInputParts;
 const pending_inline_figure = @import("pending_inline_figure.zig");
 const pending_literal_png = @import("pending_literal_png_key.zig");
@@ -240,6 +241,8 @@ pub const Preferences = struct {
     programmatic_document: ?ProgrammaticDocumentProof = null,
     initial_selection: ?InitialSelectionProof = null,
     initial_file_controls: ?InitialFileControlProof = null,
+    /// No permission over other browser control widgets or selection.
+    independent_no_file_owner: ?IndependentNoFileOwner = null,
 
     /// One stateless certified initial frame only. The host guarantees no
     /// initial pointer target and never reuses this for pointer updates.
@@ -7459,6 +7462,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // has no vector/pseudo-input capability beyond the existing joint lane.
     const independent_passive_highlights = linked_literal_synthesis and quiet_initial_ranges;
     const passive_highlights = joint_passive_highlights or independent_passive_highlights;
+    // Nothing about fonts, selection, images or other input roles proves
+    // connected file membership. Only this immutable parsed document does.
+    const independent_no_file = linked_plan != null and fixed_stock_interaction and candidate == null and
+        attrs == null and implied_shell == .none and prefs.fragmentless_initial_snapshot and !prefs.navigation_links and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and options.scroll_y == 0 and
+        if (prefs.independent_no_file_owner) |observed| observed.permits(source, prefs.linked_container_generation.?) else false;
     const certified_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
         .container_certified_linked_passive_block_fit
     else if (passive_file_pseudo)
@@ -7466,11 +7475,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     else if (joint_passive_highlights)
         .container_certified_linked_vectors
     else if (independent_passive_highlights)
-        .container_certified_linked_shape_modes
+        (if (independent_no_file) .container_certified_linked_shape_modes_no_file_owner else .container_certified_linked_shape_modes)
     else if (joint_definition != null or linked_literal_synthesis)
-        .container_certified_linked_synthesis
+        (if (independent_no_file) .container_certified_linked_synthesis_no_file_owner else .container_certified_linked_synthesis)
     else if (linked_plan != null)
-        .container_certified_linked
+        (if (independent_no_file) .container_certified_linked_no_file_owner else .container_certified_linked)
     else if (authenticated_archive)
         if (timeline_free_archive)
             (if (history_free_capture) .archive_initial_history_free_certified_linked else .archive_initial_certified_linked)
@@ -7792,7 +7801,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (certified_capture_profile.nativeInputParts()) {
         if (sheet.native_input_required & (native_input_owners orelse return error.UnprovedNativeControlParts) != 0)
             return error.UnprovedActiveNativeControlPart;
-    } else if (sheet.has_file_selector_button and !passive_file_pseudo)
+    } else if (sheet.has_file_selector_button and !passive_file_pseudo and !independent_no_file)
         return error.UnprovedInitialFileButton;
     if (sheet.has_selection and !passive_highlights)
         return error.UnprovedInitialSelection;

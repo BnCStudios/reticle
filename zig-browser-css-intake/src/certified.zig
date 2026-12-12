@@ -57,6 +57,7 @@ pub const Receipt = struct {
     admitted_mask_definition: ?@import("linked_mask_definition.zig").Summary = null,
     blocked_post_definition_inline: ?struct { ordinal: usize, bytes: usize, sha: [32]u8 } = null,
     first_independent_passive_highlight: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
+    first_independent_inactive_file_selector: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
 
     fn recordRetained(self: *Receipt, parsed: *const cascade.Program, scope: cascade.SourceProfile, raw_rule: []const u8, source_trace: Trace) void {
         std.debug.assert(parsed.count == 1);
@@ -70,6 +71,11 @@ pub const Receipt = struct {
             var digest: [32]u8 = undefined;
             std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
             self.first_independent_passive_highlight = .{ .rule = source_trace, .source_sha256 = digest };
+        }
+        if (scope.independentNoFileOwner() and parsed.has_file_selector_button and self.first_independent_inactive_file_selector == null) {
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
+            self.first_independent_inactive_file_selector = .{ .rule = source_trace, .source_sha256 = digest };
         }
     }
 

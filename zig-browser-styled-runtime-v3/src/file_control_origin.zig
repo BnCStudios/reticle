@@ -34,6 +34,14 @@ fn isInertTemplateContents(rows: []const html.DomRow, subject: usize) !bool {
 pub fn observe(allocator: std.mem.Allocator, source: []const u8, generation: u32, mutation: Mutation) !Census {
     return observeKinds(void, allocator, source, generation, mutation);
 }
+/// This narrow owner observes only file membership; never grants any
+/// of the renderer's native input-role inventory or activation.
+pub fn observeNoFile(allocator: std.mem.Allocator, source: []const u8, generation: u32, mutation: Mutation) !Census {
+    const measured = try observe(allocator, source, generation, mutation);
+    if (measured.file_inputs != 0) return error.ActiveFileControl;
+    return measured;
+}
+
 pub fn observeKinds(comptime Roles: type, allocator: std.mem.Allocator, source: []const u8, generation: u32, mutation: Mutation) !Census {
     if (mutation != .none_for_this_frame or generation == 0) return error.UnprovedFileControlInventory;
     var storage: std.heap.ArenaAllocator = .init(allocator);
@@ -78,4 +86,26 @@ test "live, numeric-escaped and HTML integration point file controls are counted
     try std.testing.expectError(error.UnprovedFileControlInventory, observe(a, source, 8, .unknown));
     try std.testing.expectError(error.UnprovedFileControlInventory, observe(a, source, 0, .none_for_this_frame));
     try std.testing.expectError(error.UnprovedFileControlInventory, observe(a, "<div><template shadowrootmode=open><input type=file></template></div>", 8, .none_for_this_frame));
+}
+
+test "no-file owner uses connected native type semantics and refuses a live or mutable artifact" {
+    const a = std.testing.allocator;
+    const source = "<!doctype html><input><input type=' file '><input type=bad><input type=text type=file>" ++
+        "<template><input type=file></template><script>var text='<input type=file>';</script>";
+    const dormant = try observeNoFile(a, source, 9, .none_for_this_frame);
+    try std.testing.expectEqual(@as(u16, 4), dormant.html_inputs);
+    try std.testing.expectEqual(@as(u16, 0), dormant.file_inputs);
+    try std.testing.expectEqual(@as(?u16, null), dormant.observed_native_input_owners);
+    try std.testing.expectEqual(@as(u32, 9), dormant.generation);
+    for ([_][]const u8{
+        "<input type=file>",
+        "<input type=FILE type=text>",
+        "<input type='f&#105;le'>",
+        "<input type=file hidden>",
+        "<svg><foreignObject><input type=file></foreignObject></svg>",
+    }) |live| try std.testing.expectError(error.ActiveFileControl, observeNoFile(a, live, 9, .none_for_this_frame));
+    try std.testing.expectError(error.UnprovedFileControlInventory, observeNoFile(a, source, 9, .possible));
+    try std.testing.expectError(error.UnprovedFileControlInventory, observeNoFile(a, source, 9, .unknown));
+    try std.testing.expectError(error.UnprovedFileControlInventory, observeNoFile(a, source, 0, .none_for_this_frame));
+    try std.testing.expectError(error.UnprovedFileControlInventory, observeNoFile(a, "<div><template shadowrootmode=open><input type=file></template></div>", 9, .none_for_this_frame));
 }

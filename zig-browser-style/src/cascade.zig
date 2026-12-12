@@ -1351,7 +1351,7 @@ pub fn checkLinkedCaptureInlineWithVector(raw: []const u8, archive: bool, synth:
 }
 
 pub fn checkLinkedCaptureInlineFor(raw: []const u8, profile: SourceProfile) ParseError!void {
-    if (profile != .container_certified_linked_shape_modes)
+    if (!profile.independentShapeRendering())
         return checkLinkedCaptureInlineWithVector(raw, profile.archiveEscapes(), profile.linkedFontSynthesis(), profile.vectorHints());
     var custom: [max_declarations]vars.Input = undefined;
     _ = try parseDeclarationsWithStorageFor(raw, &custom, false, max_compact_ordinary_declarations, false, false, .capture_shape_modes);
@@ -3711,7 +3711,7 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
         while (true) {
             if (program.parts_count == program.partView().len or program.parts_count - parts_start == max_selector_parts)
                 return error.SelectorLimit;
-            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.retainsFileButton(), .allow_native_input_parts = profile.nativeInputParts() });
+            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.admitsFileButton(), .allow_native_input_parts = profile.nativeInputParts() });
             if (i - selector_start > max_selector_bytes) return error.SelectorLimit;
             if (program.captured) |store| store.parts[program.parts_count] = part else program.parts[program.parts_count] = part;
             program.parts_count += 1;
@@ -8161,9 +8161,12 @@ pub const SourceProfile = enum {
     linked,
     container_inline,
     container_certified_linked,
+    container_certified_linked_no_file_owner,
     container_certified_linked_synthesis,
+    container_certified_linked_synthesis_no_file_owner,
     container_certified_linked_highlights,
     container_certified_linked_shape_modes,
+    container_certified_linked_shape_modes_no_file_owner,
     container_certified_linked_vectors,
     container_certified_linked_file_pseudo,
     container_certified_linked_input_parts,
@@ -8182,18 +8185,33 @@ pub const SourceProfile = enum {
         return profile == .history_free_certified_linked or profile == .archive_history_free_certified_linked or profile == .archive_initial_history_free_certified_linked;
     }
     pub fn linkedContainers(profile: SourceProfile) bool {
-        return profile == .container_certified_linked or profile.linkedFontSynthesis();
+        return profile == .container_certified_linked or profile == .container_certified_linked_no_file_owner or profile.linkedFontSynthesis();
     }
 
     pub fn linkedFontSynthesis(profile: SourceProfile) bool {
-        return profile == .container_certified_linked_synthesis or profile.retainsSelection();
+        return profile == .container_certified_linked_synthesis or profile == .container_certified_linked_synthesis_no_file_owner or profile.retainsSelection();
     }
 
     fn retainsSelection(profile: SourceProfile) bool {
         return profile.independentPassiveHighlights() or profile.vectorHints();
     }
     pub fn independentPassiveHighlights(profile: SourceProfile) bool {
-        return profile == .container_certified_linked_highlights or profile == .container_certified_linked_shape_modes;
+        return profile == .container_certified_linked_highlights or profile.independentShapeRendering();
+    }
+
+    pub fn independentShapeRendering(profile: SourceProfile) bool {
+        return profile == .container_certified_linked_shape_modes or profile == .container_certified_linked_shape_modes_no_file_owner;
+    }
+
+    pub fn independentNoFileOwner(profile: SourceProfile) bool {
+        return switch (profile) {
+            .container_certified_linked_no_file_owner, .container_certified_linked_synthesis_no_file_owner, .container_certified_linked_shape_modes_no_file_owner => true,
+            else => false,
+        };
+    }
+
+    fn admitsFileButton(profile: SourceProfile) bool {
+        return profile.independentNoFileOwner() or profile.retainsFileButton();
     }
     pub fn vectorHints(profile: SourceProfile) bool {
         return profile == .container_certified_linked_vectors or profile.retainsFileButton();
@@ -8318,7 +8336,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile == .container_certified_linked_shape_modes) .capture_shape_modes else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering()) .capture_shape_modes else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -12123,4 +12141,35 @@ test "independent authored shape mode consumes true parent and direct priority w
     try std.testing.expectError(error.UnsupportedProperty, parseInto("svg{shape-rendering:var(--mode)}", profile, sheet));
     try std.testing.expectError(error.UnsupportedValue, checkLinkedCaptureInlineFor("display:list-item", profile));
     try checkLinkedCaptureInlineFor("shape-rendering:crispEdges", profile);
+}
+
+test "no-file linked profile retains dormant pseudo alongside ordinary selectors without expanding widgets" {
+    const a = std.testing.allocator;
+    const p = try a.create(Program);
+    defer a.destroy(p);
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const s = arena.allocator();
+    const base: SourceProfile = .container_certified_linked_no_file_owner;
+    const stacked: SourceProfile = .container_certified_linked_shape_modes_no_file_owner;
+    const css = "p, form input::file-selector-button{color:red!important}p{color:blue}" ++
+        "::file-selector-button{box-sizing:border-box;border:0 solid;margin:0;padding:0}";
+    try std.testing.expectError(error.UnsupportedSelector, parseInto(css, .container_certified_linked, p));
+    try parseCertifiedCaptureFor(css, p, s, null, base);
+    try std.testing.expect(!p.has_selection and !p.has_generated and p.has_file_selector_button);
+    try std.testing.expect(!p.shapeRenderingEnabled() and !p.vectorHintsEnabled() and !base.nativeInputParts());
+    const mixed = p.ruleView()[0];
+    try std.testing.expect(p.selectorView()[mixed.selectors.start].generated == null);
+    try std.testing.expectEqual(GeneratedTarget.file_selector_button, p.selectorView()[mixed.selectors.start + 1].generated.?);
+    const para: Element = .{ .tag = "p" };
+    const ordinary = try p.computeResolved(para, &.{}, null, .{}, s);
+    try std.testing.expectEqual(Color{ .r = 255, .g = 0, .b = 0 }, ordinary.style.color.?);
+    try std.testing.expectError(error.UnsupportedSelector, p.computeGeneratedWithScratch(.file_selector_button, .{ .tag = "input" }, &.{}, .{}, s, s));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("input::-webkit-file-upload-button{color:red}", base, p));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("input::-webkit-slider-thumb{color:red}", base, p));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("::selection{color:red}", base, p));
+    try std.testing.expectError(error.UnsupportedValue, parseInto("li{display:list-item}", stacked, p));
+    try parseCertifiedCaptureFor(css ++ "svg{shape-rendering:crispEdges}p::selection{color:blue}", p, s, null, stacked);
+    try std.testing.expect(p.has_selection and p.has_file_selector_button and p.requiresNativeShapeRendering());
+    try std.testing.expect(!p.vectorHintsEnabled() and !stacked.nativeInputParts());
 }

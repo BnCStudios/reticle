@@ -163,6 +163,26 @@ pub fn build(b: *std.Build) void {
         const item = b.addTest(.{ .root_module = scope[0], .filters = &.{scope[1]}, .use_llvm = test_backend, .use_lld = test_backend });
         shapes.dependOn(&b.addRunArtifact(item).step);
     }
+    const file_probe = b.createModule(.{
+        .root_source_file = b.path("src/file_control_origin.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    file_probe.addImport("browser_tree", tree);
+    const source_epoch = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/programmatic_document_proof.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const independent_file = b.step("test-independent-file-selector-owner", "Check connected native input census, source epoch and real CSS compound");
+    inline for (.{
+        .{ file_probe, "no-file owner uses connected native type semantics" },
+        .{ source_epoch, "independent no-file ownership never follows an epoch" },
+        .{ intake.import_table.get("cascade").?, "no-file linked profile retains dormant pseudo" },
+    }) |probe| {
+        const item = b.addTest(.{ .root_module = probe[0], .filters = &.{probe[1]}, .use_llvm = test_backend, .use_lld = test_backend });
+        independent_file.dependOn(&b.addRunArtifact(item).step);
+    }
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,

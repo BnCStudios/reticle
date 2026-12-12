@@ -114,6 +114,34 @@ test "initial selection authorization binds source and generation and both indep
 /// Complete native parsed connected HTML input census for this immutable
 /// document/revision. A true zero file count does not remove selectors
 /// and does not grant inactive controls in any mutable/resumed session.
+pub const IndependentNoFileOwner = struct {
+    source_sha256: [32]u8,
+    generation: u32,
+    connected_html_input_count: u16,
+    lifetime: enum { unknown, immutable_one_shot, mutable },
+
+    pub fn permits(self: IndependentNoFileOwner, source: []const u8, generation: u32) bool {
+        if (self.lifetime != .immutable_one_shot or generation == 0 or self.generation != generation) return false;
+        const origin: Proof = .{ .source_sha256 = self.source_sha256 };
+        return origin.matchesSource(source);
+    }
+};
+
+test "independent no-file ownership never follows an epoch or changes to source bytes" {
+    const source = "<!doctype html><input type=radio><input>";
+    var h: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &h, .{});
+    var measured: IndependentNoFileOwner = .{ .source_sha256 = h, .generation = 91, .connected_html_input_count = 2, .lifetime = .immutable_one_shot };
+    try std.testing.expect(measured.permits(source, 91));
+    try std.testing.expect(!measured.permits(source, 90));
+    try std.testing.expect(!measured.permits(source, 0));
+    try std.testing.expect(!measured.permits(source ++ "<input type=file>", 91));
+    measured.lifetime = .mutable;
+    try std.testing.expect(!measured.permits(source, 91));
+    measured.lifetime = .unknown;
+    try std.testing.expect(!measured.permits(source, 91));
+}
+
 pub const InitialFileControls = struct {
     source_sha256: [32]u8,
     generation: u32,

@@ -36,6 +36,7 @@ pub const ColorPreference = intake.ColorPreference;
 pub const Preferences = intake.Preferences;
 pub const InitialSelectionProof = intake.InitialSelectionProof;
 pub const InitialFileControlProof = intake.InitialFileControlProof;
+pub const IndependentNoFileOwner = intake.IndependentNoFileOwner;
 pub const NativeInputParts = intake.NativeInputParts;
 pub const OfflineImageCapture = intake.OfflineImageCapture;
 pub const CharacterReference = intake.CharacterReference;

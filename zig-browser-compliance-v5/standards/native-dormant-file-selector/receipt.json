@@ -1,0 +1,31 @@
+{
+  "parent": "76fff27d64336df2169aefd3066b31abb3a5f2f6",
+  "parent_tree": "d29e656c391706953b673e030672742252e114fd",
+  "renderer_sha256": "f8007d41bf077454e09a6a70155249678d2536a9d64075219c5eb775dd18681e",
+  "source_manifest_sha256": "e25a2eac4b9f17e376d69ca4084180d7cef5df74d6f1060d5766f0e7b9874ab5",
+  "compiler_receipt_sha256": "3b7b02e06932c3bfed0bde38e3cdfe5aa6baf3c2905e8c6a98f02cb9313d4ab9",
+  "scope": "Keep file pseudo rules as nonmatching only after an immutable parsed document proves no connected HTML file input. Live file controls and unrelated widgets gain no support.",
+  "authored_native_controls": 3,
+  "authored_loopback_cases": 12,
+  "standards_new_credit": 0,
+  "hard_and_soft_stack_bytes": [
+    8388608,
+    8388608
+  ],
+  "strict_runtime": 17,
+  "default_css_retained": 2067,
+  "ordinary_math_wpt_retained": 5,
+  "true_originals_with_frames": [
+    2,
+    10
+  ],
+  "unchanged_vercel": {
+    "normalized_rule": 23,
+    "normalized_byte": 9041,
+    "first_unsupported": "summary { display: list-item }",
+    "reason": "UnsupportedValue",
+    "native_bytes": 0,
+    "known_requests": 4,
+    "negative_controls": 5
+  }
+}
