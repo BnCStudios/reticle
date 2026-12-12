@@ -6,6 +6,7 @@ pub const OwnedDomProperties = owned_dom.Properties;
 pub const OwnedClickRoute = owned_dom.Route;
 const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
+const date_time = @import("date_time.zig");
 const array_like_index = @import("array_like_index.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
@@ -13,6 +14,7 @@ const wrapper_intrinsics = @import("wrapper_intrinsics.zig");
 const byte_base64 = @import("byte_base64.zig");
 const byte_hex = @import("byte_hex.zig");
 const string_units = @import("string_units.zig");
+const string_protocol = @import("string_protocol.zig");
 const uri = @import("uri_codec.zig");
 const number_decimal = @import("number_decimal.zig");
 const number_text = @import("number_text.zig");
@@ -141,6 +143,7 @@ pub const CallableRef = struct {
     const disposal_native_base: u16 = 0xe900;
     const function_native_base: u16 = 0xea00;
     const byte_native_base: u16 = 0xeb00;
+    const date_native_base: u16 = 0xec00;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -411,6 +414,8 @@ pub const State = struct {
     error_functions: [@typeInfo(heap.ErrorClass).@"enum".field_names.len]?heap.Ref = @splat(null),
     function_owners: [@typeInfo(Parser.FunctionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     array_prototype: ?heap.Ref = null,
+    date_prototype: ?heap.Ref = null,
+    date_functions: [@typeInfo(date_time.Operation).@"enum".field_names.len]?heap.Ref = @splat(null),
     reflect_namespace: ?heap.Ref = null,
     reflect_functions: [@typeInfo(Parser.ReflectOperation).@"enum".field_names.len]?heap.Ref = @splat(null),
     uri_functions: [@typeInfo(uri.Operation).@"enum".field_names.len]?heap.Ref = @splat(null),
@@ -2782,6 +2787,11 @@ const Parser = struct {
             const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
             return try self.concatReadCallableSpreadDescriptor(own, receiver);
         }
+        if (ref.methodAs(date_time.Operation, CallableRef.date_native_base)) |op| {
+            const owner = try self.dateFunctionOwner(op);
+            const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
+            return try self.concatReadCallableSpreadDescriptor(own, receiver);
+        }
         if (try self.virtualClosureMetadata(ref, key)) |value| return value;
         if (nativeObjectOrArray(ref) == .Array and self.state.object_functions[@backingInt(ObjectIntrinsic.Array)] == null and
             key == .symbol and key.symbol == @backingInt(SymbolName.species) and !materialize)
@@ -2920,6 +2930,8 @@ const Parser = struct {
         if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |op| return @tagName(op);
         if (ref.methodAs(MathMember, CallableRef.math_native_base)) |op| return @tagName(op);
         if (ref.methodAs(NumberMember, CallableRef.number_native_base)) |op| return @tagName(op);
+        if (ref.methodAs(date_time.Operation, CallableRef.date_native_base)) |op|
+            return if (op == .toPrimitive) "[Symbol.toPrimitive]" else @tagName(op);
         if (ref.methodAs(StaticBuiltin, CallableRef.static_native_base)) |op| return op.name();
         if (ref.methodAs(ReflectOperation, CallableRef.reflect_native_base)) |op| return @tagName(op);
         if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op|
@@ -2972,7 +2984,7 @@ const Parser = struct {
             if (op.isConstructor()) return;
             return self.raiseNativeException(.TypeError);
         }
-        if (wrapperConstructorOp(callable) != null) return;
+        if (wrapperConstructorOp(callable) != null or callable.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date) return;
         if (isBoundFunction(callable)) {
             var target = callable;
             for (0..max_call_depth) |_| {
@@ -3024,6 +3036,8 @@ const Parser = struct {
 
     fn instantiateCallable(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
         if (isBoundFunction(target)) return self.constructBoundFunction(target, args, new_target);
+        if (target.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date)
+            return self.constructDate(target, args, new_target);
         if (wrapperConstructorOp(target)) |kind| {
             try self.requireConstructor(new_target);
             const first: Value = if (args.len == 0) .undefined else args[0];
@@ -3462,6 +3476,10 @@ const Parser = struct {
             try self.charge(true);
             return self.mathIntrinsic(native, args);
         }
+        if (ref.methodAs(date_time.Operation, CallableRef.date_native_base)) |op| {
+            try self.charge(true);
+            return self.dateCall(op, receiver, args);
+        }
         if (ref.methodAs(NumberMember, CallableRef.number_native_base)) |native| {
             try self.charge(true);
             return self.numberIntrinsic(native, receiver, args);
@@ -3853,6 +3871,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "Number")) return staticCallable(.Number);
             if (std.mem.eql(u8, name, "Boolean")) return staticCallable(.Boolean);
         }
+        if (std.mem.eql(u8, name, "Date")) return dateCallable(.Date);
         if (members < 2) return null;
         var look = self.tokens;
         const prototype = switch (self.tok.kind) {
@@ -4082,7 +4101,7 @@ const Parser = struct {
             globalStaticMember(root) != null or (std.mem.eql(u8, root, "Function") and !self.parser_dom_syntax)) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null or byteGlobal(root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
-        is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "DisposableStack");
+        is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "Date") or std.mem.eql(u8, root, "DisposableStack");
         if (std.meta.stringToEnum(heap.ErrorClass, tok.bytes)) |class|
             is_function = is_function or class != .Test262Error or self.hasTest262Errors();
         tok = try tokens.next();
@@ -4580,6 +4599,7 @@ const Parser = struct {
             null;
         if (bound) |target| return self.instanceOfWithConstructor(candidate, target);
         if (byteGlobal(known.bytes)) |op| return self.instanceOfWithConstructor(candidate, op.callable());
+        if (std.mem.eql(u8, known.bytes, "Date")) return self.instanceOfWithConstructor(candidate, dateCallable(.Date));
         if (std.mem.eql(u8, known.bytes, "Function") and !self.parser_dom_syntax)
             return .{ .boolean = candidate == .callable and candidate.callable.methodAs(FunctionOp, CallableRef.function_native_base) != .proto };
         if (std.mem.eql(u8, known.bytes, "Symbol")) {
@@ -4652,7 +4672,7 @@ const Parser = struct {
     }
 
     fn usesLiveWrapperLookup(self: *const Parser, ref: heap.Ref, primitive: Value) Error!bool {
-        if (primitive != .number and primitive != .boolean) return false;
+        if (primitive != .number and primitive != .boolean and primitive != .string) return false;
         return self.observedWrapperPrototype(primitive) != null or
             (try self.state.objects.prototype(ref)) != .standard or
             (try self.state.objects.has(ref, try heap.Key.fromAscii("toString"))) or
@@ -4662,17 +4682,17 @@ const Parser = struct {
     fn boxedCoercion(self: *Parser, object: Value, hint: CoercionHint) Error!Value {
         const primitive = try self.state.objects.boxedPrimitive(object.object) orelse return error.UnsupportedSyntax;
         if (primitive == .symbol or try self.usesLiveWrapperLookup(object.object, primitive)) {
-            if (primitive == .number or primitive == .boolean) _ = try self.wrapperPrototype(primitive);
+            if (primitive == .number or primitive == .boolean or primitive == .string) _ = try self.wrapperPrototype(primitive);
             const coerced = try self.hostedOrdinaryPrimitive(object, hint);
             return if (hint == .number) coerced else .{ .string = try self.jsString(coerced) };
         }
-        // OrdinaryToPrimitive first method for the two admitted hints is
-        // native on unshadowed wrappers. Arbitrary own method overrides or
-        // symbol hooks are not admitted as though they were native.
+        // Unobserved default wrapper methods remain virtual. A live
+        // prototype, own override or symbol hook is never replaced by
+        // this primitive fast path.
         const name = if (hint == .number) "valueOf" else "toString";
         if (try self.state.objects.get(object.object, try heap.Key.fromAscii(name)) != null)
             return error.UnsupportedSyntax;
-        if (primitive == .number or primitive == .boolean) {
+        if (primitive == .number or primitive == .boolean or primitive == .string) {
             if (try self.symbolPrimitiveOverride(object, @tagName(hint))) |coerced|
                 return if (hint == .number) coerced else .{ .string = try self.jsString(coerced) };
         }
@@ -4686,7 +4706,7 @@ const Parser = struct {
             // methods. The wrapper helper already owns Symbol.toPrimitive
             // exactly once for live wrapper edges.
             if (boxed == null) break :blk try self.hostedOrdinaryPrimitive(value, .number);
-            if (boxed.? == .number or boxed.? == .boolean or boxed.? == .symbol)
+            if (boxed.? == .number or boxed.? == .boolean or boxed.? == .string or boxed.? == .symbol)
                 break :blk try self.boxedCoercion(value, .number);
             break :blk (try self.symbolPrimitiveOverride(value, "number")) orelse try self.boxedCoercion(value, .number);
         } else value;
@@ -4820,7 +4840,7 @@ const Parser = struct {
         const starts_member = self.tok.kind == .dot or self.tok.kind == .lbracket;
         if (starts_member and (!active or self.findBinding(name) != null or self.declarations.findFunction(name) != null or
             std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Number") or std.mem.eql(u8, name, "Boolean") or
-            std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack")))
+            std.mem.eql(u8, name, "Date") or std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack")))
         {
             return self.constructMember(name, active);
         }
@@ -4859,6 +4879,10 @@ const Parser = struct {
             return self.instantiateCallable(target.callable, args, target.callable);
         }
         if (byteGlobal(name)) |op| return self.constructByteObject(op, op.callable().callable, args, op.callable().callable);
+        if (std.mem.eql(u8, name, "Date")) {
+            const date = dateCallable(.Date).callable;
+            return self.constructDate(date, args, date);
+        }
         if (std.mem.eql(u8, name, "DisposableStack")) return self.makeDisposableStack();
         if (std.mem.eql(u8, name, "Iterator")) return self.raiseNative(.TypeError); // Abstract base constructor.
         if (std.meta.stringToEnum(uri.Operation, name) != null) return self.raiseNative(.TypeError);
@@ -4883,6 +4907,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "String")) break :blk staticCallable(.String);
             if (std.mem.eql(u8, name, "Number")) break :blk staticCallable(.Number);
             if (std.mem.eql(u8, name, "Boolean")) break :blk staticCallable(.Boolean);
+            if (std.mem.eql(u8, name, "Date")) break :blk dateCallable(.Date);
             if (std.mem.eql(u8, name, "Iterator")) break :blk iteratorCallable(.ctor);
             if (std.mem.eql(u8, name, "DisposableStack")) break :blk disposalCallable(.ctor);
             return error.UnsupportedSyntax;
@@ -4891,7 +4916,9 @@ const Parser = struct {
             const member = try self.nextPropertyKey(active);
             if (!active) continue;
             if (target == .undefined or target == .null) return self.raiseNative(.TypeError);
-            if (target == .callable and wrapperConstructorOp(target.callable) != null) {
+            if (target == .callable and (wrapperConstructorOp(target.callable) != null or
+                target.callable.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date))
+            {
                 target = try self.ordinaryCallableMember(target.callable, member, true);
                 continue;
             }
@@ -5457,6 +5484,7 @@ const Parser = struct {
         const slot = switch (primitive) {
             .number => &self.state.number_prototype,
             .boolean => &self.state.boolean_prototype,
+            .string => return try self.stringPrototype(),
             else => return null,
         };
         if (slot.*) |known| return known;
@@ -5480,6 +5508,7 @@ const Parser = struct {
         return switch (primitive) {
             .number => self.state.number_prototype,
             .boolean => self.state.boolean_prototype,
+            .string => self.state.string_prototype,
             else => null,
         };
     }
@@ -6870,7 +6899,7 @@ const Parser = struct {
             const boxed = try self.state.objects.boxedPrimitive(value.object);
             if (boxed != null and boxed.? == .symbol)
                 return self.jsString(try self.hostedOrdinaryPrimitive(value, .string));
-            if (boxed != null and (boxed.? == .number or boxed.? == .boolean))
+            if (boxed != null and (boxed.? == .number or boxed.? == .boolean or boxed.? == .string))
                 return (try self.boxedCoercion(value, .string)).string;
             if (try self.symbolPrimitiveOverride(value, "string")) |result| return self.jsString(result);
             if (boxed != null) return (try self.boxedCoercion(value, .string)).string;
@@ -6903,11 +6932,16 @@ const Parser = struct {
     fn hostedOrdinaryPrimitive(self: *Parser, value: Value, hint: CoercionHint) Error!Value {
         if (value != .object) return value;
         if (try self.symbolPrimitiveOverride(value, @tagName(hint))) |primitive| return primitive;
+        return self.ordinaryPrimitiveWithoutSymbol(value, hint);
+    }
+
+    fn ordinaryPrimitiveWithoutSymbol(self: *Parser, value: Value, hint: CoercionHint) Error!Value {
+        if (value != .object) return value;
         const ref = value.object;
         const roots = try self.actualPrototypeRoots(ref);
         const boxed = try self.state.objects.boxedPrimitive(ref);
         const virtual_box = if (boxed) |primitive|
-            if ((primitive == .number or primitive == .boolean) and
+            if ((primitive == .number or primitive == .boolean or primitive == .string) and
                 (self.observedWrapperPrototype(primitive) != null or
                     (try self.state.objects.prototype(ref)) != .standard)) null else primitive
         else
@@ -7562,7 +7596,9 @@ const Parser = struct {
     }
 
     fn symbolPrimitiveOverride(self: *Parser, value: Value, hint: []const u8) Error!?Value {
-        if (value != .object or self.state.symbol_prototype == null) return null;
+        if (value != .object) return null;
+        if (self.state.symbol_prototype == null and self.state.date_prototype == null and
+            try self.state.objects.dateValue(value.object) == null) return null;
         const hook: Property = .{ .object = value.object, .key = .{ .symbol = @backingInt(SymbolName.toPrimitive) } };
         const present = (try self.locateProperty(hook, false)) orelse return null;
         const method = try self.getLocated(present, value.object);
@@ -7667,6 +7703,7 @@ const Parser = struct {
                 if (try self.state.objects.kind(ref) == .array) break :tag "Array";
                 if (try self.state.objects.isArguments(ref)) break :tag "Arguments";
                 if (try self.state.objects.errorClass(ref) != null) break :tag "Error";
+                if (try self.state.objects.dateValue(ref) != null) break :tag "Date";
                 if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
                     if (primitive == .symbol) break :tag "Object";
                     if (primitive != .bigint) break :tag try self.objectTag(primitive);
@@ -7721,7 +7758,7 @@ const Parser = struct {
         const root = self.state.object_prototype orelse return false;
         if (!present.owner.identity(root)) return false;
         if (try self.state.objects.boxedPrimitive(receiver)) |primitive| {
-            if ((primitive == .number or primitive == .boolean) and
+            if ((primitive == .number or primitive == .boolean or primitive == .string) and
                 (self.observedWrapperPrototype(primitive) != null or (try self.state.objects.prototype(receiver)) != .standard))
                 return false;
         }
@@ -7933,8 +7970,14 @@ const Parser = struct {
                 if (class != .Test262Error) return try self.errorPrototype(class);
         }
         if (edge == .standard) {
+            if (try self.state.objects.dateValue(ref) != null) return try self.datePrototype();
             if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
-                if (self.observedWrapperPrototype(primitive)) |root| return root;
+                if (self.observedWrapperPrototype(primitive)) |root| {
+                    // A branded prototype's own default parent is the
+                    // ordinary root, not itself. Keep that ordinary root
+                    // lazy rather than materializing unrelated intrinsics.
+                    if (!ref.identity(root)) return root;
+                }
             }
         }
         return switch (edge) {
@@ -7956,8 +7999,13 @@ const Parser = struct {
                 // Error and boxed prototype identities are separate intrinsics.
                 if (try self.state.objects.errorClass(ref)) |class|
                     break :blk .{ .object = try self.errorPrototype(class) };
+                if (try self.state.objects.dateValue(ref) != null)
+                    break :blk .{ .object = try self.datePrototype() };
                 if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
-                    if (try self.wrapperPrototype(primitive)) |root| break :blk .{ .object = root };
+                    if (try self.wrapperPrototype(primitive)) |root| {
+                        const parent = if (ref.identity(root)) try self.prototypeRoot(.ordinary) else root;
+                        break :blk .{ .object = parent };
+                    }
                     return error.UnsupportedSyntax;
                 }
                 break :blk .{ .object = try self.prototypeRoot(try self.state.objects.kind(ref)) };
@@ -8527,6 +8575,7 @@ const Parser = struct {
             ref.methodAs(ArrayMember, CallableRef.array_native_base) != null or
             ref.methodAs(MathMember, CallableRef.math_native_base) != null or
             ref.methodAs(NumberMember, CallableRef.number_native_base) != null or
+            (if (ref.methodAs(date_time.Operation, CallableRef.date_native_base)) |op| op != .Date else false) or
             (ref.methodAs(StaticBuiltin, CallableRef.static_native_base) != null and wrapperConstructorOp(ref) == null) or
             (if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |method| method != .Object and method != .Array else false) or
             (if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| op.constructorKind() == null else false) or
@@ -8553,6 +8602,7 @@ const Parser = struct {
         if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| return try self.byteFunctionOwner(op);
         if (isBoundFunction(ref)) return (try self.boundFunction(ref)).properties;
         if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| return try self.functionOwner(op);
+        if (ref.methodAs(date_time.Operation, CallableRef.date_native_base)) |op| return try self.dateFunctionOwner(op);
         if (ref.errorClass()) |class| {
             if (class == .Test262Error) return null;
             const slot = &self.state.error_functions[@backingInt(class)];
@@ -9479,7 +9529,7 @@ const Parser = struct {
     /// and the two admitted wrapper constructors. Other native and class
     /// callables remain outside this ordinary integrity path.
     fn fullyBackedOrdinaryCallable(ref: CallableRef) bool {
-        return wrapperConstructorOp(ref) != null or isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
+        return wrapperConstructorOp(ref) != null or ref.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date or isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
     }
 
     fn objectIntegrity(self: *Parser, value: Value, operation: IntegrityOperation) Error!Value {
@@ -11143,6 +11193,7 @@ const Parser = struct {
                 .{ MathMember, CallableRef.math_native_base, "math_functions" },
                 .{ ArrayMember, CallableRef.array_native_base, "array_functions" },
                 .{ NumberMember, CallableRef.number_native_base, "number_functions" },
+                .{ date_time.Operation, CallableRef.date_native_base, "date_functions" },
                 .{ BoxedValueOf, CallableRef.boxed_value_native_base, "boxed_value_functions" },
                 .{ uri.Operation, CallableRef.uri_native_base, "uri_functions" },
                 .{ CollectionOp, CallableRef.collection_native_base, "collection_function_properties" },
@@ -11940,7 +11991,7 @@ const Parser = struct {
                 continue;
             }
             this_value = null;
-            if (!optional and self.tok.kind == .dot and (!active or receiver == .string)) {
+            if (!optional and self.tok.kind == .dot and (!active or (receiver == .string and self.state.string_prototype == null))) {
                 const location = self.mark();
                 _ = try self.advance();
                 if (std.meta.stringToEnum(StringMember, self.tok.bytes)) |method| {
@@ -11958,6 +12009,28 @@ const Parser = struct {
                 const name = try self.advance();
                 break :blk try optionalPropertyIdentifier(name);
             } else try self.nextPropertyKey(active);
+            if (active and receiver == .string and self.state.string_prototype != null) {
+                if (try stringOwnDescriptor(receiver.string, key)) |own| {
+                    if (try self.eat(.lparen)) {
+                        var buf: [max_args]Value = undefined;
+                        _ = try self.callArgs(&buf, true);
+                        return self.raiseNative(.TypeError);
+                    }
+                    receiver = own.value;
+                    continue;
+                }
+                const member = try self.propertyGet(.{ .object = self.state.string_prototype.?, .key = key, .primitive_receiver = receiver });
+                if (try self.eat(.lparen)) {
+                    var storage: [max_args]Value = undefined;
+                    const args = try self.callArgs(&storage, true);
+                    if (member != .callable) return self.raiseNative(.TypeError);
+                    receiver = try self.callFunction(member.callable, args, receiver);
+                } else {
+                    this_value = .{ .value = receiver };
+                    receiver = member;
+                }
+                continue;
+            }
             if (active and (receiver == .number or receiver == .boolean or receiver == .object)) {
                 const boxed = if (receiver == .object) try self.state.objects.boxedPrimitive(receiver.object) else receiver;
                 const root: ?heap.Ref = if (boxed) |primitive| live: {
@@ -12000,8 +12073,10 @@ const Parser = struct {
                     continue;
                 }
             }
-            if (active and receiver == .callable and !self.parser_dom_syntax and
-                (isBoundFunction(receiver.callable) or receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
+            if (active and receiver == .callable and
+                (!self.parser_dom_syntax or receiver.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null) and
+                (isBoundFunction(receiver.callable) or receiver.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null or
+                    receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
                     receiver.callable.methodAs(ByteOp, CallableRef.byte_native_base) != null or
                     (key == .symbol and (key.symbol == @backingInt(SymbolName.hasInstance) or key.symbol == @backingInt(SymbolName.species))) or
                     (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
@@ -12133,8 +12208,10 @@ const Parser = struct {
                         if (std.meta.stringToEnum(StringMember, method_name)) |method| {
                             if (method == .length or try self.state.objects.get(receiver.object, key) != null)
                                 return error.UnsupportedSyntax;
-                            const converted = try self.boxedCoercion(receiver, .string);
-                            receiver = try self.stringMember(converted, method, true);
+                            _ = try self.advance();
+                            var storage: [max_args]Value = undefined;
+                            const args = try self.callArgs(&storage, true);
+                            receiver = try self.stringIntrinsic(method, receiver, args);
                             continue;
                         }
                     }
@@ -12432,7 +12509,7 @@ const Parser = struct {
         };
         if (!active) return .undefined;
         if (base != .string) return error.InvalidOperands;
-        return self.stringMethod(base.string, member, args);
+        return self.stringIntrinsic(member, base, args);
     }
 
     fn intrinsicString(method: StringMember) Value {
@@ -12469,11 +12546,82 @@ const Parser = struct {
         return try toNumber(primitive);
     }
 
+    fn stringProtocolMember(method: StringMember) ?string_protocol.Operation {
+        return switch (method) {
+            .split => .split,
+            .replace => .replace,
+            .replaceAll => .replaceAll,
+            .match => .match,
+            .matchAll => .matchAll,
+            .search => .search,
+            else => null,
+        };
+    }
+
+    fn stringProtocolGet(self: *Parser, value: Value, key: heap.Key) Error!Value {
+        return switch (value) {
+            .object => |ref| self.propertyGet(.{ .object = ref, .key = key }),
+            .callable => |owner| self.ordinaryCallableMember(owner, key, false),
+            else => unreachable, // Protocols are looked up only on objects.
+        };
+    }
+
+    fn observesStringProtocols(self: *const Parser) bool {
+        // Constructing or obtaining a well-known Symbol observes this
+        // realm's Symbol prototype. Pristine search arguments cannot have
+        // any such override and keep the existing literal fast path.
+        return self.state.symbol_prototype != null;
+    }
+
+    fn stringIsRegExp(self: *Parser, value: Value) Error!bool {
+        if ((value != .object and value != .callable) or !self.observesStringProtocols()) return false;
+        const matcher = try self.stringProtocolGet(value, .{ .symbol = @backingInt(SymbolName.match) });
+        if (matcher != .undefined) return matcher.truthy();
+        // The underlying RegExpMatcher internal slot is not admitted.
+        // The regex parser still explicitly refuses literal/constructor
+        // syntax; an ordinary object cannot acquire that internal slot.
+        return false;
+    }
+
+    fn stringProtocolCall(self: *Parser, op: string_protocol.Operation, receiver: Value, args: []const Value) Error!?Value {
+        if (!self.observesStringProtocols()) return null;
+        const search: Value = if (args.len > 0) args[0] else .undefined;
+        // The current ECMAScript algorithms intentionally skip every
+        // primitive (including non-null values) rather than boxing it to
+        // seek a Symbol method. An actual wrapper remains an Object.
+        if (search != .object and search != .callable) return null;
+        if (op.requiresGlobalFlags() and try self.stringIsRegExp(search)) {
+            const flags = try self.stringProtocolGet(search, try heap.Key.fromAscii("flags"));
+            if (flags == .undefined or flags == .null) return self.raiseNativeException(.TypeError);
+            const text = try self.stringArgument(flags);
+            if (!string_protocol.hasGlobalFlag(text.slice())) return self.raiseNativeException(.TypeError);
+        }
+        const name: SymbolName = switch (op) {
+            .split => .split,
+            .replace, .replaceAll => .replace,
+            .match => .match,
+            .matchAll => .matchAll,
+            .search => .search,
+        };
+        // GetMethod performs exactly one ordinary Get and distinguishes
+        // absence/null from a non-callable sentinel before conversions.
+        const callable = try self.stringProtocolGet(search, .{ .symbol = @backingInt(name) });
+        if (callable == .undefined or callable == .null) return null;
+        if (callable != .callable) return self.raiseNativeException(.TypeError);
+        const extra: Value = if (args.len > 1) args[1] else .undefined;
+        const input = [_]Value{ receiver, extra };
+        return try self.callFunction(callable.callable, input[0..if (op.hasSecondArgument()) 2 else 1], search);
+    }
+
     fn stringIntrinsic(self: *Parser, method: StringMember, receiver: Value, args: []const Value) Error!Value {
         if (method == .valueOf or method == .toString)
             return self.primitiveBoxMethod(.String, receiver, if (method == .valueOf) .valueOf else .toString, args);
         if (receiver == .undefined or receiver == .null) return self.raiseNative(.TypeError);
-        return self.stringMethod(try self.stringArgument(receiver), method, args);
+        const protocol = stringProtocolMember(method);
+        if (protocol) |op| if (try self.stringProtocolCall(op, receiver, args)) |value| return value;
+        const text = try self.stringArgument(receiver);
+        if (protocol) |op| if (op.requiresNativeFallback()) return error.UnsupportedSyntax;
+        return self.stringMethod(text, method, args);
     }
 
     fn stringMethod(self: *Parser, text: String, member: StringMember, args: []const Value) Error!Value {
@@ -12606,6 +12754,8 @@ const Parser = struct {
             };
             return .{ .string = result };
         }
+        if ((member == .includes or member == .startsWith or member == .endsWith) and try self.stringIsRegExp(first))
+            return self.raiseNative(.TypeError);
         const term = try self.stringArgument(first);
         var needle_storage: [max_string]u16 = undefined;
         const needle_len = std.unicode.wtf8ToWtf16Le(&needle_storage, term.slice()) catch return error.InvalidString;
@@ -13208,6 +13358,139 @@ const Parser = struct {
         return .{ .object = owner };
     }
 
+    fn dateCallable(op: date_time.Operation) Value {
+        return .{ .callable = CallableRef.method(date_time.Operation, op, CallableRef.date_native_base) };
+    }
+
+    fn datePrototype(self: *Parser) Error!heap.Ref {
+        if (self.state.date_prototype) |known| return known;
+        // An ordinary object with no DateValue slot: calling a Date method
+        // on this prototype, or on Object.create(prototype), is a TypeError.
+        const ref = try self.state.objects.create(.ordinary);
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), dateCallable(.Date));
+        inline for (@typeInfo(date_time.Operation).@"enum".field_names) |name| {
+            const op = @field(date_time.Operation, name);
+            if (op != .Date and op != .UTC and op != .toPrimitive)
+                try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(name), dateCallable(op));
+        }
+        try self.applyOwnDescriptor(ref, .{ .symbol = @backingInt(SymbolName.toPrimitive) }, .{
+            .value = dateCallable(.toPrimitive),
+            .configurable = true,
+        });
+        self.state.date_prototype = ref;
+        return ref;
+    }
+
+    fn dateFunctionOwner(self: *Parser, op: date_time.Operation) Error!heap.Ref {
+        const slot = &self.state.date_functions[@backingInt(op)];
+        if (slot.*) |known| return known;
+        const owner = try self.nativeFunctionProperties(slot, if (op == .toPrimitive) "[Symbol.toPrimitive]" else @tagName(op), op.length());
+        if (op == .Date) {
+            try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.datePrototype() } });
+            try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("UTC"), dateCallable(.UTC));
+        }
+        return owner;
+    }
+
+    fn constructDate(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
+        // Zero arguments need an authorized clock. Multiple components use
+        // local time, not UTC. String parsing belongs to a separate surface.
+        if (args.len != 1) return error.UnsupportedSyntax;
+        const explicit = args[0];
+        const time = blk: {
+            if (explicit == .object) {
+                if (try self.state.objects.dateValue(explicit.object)) |branded| break :blk branded;
+            }
+            const primitive = if (explicit == .object)
+                (try self.symbolPrimitiveOverride(explicit, "default")) orelse
+                    try self.ordinaryPrimitiveWithoutSymbol(explicit, .number)
+            else
+                explicit;
+            if (primitive == .string or primitive == .callable) return error.UnsupportedSyntax;
+            if (primitive == .bigint) return self.raiseNative(.TypeError);
+            break :blk date_time.Time.clip(try toNumber(primitive));
+        };
+        const parent = try self.explicitConstructionPrototype(target, new_target);
+        const ref = try self.state.objects.createDate(time);
+        if (parent) |explicit_parent| try self.state.objects.setPrototype(ref, .{ .object = explicit_parent });
+        return .{ .object = ref };
+    }
+
+    fn dateCall(self: *Parser, op: date_time.Operation, receiver: Value, args: []const Value) Error!Value {
+        if (op == .Date) return error.UnsupportedSyntax; // Ordinary Date() uses the clock.
+        if (op == .UTC) {
+            var fields: date_time.Inputs = .{};
+            for (args[0..@min(args.len, 7)], 0..) |arg, index|
+                fields.set(@fromBackingInt(@intCast(index)), try self.ordinaryNumber(arg));
+            return .{ .number = date_time.utc(fields, true).number() };
+        }
+        const first: Value = if (args.len != 0) args[0] else .undefined;
+        if (op == .toPrimitive) {
+            if (receiver != .object and receiver != .callable) return self.raiseNative(.TypeError);
+            if (receiver == .callable) return error.UnsupportedSyntax;
+            if (first != .string) return self.raiseNative(.TypeError);
+            const hint = first.string.slice();
+            if (std.mem.eql(u8, hint, "number")) return self.ordinaryPrimitiveWithoutSymbol(receiver, .number);
+            if (std.mem.eql(u8, hint, "string") or std.mem.eql(u8, hint, "default"))
+                return self.ordinaryPrimitiveWithoutSymbol(receiver, .string);
+            return self.raiseNative(.TypeError);
+        }
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        const handle = receiver.object;
+        const before = (try self.state.objects.dateValue(handle)) orelse return self.raiseNative(.TypeError);
+        if (op == .getTime or op == .valueOf) return .{ .number = before.number() };
+        if (op == .toString) {
+            if (before == .invalid) return .{ .string = try String.init("Invalid Date") };
+            // Never answer an ambient/local-time method with UTC text or
+            // accidentally inherit Object.prototype.toString.
+            return error.UnsupportedSyntax;
+        }
+        if (op == .setTime) {
+            const time = date_time.Time.clip(try self.ordinaryNumber(first));
+            try self.state.objects.setDateValue(handle, time);
+            return .{ .number = time.number() };
+        }
+        if (op == .toISOString) {
+            var buffer: [27]u8 = undefined;
+            const text = date_time.iso(before, &buffer) orelse return self.raiseNative(.RangeError);
+            return .{ .string = try String.init(text) };
+        }
+        if (op.setterFields()) |names| {
+            // Read the old slot before any observable argument conversion.
+            // A conversion can call another setter on this same Date.
+            var numbers: [4]f64 = undefined;
+            const count = @min(names.len, @max(args.len, 1));
+            for (numbers[0..count], 0..) |*out, i|
+                out.* = try self.ordinaryNumber(if (i < args.len) args[i] else .undefined);
+            const milliseconds = switch (before) {
+                .epoch_ms => |n| n,
+                .invalid => if (op == .setUTCFullYear) 0 else return .{ .number = std.math.nan(f64) },
+            };
+            var fields = date_time.split(milliseconds).input();
+            for (names[0..count], numbers[0..count]) |field, value| fields.set(field, value);
+            const time = date_time.utc(fields, false);
+            try self.state.objects.setDateValue(handle, time);
+            return .{ .number = time.number() };
+        }
+        const milliseconds = switch (before) {
+            .epoch_ms => |n| n,
+            .invalid => return .{ .number = std.math.nan(f64) },
+        };
+        const fields = date_time.split(milliseconds);
+        const result: i64 = switch (op) {
+            .getUTCDate => fields.date,
+            .getUTCDay => fields.weekday,
+            .getUTCFullYear => fields.year,
+            .getUTCHours => fields.hours,
+            .getUTCMilliseconds => fields.milliseconds,
+            .getUTCMinutes => fields.minutes,
+            .getUTCMonth => fields.month,
+            .getUTCSeconds => fields.seconds,
+            else => unreachable,
+        };
+        return .{ .number = @floatFromInt(result) };
+    }
+
     fn numberIntrinsic(self: *Parser, method: NumberMember, receiver: Value, args: []const Value) Error!Value {
         if (method == .toString) return self.primitiveBoxMethod(.Number, receiver, .toString, args);
         if (method == .toLocaleString) {
@@ -13327,6 +13610,7 @@ const Parser = struct {
             if (std.mem.eql(u8, initial, "Iterator")) return self.valuePostfix(iteratorCallable(.ctor), true);
             if (std.mem.eql(u8, initial, "DisposableStack")) return self.valuePostfix(disposalCallable(.ctor), true);
             if (byteGlobal(initial)) |op| return self.valuePostfix(op.callable(), true);
+            if (std.mem.eql(u8, initial, "Date")) return self.valuePostfix(dateCallable(.Date), true);
             const ctor: ?ObjectIntrinsic = if (std.mem.eql(u8, initial, "Object")) .Object else if (std.mem.eql(u8, initial, "Array")) .Array else null;
             if (ctor) |native| {
                 var look = self.tokens;
@@ -13354,6 +13638,12 @@ const Parser = struct {
                 if (numberConstant(initial)) |constant| return self.valuePostfix(constant, true);
                 if (globalStaticMember(initial) == null and !std.mem.eql(u8, initial, "Math") and
                     !std.mem.eql(u8, initial, "JSON")) return self.raiseNative(.ReferenceError);
+            }
+            if (!self.parser_dom_syntax and std.mem.eql(u8, initial, "String")) {
+                if (try self.staticMemberLookahead()) |member| {
+                    if (std.mem.eql(u8, member, "prototype"))
+                        return self.valuePostfix(staticCallable(.String), true);
+                }
             }
             if (!self.parser_dom_syntax and (std.mem.eql(u8, initial, "Number") or std.mem.eql(u8, initial, "Boolean"))) {
                 const op: StaticBuiltin = if (std.mem.eql(u8, initial, "Number")) .Number else .Boolean;
@@ -13416,9 +13706,10 @@ const Parser = struct {
             if (try self.eat(.lparen)) {
                 var arguments: [max_args]Value = undefined;
                 const args = try self.callArgs(&arguments, active);
-                // String.prototype has an empty [[StringData]] slot. A
-                // direct member call preserves it; an extracted method does not.
-                const result = if (active) try self.stringIntrinsic(method, .{ .string = .{} }, args) else .undefined;
+                const result = if (active)
+                    try self.stringIntrinsic(method, .{ .object = try self.stringPrototype() }, args)
+                else
+                    .undefined;
                 return self.valuePostfix(result, active);
             }
             return self.valuePostfix(intrinsicString(method), active);
@@ -13628,6 +13919,9 @@ const StringMember = enum {
     replaceAll,
     toLowerCase,
     toUpperCase,
+    match,
+    matchAll,
+    search,
 };
 
 fn stringIndex(n: f64, len: usize, relative: bool) ?usize {

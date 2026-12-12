@@ -2,6 +2,7 @@
 //! Own data attributes and explicit prototype edges; no accessors or garbage collection.
 //! An owning VM can stage a copy and publish it atomically with its bindings.
 const std = @import("std");
+const date_time = @import("date_time.zig");
 
 pub const max_objects: usize = 24;
 pub const max_properties: usize = 128;
@@ -91,6 +92,7 @@ pub fn Store(comptime Value: type) type {
             error_class: ?ErrorClass = null,
             arguments_brand: bool = false,
             boxed: ?Value = null,
+            date_value: ?date_time.Time = null,
             extensible: bool = true,
             length_writable: bool = true,
             prototype: Prototype = .standard,
@@ -172,6 +174,24 @@ pub fn Store(comptime Value: type) type {
             const ref = try self.create(.ordinary);
             self.objects[ref.slot].boxed = primitive;
             return ref;
+        }
+
+        pub fn createDate(self: *Self, time: date_time.Time) Error!Ref {
+            const ref = try self.create(.ordinary);
+            self.objects[ref.slot].date_value = time;
+            return ref;
+        }
+
+        pub fn dateValue(self: *const Self, ref: Ref) Error!?date_time.Time {
+            try self.validateRef(ref);
+            return self.objects[ref.slot].date_value;
+        }
+
+        pub fn setDateValue(self: *Self, ref: Ref, time: date_time.Time) Error!void {
+            try self.validateRef(ref);
+            // Date methods validate this brand before entering user code.
+            if (self.objects[ref.slot].date_value == null) return error.InvalidObjectRef;
+            self.objects[ref.slot].date_value = time;
         }
 
         pub fn boxedPrimitive(self: *const Self, ref: Ref) Error!?Value {

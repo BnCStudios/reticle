@@ -1,0 +1,32 @@
+{
+  "search": {
+    "source_sha256": "9d56f4ddaced84c699b8ee980d4290aaeba63fdc600af5a4fd771912af1d9235",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": 1
+  },
+  "match": {
+    "source_sha256": "ec1b042cb8ad2a4f21c6bddb116162c6c66edddee3f2cbe6567e6d4825a8c3a3",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": "b"
+  },
+  "matchAll": {
+    "source_sha256": "f224256e62abb92aea71a5bd99eb4341124604eccd2fef522d7c35140889850c",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": "b"
+  }
+}

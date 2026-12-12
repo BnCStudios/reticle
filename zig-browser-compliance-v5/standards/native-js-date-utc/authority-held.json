@@ -1,0 +1,74 @@
+{
+  "plain_Date_uses_clock": {
+    "source_sha256": "b6ccfb9dcffb2ba9cfa018d44982ed5c85e002ab153a7d84cb29eba6fd5d8c3f",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  "empty_new_Date_uses_clock": {
+    "source_sha256": "21184a973577538c9b5067c72f6a53637f4e807c9faf5921133d755d12ea2923",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  "Date_now_not_available": {
+    "source_sha256": "d8171d118e19556010680eb7b3001365c6aed91869027eb5edd26dca0c6c2609",
+    "native": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  "Date_parse_not_available": {
+    "source_sha256": "f61dfa9b709fb1a517107607581f4cce6c7c764fa1d27ed9a9687c2740074bee",
+    "native": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  "string_construction_not_available": {
+    "source_sha256": "16a998941d67a2133aa06f52840dca22a7d51fa43e9556b7a2f4a217bc078300",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  "local_component_construction_held": {
+    "source_sha256": "00036628d7ad0ce25c44f3358ad3520f3a6674bb9ec9f359fce2cd84ae94e606",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  "valid_local_display_not_replaced_by_UTC": {
+    "source_sha256": "4212c1d6a2c641b08ac71fef51edfe8f8a2527084a0ec8d1df9d284facc7676e",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  },
+  "ambient_local_hours_not_available": {
+    "source_sha256": "75e4deee671c5e91f6e29112023abb317e781be2d47606dc25a78623a4324434",
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    }
+  }
+}
