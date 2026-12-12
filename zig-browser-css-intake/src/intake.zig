@@ -25,6 +25,7 @@ pub const SourceAttachment = @import("source_attachment.zig");
 const used_transform = @import("used_transform.zig");
 const owned_scrollbar_chrome = @import("owned_scrollbar_chrome.zig");
 const pending_background = @import("pending_background_capture.zig");
+const generated_background_debt = @import("generated_background_debt.zig");
 const positioned_svg_origin = @import("positioned_svg_origin.zig");
 const independent_svg_opacity = @import("independent_svg_opacity.zig");
 const panel_order = @import("panel_order.zig");
@@ -1372,7 +1373,10 @@ fn computeScopedSubjectAffine(program: *const cascade.Program, doc: dom.Document
         if (boxes.owned_placeholder_form) |form| {
             if (!dom.eq(element.tag, "input") or form >= index or !isDescendant(doc, index, form))
                 return error.UnprovedContainedPlaceholderStyle;
-            boxes.* = try observeGeneratedOwned(program, element, parents, resolved, scratch_allocator, allocator);
+            boxes.* = try observeGeneratedOwned(program, element, parents, resolved, scratch_allocator, allocator, null);
+        } else if (boxes.generated_backgrounds) |census| {
+            element.inspect_pending_generated_background = true;
+            boxes.* = try observeGeneratedOwned(program, element, parents, resolved, scratch_allocator, null, census);
         } else {
             boxes.* = try observeGenerated(program, element, parents, resolved, scratch_allocator);
         }
@@ -1381,6 +1385,8 @@ fn computeScopedSubjectAffine(program: *const cascade.Program, doc: dom.Document
 }
 
 const GeneratedBoxes = struct {
+    // Input to the single trusted owner loop, never a paint bypass.
+    generated_backgrounds: ?*pending_background.Census = null,
     owned_placeholder_form: ?u16 = null,
     placeholder: ?*const cascade.Computed = null,
     before: ?cascade.Style = null,
@@ -1396,10 +1402,10 @@ const GeneratedBoxes = struct {
 
 /// Generated boxes have a separate cascade target; no synthetic DOM nodes.
 fn observeGenerated(program: *const cascade.Program, element: cascade.Element, ancestors: []const cascade.Element, origin: cascade.Computed, scratch_allocator: std.mem.Allocator) !GeneratedBoxes {
-    return observeGeneratedOwned(program, element, ancestors, origin, scratch_allocator, null);
+    return observeGeneratedOwned(program, element, ancestors, origin, scratch_allocator, null, null);
 }
 
-fn observeGeneratedOwned(program: *const cascade.Program, element: cascade.Element, ancestors: []const cascade.Element, origin: cascade.Computed, scratch_allocator: std.mem.Allocator, archive_owner: ?std.mem.Allocator) !GeneratedBoxes {
+fn observeGeneratedOwned(program: *const cascade.Program, element: cascade.Element, ancestors: []const cascade.Element, origin: cascade.Computed, scratch_allocator: std.mem.Allocator, archive_owner: ?std.mem.Allocator, census: ?*pending_background.Census) !GeneratedBoxes {
     if (!program.has_generated) return .{};
     var result: GeneratedBoxes = .{};
     var storage: std.heap.ArenaAllocator = .init(scratch_allocator);
@@ -1498,7 +1504,17 @@ fn observeGeneratedOwned(program: *const cascade.Program, element: cascade.Eleme
                     if (generated.style.appearance != null) return error.UnsupportedAuthorAppearanceScope;
                     if (generated.style.text_overflow == .ellipsis) return error.UnsupportedTextOverflowScope;
                     if (sizeContainer(generated.style)) return error.UnprovenContainerFrame;
-                    @field(result, @tagName(target)) = generated.style;
+                    const pending = if (generated.style.background_image) |bg| bg.pending_placement else false;
+                    if (pending) {
+                        const owner = census orelse return error.UnprovedBackgroundImageRoute;
+                        const source = element.background_consumer orelse return error.UnprovedBackgroundImageRoute;
+                        // This is an empty absolute decoration (no flow);
+                        // keep it in the same resource census, not the
+                        // ordinary in-flow generated-box stack.
+                        try owner.recordGenerated(source, if (target == .before) .before else .after, &generated.style);
+                    } else {
+                        @field(result, @tagName(target)) = generated.style;
+                    }
                 },
                 .unrepresented, .ascii_graphic => return error.UnsupportedGeneratedBox,
             };
@@ -9793,7 +9809,11 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     // Scope enrollment to the full ordinary planner, never the special
     // early-return renderers nor a script/layout/scroll session.
     var pending_backgrounds: pending_background.Census = .{};
-    const prove_backgrounds = authenticated_archive and fixed_stock_interaction and loader != null and
+    // Existing stock admissions keep their own source proof. Ordinary
+    // capture obtains only this planner's pending-image census, never the
+    // expensive stock selector/font/init/timeline authority.
+    const source_bound_backgrounds = !authenticated_archive and verifiedOrdinaryBackgroundCapture(prefs);
+    const prove_backgrounds = (authenticated_archive or source_bound_backgrounds) and fixed_stock_interaction and loader != null and
         receipt != null and container_stage == null and options.scroll_y == 0 and
         prefs.fragmentless_initial_snapshot and !prefs.navigation_links and !prefs.plain_root_wheel and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
@@ -9832,7 +9852,58 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         }
     }
     try finishRenderOwners(&owner_context, frontier);
+    if (source_bound_backgrounds and prove_backgrounds and pending_backgrounds.count != 0) {
+        const capture = prefs.offline_images orelse return error.UnprovedBackgroundCaptureScope;
+        if (!hasVisiblePinnedBackgroundOwner(capture, plans[0..frontier.count], next, options))
+            return error.UnprovedBackgroundVisibleAnchor;
+    }
     transferRenderFrame(out, next);
+}
+
+fn verifiedOrdinaryBackgroundCapture(prefs: Preferences) bool {
+    const capture = prefs.offline_images orelse return false;
+    // This existing transfer receipt is set only after matching the
+    // original document + all admitted styles and validating the existing
+    // route outcomes. Font enrollment conveys no document/image authority.
+    return capture.verified and capture.envelope == .ordinary and prefs.capture_sheet_budget and
+        !prefs.plain_root_programmatic and !prefs.owned_root_scroll and prefs.owned_keyboard_focus == null and
+        prefs.owned_link_revision == null and prefs.owned_parent_href == null and prefs.programmatic_document == null and
+        !prefs.recovered_parser_live_dom and prefs.authored_container_generation == null and prefs.linked_container_generation == null;
+}
+
+/// Require an actual source-owned, placed, nontransparent native SVG
+/// background primitive, not merely a successfully downloaded roster item.
+/// This is a paint-input witness in the measured aperture, not a claim of
+/// post-composite pixel equivalence or new authority for any other route.
+noinline fn hasVisiblePinnedBackgroundOwner(capture: *const OfflineImageCapture.Capture, plans: []const Plan, next: *const Frame, options: layout.Options) bool {
+    const aperture: layout.Rect = .{ .x = 0, .y = 0, .width = options.width, .height = options.height };
+    const count = @min(plans.len, next.result.boxes_written);
+    for (plans[0..count], next.boxes[0..count], next.background_svgs[0..count]) |plan, item, output| {
+        if (plan.generated or plan.anonymous_body or plan.id == 0 or item.source_node != plan.id or
+            item.geometry.id != plan.id or item.hidden_box_paint or item.opacity != 1 or item.geometry.continuations != null)
+            continue;
+        const background = plan.style.background_image orelse continue;
+        if (background.pending_placement) continue;
+        const path = background.external_root orelse continue;
+        const original = capture.availableSrc(path) orelse continue;
+        const painted = background.hosted_svg orelse continue;
+        if (!std.mem.eql(u8, original, painted)) continue;
+        const retained = output orelse continue;
+        if (retained != .svg) continue;
+        const svg = retained.svg;
+        const visible = item.geometry.visible orelse continue;
+        if (svg.rect.width == 0 or svg.rect.height == 0 or
+            !containmentRect(aperture, svg.rect) or !containmentRect(visible, svg.rect)) continue;
+        const first: usize = svg.graphic.start;
+        const end = first + svg.graphic.count;
+        if (end > next.svg_path_count) continue;
+        for (next.svg_paths[first..end]) |primitive| {
+            if ((primitive.slice.len != 0 or primitive.oval_index != null) and
+                (primitive.fill.a != 0 or (if (primitive.stroke) |stroke| stroke.ink.a != 0 and stroke.width > 0 else false)))
+                return true;
+        }
+    }
+    return false;
 }
 
 // Separate the archive-specific multi-owner measurement from ordinary owner
@@ -10211,7 +10282,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 for (element.attributes) |attr| {
                     if (dom.eq(attr.name, "xml:lang")) state.english_default_latin = false;
                 }
-                var generated: GeneratedBoxes = .{};
+                var generated: GeneratedBoxes = .{ .generated_backgrounds = ctx.pending_backgrounds };
                 var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |sizing| sizing else null);
                 if (inlineBlendDeclared(node_attrs.style)) frontier.inline_blend_pending -= 1;
                 if ((computed.style.mix_blend_mode orelse .normal) != .normal) {
@@ -14467,7 +14538,52 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
     return false;
 }
 
-noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: dom.Document, states: []const State, plans: []const Plan, geometry: []const layout.Box, options: layout.Options, owned: ?InitialSectionsPosition, f: *const RenderOwnerFrontier, images: ?*const OfflineImageCapture.Capture) !void {
+/// Resolve every deferred generated background through the actual native
+/// principal owner; an unplaced, optimistic or visible use can never certify.
+noinline fn bindGeneratedBackgroundOwners(census: *pending_background.Census, doc: dom.Document, states: []const State, plans: []const Plan, geometry: []const layout.Box, blocks: []const layout.Block, positions: []const positioned.Placement) !void {
+    for (0..census.count) |at| {
+        const row = census.generatedAt(at) orelse continue;
+        if (row.source >= doc.nodes.len or doc.nodes[row.source].kind != .element)
+            return error.UnprovedBackgroundImageRoute;
+        const state = &states[row.source];
+        const slot = state.owner orelse return error.UnprovedBackgroundImageRoute;
+        if (state.hidden or state.positioned_parent != @as(?usize, slot) or slot >= plans.len)
+            return error.UnprovedBackgroundImageRoute;
+        const plan = &plans[slot];
+        const box = geometry[slot];
+        const block = &blocks[slot];
+        if (plan.id != @as(u32, row.source) + 1 or box.id != plan.id or plan.generated or plan.anonymous_body or
+            plan.owned_relative_subgrid or box.continuations != null or positions[slot].position != .relative)
+            return error.UnprovedBackgroundImageRoute;
+        var depth: usize = 0;
+        var parent = doc.nodes[row.source].parent;
+        while (parent) |index| : (parent = doc.nodes[index].parent) {
+            depth += 1;
+            if (depth > 32 or states[index].hidden or !generated_background_debt.permitsAncestor(states[index].computed.style))
+                return error.UnprovedBackgroundImageRoute;
+        }
+        const border = block.border_edges orelse layout.Insets{
+            .left = block.border_width,
+            .right = block.border_width,
+            .top = block.border_width,
+            .bottom = block.border_width,
+        };
+        var owner: generated_background_debt.Owner = .{
+            .source = row.source,
+            .padding = try generated_background_debt.nativePadding(box, border, true),
+            .style = state.computed.style,
+            .principal_padding_containing_block = true,
+        };
+        const precise = try generated_background_debt.placeDeclared(&owner, row.slot, row.declaration);
+        owner.padding = try generated_background_debt.nativePadding(box, border, false);
+        const integral = try generated_background_debt.placeDeclared(&owner, row.slot, row.declaration);
+        if (!census.placeGenerated(try generated_background_debt.coverBoth(precise, integral)))
+            return error.UnprovedBackgroundImageRoute;
+    }
+}
+
+noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: dom.Document, states: []const State, plans: []const Plan, geometry: []const layout.Box, blocks: []const layout.Block, positions: []const positioned.Placement, options: layout.Options, owned: ?InitialSectionsPosition, f: *const RenderOwnerFrontier, images: ?*const OfflineImageCapture.Capture) !void {
+    try bindGeneratedBackgroundOwners(census, doc, states, plans, geometry, blocks, positions);
     if (owned != null) archive_trace("Archive pending CSS census actual count={d} hasImages={any}\n", .{ census.count, images != null });
     for (plans, geometry) |plan, box| {
         const bg = plan.style.background_image orelse continue;
@@ -16705,7 +16821,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     if (next.backdrops.count != 0) {
         try bindBackdropBoxes(&next.backdrops, doc, frontier.body_index, plans[0..frontier.count], geometry[0..frontier.count], blocks[0..frontier.count]);
     }
-    if (ctx.pending_backgrounds) |census| try finishPendingBackgrounds(census, doc, states, plans[0..frontier.count], geometry[0..frontier.count], options, separate_positioned_sections, frontier, prefs.offline_images);
+    if (ctx.pending_backgrounds) |census| try finishPendingBackgrounds(census, doc, states, plans[0..frontier.count], geometry[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], options, separate_positioned_sections, frontier, prefs.offline_images);
     const has_measured_nested_row = for (blocks[0..frontier.count]) |block| {
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;

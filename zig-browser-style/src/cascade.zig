@@ -710,6 +710,9 @@ pub const Element = struct {
     tag: []const u8,
     /// Capture-owned node identity, not selector matching state.
     background_consumer: ?u16 = null,
+    /// Only the ordinary authenticated owner loop may pass a pending
+    /// generated background to the shared final geometry census.
+    inspect_pending_generated_background: bool = false,
     xml_names: bool = false,
     /// HTML's enumerated dir value folding requires a known HTML namespace
     /// in an HTML document, not merely an ASCII-insensitive element name.
@@ -2206,9 +2209,16 @@ pub const Program = struct {
                 if (available == 0) {
                     const sink = self.pending_background_sink orelse return error.UnprovedBackgroundImageRoute;
                     const consumer = element.background_consumer orelse return error.UnprovedBackgroundImageRoute;
-                    if (target != null or native_ink != .ordinary or element.root or
-                        std.ascii.eqlIgnoreCase(element.tag, "html") or std.ascii.eqlIgnoreCase(element.tag, "body") or
-                        !sink.enroll(sink.ctx, consumer, path)) return error.UnprovedBackgroundImageRoute;
+                    if (native_ink != .ordinary or element.root or
+                        std.ascii.eqlIgnoreCase(element.tag, "html") or std.ascii.eqlIgnoreCase(element.tag, "body"))
+                        return error.UnprovedBackgroundImageRoute;
+                    if (target) |pseudo| {
+                        // The caller will copy the actual winning URL and
+                        // the checked empty shape before temporary CSS dies.
+                        if (!element.inspect_pending_generated_background or (pseudo != .before and pseudo != .after) or
+                            out.position != .absolute or out.display != .block or (out.content orelse .suppressed) != .empty)
+                            return error.UnprovedBackgroundImageRoute;
+                    } else if (!sink.enroll(sink.ctx, consumer, path)) return error.UnprovedBackgroundImageRoute;
                     image.pending_placement = true;
                 }
             }
