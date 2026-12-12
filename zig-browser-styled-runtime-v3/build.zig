@@ -110,12 +110,14 @@ pub fn build(b: *std.Build) void {
     integration.addFileArg(b.path("../zig-browser-js-dom-v4/fixtures/confirm.html"));
     const journey_io = b.addSystemCommand(&.{ "python3", "-B", "tests/journey_http.py" });
     journey_io.addArtifactArg(cli);
-    journey_io.addArgs(&.{
-        b.option([]const u8, "font-regular", "Pinned Noto Sans Regular path for the local journey fixture") orelse "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        b.option([]const u8, "font-bold", "Pinned Noto Sans Bold path for the local journey fixture") orelse "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-    });
-    const journey_step = b.step("test-journey", "Verify actual loopback links, revisions, atomic failures and cached history");
+    const font_regular = b.option([]const u8, "font-regular", "Pinned Noto Sans Regular path for the local journey fixture") orelse "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf";
+    const font_bold = b.option([]const u8, "font-bold", "Pinned Noto Sans Bold path for the local journey fixture") orelse "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf";
+    journey_io.addArgs(&.{ font_regular, font_bold });
+    const journey_step = b.step("test-journey", "Verify actual loopback links, reload, revisions, atomic failures and history");
     journey_step.dependOn(&journey_io.step);
+    const reload_io = b.addSystemCommand(&.{ "python3", "-B", "tests/owned_reload.py", "--font-regular", font_regular, "--native" });
+    reload_io.addArtifactArg(cli);
+    journey_step.dependOn(&reload_io.step);
     const self_hosted_tests = b.option(bool, "self-hosted-tests", "Use the Zig self-hosted backend for native package tests") orelse false;
     const test_backend: ?bool = if (self_hosted_tests) false else null;
     const verify_font_backend = b.addRunArtifact(b.addTest(.{ .root_module = font_backend, .use_llvm = test_backend, .use_lld = test_backend }));
@@ -170,6 +172,10 @@ pub fn build(b: *std.Build) void {
         const install_evidence = b.addInstallFileWithDir(report, .prefix, "stable-chromium.json");
         const comparison = b.step("test-stable", "Compare the stable page interaction with pinned Chromium");
         comparison.dependOn(&install_evidence.step);
+
+        const compare_reload = b.addSystemCommand(&.{ "python3", "-B", "tests/owned_reload.py", "--chromium", chromium, "--font-regular", font_regular, "--native" });
+        compare_reload.addArtifactArg(cli);
+        b.step("test-reload", "Compare native loopback reload, action and viewport behavior with pinned Chromium").dependOn(&compare_reload.step);
     }
     const point_tests = b.addTest(.{
         .root_module = b.createModule(.{

@@ -46,17 +46,18 @@ ROUTES = {
 
 
 @contextmanager
-def fixture():
+def fixture(routes=ROUTES):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             requests.append((self.path, self.headers.get("Host"), self.headers.get("Accept")))
-            code, mime, source = ROUTES.get(self.path, (404, "text/plain", "not found"))
+            code, mime, source = routes.get(self.path, (404, "text/plain", "not found"))
             data = source.encode()
             self.send_response(code)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(data)
@@ -127,6 +128,63 @@ class Journey(unittest.TestCase):
             self.assertEqual([path for path, _, _ in requests],
                              ["/docs/index.html", "/docs/theme.css", "/docs/nested/next.html",
                               "/docs/nested/theme.css"] * 2)
+
+    def test_reload_rebuilds_html_css_actions_without_losing_forward(self):
+        routes = ROUTES.copy()
+        start_path, css_path = "/docs/index.html", "/docs/theme.css"
+        next_path, next_css = "/docs/nested/next.html", "/docs/nested/theme.css"
+        with fixture(routes) as (port, requests):
+            with subprocess.Popen(self.args(port), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as child:
+                try:
+                    start = self.exchange(child)
+                    next_action = self.action(start, "Next screen")
+                    branch = self.exchange(child, {"command": "activate", "revision": 1, "id": next_action["id"]})
+                    self.assertEqual(branch["path"], next_path)
+                    before = self.exchange(child, {"command": "back", "revision": 2})
+                    self.assertTrue(before["forward"])
+                    self.assertEqual(len(requests), 4)
+                    self.assertEqual(self.exchange(child, {"command": "reload", "revision": 2})["error"], "StaleRevision")
+                    self.assertEqual(self.exchange(child, {"command": "reload", "revision": 3, "x": 0})["error"],
+                                     "InvalidJourneyCommand")
+                    self.assertEqual(len(requests), 4)
+
+                    # MIME failure cannot update the renderer or consume
+                    # the untouched forward entry.
+                    routes[css_path] = (200, "text/plain", BASE_CSS)
+                    failure = self.exchange(child, {"command": "reload", "revision": 3})
+                    self.assertEqual((failure["error"], failure["revision"]), ("NotStylesheet", 3))
+                    self.assertEqual(self.exchange(child, {"command": "current"}), before)
+
+                    source = routes[start_path][2].replace("First screen", "Reloaded title").replace(
+                        '<a href="nested/next.html">Next screen</a>', "")
+                    routes[start_path] = (200, "text/html", source)
+                    routes[css_path] = (200, "text/css", BASE_CSS + ".accent { color:#315273; }")
+                    restored = self.exchange(child, {"command": "reload", "revision": 3})
+                    self.assertNotIn("error", restored, restored)
+                    self.assertEqual((restored["path"], restored["revision"]), (start_path, 4))
+                    self.assertTrue(restored["forward"])
+                    self.assertFalse(restored["back"])
+                    self.assertIn("#315273", restored["frame"]["svg"])
+                    self.assertNotIn("#1a2b3c", restored["frame"]["svg"])
+                    self.assertEqual([a["name"] for a in restored["frame"]["actions"]], ["Root screen", "Bad screen"])
+                    self.assertEqual(self.exchange(child, {"command": "activate", "revision": 3, "id": next_action["id"]})["error"],
+                                     "StaleRevision")
+
+                    forward = self.exchange(child, {"command": "forward", "revision": 4})
+                    self.assertEqual((forward["path"], forward["revision"]), (next_path, 5))
+                    self.assertEqual(branch["frame"], forward["frame"])
+                    after = self.exchange(child, {"command": "back", "revision": 5})
+                    self.assertEqual(after["frame"], restored["frame"])
+                    self.assertTrue(after["forward"] and not after["back"])
+                    self.assertEqual([path for path, _, _ in requests],
+                                     [start_path, css_path, next_path, next_css] + [start_path, css_path] * 2)
+                    child.stdin.close()
+                    self.assertEqual(child.wait(timeout=5), 0)
+                    self.assertEqual(child.stderr.read(), b"")
+                finally:
+                    if child.poll() is None:
+                        child.kill()
 
     def test_unsupported_initial_route_never_reaches_loopback_server(self):
         with fixture() as (port, requests):

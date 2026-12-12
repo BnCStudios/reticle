@@ -445,7 +445,8 @@ fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
         },
         .font_weight, .factor, .integer, .opacity => blk: {
             if (p.mode == .integer and same(raw, "auto") and same(p.name, "z-index")) break :blk one("auto");
-            const n = if (p.mode == .opacity) try values.alphaNumeric(raw, 0) else if (p.mode == .font_weight and same(raw, "normal")) 400 else if (p.mode == .font_weight and same(raw, "bold")) 700 else try values.numeric(raw, ctx);
+            const numeric_value = if (p.mode == .opacity) try values.alphaNumeric(raw, 0) else if (p.mode == .font_weight and same(raw, "normal")) 400 else if (p.mode == .font_weight and same(raw, "bold")) 700 else try values.numeric(raw, ctx);
+            const n = if (std.math.isNan(numeric_value)) 0 else numeric_value;
             if (p.mode == .font_weight and !math(raw) and (same(raw, "bolder") or same(raw, "lighter"))) return error.Unsupported;
             if (p.mode == .factor and n < 0 and !math(raw)) return error.Invalid;
             if (p.mode == .font_weight and (n < 1 or n > 1000) and !math(raw)) return error.Invalid;
@@ -463,7 +464,7 @@ fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
     };
 }
 fn math(raw: []const u8) bool {
-    return raw.len > 5 and same(raw[0..5], "calc(");
+    return values.startsNumericMath(raw);
 }
 
 fn fontSize(raw: []const u8, ctx: values.LengthContext) Fault!S {

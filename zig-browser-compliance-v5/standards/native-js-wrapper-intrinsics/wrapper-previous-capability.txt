@@ -1,0 +1,10 @@
+test/built-ins/Boolean/symbol-coercion.js
+test/built-ins/Number/S15.7.5_A1_T04.js
+test/built-ins/Number/isFinite/arg-is-not-number.js
+test/built-ins/Number/isInteger/arg-is-not-number.js
+test/built-ins/Number/isNaN/arg-is-not-number.js
+test/built-ins/Number/isSafeInteger/arg-is-not-number.js
+test/built-ins/Number/prototype/toExponential/return-abrupt-tointeger-fractiondigits-symbol.js
+test/built-ins/Number/prototype/toFixed/toFixed-tonumber-throws-typeerror-symbol.js
+test/built-ins/Number/prototype/toPrecision/return-abrupt-tointeger-precision-symbol.js
+test/built-ins/Number/return-abrupt-tonumber-value-symbol.js

@@ -5516,7 +5516,7 @@ fn resolvedScrollMargin(raw: []const u8, bases: FontBases) ParseError!f64 {
 }
 
 fn substitutedMarginComponent(value: []const u8, bases: FontBases) ParseError!?MarginLength {
-    if (std.ascii.startsWithIgnoreCase(value, "calc("))
+    if (font.startsMath(value))
         return computedSpacingMath("margin_top", value, bases);
     if (try parseChMargin(value)) |units| return try computedChMargin(units, bases);
     if (admitLength("margin_top", value)) |length| return try computedLength("margin_top", length, bases);
@@ -5652,7 +5652,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         const two = parseLogicalEdgePair(raw) catch return error.UncertifiedComputedValue;
         const value = two[@intFromBool(pair.end)];
         if (comptime isOffset(field)) return parseLonghand(field, value) catch (try positionValue(value, bases));
-        if (std.ascii.startsWithIgnoreCase(value, "calc(")) return try computedSpacingMath(field, value, bases);
+        if (font.startsMath(value)) return try computedSpacingMath(field, value, bases);
         if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
         return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
     }
@@ -5925,10 +5925,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             if (try parseChMargin(value)) |units| return try computedChMargin(units, bases);
         }
         if (comptime T == PaddingLength or T == MarginLength) {
-            if (std.ascii.startsWithIgnoreCase(value, "calc(")) return computedSpacingMath(field, value, bases);
+            if (font.startsMath(value)) return computedSpacingMath(field, value, bases);
         }
         if (comptime T == Width or T == Height) {
-            if (std.ascii.startsWithIgnoreCase(value, "calc(") or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value))
+            if (font.startsMath(value) or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value))
                 return computedBoxSizeMath(field, value, bases);
         }
         if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
@@ -6285,7 +6285,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
             return declarations.put(field, index, .visible, important);
     }
     if (comptime @FieldType(Style, field) == ?Width or @FieldType(Style, field) == ?Height) {
-        if (std.ascii.startsWithIgnoreCase(value, "calc(") or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value)) {
+        if (font.startsMath(value) or boxLiteralViewportMagnitude(field, value) != null or font.advancedViewportSuffix(value)) {
             _ = font.parseFontSize(value) catch |err| return switch (err) {
                 error.ExpressionLimit => error.ComputedLengthLimit,
                 else => error.UnsupportedValue,
@@ -6298,7 +6298,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
             return declarations.putDeferred(field, index, .{ .ch_margin = units }, important);
     }
     if (comptime @FieldType(Style, field) == ?PaddingLength or @FieldType(Style, field) == ?MarginLength) {
-        if (std.ascii.startsWithIgnoreCase(value, "calc(")) {
+        if (font.startsMath(value)) {
             _ = font.parsePosition(value) catch |err| return switch (err) {
                 error.ExpressionLimit => error.ComputedLengthLimit,
                 else => error.UnsupportedValue,
@@ -11637,4 +11637,16 @@ test "file selector is retained as native type-owned pseudo and cannot enter nor
     const normal = try sheet.computeResolved(element, &.{}, null, .{}, mem.allocator());
     try std.testing.expectEqual(Color{ .r = 0, .g = 0, .b = 255 }, normal.style.color.?);
     try std.testing.expectError(error.UnsupportedSelector, sheet.computeGeneratedWithScratch(.file_selector_button, element, &.{}, normal, mem.allocator(), mem.allocator()));
+}
+
+test "CSS dimension functions reach native width height margin padding inset and line height cascade" {
+    const sheet = try parse("p{width:hypot(24px,32px);height:calc(12px + 4px * exp(0));margin-left:rem(-7px,4px);padding-top:abs(-9px);position:relative;left:calc(5px * sin(90deg));line-height:calc(pow(3,2) * 2px)}");
+    const a = std.testing.allocator;
+    const r = try sheet.computeResolved(.{ .tag = "p" }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(@as(u32, 40), r.style.width.?.px);
+    try std.testing.expectEqual(@as(u32, 16), r.style.height.?.px);
+    try std.testing.expectEqual(@as(i32, -3), r.style.margin_left.?.px);
+    try std.testing.expectEqual(@as(u32, 9), r.style.padding_top.?.px);
+    try std.testing.expectEqual(5.0, r.style.left.?.length_percentage.px);
+    try std.testing.expectEqual(18.0, r.style.line_height.?.px);
 }

@@ -23,7 +23,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --document-path PATH --captured-scripted ORIGIN HTML_SHA HREF CSS_SHA [--stylesheet HREF CSS_SHA]... [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n       zig-styled-browser inspect-document inert|inline-dom|inline-writes < HTML\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -36,6 +36,7 @@ pub fn main(init: std.process.Init) u8 {
 fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2 or args[1].len == 0) return error.InvalidPort;
+    if (std.mem.eql(u8, args[1], "inspect-document")) return @import("inspect_document.zig").run(init, args[2..]);
     if (args.len >= 5 and std.mem.eql(u8, args[2], "--document-path") and
         std.mem.eql(u8, args[4], "--captured-scripted"))
         return runCapturedScripted(init, args[1], args[3], args[5..]);
@@ -717,7 +718,7 @@ const JourneyHost = struct {
 };
 
 const JourneyCommand = struct {
-    command: enum { activate, click, back, forward, current, scroll, wheel, resize, key },
+    command: enum { activate, click, back, forward, reload, current, scroll, wheel, resize, key },
     key: ?journey.keyboard.Key = null,
     revision: ?u64 = null,
     id: ?u32 = null,
@@ -777,6 +778,10 @@ fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []
             error.InvalidJourneyCommand
         else
             session.click(revision, cmd.x orelse return error.InvalidJourneyCommand, cmd.y orelse return error.InvalidJourneyCommand, host, JourneyHost.prepare),
+        .reload => if (cmd.id != null or cmd.x != null or cmd.y != null)
+            error.InvalidJourneyCommand
+        else
+            session.reload(revision, host.owned_routes.history_restoration, host, JourneyHost.prepare),
         .back, .forward => if (cmd.id != null or cmd.x != null or cmd.y != null)
             error.InvalidJourneyCommand
         else if (host.owned_routes.count != 0)

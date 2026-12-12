@@ -455,6 +455,20 @@ pub const Session = struct {
             .back => if (self.index > 0) self.index - 1 else return error.NoBackEntry,
             .forward => if (self.index + 1 < self.count) self.index + 1 else return error.NoForwardEntry,
         };
+        return self.reacquire(next, restoration, false, host, prepare);
+    }
+
+    /// Reload the current GET entry, never navigate away or consume its
+    /// forward branch. The host repeats its existing URL/resource checks.
+    /// Newly fetched HTML/linked CSS must produce a consistent frame and
+    /// action ledger at our committed viewport before anything is replaced.
+    pub fn reload(self: *Session, revision: u64, restoration: HistoryRestoration, host: anytype, comptime prepare: anytype) !View {
+        if (self.count == 0) return error.NotOpen;
+        if (revision == 0 or revision != self.revision) return error.StaleRevision;
+        return self.reacquire(self.index, restoration, true, host, prepare);
+    }
+
+    fn reacquire(self: *Session, next: usize, restoration: HistoryRestoration, same_entry: bool, host: anytype, comptime prepare: anytype) !View {
         const revision = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
         const entry = &self.history[next];
         const previous_y: u32 = switch (restoration) {
@@ -468,12 +482,33 @@ pub const Session = struct {
         errdefer candidate.deinit(self.allocator);
         if (candidate.frame_json.len == 0 or candidate.frame_json.len > max_frame_bytes)
             return error.NavigationFrameLimit;
+        if (same_entry) try verifyReloadAuthority(&entry.page.authority, &candidate.authority);
         if (restoration == .auto_scroll) try self.restorePrepared(&candidate, previous_y);
+        // Single publication point. Only the selected entry is replaced;
+        // older/forward entries, route identity, and history size survive.
         entry.page.deinit(self.allocator);
         entry.page = candidate;
         self.index = next;
         self.revision = revision;
         return self.view().?;
+    }
+
+    fn verifyReloadAuthority(previous: *const Authority, candidate: *const Authority) !void {
+        if (std.meta.activeTag(previous.*) != std.meta.activeTag(candidate.*))
+            return error.UnsupportedReloadAuthority;
+        const old = switch (previous.*) {
+            .scroll => |*value| value,
+            .none, .script => return,
+        };
+        const fresh = &candidate.scroll;
+        if (!fresh.viewport.valid() or old.viewport.width != fresh.viewport.width or old.viewport.height != fresh.viewport.height or
+            fresh.offset_y != 0 or (old.keyboard_owner == null) != (fresh.keyboard_owner == null))
+            return error.UnsupportedReloadAuthority;
+        // Reload creates the fresh document; a stale focus ID cannot be
+        // published against newly produced actions from that document.
+        if (fresh.keyboard_owner) |focus| {
+            if (focus.state != .body) return error.UnsupportedReloadAuthority;
+        }
     }
 
     fn restorePrepared(self: *const Session, candidate: *Prepared, previous_y: u32) !void {
@@ -937,4 +972,62 @@ test "failed focus repaint retains the frame and successful Enter and history st
     try std.testing.expectEqualStrings("/start", back.path);
     try std.testing.expect(back.keyboard_focus.? == .body);
     try std.testing.expectEqual(@as(usize, 3), host.prepares);
+}
+
+test "current reload preserves forward and route identity, advances only after successful preparation" {
+    var host: TestHost = .{};
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    try std.testing.expectError(error.NotOpen, session.reload(1, .manual, &host, TestHost.prepare));
+    const initial = try session.open("/docs/start", &host, TestHost.prepare);
+    const landed = try session.activate(initial.revision, 1, &host, TestHost.prepare);
+    const back = try session.travel(.back);
+    try std.testing.expect(back.forward and !back.back);
+    try std.testing.expectError(error.StaleRevision, session.reload(landed.revision, .manual, &host, TestHost.prepare));
+    try std.testing.expectEqual(@as(usize, 2), host.calls);
+    host.fail = true;
+    try std.testing.expectError(error.BadFixture, session.reload(back.revision, .manual, &host, TestHost.prepare));
+    host.fail = false;
+    host.empty = true;
+    try std.testing.expectError(error.NavigationFrameLimit, session.reload(back.revision, .manual, &host, TestHost.prepare));
+    host.empty = false;
+    try std.testing.expectEqualDeep(back, session.view().?);
+    const refreshed = try session.reload(back.revision, .manual, &host, TestHost.prepare);
+    try std.testing.expectEqual(back.revision + 1, refreshed.revision);
+    try std.testing.expectEqualStrings("/docs/start", refreshed.path);
+    try std.testing.expectEqualStrings("/docs/start", refreshed.frame_json);
+    try std.testing.expectEqual(back.index, refreshed.index);
+    try std.testing.expectEqual(back.length, refreshed.length);
+    try std.testing.expect(refreshed.forward and !refreshed.back);
+    try std.testing.expectEqualStrings("/docs/relative.html", (try session.travel(.forward)).path);
+    try std.testing.expectEqual(@as(usize, 5), host.calls);
+}
+
+test "current reload reprojects from source, clamps scroll, and refuses a stale viewport" {
+    var host: RestorationFixture = .{};
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    const initial = try session.open("/before", &host, RestorationFixture.prepare);
+    const scrolled = try session.scrollTo(initial.revision, 80);
+    const prior_viewport = host.active_viewport;
+    host.active_viewport.height += 10;
+    host.limit = 35;
+    try std.testing.expectError(error.UnsupportedReloadAuthority, session.reload(scrolled.revision, .auto_scroll, &host, RestorationFixture.prepare));
+    try std.testing.expectEqualDeep(scrolled, session.view().?);
+    host.active_viewport = prior_viewport;
+    host.bad_projection = true;
+    try std.testing.expectError(error.BadRestoration, session.reload(scrolled.revision, .auto_scroll, &host, RestorationFixture.prepare));
+    try std.testing.expectEqualDeep(scrolled, session.view().?);
+    host.bad_projection = false;
+    const refreshed = try session.reload(scrolled.revision, .auto_scroll, &host, RestorationFixture.prepare);
+    try std.testing.expectEqual(scrolled.revision + 1, refreshed.revision);
+    try std.testing.expectEqual(@as(?u32, 35), refreshed.offset_y);
+    try std.testing.expectEqual(@as(?u32, 35), refreshed.max_y);
+    try std.testing.expectEqual(@as(u32, 35), host.recently_projected);
+    try std.testing.expectEqualStrings("restored", refreshed.frame_json);
+    try std.testing.expectEqualStrings("/before", refreshed.path);
+    try std.testing.expectEqual(@as(usize, 1), refreshed.length);
+    const manual = try session.reload(refreshed.revision, .manual, &host, RestorationFixture.prepare);
+    try std.testing.expectEqual(@as(?u32, 0), manual.offset_y);
+    try std.testing.expectEqualStrings("/before", manual.frame_json);
 }

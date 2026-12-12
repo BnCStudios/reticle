@@ -8,6 +8,7 @@ const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
+const wrapper_intrinsics = @import("wrapper_intrinsics.zig");
 const byte_base64 = @import("byte_base64.zig");
 const byte_hex = @import("byte_hex.zig");
 const string_units = @import("string_units.zig");
@@ -428,6 +429,8 @@ pub const State = struct {
     array_iterator_prototype: ?heap.Ref = null,
     array_iterators: [heap.max_objects]?ArrayCursor = @splat(null),
     string_prototype: ?heap.Ref = null,
+    number_prototype: ?heap.Ref = null,
+    boolean_prototype: ?heap.Ref = null,
     string_iterator_prototype: ?heap.Ref = null,
     string_iterators: [heap.max_objects]?StringCursor = @splat(null),
     iterator_prototype: ?heap.Ref = null,
@@ -2955,11 +2958,20 @@ const Parser = struct {
         return if (kind.weak()) kind else null;
     }
 
+    fn wrapperConstructorOp(ref: CallableRef) ?BoxConstructor {
+        return switch (ref.methodAs(StaticBuiltin, CallableRef.static_native_base) orelse return null) {
+            .Number => .Number,
+            .Boolean => .Boolean,
+            else => null,
+        };
+    }
+
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
         if (callable.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
             if (op.isConstructor()) return;
             return self.raiseNativeException(.TypeError);
         }
+        if (wrapperConstructorOp(callable) != null) return;
         if (isBoundFunction(callable)) {
             var target = callable;
             for (0..max_call_depth) |_| {
@@ -2991,9 +3003,10 @@ const Parser = struct {
 
     fn functionPrototypeValue(self: *Parser, callable: CallableRef) Error!Value {
         if (callable.methodAs(StaticBuiltin, CallableRef.static_native_base)) |op| {
-            // Their primitive constructors exist, but these function owners
-            // do not yet carry the actual Number/Boolean instance prototype.
-            if (op == .Number or op == .Boolean) return error.UnsupportedSyntax;
+            if (op == .Number or op == .Boolean) {
+                const owner = (try self.reflectFunctionProperties(callable)).?;
+                return self.propertyGet(.{ .object = owner, .key = try heap.Key.fromAscii("prototype") });
+            }
         }
         return self.ordinaryCallableMember(callable, try heap.Key.fromAscii("prototype"), true);
     }
@@ -3010,6 +3023,18 @@ const Parser = struct {
 
     fn instantiateCallable(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
         if (isBoundFunction(target)) return self.constructBoundFunction(target, args, new_target);
+        if (wrapperConstructorOp(target)) |kind| {
+            try self.requireConstructor(new_target);
+            const first: Value = if (args.len == 0) .undefined else args[0];
+            const primitive: Value = if (kind == .Number)
+                .{ .number = if (args.len == 0) 0 else try self.convertedNumber(first) }
+            else
+                .{ .boolean = first.truthy() };
+            const prototype = try self.explicitConstructionPrototype(target, new_target);
+            const wrapper = try self.boxPrimitive(primitive);
+            if (prototype) |parent| try self.state.objects.setPrototype(wrapper, .{ .object = parent });
+            return .{ .object = wrapper };
+        }
         if (target.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
             if (!op.isConstructor()) return self.raiseNativeException(.TypeError);
             return self.constructByteObject(op, target, args, new_target);
@@ -3823,6 +3848,10 @@ const Parser = struct {
     /// Reference traverses its existing prototype. Local/global bindings
     /// and lexical functions remain authoritative over these names.
     fn intrinsicPrototypeReference(self: *const Parser, name: []const u8, members: usize) Error!?Value {
+        if (!self.parser_dom_syntax) {
+            if (std.mem.eql(u8, name, "Number")) return staticCallable(.Number);
+            if (std.mem.eql(u8, name, "Boolean")) return staticCallable(.Boolean);
+        }
         if (members < 2) return null;
         var look = self.tokens;
         const prototype = switch (self.tok.kind) {
@@ -4590,6 +4619,14 @@ const Parser = struct {
                 return self.objectIntrinsic(.isPrototypeOf, .{ .object = root }, &.{candidate});
             return .{ .boolean = (try self.actualPrototypeRoots(candidate.object)).object };
         }
+        if (builtin_kind == .Number or builtin_kind == .Boolean) {
+            const primitive: Value = if (builtin_kind == .Number) .{ .number = 0 } else .{ .boolean = false };
+            // Use the default brand only while the object and constructor
+            // still have their unobservable default prototype edges.
+            if (self.observedWrapperPrototype(primitive) != null or self.state.function_owners[@backingInt(FunctionOp.proto)] != null or
+                (try self.state.objects.prototype(candidate.object)) != .standard)
+                return self.instanceOfWithConstructor(candidate, staticCallable(if (builtin_kind == .Number) .Number else .Boolean));
+        }
         const primitive = try self.state.objects.boxedPrimitive(candidate.object) orelse return .{ .boolean = false };
         return .{ .boolean = boxReceiverMatches(builtin_kind, primitive) };
     }
@@ -4613,9 +4650,18 @@ const Parser = struct {
         return error.ScriptThrow;
     }
 
+    fn usesLiveWrapperLookup(self: *const Parser, ref: heap.Ref, primitive: Value) Error!bool {
+        if (primitive != .number and primitive != .boolean) return false;
+        return self.observedWrapperPrototype(primitive) != null or
+            (try self.state.objects.prototype(ref)) != .standard or
+            (try self.state.objects.has(ref, try heap.Key.fromAscii("toString"))) or
+            (try self.state.objects.has(ref, try heap.Key.fromAscii("valueOf")));
+    }
+
     fn boxedCoercion(self: *Parser, object: Value, hint: CoercionHint) Error!Value {
         const primitive = try self.state.objects.boxedPrimitive(object.object) orelse return error.UnsupportedSyntax;
-        if (primitive == .symbol) {
+        if (primitive == .symbol or try self.usesLiveWrapperLookup(object.object, primitive)) {
+            if (primitive == .number or primitive == .boolean) _ = try self.wrapperPrototype(primitive);
             const coerced = try self.hostedOrdinaryPrimitive(object, hint);
             return if (hint == .number) coerced else .{ .string = try self.jsString(coerced) };
         }
@@ -4625,14 +4671,25 @@ const Parser = struct {
         const name = if (hint == .number) "valueOf" else "toString";
         if (try self.state.objects.get(object.object, try heap.Key.fromAscii(name)) != null)
             return error.UnsupportedSyntax;
+        if (primitive == .number or primitive == .boolean) {
+            if (try self.symbolPrimitiveOverride(object, @tagName(hint))) |coerced|
+                return if (hint == .number) coerced else .{ .string = try self.jsString(coerced) };
+        }
         return if (hint == .number) primitive else .{ .string = try toString(primitive) };
     }
 
     fn convertedNumber(self: *Parser, value: Value) Error!f64 {
-        const primitive = if (value == .object)
-            (try self.symbolPrimitiveOverride(value, "number")) orelse try self.boxedCoercion(value, .number)
-        else
-            value;
+        const primitive = if (value == .object) blk: {
+            const boxed = try self.state.objects.boxedPrimitive(value.object);
+            // Ordinary objects may return a primitive through their own
+            // methods. The wrapper helper already owns Symbol.toPrimitive
+            // exactly once for live wrapper edges.
+            if (boxed == null) break :blk try self.hostedOrdinaryPrimitive(value, .number);
+            if (boxed.? == .number or boxed.? == .boolean or boxed.? == .symbol)
+                break :blk try self.boxedCoercion(value, .number);
+            break :blk (try self.symbolPrimitiveOverride(value, "number")) orelse try self.boxedCoercion(value, .number);
+        } else value;
+        if (primitive == .symbol) return self.raiseNativeException(.TypeError);
         return if (primitive == .bigint)
             (try self.state.bigints.get(primitive.bigint)).toFloat(f64, .nearest_even)[0]
         else
@@ -4761,7 +4818,8 @@ const Parser = struct {
         if (self.tok.kind == .optional_dot) return error.InvalidSyntax;
         const starts_member = self.tok.kind == .dot or self.tok.kind == .lbracket;
         if (starts_member and (!active or self.findBinding(name) != null or self.declarations.findFunction(name) != null or
-            std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack")))
+            std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Number") or std.mem.eql(u8, name, "Boolean") or
+            std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack")))
         {
             return self.constructMember(name, active);
         }
@@ -4822,6 +4880,8 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "Map")) break :blk collectionIntrinsic(.Map);
             if (std.mem.eql(u8, name, "Set")) break :blk collectionIntrinsic(.Set);
             if (std.mem.eql(u8, name, "String")) break :blk staticCallable(.String);
+            if (std.mem.eql(u8, name, "Number")) break :blk staticCallable(.Number);
+            if (std.mem.eql(u8, name, "Boolean")) break :blk staticCallable(.Boolean);
             if (std.mem.eql(u8, name, "Iterator")) break :blk iteratorCallable(.ctor);
             if (std.mem.eql(u8, name, "DisposableStack")) break :blk disposalCallable(.ctor);
             return error.UnsupportedSyntax;
@@ -4830,6 +4890,10 @@ const Parser = struct {
             const member = try self.nextPropertyKey(active);
             if (!active) continue;
             if (target == .undefined or target == .null) return self.raiseNative(.TypeError);
+            if (target == .callable and wrapperConstructorOp(target.callable) != null) {
+                target = try self.ordinaryCallableMember(target.callable, member, true);
+                continue;
+            }
             const owner = try self.ordinaryDescriptorTarget(try self.makeBox(.Object, &.{target}));
             target = try self.propertyGet(.{ .object = owner, .key = member, .primitive_receiver = if (target != .object) target else null });
         }
@@ -5386,6 +5450,44 @@ const Parser = struct {
         if (cursor.kind == .keys) return index_value;
         const value = try self.propertyGet(.{ .object = owner, .key = try arrayIterationIndexKey(index) });
         return if (cursor.kind == .values) value else try self.makeArray(&.{ index_value, value }, false);
+    }
+
+    fn wrapperPrototype(self: *Parser, primitive: Value) Error!?heap.Ref {
+        const slot = switch (primitive) {
+            .number => &self.state.number_prototype,
+            .boolean => &self.state.boolean_prototype,
+            else => return null,
+        };
+        if (slot.*) |known| return known;
+        const branded: Value = if (primitive == .number) .{ .number = 0 } else .{ .boolean = false };
+        const root = try self.state.objects.createBox(branded);
+        try self.state.objects.setPrototype(root, .{ .object = try self.prototypeRoot(.ordinary) });
+        try self.state.objects.seedIntrinsic(root, try heap.Key.fromAscii("constructor"), staticCallable(if (primitive == .number) .Number else .Boolean));
+        const methods: []const []const u8 = if (primitive == .number)
+            &wrapper_intrinsics.number_prototype_methods
+        else
+            &wrapper_intrinsics.boolean_prototype_methods;
+        for (methods) |name| {
+            const method = primitiveCallable(primitive == .number, name) orelse continue;
+            try self.state.objects.seedIntrinsic(root, try heap.Key.fromAscii(name), .{ .callable = method });
+        }
+        slot.* = root;
+        return root;
+    }
+
+    fn observedWrapperPrototype(self: *const Parser, primitive: Value) ?heap.Ref {
+        return switch (primitive) {
+            .number => self.state.number_prototype,
+            .boolean => self.state.boolean_prototype,
+            else => null,
+        };
+    }
+
+    fn ensureNumberConstructor(self: *Parser, owner: heap.Ref) Error!void {
+        inline for (wrapper_intrinsics.number_static_methods) |name|
+            try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii(name), staticCallable(@field(StaticBuiltin, "Number." ++ name)));
+        inline for (wrapper_intrinsics.number_constants) |name|
+            try self.applyOwnDescriptor(owner, try heap.Key.fromAscii(name), .{ .value = numberConstant("Number." ++ name).? });
     }
 
     fn stringPrototype(self: *Parser) Error!heap.Ref {
@@ -6767,6 +6869,8 @@ const Parser = struct {
             const boxed = try self.state.objects.boxedPrimitive(value.object);
             if (boxed != null and boxed.? == .symbol)
                 return self.jsString(try self.hostedOrdinaryPrimitive(value, .string));
+            if (boxed != null and (boxed.? == .number or boxed.? == .boolean))
+                return (try self.boxedCoercion(value, .string)).string;
             if (try self.symbolPrimitiveOverride(value, "string")) |result| return self.jsString(result);
             if (boxed != null) return (try self.boxedCoercion(value, .string)).string;
             const class = try self.state.objects.errorClass(value.object) orelse return error.UnsupportedSyntax;
@@ -6801,6 +6905,12 @@ const Parser = struct {
         const ref = value.object;
         const roots = try self.actualPrototypeRoots(ref);
         const boxed = try self.state.objects.boxedPrimitive(ref);
+        const virtual_box = if (boxed) |primitive|
+            if ((primitive == .number or primitive == .boolean) and
+                (self.observedWrapperPrototype(primitive) != null or
+                    (try self.state.objects.prototype(ref)) != .standard)) null else primitive
+        else
+            null;
         const order = if (hint == .string) [_][]const u8{ "toString", "valueOf" } else [_][]const u8{ "valueOf", "toString" };
         for (order) |name| {
             const p: Property = .{ .object = ref, .key = try heap.Key.fromAscii(name) };
@@ -6814,10 +6924,10 @@ const Parser = struct {
             }
             if (!roots.object) continue;
             if (std.mem.eql(u8, name, "valueOf")) {
-                if (boxed) |primitive| return primitive;
+                if (virtual_box) |primitive| return primitive;
                 continue;
             }
-            if (boxed) |primitive| return .{ .string = try self.jsString(primitive) };
+            if (virtual_box) |primitive| return .{ .string = try self.jsString(primitive) };
             if (roots.array) return self.arrayMember(ref, .toString, &.{});
             if (try self.state.objects.errorClass(ref)) |class| return .{ .string = try self.errorString(ref, class) };
             return .{ .string = try String.init("[object Object]") };
@@ -6922,6 +7032,10 @@ const Parser = struct {
     /// Prototype mutation and Symbols remain outside the heap's scope.
     fn mathArgumentPrimitive(self: *Parser, value: Value) Error!Value {
         if (value != .object) return value;
+        if (try self.state.objects.boxedPrimitive(value.object)) |primitive| if (try self.usesLiveWrapperLookup(value.object, primitive)) {
+            _ = try self.wrapperPrototype(primitive);
+            return self.hostedOrdinaryPrimitive(value, .number);
+        };
         if (try self.symbolPrimitiveOverride(value, "number")) |primitive| return primitive;
         const ref = value.object;
         const objects = &self.state.objects;
@@ -7136,6 +7250,7 @@ const Parser = struct {
                 return .{ .object = try self.prototypeRoot(.ordinary) };
             }
             if (first == .symbol) return .{ .object = try self.symbolPrototype() };
+            if (try self.wrapperPrototype(first)) |root| return .{ .object = root };
             if (first != .object) return error.UnsupportedSyntax;
             return try self.currentPrototype(first.object);
         }
@@ -7460,6 +7575,10 @@ const Parser = struct {
     fn stringPropertyPrimitive(self: *Parser, object: Value) Error!Value {
         const owner = object.object;
         const boxed = try self.state.objects.boxedPrimitive(owner);
+        if (boxed) |primitive| if (try self.usesLiveWrapperLookup(owner, primitive)) {
+            _ = try self.wrapperPrototype(primitive);
+            return self.hostedOrdinaryPrimitive(object, .string);
+        };
         const kind = try self.state.objects.kind(owner);
         if (try self.symbolPrimitiveOverride(object, "string")) |primitive| return primitive;
         for ([_][]const u8{ "toString", "valueOf" }) |method| {
@@ -7582,12 +7701,13 @@ const Parser = struct {
             (receiver == .object and (self.state.byte_prototypes[0] != null or self.state.byte_prototypes[1] != null or self.state.byte_prototypes[2] != null)))
         blk: {
             const owner = switch (receiver) {
+                .number, .boolean => self.observedWrapperPrototype(receiver) orelse break :blk .undefined,
                 .symbol => try self.symbolPrototype(),
                 .object => receiver.object,
                 .callable => (try self.reflectFunctionProperties(receiver.callable)) orelse break :blk .undefined,
                 else => break :blk .undefined,
             };
-            break :blk try self.propertyGet(.{ .object = owner, .key = .{ .symbol = @backingInt(SymbolName.toStringTag) }, .primitive_receiver = if (receiver == .symbol or receiver == .callable) receiver else null });
+            break :blk try self.propertyGet(.{ .object = owner, .key = .{ .symbol = @backingInt(SymbolName.toStringTag) }, .primitive_receiver = if (receiver != .object) receiver else null });
         } else .undefined;
         try result.append(if (tagged == .string) tagged.string.slice() else try self.objectTag(receiver));
         try result.append("]");
@@ -7599,6 +7719,11 @@ const Parser = struct {
         const operation = present.value.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) orelse return false;
         const root = self.state.object_prototype orelse return false;
         if (!present.owner.identity(root)) return false;
+        if (try self.state.objects.boxedPrimitive(receiver)) |primitive| {
+            if ((primitive == .number or primitive == .boolean) and
+                (self.observedWrapperPrototype(primitive) != null or (try self.state.objects.prototype(receiver)) != .standard))
+                return false;
+        }
         // A default wrapper still has its distinct primitive prototype
         // conversion methods above Object.prototype.
         if (operation == .valueOf)
@@ -7806,6 +7931,11 @@ const Parser = struct {
             if (try self.state.objects.errorClass(ref)) |class|
                 if (class != .Test262Error) return try self.errorPrototype(class);
         }
+        if (edge == .standard) {
+            if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
+                if (self.observedWrapperPrototype(primitive)) |root| return root;
+            }
+        }
         return switch (edge) {
             .none => null,
             .object => edge.object,
@@ -7825,8 +7955,10 @@ const Parser = struct {
                 // Error and boxed prototype identities are separate intrinsics.
                 if (try self.state.objects.errorClass(ref)) |class|
                     break :blk .{ .object = try self.errorPrototype(class) };
-                if ((try self.state.objects.boxedPrimitive(ref)) != null)
+                if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
+                    if (try self.wrapperPrototype(primitive)) |root| break :blk .{ .object = root };
                     return error.UnsupportedSyntax;
+                }
                 break :blk .{ .object = try self.prototypeRoot(try self.state.objects.kind(ref)) };
             },
         };
@@ -8394,7 +8526,7 @@ const Parser = struct {
             ref.methodAs(ArrayMember, CallableRef.array_native_base) != null or
             ref.methodAs(MathMember, CallableRef.math_native_base) != null or
             ref.methodAs(NumberMember, CallableRef.number_native_base) != null or
-            ref.methodAs(StaticBuiltin, CallableRef.static_native_base) != null or
+            (ref.methodAs(StaticBuiltin, CallableRef.static_native_base) != null and wrapperConstructorOp(ref) == null) or
             (if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |method| method != .Object and method != .Array else false) or
             (if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| op.constructorKind() == null else false) or
             ref.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base) != null or
@@ -8453,7 +8585,15 @@ const Parser = struct {
         }
         if (ref.methodAs(SymbolOp, CallableRef.symbol_native_base)) |op| return try self.symbolProperties(op);
         if (ref.methodAs(StaticBuiltin, CallableRef.static_native_base)) |method| {
-            const owner = try self.nativeFunctionProperties(&self.state.static_functions[@backingInt(method)], method.name(), method.arity());
+            const slot = &self.state.static_functions[@backingInt(method)];
+            const first_observation = slot.* == null;
+            const owner = try self.nativeFunctionProperties(slot, method.name(), method.arity());
+            if (first_observation and (method == .Number or method == .Boolean)) {
+                const primitive: Value = if (method == .Number) .{ .number = 0 } else .{ .boolean = false };
+                const root = (try self.wrapperPrototype(primitive)).?;
+                try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = root } });
+                if (method == .Number) try self.ensureNumberConstructor(owner);
+            }
             if (method == .String) {
                 const key = try heap.Key.fromAscii("prototype");
                 if (!try self.state.objects.has(owner, key))
@@ -8474,7 +8614,7 @@ const Parser = struct {
         if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |method|
             return try self.nativeFunctionProperties(&self.state.array_functions[@backingInt(method)], @tagName(method), arrayMethodLength(method));
         if (ref.methodAs(NumberMember, CallableRef.number_native_base)) |method|
-            return try self.nativeFunctionProperties(&self.state.number_functions[@backingInt(method)], @tagName(method), 1);
+            return try self.nativeFunctionProperties(&self.state.number_functions[@backingInt(method)], @tagName(method), if (method == .toLocaleString) 0 else 1);
         if (ref.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base)) |method|
             return try self.nativeFunctionProperties(&self.state.boxed_value_functions[@backingInt(method)], "valueOf", 0);
         if (ref.epoch == 0 and ref.index == CallableRef.boolean_native_base)
@@ -9334,11 +9474,11 @@ const Parser = struct {
 
     const IntegrityOperation = enum { preventExtensions, isExtensible, seal, freeze, isSealed, isFrozen };
 
-    /// This realm owns all of an ordinary closure's (or bound callable's)
-    /// descriptors. Native and class callables can still have properties
-    /// mediated by a separate subsystem and are not integrity targets here.
+    /// This realm owns complete descriptors for plain and bound callables
+    /// and the two admitted wrapper constructors. Other native and class
+    /// callables remain outside this ordinary integrity path.
     fn fullyBackedOrdinaryCallable(ref: CallableRef) bool {
-        return isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
+        return wrapperConstructorOp(ref) != null or isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
     }
 
     fn objectIntegrity(self: *Parser, value: Value, operation: IntegrityOperation) Error!Value {
@@ -9640,6 +9780,8 @@ const Parser = struct {
                 (try self.reflectFunctionProperties(receiver.callable)) orelse return error.UnsupportedSyntax
             else if (receiver == .symbol)
                 try self.symbolPrototype()
+            else if (receiver == .number or receiver == .boolean)
+                (try self.wrapperPrototype(receiver)).?
             else
                 return error.UnsupportedSyntax;
             const managed = receiver == .callable and (fullyBackedOrdinaryCallable(receiver.callable) or
@@ -9647,7 +9789,7 @@ const Parser = struct {
             const property: Property = .{
                 .object = owner,
                 .key = key,
-                .primitive_receiver = if (receiver == .symbol) receiver else null,
+                .primitive_receiver = if (receiver == .symbol or receiver == .number or receiver == .boolean) receiver else null,
                 .callable_receiver = if (managed) receiver.callable else null,
             };
             if (receiver == .callable and !managed) {
@@ -11738,6 +11880,48 @@ const Parser = struct {
                 const name = try self.advance();
                 break :blk try optionalPropertyIdentifier(name);
             } else try self.nextPropertyKey(active);
+            if (active and (receiver == .number or receiver == .boolean or receiver == .object)) {
+                const boxed = if (receiver == .object) try self.state.objects.boxedPrimitive(receiver.object) else receiver;
+                const root: ?heap.Ref = if (boxed) |primitive| live: {
+                    if (receiver != .object) break :live self.observedWrapperPrototype(primitive);
+                    if (!try self.usesLiveWrapperLookup(receiver.object, primitive)) break :live null;
+                    _ = try self.wrapperPrototype(primitive);
+                    break :live receiver.object;
+                } else null;
+                if (root) |owner| {
+                    const member = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = if (receiver == .object) null else receiver });
+                    if (try self.eat(.lparen)) {
+                        var storage: [max_args]Value = undefined;
+                        const args = try self.callArgs(&storage, true);
+                        if (member != .callable) return self.raiseNative(.TypeError);
+                        receiver = try self.callFunction(member.callable, args, receiver);
+                    } else {
+                        this_value = .{ .value = receiver };
+                        receiver = member;
+                    }
+                    continue;
+                }
+            }
+            if (active and receiver == .callable and !self.parser_dom_syntax) {
+                const op = receiver.callable.methodAs(StaticBuiltin, CallableRef.static_native_base);
+                const is_call_helper = key == .name and
+                    (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"));
+                if ((op == .Number or op == .Boolean) and
+                    (self.state.static_functions[@backingInt(op.?)] != null or (!key.isLength() and !is_call_helper)))
+                {
+                    const member = try self.ordinaryCallableMember(receiver.callable, key, true);
+                    if (try self.eat(.lparen)) {
+                        var storage: [max_args]Value = undefined;
+                        const args = try self.callArgs(&storage, true);
+                        if (member != .callable) return self.raiseNative(.TypeError);
+                        receiver = try self.callFunction(member.callable, args, receiver);
+                    } else {
+                        this_value = .{ .value = receiver };
+                        receiver = member;
+                    }
+                    continue;
+                }
+            }
             if (active and receiver == .callable and !self.parser_dom_syntax and
                 (isBoundFunction(receiver.callable) or receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
                     receiver.callable.methodAs(ByteOp, CallableRef.byte_native_base) != null or
@@ -11844,6 +12028,8 @@ const Parser = struct {
                         .string => .String,
                         else => break :primitive,
                     };
+                    if (receiver == .object and self.observedWrapperPrototype(unboxed) != null)
+                        break :primitive;
                     const method_name = key.name.slice();
                     if (kind == .Number) {
                         if (std.meta.stringToEnum(number_decimal.Mode, method_name)) |method| {
@@ -12874,9 +13060,7 @@ const Parser = struct {
             try self.charge(true);
             target = (try self.boundFunction(target)).target;
         } else return error.DepthLimit;
-        if (target.methodAs(StaticBuiltin, CallableRef.static_native_base)) |op| {
-            if (op == .String or op == .Number or op == .Boolean) return error.UnsupportedSyntax;
-        }
+        if (target.methodAs(StaticBuiltin, CallableRef.static_native_base) == .String) return error.UnsupportedSyntax;
         if (nonConstructibleIntrinsic(target)) return null;
         if (target.epoch != 0 and !isClassCallable(target)) {
             const function = (try self.getClosure(target)).function;
@@ -12948,11 +13132,18 @@ const Parser = struct {
 
     fn numberIntrinsic(self: *Parser, method: NumberMember, receiver: Value, args: []const Value) Error!Value {
         if (method == .toString) return self.primitiveBoxMethod(.Number, receiver, .toString, args);
+        if (method == .toLocaleString) {
+            // Own native identity/brand is observable even though the
+            // Intl number formatter has not been admitted to this VM.
+            const brand = if (receiver == .object) try self.state.objects.boxedPrimitive(receiver.object) else receiver;
+            if (brand == null or brand.? != .number) return self.raiseNative(.TypeError);
+            return error.UnsupportedSyntax;
+        }
         return self.numberDecimalMethod(receiver, switch (method) {
             .toFixed => .toFixed,
             .toExponential => .toExponential,
             .toPrecision => .toPrecision,
-            .toString => unreachable,
+            .toString, .toLocaleString => unreachable,
         }, args);
     }
 
@@ -13085,6 +13276,18 @@ const Parser = struct {
                 if (numberConstant(initial)) |constant| return self.valuePostfix(constant, true);
                 if (globalStaticMember(initial) == null and !std.mem.eql(u8, initial, "Math") and
                     !std.mem.eql(u8, initial, "JSON")) return self.raiseNative(.ReferenceError);
+            }
+            if (!self.parser_dom_syntax and (std.mem.eql(u8, initial, "Number") or std.mem.eql(u8, initial, "Boolean"))) {
+                const op: StaticBuiltin = if (std.mem.eql(u8, initial, "Number")) .Number else .Boolean;
+                // Preserve the direct invocation and numeric-constant fast
+                // paths. All other first-class reads share callable identity.
+                if (self.tok.kind != .dot and self.tok.kind != .lparen)
+                    return self.valuePostfix(staticCallable(op), true);
+                if (try self.staticMemberLookahead()) |member| {
+                    if (self.state.static_functions[@backingInt(op)] != null or op == .Boolean or
+                        (staticMember(initial, member) == null and !wrapper_intrinsics.numberConstantName(member)))
+                        return self.valuePostfix(staticCallable(op), true);
+                }
             }
             if (self.tok.kind == .lbracket) return error.MissingBinding;
         }
@@ -13313,7 +13516,7 @@ const MathMember = enum {
     }
 };
 
-const NumberMember = enum { toString, toFixed, toExponential, toPrecision };
+const NumberMember = enum { toString, toFixed, toExponential, toPrecision, toLocaleString };
 
 const StringMember = enum {
     length,

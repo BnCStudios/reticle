@@ -22,6 +22,8 @@ const forms = @import("form_owner.zig");
 pub const character_refs = @import("text_refs.zig");
 const refs = character_refs;
 pub const byte_input = @import("html_bytes.zig");
+pub const parser_dom_host = @import("parser_dom_host.zig");
+pub const parser_write_host = @import("parser_write_host.zig");
 
 pub const Document = dom.Document;
 pub const Limits = dom.Limits;

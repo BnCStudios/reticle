@@ -7,6 +7,8 @@ const BorderSyntax = BorderGrammar.Owner(Serial, Fault);
 const Flex = @import("flex_values.zig");
 const Tokens = @import("visual_values.zig").Tokens;
 const number = @import("font_length.zig").number;
+const css_math = @import("css_math.zig");
+const MathOp = css_math.Op;
 
 pub const max_input = 1024;
 pub const max_serialized = 256;
@@ -597,17 +599,19 @@ const Unit = enum {
 const units = @typeInfo(Unit).@"enum".field_names;
 const Width = enum { number, length_percent, time, angle, angle_percent };
 
-const SymbolSource = enum { sign, sibling_index, sibling_count };
+const SymbolSource = enum { sign, math_function, sibling_index, sibling_count };
 const Symbol = struct {
     source: SymbolSource = .sign,
     coefficient: f64,
     unit: Unit,
+    operation_unit: ?Unit = null,
     argument: Serial,
 };
 
 const Expr = struct {
     tag: Width,
     coeff: [units.len]f64 = @splat(0),
+    nonlinear: bool = false,
     first_unit: Unit,
     had_percent: bool = false,
     used_units: u64 = 0,
@@ -628,7 +632,7 @@ const Expr = struct {
     fn attach(e: *Expr, part: Symbol) Fault!void {
         if (part.coefficient == 0) return;
         for (e.symbols[0..e.symbol_count]) |*existing| {
-            if (existing.source == part.source and existing.unit == part.unit and sameSerial(existing.argument, part.argument)) {
+            if (existing.source == part.source and existing.unit == part.unit and existing.operation_unit == part.operation_unit and sameSerial(existing.argument, part.argument)) {
                 existing.coefficient += part.coefficient;
                 if (!std.math.isFinite(existing.coefficient)) return error.Unsupported;
                 return;
@@ -641,11 +645,12 @@ const Expr = struct {
     fn add(a: Expr, b: Expr, negative: bool) Fault!Expr {
         if (a.tag != b.tag) return error.Invalid;
         var result = a;
+        result.nonlinear = a.nonlinear or b.nonlinear;
         result.had_percent = a.had_percent or b.had_percent;
         result.used_units = a.used_units | b.used_units;
         for (&result.coeff, b.coeff) |*v, n| {
             v.* += if (negative) -n else n;
-            if (!std.math.isFinite(v.*)) return error.Unsupported;
+            if (!std.math.isFinite(v.*) and @popCount(result.used_units) != 1) return error.Unsupported;
         }
         for (b.symbols[0..b.symbol_count]) |part| {
             var copy = part;
@@ -656,9 +661,10 @@ const Expr = struct {
     }
     fn scale(a: Expr, f: f64) Fault!Expr {
         var result = a;
-        for (&result.coeff) |*v| {
+        for (&result.coeff, 0..) |*v, i| {
+            if (result.used_units & (@as(u64, 1) << @as(u6, @intCast(i))) == 0) continue;
             v.* *= f;
-            if (!std.math.isFinite(v.*)) return error.Unsupported;
+            if (!std.math.isFinite(v.*) and (@popCount(result.used_units) != 1 or result.symbol_count != 0)) return error.Unsupported;
         }
         for (result.symbols[0..result.symbol_count]) |*part| {
             part.coefficient *= f;
@@ -669,12 +675,21 @@ const Expr = struct {
     fn mult(a: Expr, b: Expr, div: bool) Fault!Expr {
         if (div) {
             if (b.tag != .number or b.symbol_count != 0) return error.Unsupported;
-            if (b.coeff[0] == 0) return error.Unsupported;
-            return a.scale(1 / b.coeff[0]);
+            var r = try a.scale(1 / b.coeff[0]);
+            r.nonlinear = r.nonlinear or b.nonlinear;
+            return r;
         }
         if (a.tag != .number and b.tag != .number) return error.Invalid;
-        if (a.tag == .number and a.symbol_count == 0) return b.scale(a.coeff[0]);
-        if (b.tag == .number and b.symbol_count == 0) return a.scale(b.coeff[0]);
+        if (a.tag == .number and a.symbol_count == 0) {
+            var r = try b.scale(a.coeff[0]);
+            r.nonlinear = r.nonlinear or a.nonlinear;
+            return r;
+        }
+        if (b.tag == .number and b.symbol_count == 0) {
+            var r = try a.scale(b.coeff[0]);
+            r.nonlinear = r.nonlinear or b.nonlinear;
+            return r;
+        }
         if (a.symbol_count != 0 and b.symbol_count != 0) return error.Unsupported;
         const symbolic = if (a.symbol_count != 0) a else b;
         const ordinary = if (a.symbol_count != 0) b else a;
@@ -683,7 +698,7 @@ const Expr = struct {
         if ((symbolic.used_units & 1) == 0) result.used_units = 0;
         for (symbolic.symbols[0..symbolic.symbol_count]) |part| {
             for (ordinary.coeff, 0..) |coef, i| {
-                try result.attach(.{ .coefficient = coef * part.coefficient, .unit = @fromBackingInt(@intCast(i)), .source = part.source, .argument = part.argument });
+                try result.attach(.{ .coefficient = coef * part.coefficient, .unit = @fromBackingInt(@intCast(i)), .source = part.source, .operation_unit = part.operation_unit, .argument = part.argument });
             }
         }
         return result;
@@ -702,7 +717,8 @@ const Expr = struct {
         // A bare tree-counting function is already a math value (specified
         // CSSOM omits an otherwise redundant calc wrapper).
         const standalone_sibling = e.used_units == 0 and e.symbol_count == 1 and
-            e.symbols[0].unit == .number and e.symbols[0].coefficient == 1 and e.symbols[0].source != .sign;
+            e.symbols[0].coefficient == 1 and (e.symbols[0].source == .math_function or
+            (e.symbols[0].unit == .number and e.symbols[0].source != .sign));
         const enclose = math and !standalone_sibling;
         if (enclose) try out.add("calc(");
         var some = false;
@@ -710,8 +726,17 @@ const Expr = struct {
             if ((e.used_units & (@as(u64, 1) << @intCast(index))) == 0) continue;
             const unit: Unit = @fromBackingInt(@intCast(index));
             if (some) try out.add(if (value < 0) " - " else " + ");
-            try out.num(if (some) @abs(value) else value);
-            try suffix(out, unit);
+            const v = if (some) @abs(value) else value;
+            if (!std.math.isFinite(v)) {
+                try out.add(if (std.math.isNan(v)) "NaN" else if (v < 0) "-infinity" else "infinity");
+                if (unit != .number) {
+                    try out.add(" * 1");
+                    try suffix(out, unit);
+                }
+            } else {
+                if (e.nonlinear) try propertyFloat(out, v) else try out.num(v);
+                try suffix(out, unit);
+            }
             some = true;
         }
         const mixed = e.count() > 1;
@@ -719,11 +744,12 @@ const Expr = struct {
             if (part.coefficient == 0) continue;
             const value = if (some) @abs(part.coefficient) else part.coefficient;
             if (some) try out.add(if (part.coefficient < 0) " - " else " + ");
-            const product = part.unit != .number or value != 1;
+            const coefficient_unit: Unit = if (part.operation_unit == part.unit) .number else part.unit;
+            const product = coefficient_unit != .number or value != 1;
             if (product and mixed) try out.add("(");
             if (product) {
                 try out.num(value);
-                try suffix(out, part.unit);
+                try suffix(out, coefficient_unit);
                 try out.add(" * ");
             }
             switch (part.source) {
@@ -732,6 +758,7 @@ const Expr = struct {
                     try out.add(part.argument.slice());
                     try out.add(")");
                 },
+                .math_function => try out.add(part.argument.slice()),
                 .sibling_index => try out.add("sibling-index()"),
                 .sibling_count => try out.add("sibling-count()"),
             }
@@ -765,8 +792,11 @@ fn atom(raw: []const u8) ?Expr {
     return null;
 }
 
-const Dimension = enum { ordinary, time, angle, angle_percent, sign_argument };
+const Dimension = enum { ordinary, time, angle, angle_percent, sign_argument, function_argument };
 const Calc = struct {
+    math_context: ?LengthContext = null,
+    math_base: ?f64 = null,
+    math_depth: u8 = 0,
     raw: []const u8,
     pos: usize = 0,
     terms: u8 = 0,
@@ -882,17 +912,140 @@ const Calc = struct {
         if (!std.math.isFinite(acc)) return error.Unsupported;
         return Expr.scalar(acc, first.first_unit);
     }
+    fn extendedFunction(p: *Calc, op: MathOp) Fault!Expr {
+        if (p.depth == 8) return error.Unsupported;
+        p.depth += 1;
+        defer p.depth -= 1;
+        const start_op = p.pos - @tagName(op).len - 1;
+        const outer = p.dimensional;
+        p.dimensional = .function_argument;
+        defer p.dimensional = outer;
+        _ = try p.white();
+        var strategy: css_math.Strategy = .nearest;
+        if (op == .round) {
+            const start = p.pos;
+            while (std.ascii.isAlphabetic(p.peek()) or p.peek() == '-') p.pos += 1;
+            if (css_math.strategy(p.raw[start..p.pos])) |s| {
+                strategy = s;
+                _ = try p.white();
+                if (!p.take(',')) return error.Invalid;
+            } else p.pos = start;
+        }
+        const first = try p.sum();
+        const domain: css_math.Domain = switch (first.tag) {
+            .number => .number,
+            .angle => .angle,
+            else => .quantity,
+        };
+        const output = try op.result(domain);
+        var values: [16]Expr = undefined;
+        var count: usize = 0;
+        var item = first;
+        var contextual = false;
+        while (true) {
+            if (item.tag != first.tag) return error.Invalid;
+            if (count == values.len) return error.Unsupported;
+            values[count] = item;
+            if (item.symbol_count != 0 or @popCount(item.used_units) != 1 or item.first_unit != first.first_unit)
+                contextual = true;
+            count += 1;
+            _ = try p.white();
+            if (!p.take(',')) break;
+            item = try p.sum();
+        }
+        if (!p.take(')') or !op.arity(count)) return error.Invalid;
+        // atan2() computes a scalar angle, whose two operands cannot have
+        // an unresolved or mismatched percentage basis.
+        if (op == .atan2 and first.tag == .length_percent) {
+            for (values[0..count]) |v| if (v.had_percent != first.had_percent or @popCount(v.used_units & 3) != 0 and @popCount(v.used_units & ~@as(u64, 3)) != 0)
+                return error.Invalid;
+        }
+        if (op == .sign and first.tag == .length_percent and first.had_percent and p.math_base == null) return error.Unsupported;
+        if ((op == .sign or op == .atan2) and first.tag == .length_percent and
+            first.first_unit != .px and (first.first_unit != .percent or first.had_percent)) contextual = true;
+        const result_unit: Unit = switch (output) {
+            .number => .number,
+            .angle => .deg,
+            .quantity => if (contextual and first.tag == .length_percent) .px else first.first_unit,
+        };
+        if (contextual and p.math_context == null) {
+            var result = Expr.scalar(0, result_unit);
+            result.used_units = 0;
+            result.had_percent = output == .quantity and (for (values[0..count]) |v| {
+                if (v.had_percent) break true;
+            } else false);
+            result.nonlinear = true;
+            try result.attach(.{ .source = .math_function, .unit = result_unit, .operation_unit = result_unit, .coefficient = 1, .argument = try one(p.raw[start_op..p.pos]) });
+            return result;
+        }
+        var args: [16]f64 = undefined;
+        for (values[0..count], args[0..count]) |v, *dst| {
+            if (!contextual) {
+                dst.* = v.coeff[@backingInt(v.first_unit)];
+            } else {
+                const ctx = p.math_context.?;
+                const depth = p.math_depth;
+                dst.* = switch (v.tag) {
+                    .number => try resolveNumber(v, ctx, p.math_base, depth + 1),
+                    .angle => try angleQuantityDepth(v, ctx, depth + 1),
+                    .time => seconds: {
+                        var n = v.coeff[@backingInt(Unit.s)];
+                        for (v.symbols[0..v.symbol_count]) |term| {
+                            if (term.unit != .s) return error.Invalid;
+                            n += term.coefficient * try resolveSymbol(term, ctx, p.math_base, depth + 1);
+                        }
+                        break :seconds n;
+                    },
+                    .length_percent => length_px: {
+                        const n = try resolveExpr(v, ctx, p.math_base, depth + 1);
+                        if (n.percent != null) return error.Unsupported;
+                        break :length_px n.px;
+                    },
+                    .angle_percent => return error.Unsupported,
+                };
+            }
+        }
+        const value = try css_math.evaluate(op, domain, args[0..count], strategy);
+        var r = Expr.scalar(value, result_unit);
+        r.nonlinear = true;
+        return r;
+    }
+    fn signFunction(p: *Calc) Fault!Expr {
+        const outer = p.dimensional;
+        p.dimensional = .function_argument;
+        defer p.dimensional = outer;
+        const input = try p.grouped();
+        if (input.symbol_count == 0 and @popCount(input.used_units) == 1 and
+            (input.first_unit == .number or input.first_unit == .deg or input.first_unit == .px))
+        {
+            const n = input.coeff[@backingInt(input.first_unit)];
+            var r = Expr.scalar(try css_math.evaluate(.sign, .number, &.{n}, .nearest), .number);
+            r.nonlinear = true;
+            return r;
+        }
+        var arg: Serial = .{};
+        if (input.symbol_count != 0) return error.Unsupported;
+        try input.emit(&arg, false);
+        var value = Expr.scalar(0, .number);
+        value.used_units = 0;
+        try value.attach(.{ .unit = .number, .coefficient = 1, .argument = arg });
+        return value;
+    }
+
     fn primary(p: *Calc) Fault!Expr {
         _ = try p.white();
         if (p.terms == 64) return error.Unsupported;
         p.terms += 1;
         if (p.take('(')) return p.grouped();
-        for ([_][]const u8{ "min", "max", "clamp", "round" }) |f| {
-            if (p.raw.len - p.pos <= f.len or p.raw[p.pos + f.len] != '(' or !same(p.raw[p.pos..][0..f.len], f)) continue;
-            p.pos += f.len + 1;
-            return p.mathFunction(f);
+        if (MathOp.starts(p.raw[p.pos..])) |op| {
+            p.pos += @tagName(op).len + 1;
+            return switch (op) {
+                .min, .max, .clamp => p.mathFunction(@tagName(op)),
+                .sign => p.signFunction(),
+                else => p.extendedFunction(op),
+            };
         }
-        if (p.integer_nonfinite) {
+        {
             for ([_]struct { []const u8, f64 }{
                 .{ "nan", std.math.nan(f64) }, .{ "infinity", std.math.inf(f64) }, .{ "-infinity", -std.math.inf(f64) },
             }) |entry| {
@@ -928,20 +1081,6 @@ const Calc = struct {
             p.pos += 5;
             return p.grouped();
         }
-        if (p.raw.len - p.pos >= 5 and same(p.raw[p.pos..][0..5], "sign(")) {
-            p.pos += 5;
-            const outer = p.dimensional;
-            p.dimensional = .sign_argument;
-            defer p.dimensional = outer;
-            const input = try p.grouped();
-            if (input.symbol_count != 0) return error.Unsupported;
-            var arg: Serial = .{};
-            try input.emit(&arg, false);
-            var value = Expr.scalar(0, .number);
-            value.used_units = 0;
-            try value.attach(.{ .unit = .number, .coefficient = 1, .argument = arg });
-            return value;
-        }
         const start = p.pos;
         if (p.peek() == '+' or p.peek() == '-') p.pos += 1;
         while (std.ascii.isDigit(p.peek())) p.pos += 1;
@@ -969,7 +1108,13 @@ const Calc = struct {
             if (p.dimensional == .angle_percent) n.tag = .angle_percent;
             return n;
         }
-        if (p.dimensional == .sign_argument and p.pos != unit_start) {
+        if (p.dimensional == .function_argument and p.pos != unit_start) {
+            if (word(p.raw[unit_start..p.pos], "s ms")) |u| {
+                const n = number(p.raw[start..unit_start]) orelse return error.Invalid;
+                return Expr.scalar(if (same(u, "ms")) n / 1000 else n, .s);
+            }
+        }
+        if ((p.dimensional == .sign_argument or p.dimensional == .function_argument) and p.pos != unit_start) {
             if (cssAngle(p.raw[start..p.pos])) |angle| return Expr.scalar(angleDegrees(angle), .deg);
         }
         if (p.peek() == '(') return error.Unsupported;
@@ -980,7 +1125,7 @@ const Calc = struct {
             n.tag = .angle_percent;
             return n;
         }
-        if (p.dimensional != .ordinary and p.dimensional != .sign_argument and numerical.tag != .number) return error.Invalid;
+        if (p.dimensional != .ordinary and p.dimensional != .sign_argument and p.dimensional != .function_argument and numerical.tag != .number) return error.Invalid;
         const ratio: f64 = switch (numerical.first_unit) {
             .in => 96,
             .cm => 96.0 / 2.54,
@@ -999,7 +1144,14 @@ fn calc(raw: []const u8) Fault!?Expr {
 }
 fn calcWithUnits(raw: []const u8, dimensional: Dimension) Fault!?Expr {
     const wrapped = raw.len >= 5 and same(raw[0..5], "calc(");
-    if (!wrapped and !std.ascii.startsWithIgnoreCase(raw, "sibling-index(") and !std.ascii.startsWithIgnoreCase(raw, "sibling-count(")) return null;
+    const new_root = if (MathOp.starts(raw)) |op|
+        switch (op) {
+            .min, .max, .clamp => false,
+            else => true,
+        }
+    else
+        false;
+    if (!wrapped and !new_root and !std.ascii.startsWithIgnoreCase(raw, "sibling-index(") and !std.ascii.startsWithIgnoreCase(raw, "sibling-count(")) return null;
     var p: Calc = .{ .raw = raw, .pos = if (wrapped) 5 else 0, .dimensional = dimensional };
     const parsed = if (wrapped) try p.grouped() else try p.primary();
     _ = try p.white();
@@ -3197,9 +3349,11 @@ fn cssAngle(raw: []const u8) ?TransformAngle {
     return .{ .scalar = number(t[0..i]) orelse return null, .unit = kind };
 }
 
-fn rotateValue(tokens: []const []const u8, computed_angle: bool) Fault!Serial {
+fn rotateValue(tokens: []const []const u8, context: ?LengthContext) Fault!Serial {
+    const computed_angle = context != null;
     if (tokens.len == 1 and same(tokens[0], "none")) return one("none");
-    if (tokens.len == 1 and !computed_angle and trackFunction(tokens[0], "calc") != null) return cssAngleExpression(tokens[0], null);
+    if (tokens.len == 1 and (trackFunction(tokens[0], "calc") != null or MathOp.starts(tokens[0]) != null))
+        return cssAngleExpression(tokens[0], context);
     if (tokens.len != 1 and tokens.len != 2 and tokens.len != 4) return error.Invalid;
     var angle: ?TransformAngle = null;
     var keyword_axis: ?[]const u8 = null;
@@ -3305,6 +3459,7 @@ pub fn computedScaleFactors(raw: []const u8, ctx: LengthContext) Fault!ScaleFact
         else
             try literalScaleRatio(token);
     }
+    for (result) |n| if (!std.math.isFinite(n)) return error.Unsupported;
     if (tokens.len == 1) result[1] = result[0];
     return .{ .ratios = result };
 }
@@ -3316,8 +3471,17 @@ fn scaleValue(tokens: []const []const u8, context: ?LengthContext) Fault!Serial 
     for (tokens, 0..) |tok, i| {
         var component: Serial = .{};
         if (try scaleCalculation(tok)) |recipe| {
-            if (context) |ctx| try component.num(try resolveScaleCalculation(recipe, ctx)) else try recipe.expression.emit(&component, true);
-        } else try component.num(try literalScaleRatio(tok));
+            if (context) |ctx| {
+                const n = try resolveScaleCalculation(recipe, ctx);
+                if (recipe.expression.nonlinear or !std.math.isFinite(n))
+                    try propertyFloat(&component, if (std.math.isNan(n)) 0 else std.math.clamp(n, -std.math.floatMax(f64), std.math.floatMax(f64)))
+                else
+                    try component.num(n);
+            } else try recipe.expression.emit(&component, true);
+        } else {
+            const n = try literalScaleRatio(tok);
+            if (@abs(n) > 1e18) try propertyFloat(&component, n) else try component.num(n);
+        }
         values[i] = component;
     }
     var n = tokens.len;
@@ -3442,7 +3606,11 @@ fn factorComponent(raw: []const u8, ctx: ?LengthContext, allow_percent: bool) Fa
         if (percent) for (e.symbols[0..e.symbol_count]) |term| {
             if (term.unit != .percent) return error.Invalid;
         };
-        if (ctx) |c| try out.num(if (percent) (try resolveExpr(e, c, 1, 0)).px else try resolveNumber(e, c, null, 0)) else try e.emit(&out, true);
+        if (ctx) |c| {
+            const n = if (percent) (try resolveExpr(e, c, 1, 0)).px else try resolveNumber(e, c, null, 0);
+            if (std.math.isInf(n)) return error.Unsupported;
+            if (e.nonlinear or std.math.isNan(n)) try propertyFloat(&out, if (std.math.isNan(n)) 0 else n) else try out.num(n);
+        } else try e.emit(&out, true);
         return out;
     }
     const percent = allow_percent and std.mem.endsWith(u8, raw, "%");
@@ -3539,9 +3707,13 @@ fn componentMatrix(op: TransformOp, n: []const f64) Fault!Matrix {
 // Chromium's resolved matrix serializer emits six significant digits,
 // switching to scientific notation outside the fixed-format range.
 fn matrixNumber(out: *Serial, n: f64) Fault!void {
+    if (@abs(n) > 1e18) return error.Unsupported;
+    try propertyFloat(out, n);
+}
+fn propertyFloat(out: *Serial, n: f64) Fault!void {
     const absolute = @abs(n);
     if (absolute == 0) return out.add("0");
-    if (!std.math.isFinite(n) or absolute > 1e18) return error.Unsupported;
+    if (!std.math.isFinite(n)) return error.Unsupported;
     var magnitude = absolute;
     var exponent: i16 = 0;
     while (magnitude < 1) {
@@ -3631,7 +3803,7 @@ pub fn computedTransform(name: []const u8, raw: []const u8, ctx: LengthContext) 
     const closed = try finishTransformMath(raw);
     var slots: [8][]const u8 = undefined;
     const tokens = slots[0..try tokenList(closed.slice(), &slots)];
-    if (same(name, "rotate")) return rotateValue(tokens, true);
+    if (same(name, "rotate")) return rotateValue(tokens, ctx);
     if (same(name, "scale")) return scaleValue(tokens, ctx);
     if (same(name, "translate")) return aestheticTranslate(tokens, ctx);
     return error.Unsupported;
@@ -5156,7 +5328,9 @@ fn cssAngleExpression(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
         if (e.tag != .angle) return error.Invalid;
         if (ctx) |c| {
             var out: Serial = .{};
-            try out.num(try angleQuantity(e, c));
+            const n = try angleQuantity(e, c);
+            if (!std.math.isFinite(n) and !std.math.isNan(n)) return error.Unsupported;
+            if (e.nonlinear or std.math.isNan(n)) try propertyFloat(&out, if (std.math.isNan(n)) 0 else n) else try out.num(n);
             try out.add("deg");
             return out;
         }
@@ -5175,11 +5349,15 @@ fn angleDegrees(a: TransformAngle) f64 {
     return a.scalar * ratio;
 }
 fn angleQuantity(e: Expr, ctx: LengthContext) Fault!f64 {
+    return angleQuantityDepth(e, ctx, 0);
+}
+fn angleQuantityDepth(e: Expr, ctx: LengthContext, depth: u8) Fault!f64 {
+    if (depth > 6) return error.Unsupported;
     if (e.tag != .angle) return error.Invalid;
     var n = e.coeff[@backingInt(Unit.deg)];
     for (e.symbols[0..e.symbol_count]) |term| {
         if (term.unit != .deg) return error.Unsupported;
-        n += term.coefficient * try resolveSymbol(term, ctx, null, 0);
+        n += term.coefficient * try resolveSymbol(term, ctx, null, depth + 1);
     }
     return n;
 }
@@ -6665,7 +6843,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
             return if (tokens.len == 1) a else collapsePair(a, try lengthFit(prop, tokens[1]));
         },
         .translate => return aestheticTranslate(tokens, null),
-        .rotate => return rotateValue(tokens, false),
+        .rotate => return rotateValue(tokens, null),
         .scale => return scaleValue(tokens, null),
         .decoration_inset => return decorationInsets(tokens),
         .border_short => return borderShort(tokens, prop.name),
@@ -8097,6 +8275,7 @@ fn resolveExpr(e: Expr, ctx: LengthContext, percent_base: ?f64, depth: u8) Fault
 
 fn resolveSymbol(term: Symbol, ctx: LengthContext, base: ?f64, depth: u8) Fault!f64 {
     return switch (term.source) {
+        .math_function => evaluateExtended(term.argument.slice(), term.operation_unit orelse return error.Unsupported, ctx, base, depth),
         .sign => evaluateSign(term.argument.slice(), ctx, base, depth),
         .sibling_index, .sibling_count => blk: {
             if (ctx.sibling_index) |index| if (index == 0 or (ctx.sibling_count != null and index > ctx.sibling_count.?)) return error.Unsupported;
@@ -8105,6 +8284,16 @@ fn resolveSymbol(term: Symbol, ctx: LengthContext, base: ?f64, depth: u8) Fault!
             break :blk @floatFromInt(value);
         },
     };
+}
+
+fn evaluateExtended(raw: []const u8, unit: Unit, ctx: LengthContext, base: ?f64, depth: u8) Fault!f64 {
+    if (depth > 6) return error.Unsupported;
+    var p: Calc = .{ .raw = raw, .dimensional = .function_argument, .math_context = ctx, .math_base = base, .math_depth = depth };
+    const expr = try p.primary();
+    _ = try p.white();
+    if (p.pos != raw.len or expr.symbol_count != 0 or expr.first_unit != unit or @popCount(expr.used_units) != 1)
+        return error.Unsupported;
+    return expr.coeff[@backingInt(unit)];
 }
 
 fn evaluateSign(raw: []const u8, ctx: LengthContext, base: ?f64, depth: u8) Fault!f64 {
@@ -8286,6 +8475,10 @@ pub fn numeric(raw: []const u8, ctx: LengthContext) Fault!f64 {
     }
     return number(raw) orelse error.Unsupported;
 }
+pub fn startsNumericMath(raw: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(raw, "calc(") or MathOp.starts(raw) != null;
+}
+
 pub fn integerMath(raw: []const u8, ctx: LengthContext) Fault!f64 {
     if (!std.ascii.startsWithIgnoreCase(raw, "calc(")) return numeric(raw, ctx);
     var p: Calc = .{ .raw = raw, .pos = 5, .integer_nonfinite = true };

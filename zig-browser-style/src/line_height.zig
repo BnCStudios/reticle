@@ -127,7 +127,7 @@ pub fn singleToken(raw: []const u8) Error![]const u8 {
 
 pub fn startsCalc(raw: []const u8) bool {
     const start = skipSeparators(raw, 0) catch return false;
-    return std.ascii.startsWithIgnoreCase(raw[start..], "calc(");
+    return font.startsMath(raw[start..]);
 }
 
 pub fn parse(raw: []const u8) Error!Specified {
@@ -135,7 +135,11 @@ pub fn parse(raw: []const u8) Error!Specified {
     if (startsCalc(raw)) return .{ .calc = font.parseNonnegativeCalc(raw) catch |err| return switch (err) {
         error.InvalidSyntax => error.InvalidSyntax,
         error.ExpressionLimit => error.LineHeightLimit,
-        else => error.UnsupportedSyntax,
+        error.UnsupportedSyntax => if (std.ascii.startsWithIgnoreCase(raw[try skipSeparators(raw, 0)..], "calc("))
+            error.UnsupportedSyntax
+        else
+            error.UnsupportedFunction,
+        error.NoViewportBasis => error.UnsupportedSyntax,
     } };
     const value = try singleToken(raw);
     if (std.ascii.eqlIgnoreCase(value, "normal")) return .normal;
@@ -200,6 +204,15 @@ test "numeric grammar distinguishes exponent and em and accepts CSS signed zero"
     try std.testing.expectError(error.UnsupportedUnit, parse("1lh"));
     try std.testing.expectError(error.UnsupportedUnit, parse("4vh"));
     try std.testing.expectError(error.UnsupportedFunction, parse("min(1px, 1em)"));
+}
+
+test "uncalculable standalone math retains its function refusal without weakening calc syntax" {
+    try std.testing.expectError(error.UnsupportedFunction, parse(" /* before */ MiN(1px, 1em)"));
+    try std.testing.expectError(error.UnsupportedFunction, parse("future-math(1px)"));
+    try std.testing.expectError(error.UnsupportedSyntax, parse(" /* before */ CaLc(min(1px, 1em))"));
+    try std.testing.expectError(error.InvalidSyntax, parse("min(1px,)"));
+    const basis: Basis = .{ .element_font_px = 16, .root_font_px = 20 };
+    try std.testing.expectEqual(Computed{ .px = 3 }, try (try parse("min(4px, 3px)")).compute(basis));
 }
 
 test "source and geometry bounds reject overflow and invalidate only required font bases" {

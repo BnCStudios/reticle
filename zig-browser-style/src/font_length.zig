@@ -1,4 +1,5 @@
 const std = @import("std");
+const css_math = @import("css_math.zig");
 
 pub const initial_px: f64 = 16;
 pub const max_px: f64 = 32768;
@@ -151,7 +152,38 @@ pub fn advancedViewportSuffix(source: []const u8) bool {
     return false;
 }
 const Linear = [std.enums.values(Coefficient).len]f64;
-const Term = union(enum) { number: f64, length: Linear };
+const Term = union(enum) { number: f64, angle: f64, length: Linear };
+
+pub fn startsMath(raw: []const u8) bool {
+    const value = std.mem.trimStart(u8, raw, " \t\r\n\x0c");
+    return std.ascii.startsWithIgnoreCase(value, "calc(") or css_math.Op.starts(value) != null;
+}
+
+fn angleUnit(raw: []const u8, n: f64) ?Term {
+    const ratio: f64 = if (std.ascii.eqlIgnoreCase(raw, "deg")) 1 else if (std.ascii.eqlIgnoreCase(raw, "grad")) 0.9 else if (std.ascii.eqlIgnoreCase(raw, "turn")) 360 else if (std.ascii.eqlIgnoreCase(raw, "rad")) 180.0 / std.math.pi else return null;
+    return .{ .angle = n * ratio };
+}
+
+const Scalar = struct {
+    value: f64,
+    basis: ?usize = null,
+};
+
+fn basisScalar(term: Term) ExpressionError!Scalar {
+    switch (term) {
+        .angle => |n| return .{ .value = n },
+        .number => |n| return .{ .value = n },
+        .length => |parts| {
+            var basis: ?usize = null;
+            for (parts, 0..) |amount, index| {
+                if (amount == 0) continue;
+                if (basis != null) return error.UnsupportedSyntax;
+                basis = index;
+            }
+            return .{ .value = if (basis) |b| parts[b] else 0, .basis = basis };
+        },
+    }
+}
 
 pub const LengthPercentage = struct {
     px: f64,
@@ -312,6 +344,17 @@ const Parser = struct {
             p.i += 1;
             return value;
         }
+        if (css_math.Op.starts(p.bytes[p.i..])) |op| {
+            p.i += @tagName(op).len + 1;
+            return p.mathFunction(depth, op);
+        }
+        if (in_math) for ([_]struct { []const u8, f64 }{ .{ "pi", std.math.pi }, .{ "e", std.math.e } }) |entry| {
+            if (!p.starts(entry[0])) continue;
+            const end = p.i + entry[0].len;
+            if (end < p.bytes.len and (std.ascii.isAlphanumeric(p.bytes[end]) or p.bytes[end] == '-' or p.bytes[end] == '_')) continue;
+            p.i = end;
+            return .{ .number = entry[1] };
+        };
         const begin = p.i;
         if (p.peek()) |ch| if (signed(ch)) {
             p.i += 1;
@@ -343,7 +386,7 @@ const Parser = struct {
                 }
             }
         };
-        const scalar = number(p.bytes[begin..p.i]) orelse return error.ExpressionLimit;
+        const scalar_value = number(p.bytes[begin..p.i]) orelse return error.ExpressionLimit;
         const start_unit = p.i;
         if (p.peek() == '%') {
             p.i += 1;
@@ -359,7 +402,68 @@ const Parser = struct {
             result[@backingInt(Coefficient.px)] = physical.magnitude;
             return .{ .length = result };
         }
-        return unitTerm(scalar, p.bytes[start_unit..p.i], p.allow_ex) orelse error.UnsupportedSyntax;
+        const unit = p.bytes[start_unit..p.i];
+        return unitTerm(scalar_value, unit, p.allow_ex) orelse if (in_math) angleUnit(unit, scalar_value) orelse error.UnsupportedSyntax else error.UnsupportedSyntax;
+    }
+
+    fn mathFunction(p: *Parser, depth: usize, op: css_math.Op) ExpressionError!Term {
+        _ = try p.trivia();
+        var strategy: css_math.Strategy = .nearest;
+        if (op == .round) {
+            const start = p.i;
+            while (p.peek()) |ch| {
+                if (!std.ascii.isAlphabetic(ch) and ch != '-') break;
+                p.i += 1;
+            }
+            if (css_math.strategy(p.bytes[start..p.i])) |v| {
+                strategy = v;
+                _ = try p.trivia();
+                if (p.peek() != ',') return error.InvalidSyntax;
+                p.i += 1;
+            } else p.i = start;
+        }
+        var item = try p.sum(depth + 1);
+        const domain: css_math.Domain = switch (item) {
+            .number => .number,
+            .angle => .angle,
+            .length => .quantity,
+        };
+        const output = op.result(domain) catch return error.InvalidSyntax;
+        const first_kind = std.meta.activeTag(item);
+        var basis: ?usize = null;
+        var args: [16]f64 = undefined;
+        var count: usize = 0;
+        while (true) {
+            if (count == args.len) return error.ExpressionLimit;
+            if (std.meta.activeTag(item) != first_kind) return error.InvalidSyntax;
+            const v = try basisScalar(item);
+            if (v.basis) |b| {
+                // An expression requiring more than one independent
+                // basis cannot be reduced to linear coefficients.
+                if (basis != null and basis != b) return error.UnsupportedSyntax;
+                basis = b;
+            }
+            args[count] = v.value;
+            count += 1;
+            _ = try p.trivia();
+            if (p.peek() != ',') break;
+            p.i += 1;
+            item = try p.sum(depth + 1);
+        }
+        if (p.peek() != ')') return error.InvalidSyntax;
+        p.i += 1;
+        if (domain == .quantity and output != .quantity and basis != @as(?usize, @backingInt(Coefficient.px)))
+            return error.UnsupportedSyntax;
+        const n = try finite(css_math.evaluate(op, domain, args[0..count], strategy) catch return error.InvalidSyntax);
+        return switch (output) {
+            .number => .{ .number = n },
+            .angle => .{ .angle = n },
+            .quantity => pos: {
+                var result: Linear = @splat(0);
+                if (basis) |b| result[b] = n else if (n != 0) return error.UnsupportedSyntax;
+                break :pos .{ .length = result };
+            },
+        };
     }
 
     fn prod(p: *Parser, depth: usize) ExpressionError!Term {
@@ -403,6 +507,7 @@ fn finite(value: f64) ExpressionError!f64 {
 fn scale(term: Term, factor: f64) ExpressionError!Term {
     return switch (term) {
         .number => |n| .{ .number = try finite(n * factor) },
+        .angle => |n| .{ .angle = try finite(n * factor) },
         .length => |list| blk: {
             var next: Linear = undefined;
             for (list, 0..) |amount, i| next[i] = try finite(amount * factor);
@@ -416,6 +521,7 @@ fn add(left: Term, right: Term, subtract: bool) ExpressionError!Term {
     const sign: f64 = if (subtract) -1 else 1;
     return switch (left) {
         .number => |n| .{ .number = try finite(n + sign * right.number) },
+        .angle => |n| .{ .angle = try finite(n + sign * right.angle) },
         .length => |list| blk: {
             var result: Linear = undefined;
             for (list, 0..) |value, i| result[i] = try finite(value + sign * right.length[i]);
@@ -448,13 +554,35 @@ pub fn parseNonnegativeCalc(source: []const u8) ExpressionError!NonnegativeCalc 
     if (source.len > max_expression_bytes) return error.ExpressionLimit;
     var parser: Parser = .{ .bytes = source };
     _ = try parser.trivia();
-    if (!parser.starts("calc(")) return error.InvalidSyntax;
+    if (!startsMath(source[parser.i..])) return error.InvalidSyntax;
     const token = try parser.atom(0, false);
     _ = try parser.trivia();
     if (parser.peek() != null) return error.InvalidSyntax;
     return switch (token) {
         .number => |number_value| .{ .number = @max(0, try finite(number_value)) },
+        .angle => error.InvalidSyntax,
         .length => |terms| .{ .length = .{ .coefficients = terms, .clamp_negative = true } },
+    };
+}
+
+pub fn parseAlphaMath(source: []const u8) ExpressionError!f64 {
+    if (source.len > max_expression_bytes) return error.ExpressionLimit;
+    var p: Parser = .{ .bytes = source };
+    _ = try p.trivia();
+    if (!startsMath(source[p.i..])) return error.InvalidSyntax;
+    const value = try p.atom(0, false);
+    _ = try p.trivia();
+    if (p.peek() != null) return error.InvalidSyntax;
+    return switch (value) {
+        .number => |v| try finite(v),
+        .angle => error.InvalidSyntax,
+        .length => |parts| alpha: {
+            const index = @backingInt(Coefficient.percent);
+            for (parts, 0..) |n, i| if (n != 0 and i != index) return error.InvalidSyntax;
+            const amount = parts[index];
+            if (amount == 0) return error.UnsupportedSyntax;
+            break :alpha try finite(amount / 100);
+        },
     };
 }
 
@@ -474,7 +602,7 @@ fn parseLinearLength(source: []const u8, signed_length: bool, allow_ex: bool) Ex
     if (source.len > max_expression_bytes) return error.ExpressionLimit;
     var p: Parser = .{ .bytes = source, .allow_ex = allow_ex };
     _ = try p.trivia();
-    const is_math = p.starts("calc(");
+    const is_math = startsMath(source[p.i..]);
     const token = try p.atom(0, false);
     _ = try p.trivia();
     if (p.peek() != null) return error.InvalidSyntax;
@@ -482,6 +610,7 @@ fn parseLinearLength(source: []const u8, signed_length: bool, allow_ex: bool) Ex
         if (is_math or token.number != 0) return error.InvalidSyntax;
         return .{ .coefficients = @splat(0) };
     }
+    if (token == .angle) return error.InvalidSyntax;
     for (token.length) |coef| {
         if (!std.math.isFinite(coef)) return error.ExpressionLimit;
         if (!signed_length and !is_math and coef < 0) return error.InvalidSyntax;
@@ -516,7 +645,7 @@ test "typed font calc rejects mixed numbers, forged token whitespace and missing
         "calc(1px + 2px) 1vw",
     }) |raw| try std.testing.expectError(error.InvalidSyntax, parseFontSize(raw));
     for ([_][]const u8{
-        "calc(1px / 0)", "calc(1px / 1rem)", "calc(2px * 3px)", "calc(infinity * 1px)", "calc(10vi)", "min(1rem,2rem)",
+        "calc(1px / 0)", "calc(1px / 1rem)", "calc(2px * 3px)", "calc(infinity * 1px)", "calc(10vi)", "min(1rem,2em)",
     }) |raw| try std.testing.expectError(error.UnsupportedSyntax, parseFontSize(raw));
     const missing: Basis = .{ .parent_font_px = 16, .root_font_px = 16 };
     try std.testing.expectError(error.NoViewportBasis, (try parseFontSize("calc(1rem + 1vw)")).evaluate(missing));
