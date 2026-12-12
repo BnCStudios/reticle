@@ -3819,6 +3819,32 @@ const Parser = struct {
         };
     }
 
+    /// Resolve the same named intrinsic root as ordinary reads when the
+    /// Reference traverses its existing prototype. Local/global bindings
+    /// and lexical functions remain authoritative over these names.
+    fn intrinsicPrototypeReference(self: *const Parser, name: []const u8, members: usize) Error!?Value {
+        if (members < 2) return null;
+        var look = self.tokens;
+        const prototype = switch (self.tok.kind) {
+            .dot => part: {
+                const token = try look.next();
+                if (token.kind != .name) return null;
+                break :part token.bytes;
+            },
+            .lbracket => part: {
+                const token = try look.next();
+                if (token.kind != .text or token.bytes.len < 2 or (try look.next()).kind != .rbracket) return null;
+                break :part token.bytes[1 .. token.bytes.len - 1];
+            },
+            else => return null,
+        };
+        if (!std.mem.eql(u8, prototype, "prototype")) return null;
+        if (std.mem.eql(u8, name, "Object")) return intrinsicObject(.Object);
+        if (std.mem.eql(u8, name, "Array")) return intrinsicObject(.Array);
+        if (std.mem.eql(u8, name, "String")) return staticCallable(.String);
+        return null;
+    }
+
     fn assignment(self: *Parser, target: AssignTarget, active: bool) Error!Value {
         if (target.groups + self.depth > max_depth) return error.DepthLimit;
         self.depth += target.groups;
@@ -3845,7 +3871,7 @@ const Parser = struct {
             else if (weakCollectionKind(name)) |kind|
                 collectionIntrinsic(kind.constructor())
             else
-                return error.MissingBinding;
+                (try self.intrinsicPrototypeReference(name, target.members)) orelse return error.MissingBinding;
             property = if (target.calls == 0) try self.memberReference(base, target.members, active) else try self.callingMemberReference(base, target.members, target.calls, active);
         }
         for (0..target.groups) |_| _ = try self.need(.rparen);
@@ -4230,10 +4256,14 @@ const Parser = struct {
                 self.noteArgumentsReference(name);
                 if (members == 0 and self.tokens.strict) return error.InvalidSyntax;
                 const implicit_args = active and self.implicitArgumentsName(name);
-                const base = if (!active or members == 0) .undefined else if (implicit_args)
+                const base: Value = if (!active or members == 0) .undefined else if (implicit_args)
                     try self.implicitArgumentValue()
+                else if (self.findBinding(name)) |i|
+                    try self.bindingValue(i)
+                else if (self.declarations.findFunction(name)) |fun|
+                    .{ .callable = try self.closure(fun, true) }
                 else
-                    try self.bindingValue(self.findBinding(name));
+                    (try self.intrinsicPrototypeReference(name, members)) orelse return error.MissingBinding;
                 const property = try self.memberReference(base, members, active);
                 for (0..groups) |_| _ = try self.need(.rparen);
                 if (!active) return .undefined;
@@ -16491,4 +16521,21 @@ test "DisposableStack branding rejects prototypes and preserves one abrupt compl
 
 test {
     _ = @import("owned_dom.zig");
+}
+
+test "intrinsic prototype references mutate live inherited array indices while preserving local shadowing" {
+    const state = try std.testing.allocator.create(State);
+    defer std.testing.allocator.destroy(state);
+    state.* = .{};
+    const value = try state.run(
+        "let values=[1,,3];Array['prototype'][1]=7;" ++
+            "const got=values.reduce((sum,v)=>sum+v,0);" ++
+            "const root=Array.prototype;const same=root[1]===7;delete Array.prototype[1];" ++
+            "Object.prototype[1]=5;const generic=Array.prototype.map.call({length:3},v=>v*2)[1];" ++
+            "delete Object['prototype'][1];" ++
+            "const own=(function(Array){Array.prototype[1]=9;return Array.prototype[1];})({prototype:{}});" ++
+            "got===11&&same&&generic===10&&own===9&&!Object.prototype.hasOwnProperty('1')&&!(1 in values);",
+        null,
+    );
+    try std.testing.expect(value.boolean);
 }
