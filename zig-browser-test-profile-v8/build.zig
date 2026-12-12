@@ -494,6 +494,19 @@ pub fn build(b: *std.Build) void {
     scroll_trace.has_side_effects = true;
     b.step("trace-owned-scroll-journey", "Compare authenticated static root scroll and live action against Chromium").dependOn(&b.addInstallFileWithDir(scroll_report, .prefix, "upstream/owned-scroll-journey.json").step);
 
+    const intrinsic_trace = b.addSystemCommand(&.{ python, "-B" });
+    intrinsic_trace.addFileArg(b.path(integrated_dir ++ "owned_intrinsic_journey.py"));
+    intrinsic_trace.addArg("--native");
+    intrinsic_trace.addFileArg(.{ .cwd_relative = styled_candidate });
+    intrinsic_trace.addArg("--chromium");
+    intrinsic_trace.addFileArg(.{ .cwd_relative = browser });
+    intrinsic_trace.addArg("--font-regular");
+    intrinsic_trace.addFileArg(.{ .cwd_relative = regular_face });
+    intrinsic_trace.addArg("--output");
+    const intrinsic_report = intrinsic_trace.addOutputFileArg("owned-intrinsic-journey.json");
+    intrinsic_trace.has_side_effects = true;
+    b.step("trace-owned-intrinsic-journey", "Compare owned JS label resize and live action geometry against Chromium").dependOn(&b.addInstallFileWithDir(intrinsic_report, .prefix, "upstream/owned-intrinsic-journey.json").step);
+
     const trusted_font_gate = b.addSystemCommand(&.{ python, "-B" });
     trusted_font_gate.addFileArg(b.path("../zig-browser-compliance-v5/standards/upstream-v40/font_binding_checks.py"));
     trusted_font_gate.addArg("--native");
@@ -578,6 +591,15 @@ pub fn build(b: *std.Build) void {
     pseudo_diff.setCwd(b.path("."));
     const generated_step = b.step("test-generated-css", "Measure generated CSS boxes and plain action ownership against Chromium");
     generated_step.dependOn(&pseudo_diff.step);
+
+    const html_bytes_product = b.addSystemCommand(&.{ python, "-B" });
+    html_bytes_product.addFileArg(b.path("../zig-browser-compliance-v5/standards/native-html-byte-product/legacy_html_product.py"));
+    html_bytes_product.addArg("--native");
+    html_bytes_product.addFileArg(.{ .cwd_relative = styled_candidate });
+    html_bytes_product.addArgs(&.{ "--chromium", browser, "--font", regular_face, "--out" });
+    _ = html_bytes_product.addOutputFileArg("html-byte-product-receipt.json");
+    html_bytes_product.setCwd(b.path("."));
+    b.step("verify-html-byte-product", "Verify original HTTP bytes, legacy text, linked CSS and styled first frames").dependOn(&html_bytes_product.step);
 
     const point_probe = b.option([]const u8, "point-border-probe", "Test-only Burin point-border polygon executable") orelse "";
     const border_diff = b.addSystemCommand(&.{

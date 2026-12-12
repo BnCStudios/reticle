@@ -184,8 +184,10 @@ pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
 pub const Outline = @import("outline_value.zig");
 pub const Visibility = enum { visible, hidden, collapse };
 
+pub const ExteriorList = @import("exterior_shadow_stack.zig");
 pub const BoxShadow = union(enum) {
     none,
+    exterior_pair: [2]ExteriorList.Layer,
     inset: struct { spread: u32, x: i32 = 0, y: i32 = 0, color: Color },
     exterior: struct {
         x: font.Length,
@@ -5714,6 +5716,9 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (comptime std.mem.eql(u8, field, "box_shadow")) {
         if (certify_values) {
             if (compactInsetShadowStack(value)) |compact| return compact else |_| {}
+            if (ExteriorList.complementaryBlackPair(value, .{ .em = bases.em, .rem = bases.rem })) |pair|
+                return .{ .exterior_pair = pair }
+            else |_| {}
         }
     }
     if (comptime std.mem.eql(u8, field, "grid_template_columns") or std.mem.eql(u8, field, "grid_template_rows")) {
@@ -11150,4 +11155,16 @@ test "source font shorthand provenance is inherited and is not a slant style" {
     try std.testing.expect((try p.computeResolved(.{ .tag = "em", .classes = &.{"reset"} }, &.{parent}, null, base, a)).author_font_reset_in_chain);
     const reset = try p.computeResolved(.{ .tag = "main", .classes = &.{"reset"} }, &.{}, null, .{}, a);
     try std.testing.expect((try p.computeResolved(em, &.{parent}, null, reset, a)).author_font_reset_in_chain);
+}
+
+test "resolved exterior pair preserves signed geometry and independent winner" {
+    var sheet = try parse("div{--zero:0 0 #0000;--stack:0 16px 32px -16px rgba(0,0,0,.1),0 0 0 1px rgba(0,0,0,.1);box-shadow:var(--zero),var(--zero),var(--stack)} span{--stack:0 0 0 1px red,0 16px 32px -16px black;box-shadow:var(--stack)}");
+    sheet.certify_values = true;
+    const style = try sheet.compute(.{ .tag = "div" });
+    const pair = style.box_shadow.?.exterior_pair;
+    try std.testing.expectEqual(@as(i32, -16), pair[0].spread);
+    try std.testing.expectEqual(@as(i32, 16), pair[0].y);
+    try std.testing.expectEqual(@as(u32, 32), pair[0].blur);
+    try std.testing.expectEqual(@as(i32, 1), pair[1].spread);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(.{ .tag = "span" }));
 }

@@ -14,6 +14,7 @@ const declaration_support = @import("declaration_support.zig");
 const stylesheet_source = @import("stylesheet_source.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
+pub const SourceAttachment = @import("source_attachment.zig");
 const used_transform = @import("used_transform.zig");
 const pending_background = @import("pending_background_capture.zig");
 const positioned_svg_origin = @import("positioned_svg_origin.zig");
@@ -356,7 +357,28 @@ pub const SameOwnerRoundedInset = struct {
     effect: enum { primary_fill, secondary_inset },
 };
 
+pub const ExteriorPairFootprint = @import("exterior_pair_footprint.zig");
+pub const ExteriorPaint = union(enum) {
+    single: @FieldType(cascade.BoxShadow, "exterior"),
+    viewport_excluded_pair: [2]cascade.ExteriorList.Layer,
+};
+
+pub fn paintPairIntersects(box: layout.Box, layers: [2]cascade.ExteriorList.Layer, options: layout.Options) !bool {
+    if (box.continuations != null) return error.UnprovedExteriorPairPaint;
+    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    const h = box.horizontal orelse layout.HorizontalGeometry{ .x_px64 = box.rect.x * 64, .width_px64 = box.rect.width * 64, .content_px64 = 0 };
+    var effects: [2]ExteriorPairFootprint.Layer = undefined;
+    for (layers, &effects) |l, *dst| dst.* = .{ .x = l.x, .y = l.y, .blur = l.blur, .spread = l.spread };
+    return ExteriorPairFootprint.visible(.{
+        .l = h.x_px64,
+        .t = v.y_64,
+        .r = @as(i64, h.x_px64) + h.width_px64,
+        .b = @as(i64, v.y_64) + v.height_64,
+    }, effects, options.width, options.height, options.scroll_y);
+}
 pub const StyledBox = struct {
+    /// Only the separately authenticated link mutation may publish this.
+    owned_intrinsic_action: bool = false,
     same_owner_rounded_inset: ?SameOwnerRoundedInset = null,
     line_scroll_clip: ?OwnedLineScrollClip = null,
     rounded_svg_text_owner: ?u16 = null,
@@ -374,7 +396,7 @@ pub const StyledBox = struct {
     control: bool,
     disabled: bool,
     background_color: ?cascade.Color = null,
-    exterior_shadow: ?@FieldType(cascade.BoxShadow, "exterior") = null,
+    exterior_shadow: ?ExteriorPaint = null,
     inset_shadow: ?@FieldType(cascade.BoxShadow, "inset") = null,
     outline: ?OutlinePaint = null,
     hidden_box_paint: bool = false,
@@ -551,10 +573,105 @@ pub const Frame = struct {
     navigation_href_used: usize = 0,
     navigation_href_spans: [layout.max_blocks]?HrefSpan = @splat(null),
 
+    /// Atomically append a complete passive parcel below an already
+    /// authorized flow owner. The producer must prove shape, stacking and
+    /// source content before entering; this routine cannot create actions.
+    pub noinline fn appendPassiveAttachment(self: *Frame, scratch: std.mem.Allocator, doc: dom.Document, anchor_slot: usize, source: u32, parent: u32, inline_64: u32, block_64: u32, leaves: []const SourceAttachment.Leaf, view: layout.Options) !void {
+        if (anchor_slot >= self.result.boxes_written or leaves.len == 0 or leaves.len > self.boxes.len - self.result.boxes_written) return error.InputLimit;
+        const carrier = self.boxes[anchor_slot];
+        if (carrier.geometry.line_count != 0 or carrier.control or carrier.opacity != 1 or carrier.line_scroll_clip != null or
+            carrier.programmatic_viewport_fixed or self.svg_graphics[anchor_slot] != null)
+            return error.AttachmentOutsidePaintScope;
+        const anchor = try SourceAttachment.bind(doc, source, parent, carrier.source_node, carrier.geometry, inline_64, block_64);
+        var parent_slot: ?usize = null;
+        for (self.boxes[0..self.result.boxes_written], 0..) |candidate, slot| {
+            if (candidate.source_node != parent and candidate.geometry.id != parent) continue;
+            if (parent_slot != null or slot >= anchor_slot or !SourceAttachment.stableSource(candidate.source_node, candidate.geometry, parent) or
+                candidate.paint_order != carrier.paint_order or !containmentRect(candidate.geometry.rect, carrier.geometry.rect))
+                return error.AttachmentSourceMismatch;
+            parent_slot = slot;
+        }
+        if (parent_slot == null) return error.AttachmentSourceMismatch;
+        const viewport_clip = layout.clipVertical(carrier.geometry.rect, carrier.geometry.precise, view.height, view.scroll_y) orelse return error.AttachmentOutsidePaintScope;
+        if (!std.meta.eql(carrier.geometry.visible, @as(?layout.Rect, viewport_clip.rect)) or
+            !std.meta.eql(carrier.geometry.visible_precise, viewport_clip.precise))
+            return error.AttachmentOutsidePaintScope;
+        // Appending cannot leapfrog a later unrelated paint layer. An
+        // overlapping sibling or compound owner needs a real ordered tape.
+        for (self.boxes[anchor_slot + 1 .. self.result.boxes_written]) |live| {
+            if (live.paint_order == carrier.paint_order and intersects(live.geometry.rect, carrier.geometry.rect))
+                return error.AttachmentOutsidePaintScope;
+        }
+        const checked = try scratch.alloc(SourceAttachment.Projected, leaves.len);
+        defer scratch.free(checked);
+        var next_line = self.result.lines_written;
+        var next_byte = self.used;
+        var next_substitution = self.substituted_ascii_count;
+        var previous_source = source;
+        for (leaves, checked) |leaf, *projected| {
+            if (leaf.source <= previous_source) return error.AttachmentSourceMismatch;
+            previous_source = leaf.source;
+            for (self.boxes[0..self.result.boxes_written]) |old| {
+                if (old.source_node == leaf.source or old.geometry.id == leaf.source)
+                    return error.AttachmentSourceMismatch;
+            }
+            projected.* = try SourceAttachment.project(doc, anchor, leaf, next_line, view);
+            if (leaf.line) |body| {
+                if (next_line == self.lines.len or body.label.len > self.labels.len - next_byte) return error.InputLimit;
+                next_line += 1;
+                next_byte += body.label.len;
+                for (body.glyphs) |glyph| if (glyph.substitute_glyph != 0) {
+                    next_substitution += 1;
+                    if (next_substitution > self.substituted_ascii.len) return error.InputLimit;
+                };
+            }
+        }
+        // No failure path below this point. Populate prefixes before
+        // publishing new lengths, preserving the existing frame on error.
+        var byte = self.used;
+        var glyph_slot = self.substituted_ascii_count;
+        for (leaves, checked, self.result.boxes_written..) |leaf, projected, slot| {
+            self.boxes[slot] = .{
+                .geometry = projected.box,
+                .source_node = leaf.source,
+                .color = null,
+                .control = false,
+                .disabled = false,
+                .background_color = leaf.background,
+                .paint_order = carrier.paint_order,
+                .intrinsic_overlay = true,
+            };
+            self.spans[slot] = .{};
+            self.svg_graphics[slot] = null;
+            self.background_svgs[slot] = null;
+            self.navigation_href_spans[slot] = null;
+            self.clipped_action_name_spans[slot] = null;
+            if (leaf.line) |body| {
+                self.boxes[slot].color = body.foreground;
+                self.lines[projected.box.first_line] = projected.line.?;
+                self.spans[slot] = .{ .start = byte, .len = body.label.len };
+                @memcpy(self.labels[byte..][0..body.label.len], body.label);
+                for (body.glyphs, 0..) |glyph, i| {
+                    self.glyph_origins_64[byte + i] = projected.origin_64 + glyph.draw_pen_65536 / 1024;
+                    self.glyph_draw_sub64[byte + i] = @intCast(glyph.draw_pen_65536 % 1024);
+                    if (glyph.substitute_glyph != 0) {
+                        self.substituted_ascii[glyph_slot] = .{ .absolute = byte + i, .glyph = glyph.substitute_glyph };
+                        glyph_slot += 1;
+                    }
+                }
+                byte += body.label.len;
+            }
+        }
+        self.used = next_byte;
+        self.substituted_ascii_count = next_substitution;
+        self.result.lines_written = next_line;
+        self.result.boxes_written += leaves.len;
+    }
+
     pub fn usedPositionedSvg(self: *const Frame, slot: usize) ?positioned_svg_origin.Fact {
         if (slot >= self.result.boxes_written or self.svg_graphics[slot] == null) return null;
         const box = self.boxes[slot].geometry;
-        if (self.boxes[slot].source_node != box.id or box.horizontal != null or box.continuations != null) return null;
+        if (!SourceAttachment.stableSource(self.boxes[slot].source_node, box, box.id) or box.horizontal != null) return null;
         const f = self.positioned_svg_origins.find(box.id) orelse return null;
         const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
         if (!f.agrees64(box.rect.x * layout.subpixels_per_px, v.y_64, box.rect.width * layout.subpixels_per_px, v.height_64)) return null;
@@ -562,8 +679,8 @@ pub const Frame = struct {
         for (self.boxes[0..self.result.boxes_written]) |parent| {
             if (parent.geometry.id != f.parent_id) continue;
             const phases: ?[2]u32 = if (parent.geometry.precise) |p| .{ p.y_64, p.height_64 } else null;
-            if (owner or parent.source_node != f.parent_id or parent.geometry.horizontal != null or
-                !std.meta.eql(f.parent_vertical_64, phases) or parent.geometry.continuations != null or !std.meta.eql(f.parent_layout, [4]u32{
+            if (owner or !SourceAttachment.stableSource(parent.source_node, parent.geometry, f.parent_id) or parent.geometry.horizontal != null or
+                !std.meta.eql(f.parent_vertical_64, phases) or !std.meta.eql(f.parent_layout, [4]u32{
                 parent.geometry.rect.x, parent.geometry.rect.y, parent.geometry.rect.width, parent.geometry.rect.height,
             }))
                 return null;
@@ -775,7 +892,15 @@ pub const Frame = struct {
     pub fn hit(self: *const Frame, x: u32, y: u32) ?u32 {
         const boxes = self.boxes[0..self.result.boxes_written];
         for (boxes, 0..) |box, i| {
-            if (!box.geometry.actionable or !box.geometry.containsVisible(x, y)) continue;
+            if (!box.geometry.actionable) continue;
+            if (box.owned_intrinsic_action) {
+                const horizontal = box.geometry.horizontal orelse return null;
+                const exact_x = @as(u64, x) * layout.subpixels_per_px;
+                if (exact_x < horizontal.x_px64 or exact_x - horizontal.x_px64 >= horizontal.width_px64 or
+                    !box.geometry.containsVisible(box.geometry.rect.x, y)) continue;
+                return box.geometry.id;
+            }
+            if (!box.geometry.containsVisible(x, y)) continue;
             const group = box.control_group orelse return box.geometry.id;
             if (!groupedControlHit(box, x, y)) continue;
             var chosen = box.geometry.id;
@@ -1778,6 +1903,7 @@ const Plan = struct {
     grid_responsive_block: ?layout.GridReplacedFlex = null,
     grid_replaced_svg: ?struct { source: u16, fit: layout.GridReplacedFlex } = null,
     replaced_block_size: ?html_image.Size = null,
+    verified_failed_image_box: bool = false,
     unpainted_responsive_image: bool = false,
     terminal_block_height_64: ?u32 = null,
     inline_svg_child: ?usize = null,
@@ -10937,6 +11063,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             !std.meta.eql(try rowPadding(style), layout.Insets{}))
                             return error.UnsupportedHtmlImageScope;
                         var src: ?[]const u8 = null;
+                        var alternate: ?[]const u8 = null;
                         var w: html_image.Axis = .{ .css_authored = computed.width_authored };
                         var h: html_image.Axis = .{ .css_authored = computed.height_authored };
                         for (element.attributes) |attr| {
@@ -10949,7 +11076,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             } else if (dom.eq(attr.name, "height")) {
                                 if (h.hint != null) return error.UnsupportedHtmlImageSizing;
                                 h.hint = try html_image.attrsDimension(attr.value);
-                            } else if (!isAny(attr.name, &.{ "alt", "class", "id", "aria-hidden", "style", "loading", "decoding" }))
+                            } else if (dom.eq(attr.name, "alt")) {
+                                if (alternate != null) return error.UnprovedHtmlImageResource;
+                                alternate = attr.value;
+                            } else if (!isAny(attr.name, &.{ "class", "id", "aria-hidden", "style", "loading", "decoding" }))
                                 return error.UnsupportedHtmlImageScope;
                         }
                         if (style.width) |value| {
@@ -10961,8 +11091,27 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             .px => |pixels| pixels,
                             else => return error.UnsupportedHtmlImageSizing,
                         };
-                        const bytes = prefs.offline_images.?.availableSrc(src orelse return error.UnprovedHtmlImageResource) orelse
-                            return error.UnprovedHtmlImageResource;
+                        const route = src orelse return error.UnprovedHtmlImageResource;
+                        const capture = prefs.offline_images.?;
+                        const bytes = capture.availableSrc(route) orelse {
+                            if (capture.unavailableSrc(route) == null or alternate == null or alternate.?.len != 0 or
+                                w.css_authored or h.css_authored or w.css != null or h.css != null or
+                                w.hint != 14 or h.hint != 14 or style.max_width != null or style.width != null or style.height != null or
+                                style.background_color != null or computed.background_color_paint != null or !zeroRowMargins(style) or
+                                (style.object_fit orelse .fill) != .fill or options.scroll_y != 0)
+                                return error.UnprovedHtmlImageResource;
+                            // Stock Chromium preserves the 14x14 replaced box
+                            // and provides no alternate-content ink for this
+                            // authenticated empty 404/410 and explicit alt="".
+                            style.width = .{ .px = 14 };
+                            anonymous_body = null;
+                            const owner = try addPlan(plans, &frontier.count, i, state, false, style);
+                            plans[owner].replaced_block_size = .{ .width = 14, .height_64 = 14 * layout.subpixels_per_px };
+                            plans[owner].verified_failed_image_box = true;
+                            state.paint_clipped = true;
+                            states[i] = state;
+                            continue;
+                        };
                         const art = try static_svg_background.readHostedSvg(bytes, null);
                         if (style.object_fit == .cover and art.dimensions_present) {
                             const vb = art.picture.view_box;
@@ -12128,9 +12277,16 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .fit_content => .fit_content,
             .px, .percent, .stretch, .fractional_px, .fractional_percent => null,
         } else null;
+        const owned_intrinsic_action = intrinsic == .max_content and prefs.owned_link_revision != null and plan.navigation_href != null and
+            plan.style.display == .block and !hasTranslation(plan.style) and plan.style.clip == null and plan.style.clip_path == null and
+            stickyViewportVisible(plan.style) and !hiddenVisibility(plan.style) and plan.style.filter == null and
+            plan.style.backdrop_filter == null and (plan.style.opacity orelse 1) == 1 and
+            plan.style.background_color == null and !hasBackgroundImage(plan.style) and
+            !plan.style.hasCornerPaint() and !hasPhysicalBorder(plan.style) and
+            plan.style.outline_style == null and plan.style.box_shadow == null;
         if (intrinsic != null) {
             if (!standards_body or plan.block or plan.flex_item or
-                plan.generated or plan.navigation_href != null or (plan.style.position orelse .static) != .static)
+                plan.generated or (plan.navigation_href != null and !owned_intrinsic_action) or (plan.style.position orelse .static) != .static)
                 return error.UnsupportedIntrinsicInlineSize;
             if (plan.grid_template != null) {
                 if (plan.style.box_sizing == .border_box) return error.UnsupportedIntrinsicInlineSize;
@@ -12175,6 +12331,25 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const measured = try stockControlRun(variable_storage.allocator(), provider, strut, text);
                 stored.* = measured.metrics;
                 positioned_runs[plan_index] = measured.positions;
+                break :metrics stored;
+            }
+            if (owned_intrinsic_action) {
+                if (mixed != null or allow_breaks or plan.style.text_transform != null or plan.style.letter_spacing != null)
+                    return error.UnsupportedIntrinsicInlineSize;
+                const shape = provider.position_local_ascii orelse return error.UnsupportedIntrinsicInlineSize;
+                const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
+                const face = shape(provider.ctx, .{
+                    .family = strut.style.font_family,
+                    .font_px = strut.font_px,
+                    .weight = weightFor(strut),
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .features = usedFontFeatures(strut),
+                    .text = text,
+                }, positions) orelse return error.UnsupportedIntrinsicInlineSize;
+                for (positions) |slot| if (slot.substitute_glyph != 0 or slot.layout_advance_64 == 0)
+                    return error.UnsupportedIntrinsicInlineSize;
+                stored.* = try metricsWithLineHeight(strut, face);
+                positioned_runs[plan_index] = positions;
                 break :metrics stored;
             }
             if (provider.position_local_ascii) |position| stock_leaf: {
@@ -12839,6 +13014,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             else
                 fractionalWidth(plan.style.width),
             .intrinsic_width = intrinsic,
+            .owned_intrinsic_action = owned_intrinsic_action,
             .min_width = try widthBound(plan.style.min_width),
             .max_width = try widthBound(plan.style.max_width),
             .content_height = if (plan.measured_hidden_grid_control) |control| control.height else fixedHeight(plan.style.height),
@@ -13197,6 +13373,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             },
             // Extra linked syntax remains typed in cascade, but only
             // black zero-spread geometry has an exact raster implementation.
+            // Allow placement to produce a footprint proof; actual
+            // visible or indeterminate pairs still return a paint hold.
+            .exterior_pair => {},
             .exterior => |exterior| if (!exterior.exactRasterSubset() or !certified_shadow or !frontier.root_viewport_overflow_visible or plan.flow_parent != null or
                 (!prefs.initial_pointer_outside and !(placement.position == .sticky and box.flex_row != null)))
                 return error.UnsupportedExteriorShadowScope,
@@ -13449,6 +13628,27 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         final_flow.svg_origins = &next.positioned_svg_origins;
         break :positioned_layout try final_flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic, prefs.owned_root_scroll);
     } else try layout.layout(blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines);
+    for (plans[0..frontier.count], geometry[0..frontier.count], 0..) |plan, box, index| {
+        const shadow = plan.style.box_shadow orelse continue;
+        if (shadow != .exterior_pair) continue;
+        // Placement is document-space, not a translated or sticky viewport
+        // overlay. No ancestor effect here may increase the support region.
+        if (options.scroll_y != 0 or !frontier.root_viewport_overflow_visible or plan.generated)
+            return error.UnprovedExteriorPairPaint;
+        var ancestor_slot: ?usize = index;
+        while (ancestor_slot) |slot| {
+            const owner = plans[slot];
+            const style = owner.style;
+            if (style.transform != null or style.translate != null or hasTranslation(style) or
+                (style.filter orelse .none) != .none or style.backdrop_filter != null or
+                (style.position orelse .static) == .fixed or (style.position orelse .static) == .sticky)
+                return error.UnprovedExteriorPairPaint;
+            ancestor_slot = owner.flow_parent;
+        }
+        if (try paintPairIntersects(box, shadow.exterior_pair, options))
+            return error.UnprovedExteriorPairPaint;
+    }
+
     if (detached_opacity) |pair| {
         const svg = geometry[pair.svg];
         const phase = next.positioned_svg_origins.find(svg.id) orelse return error.UnsupportedPositionScope;
@@ -14260,6 +14460,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .geometry = if (plan.style.pointer_events == .none or hiddenVisibility(plan.style)) noPointerAction(box) else box,
             .color = plan.color,
             .source_node = if (plan.generated) 0 else plan.id,
+            .owned_intrinsic_action = blocks[i].owned_intrinsic_action,
             .control = plan.block,
             .disabled = plan.disabled,
             .column_rule = if (plan.columns != null) try mapColumnRule(plan.style, plan.color) else null,
@@ -14273,11 +14474,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 !hiddenVisibility(plan.style),
             .outline = if (hiddenVisibility(plan.style)) null else try mapOutline(plan.style, plan.color),
             .exterior_shadow = if (plan.style.box_shadow) |shadow| switch (shadow) {
-                .exterior => |v| v,
+                .exterior => |v| .{ .single = v },
+                .exterior_pair => |layers| .{ .viewport_excluded_pair = layers },
                 else => null,
             } else null,
             .inset_shadow = if (plan.style.box_shadow) |shadow| switch (shadow) {
-                .none, .exterior => null,
+                .none, .exterior, .exterior_pair => null,
                 .inset => |v| v,
             } else null,
             .border_color = plan.style.border_color,
@@ -14339,6 +14541,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (box.actionable or child.margin_start_64 != 0 or child.natural_block_64 > raw.height_64 or
                 options.scroll_y != 0 or raw.y_64 < options.height * layout.subpixels_per_px)
                 return error.UnprovedResponsiveImagePaint;
+        }
+        if (plan.verified_failed_image_box) {
+            const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const width = if (box.horizontal) |axis| axis.width_px64 else box.rect.width * layout.subpixels_per_px;
+            if (box.actionable or box.line_count != 0 or box.continuations != null or
+                width != 14 * layout.subpixels_per_px or raw.height_64 != 14 * layout.subpixels_per_px)
+                return error.UnsupportedHtmlImageSizing;
         }
         if (plan.unpainted_responsive_image) {
             const dimensions = plan.replaced_block_size.?;
@@ -19369,13 +19578,14 @@ noinline fn standaloneDesktopLocalLinks(alloc: std.mem.Allocator, arena: std.mem
 fn placeDesktopLinkBox(out: *Frame, source: u16, x: u32, y: u32, w: u32, h: u32, opt: layout.Options) !usize {
     const slot = out.result.boxes_written;
     if (slot >= out.boxes.len) return error.InputLimit;
-    const horizontal: layout.HorizontalGeometry = .{ .x_px64 = x, .width_px64 = w, .content_px64 = w };
-    const vertical: layout.VerticalGeometry = .{ .y_64 = y, .height_64 = h };
-    const box = horizontal.project(vertical);
-    const clip = layout.clipVertical(box, vertical.optional(), opt.height, opt.scroll_y) orelse return error.UnprovedDesktopLinkTransfer;
     const id = @as(u32, source) + 1;
+    const geometry = SourceAttachment.passiveBox(
+        .{ .source = id, .parent = 0, .used = .{ .x = x, .y = y, .width = w, .height = h } },
+        out.result.lines_written,
+        opt,
+    ) catch return error.UnprovedDesktopLinkTransfer;
     out.boxes[slot] = .{
-        .geometry = .{ .id = id, .rect = box, .visible = clip.rect, .visible_precise = clip.precise, .precise = vertical.optional(), .horizontal = horizontal, .first_line = out.result.lines_written, .line_count = 0, .actionable = false },
+        .geometry = geometry,
         .source_node = id,
         .color = null,
         .control = false,
@@ -21204,6 +21414,7 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
                 .none => null,
                 .inset => |v| if (pinned_stock) v else return error.UnsupportedInsetShadowScope,
                 .exterior => return error.UnsupportedExteriorShadowScope,
+                .exterior_pair => return error.UnprovedExteriorPairPaint,
             } else null;
             unmodeled.box_shadow = null;
             var cell_typography = cs;
@@ -23529,7 +23740,18 @@ const OwnedAdjacentDesktop = struct {
         if (icons_x > h.x_px64 + h.width_px64) return fault;
         try links.validateAssignedInline(icons_x - x - self.links.margin_end_64 - self.gap_64);
 
-        _ = try appendPassive(out, links.source, x, link_y, links.intrinsic_inline_64, links.intrinsic_block_64, rank, options);
+        // Use the same source-owned local-coordinate handoff as any
+        // attached passive parcel. Keep this area's specialized run and
+        // SVG writers: neither semantics nor paint order is transferable.
+        const anchor = SourceAttachment.bind(doc, id, parent_id, frame_owner.source_node, marker, self.minimum_64, self.height_64) catch return fault;
+        const bound_links = SourceAttachment.member(doc, anchor, @as(u32, links.source) + 1, id, .{
+            .x = self.links.margin_start_64,
+            .y = (v.height_64 - links.intrinsic_block_64) / 2,
+            .width = links.intrinsic_inline_64,
+            .height = links.intrinsic_block_64,
+        }) catch return fault;
+        const used = bound_links.used;
+        _ = try appendPassive(out, links.source, used.x, used.y, used.width, used.height, rank, options);
         for (links.members, self.links.labels) |member, label| {
             if (member.wrapper >= doc.nodes.len or member.anchor >= doc.nodes.len or member.anchor != label.node or
                 doc.nodes[member.wrapper].parent != links.source or doc.nodes[member.anchor].parent != member.wrapper or
@@ -23813,4 +24035,48 @@ test "owned link overlay uses the normal display and action path on unchanged so
     prefs.owned_link_revision.?.document_sha256 = hash;
     prefs.owned_link_revision.?.id = "not-target";
     try std.testing.expectError(error.UnsupportedOwnedLinkProjection, buildWithPreferences(allocator, Fixture.source, options, prefs, loader, &receipt, frame));
+}
+
+test "source attachment publishes the entire native packet or keeps prior prefixes" {
+    const doc = try dom.parse(a, "<main><div><span>Ab</span><div></div></div></main>", .{});
+    defer doc.deinit(a);
+    const out = try a.create(Frame);
+    defer a.destroy(out);
+    out.* = .{};
+    const rect: layout.Rect = .{ .x = 5, .y = 10, .width = 40, .height = 30 };
+    out.result.boxes_written = 2;
+    const scene: layout.Rect = .{ .x = 0, .y = 0, .width = 80, .height = 100 };
+    out.boxes[0] = .{ .geometry = .{ .id = 1, .rect = scene, .visible = scene, .first_line = 0, .line_count = 0, .actionable = false }, .color = null, .source_node = 1, .control = false, .disabled = false };
+    out.boxes[1] = .{ .geometry = .{ .id = 2, .rect = rect, .visible = rect, .first_line = 0, .line_count = 0, .actionable = false }, .color = null, .source_node = 2, .control = false, .disabled = false };
+    var batch = [_]SourceAttachment.Leaf{
+        .{
+            .source = 3,
+            .parent = 2,
+            .local = .{ .x = 2 * 64, .y = 1 * 64, .width = 24 * 64, .height = 18 * 64 },
+            .line = .{
+                .label = "Ab",
+                .glyphs = &.{ .{ .layout_advance_64 = 3 * 64, .draw_pen_65536 = 0 }, .{ .layout_advance_64 = 5 * 64, .draw_pen_65536 = 3 * 65536 + 13, .substitute_glyph = 44 } },
+                .foreground = .{ .r = 1, .g = 2, .b = 3 },
+                .font = .{ .face_id = 8, .font_px = 16, .baseline_64 = 9 * 64, .top_64 = 64, .x_64 = 32, .advance_64 = 8 * 64, .line_height_64 = 12 * 64 },
+            },
+        },
+        .{ .source = 5, .parent = 1, .local = .{ .x = 0, .y = 21 * 64, .width = 24 * 64, .height = 8 * 64 } },
+    };
+    const opt: layout.Options = .{ .width = 80, .height = 100 };
+    try std.testing.expectError(error.AttachmentSourceMismatch, out.appendPassiveAttachment(a, doc, 1, 2, 1, 40 * 64, 30 * 64, &batch, opt));
+    try std.testing.expectEqual(@as(usize, 2), out.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 0), out.used);
+    try std.testing.expectEqual(@as(usize, 0), out.substituted_ascii_count);
+
+    batch[1].parent = 2;
+    try out.appendPassiveAttachment(a, doc, 1, 2, 1, 40 * 64, 30 * 64, &batch, opt);
+    try std.testing.expectEqual(@as(usize, 4), out.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 1), out.result.lines_written);
+    try std.testing.expectEqualStrings("Ab", out.label(3).?);
+    try std.testing.expectEqual(@as(u32, 3), out.lines[0].node_id);
+    try std.testing.expectEqual(@as(u16, 13), out.glyph_draw_sub64[1]);
+    try std.testing.expectEqual(@as(u16, 44), out.substituted_ascii[0].glyph);
+    try std.testing.expect(!out.boxes[2].geometry.actionable);
+    try std.testing.expectError(error.AttachmentOutsidePaintScope, out.appendPassiveAttachment(a, doc, 1, 2, 1, 40 * 64, 30 * 64, &batch, opt));
+    try std.testing.expectEqual(@as(usize, 4), out.result.boxes_written);
 }

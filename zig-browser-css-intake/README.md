@@ -37,6 +37,13 @@ checks distinct source versus recovered attributes and template/noscript
 projection without linking layout. These owners do not authorize resources,
 extend the source parser or publish frame receipts.
 
+For native component assembly, `zig build test-source-attachment` checks
+source-parent identity against exact used bounds and physical glyph pens.
+Intake can append a preflighted parcel of passive boxes and one-line runs
+atomically after its owner has flowed. The producer retains responsibility
+for computed CSS, text shaping, clipping, stacking, effects and actions;
+partial text clips and complex materials are not certified by this lane.
+
 For used CSS transforms, `zig build test-used-transform` checks that an
 enabled identity remains distinct from `none`, and that symbolic translations
 and signed axis exchanges bind to precise border boxes. The adapter does not

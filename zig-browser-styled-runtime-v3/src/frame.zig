@@ -555,14 +555,20 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             }
             continue;
         }
-        if (item.exterior_shadow) |shadow| if (!item.hidden_box_paint and shadow.color.a != 0) {
-            // Coverage carries its actual alpha in paint order, behind this
-            // border box but over earlier paint. No color is baked into the mask.
-            const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-            if (!cascade.PaintRadius.squareAll(item.radii) or box.continuations != null or
-                box.horizontal != null or v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or item.opacity != 1)
-                return error.UnsupportedExteriorShadowScope;
-            decorated = (try paintExteriorMask(&instances, box.rect, shadow, options)) or decorated;
+        if (item.exterior_shadow) |effect| if (!item.hidden_box_paint) switch (effect) {
+            .viewport_excluded_pair => |layers| {
+                // Retained real shadow, containing geometry and source
+                // still present. Re-check the actual paint revision.
+                if (try intake.paintPairIntersects(box, layers, options))
+                    return error.UnprovedExteriorPairPaint;
+            },
+            .single => |shadow| if (shadow.color.a != 0) {
+                const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+                if (!cascade.PaintRadius.squareAll(item.radii) or box.continuations != null or
+                    box.horizontal != null or v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or item.opacity != 1)
+                    return error.UnsupportedExteriorShadowScope;
+                decorated = (try paintExteriorMask(&instances, box.rect, shadow, options)) or decorated;
+            },
         };
         if (box.visible == null and !box.visible_text_overflow and item.outline == null) continue;
         if (item.native_plate) |plate| {
@@ -584,14 +590,23 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             continue;
         }
         const label = page.label(box.id) orelse return error.InconsistentLayout;
-        const rect: layout.Rect = box.visible orelse .{ .x = 0, .y = 0, .width = 0, .height = 0 };
+        var rect: layout.Rect = box.visible orelse .{ .x = 0, .y = 0, .width = 0, .height = 0 };
+        if (item.owned_intrinsic_action and box.visible != null) {
+            const h = box.horizontal orelse return error.InconsistentHit;
+            // The outward integer cover is exact for the integer hit API.
+            // A fractional left edge or viewport clipping needs more proof.
+            const unit = layout.subpixels_per_px;
+            if (h.x_px64 != rect.x * unit or h.x_px64 + h.width_px64 > options.width * unit)
+                return error.InconsistentHit;
+            rect.width = (h.width_px64 + unit - 1) / unit;
+        }
         const hit_y = if (item.intrinsic_overlay) rect.y + rect.height / 2 else if (box.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
         const has_hit_y = if (box.visible_precise) |v| @as(u64, hit_y) * 64 < @as(u64, v.y_64) + v.height_64 else true;
         if (box.visible != null and box.actionable and has_hit_y) {
             if (page.hit(if (item.intrinsic_overlay) rect.x + rect.width / 2 else rect.x, hit_y) != box.id) return error.InconsistentHit;
             const identity = if (identities) |resolver| resolver.lookup(resolver.state, item.source_node) else null;
             if (identities == null or identity != null) {
-                actions[action_count] = .{ .id = box.id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .horizontal_64 = if (item.control_group != null) box.horizontal else null, .href = page.navigationHref(box_index) };
+                actions[action_count] = .{ .id = box.id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .horizontal_64 = if (item.control_group != null or item.owned_intrinsic_action) box.horizontal else null, .href = page.navigationHref(box_index) };
                 action_count += 1;
             }
         }

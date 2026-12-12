@@ -573,6 +573,8 @@ pub const OwnedGridNestedContent = struct {
 };
 
 pub const Block = struct {
+    /// A caller-bound, single text link can carry exact intrinsic geometry.
+    owned_intrinsic_action: bool = false,
     id: u32,
     text: []const u8,
     kind: BlockKind = .text,
@@ -1205,7 +1207,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             const column_x = if (placed.columns) |columns| columns.x(fragment.column) catch unreachable else 0;
             const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + placed.grid_content_offset_64 + fragment.y_64;
             const origin_x = box_x + model.content_inset.left + column_x;
-            const line_width = if (block.owned_column_flex_text != null or block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
+            const line_width = if (usesExactTextInline(block)) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
             const free_64 = if (block.font != null) line_width - span.advance_64 else 0;
             const chosen_align: Align = if (block.font) |font| alignment: {
                 const last = span.end == block.text.len or
@@ -1217,7 +1219,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             } else .left;
             const slots: u32 = if (chosen_align == .justify) @intCast(std.mem.count(u8, block.text[span.start..span.end], " ")) else 0;
             const distributed = if (slots != 0) free_64 else 0;
-            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.owned_column_flex_text != null or block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) placed.inline_offset_px64 else 0) + switch (chosen_align) {
+            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (usesExactTextInline(block)) placed.inline_offset_px64 else 0) + switch (chosen_align) {
                 .left, .justify => @as(u32, 0),
                 .center => free_64 / 2,
                 .right => free_64,
@@ -6239,6 +6241,11 @@ fn fitContentChildren(blocks: []const Block, owner: usize) LayoutError!?InlineIn
     return result;
 }
 
+fn usesExactTextInline(block: Block) bool {
+    return block.owned_intrinsic_action or block.owned_column_flex_text != null or block.flex_precise_text or
+        block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null;
+}
+
 fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
     return modelForBlock(opt, block, 0, null);
 }
@@ -6270,6 +6277,7 @@ fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic
     const height_bounds = try HeightBounds.resolve(block.min_height, block.max_height, opt.containing_height, block.box_sizing, inset.vertical());
     const inline_min = if (block.min_width) |min| try widthBound(min, block.box_sizing, containing_width, inset.horizontal()) else 0;
     const inline_max = if (block.max_width) |max| try widthBound(max, block.box_sizing, containing_width, inset.horizontal()) else null;
+    var intrinsic_exact: ?u32 = null;
     var width = if (inline_ratio) want: {
         if (block.kind != .text or block.columns != null or block.floating != null or block.stretch.any() or
             block.rtl_containing or block.flow_root or block.flex_overflow != .visible or opt.margin_collapse == null)
@@ -6292,6 +6300,20 @@ fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic
             .max = inline_max,
         });
     } else if (block.intrinsic_width) |mode| want: {
+        if (block.owned_intrinsic_action) {
+            if (mode != .max_content or authored != null or block.kind != .link or block.font == null or
+                block.text.len == 0 or child_intrinsic != null or block.flow_parent != null or
+                block.flex_row != null or block.flex_item or block.grid_template != null or block.rtl_containing or
+                block.auto_margin.left or block.auto_margin.right or block.percent_padding.any() or
+                block.min_width != null or block.max_width != null or inset.horizontal() != 0 or
+                block.floating != null or block.columns != null or block.inline_metric_runs.len != 0 or block.forced_break)
+                return error.UnsupportedIntrinsicInlineSize;
+            const width_64 = (try intrinsicInlineSize(block)).max_64;
+            if (width_64 < subpixels_per_px or width_64 > available * subpixels_per_px)
+                return error.UnsupportedIntrinsicInlineSize;
+            intrinsic_exact = width_64;
+            break :want width_64 / subpixels_per_px;
+        }
         if (authored != null or block.kind != .text or block.flex_row != null or block.flex_item or block.grid_template != null)
             return error.UnsupportedIntrinsicInlineSize;
         // Intrinsic contributions here describe the content; both CSS
@@ -6349,6 +6371,7 @@ fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic
         .content_height = height_bounds.definite(authored_height),
         .height_bounds = height_bounds,
         .ratio_auto_min = ratio_dependent and block.min_height == null,
+        .inline_px64 = intrinsic_exact,
     };
 }
 
@@ -6380,7 +6403,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
     if (block.font) |font| return .{ .trusted = .{
         .text = block.text,
         .font = font,
-        .width_64 = if (block.owned_column_flex_text != null or block.flex_precise_text or block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null) model.exactWidth() else model.content_width * subpixels_per_px,
+        .width_64 = if (usesExactTextInline(block)) model.exactWidth() else model.content_width * subpixels_per_px,
         .white_space = block.white_space,
         .overflow_wrap = block.overflow_wrap,
         .simple_wrap = simpleWrapForBlock(block),
@@ -8885,4 +8908,21 @@ test "contained centered inline auto retains precise source and paired edges" {
     try std.testing.expectError(error.UnsupportedNestedFlex, measureContainedCenteredInline(offer, row, 221, 204, 1280 * 64, .{ .left = true }));
     try std.testing.expectError(error.UnsupportedNestedFlex, measureContainedCenteredInline(offer, row, 221, 203, 1280 * 64, margins));
     try std.testing.expectError(error.UnsupportedNestedFlex, measureContainedCenteredInline(offer, .{ .direction = .column, .alignment = .start }, 221, 204, 1280 * 64, margins));
+}
+
+test "source-owned max-content link keeps subpixel width and rejects wider unsettled intrinsic scopes" {
+    const font = fixtureProportionalFont();
+    const opt: Options = .{ .width = 80, .height = 60, .outer = 0, .padding = 0, .gap = 0 };
+    var block: Block = .{ .id = 10, .text = "Wi WWW", .font = &font, .kind = .link, .content_height = 40, .intrinsic_width = .max_content, .owned_intrinsic_action = true };
+    var boxes: [1]Box = undefined;
+    var lines: [3]Line = undefined;
+    try std.testing.expectEqual(@as(usize, 1), (try layout(&.{block}, opt, &boxes, &lines)).lines_written);
+    try std.testing.expectEqual(@as(u32, 41 * subpixels_per_px + 32), boxes[0].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 41 * subpixels_per_px + 32), lines[0].font.?.advance_64);
+    try std.testing.expect(boxes[0].actionable);
+    block.owned_intrinsic_action = false;
+    try std.testing.expectError(error.UnsupportedIntrinsicInlineSize, layout(&.{block}, opt, &boxes, &lines));
+    block.owned_intrinsic_action = true;
+    block.intrinsic_width = .min_content;
+    try std.testing.expectError(error.UnsupportedIntrinsicInlineSize, layout(&.{block}, opt, &boxes, &lines));
 }

@@ -35,38 +35,9 @@ pub const StylesheetLoader = struct {
     load_recovered_import: ?*const fn (*anyopaque, ?[]const u8, []const u8, usize) anyerror!ImportSheet = null,
 };
 
-pub const ByteInput = enum { legacy, utf8_document, other_document_encoding };
-
-pub fn linkedCssPreamble(body: []const u8, profile: ByteInput) !usize {
-    const legacy = "@charset \"UTF-8\";";
-    if (profile == .legacy) return if (std.mem.startsWith(u8, body, legacy)) legacy.len else 0;
-    const prefix = "@charset \"";
-    if (std.mem.startsWith(u8, body, prefix)) {
-        // Preserve the exact zero-offset CSS preamble grammar. Only the
-        // canonical UTF-8 label may differ in ASCII letter case.
-        if (body.len < legacy.len or
-            !std.ascii.eqlIgnoreCase(body[prefix.len..][0.."UTF-8".len], "UTF-8") or
-            !std.mem.eql(u8, body[prefix.len + "UTF-8".len ..][0..2], "\";"))
-            return error.UnsupportedStylesheetEncoding;
-        return legacy.len;
-    }
-    if (profile == .other_document_encoding) for (body) |byte| {
-        // Without a separate UTF-8 proof, a non-ASCII CSS byte can differ
-        // under the parent’s fallback code page. Refuse rather than guess.
-        if (byte >= 0x80) return error.UnsupportedStylesheetEncoding;
-    };
-    return 0;
-}
-
-test "only the exact linked UTF-8 preamble is admitted for encoded HTTP documents" {
-    try std.testing.expectEqual(@as(usize, "@charset \"UTF-8\";".len), try linkedCssPreamble("@charset \"utF-8\";div{}", .other_document_encoding));
-    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble("@charset \"utf-8\";div{}", .legacy));
-    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble(" @charset \"UTF-8\";div{}", .utf8_document));
-    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble("@charset \"utf8\";div{}", .utf8_document));
-    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble("@charset \"iso-8859-15\";div{}", .utf8_document));
-    try std.testing.expectError(error.UnsupportedStylesheetEncoding, linkedCssPreamble(".café{}", .other_document_encoding));
-    try std.testing.expectEqual(@as(usize, 0), try linkedCssPreamble(".café{}", .utf8_document));
-}
+const encoding = @import("stylesheet_encoding.zig");
+pub const ByteInput = encoding.ByteInput;
+pub const linkedCssPreamble = encoding.preamble;
 
 const css_imports = @import("css_imports.zig");
 

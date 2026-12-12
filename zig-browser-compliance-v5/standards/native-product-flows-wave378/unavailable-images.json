@@ -1,0 +1,163 @@
+{
+  "renderer": "1791d065923c559cc3fa0d07338ddc9da5faee49f28a9cd69d1ec6800dce6e6c",
+  "cases": [
+    {
+      "case": "empty404",
+      "html": "99d2d83034249831939ea12474a35aee1705571a91d4802e8766790dd99a28a4",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": "28653a8b9afc04a87069b63b18a4de96d9acc2d8dc98b27e099f90674fac780b",
+      "exit": 0,
+      "error": "",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ],
+      "chrome": "28653a8b9afc04a87069b63b18a4de96d9acc2d8dc98b27e099f90674fac780b",
+      "geometry": [
+        0,
+        3,
+        14,
+        14,
+        17
+      ]
+    },
+    {
+      "case": "empty410",
+      "html": "99d2d83034249831939ea12474a35aee1705571a91d4802e8766790dd99a28a4",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": "28653a8b9afc04a87069b63b18a4de96d9acc2d8dc98b27e099f90674fac780b",
+      "exit": 0,
+      "error": "",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ],
+      "chrome": "28653a8b9afc04a87069b63b18a4de96d9acc2d8dc98b27e099f90674fac780b",
+      "geometry": [
+        0,
+        3,
+        14,
+        14,
+        17
+      ]
+    },
+    {
+      "case": "alternate",
+      "html": "5439ba5cacc345372aa376e82d55511f11780bba9c3a85f8239e9f3d36ef660e",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": null,
+      "exit": 1,
+      "error": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedHtmlImageResource\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedHtmlImageResource",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ]
+    },
+    {
+      "case": "absent-alt",
+      "html": "9d4ad63300b12dedaf3bdc0495c7465a6c26749e43d04c0a6caf2597217325f8",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": null,
+      "exit": 1,
+      "error": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedHtmlImageResource\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedHtmlImageResource",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ]
+    },
+    {
+      "case": "wider-fallback",
+      "html": "c7b96b3da2041c9ebc7152f7006c4010844453603b60b198c7797b0549417a45",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": null,
+      "exit": 1,
+      "error": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedHtmlImageResource\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedHtmlImageResource",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ]
+    },
+    {
+      "case": "override-css-size",
+      "html": "99d2d83034249831939ea12474a35aee1705571a91d4802e8766790dd99a28a4",
+      "css": "28fb4b338d426e29ea3c3e69fe6cb0e6a9833abcded9e80f6a9896d947eff0fc",
+      "native": null,
+      "exit": 1,
+      "error": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedHtmlImageResource\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedHtmlImageResource",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ]
+    },
+    {
+      "case": "background-ink",
+      "html": "99d2d83034249831939ea12474a35aee1705571a91d4802e8766790dd99a28a4",
+      "css": "a5957c7c16f8a7f38c6bf1c0aad39e2c803f7e15b45ffd9125c50ebe99c46fe7",
+      "native": null,
+      "exit": 1,
+      "error": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedHtmlImageResource\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedHtmlImageResource",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ]
+    },
+    {
+      "case": "uncaptured-source",
+      "html": "efd000633f4e783e92de37f1fc8d5d3e0330e2fc2958ca4a7f8dc56462cfd381",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": null,
+      "exit": 1,
+      "error": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnprovedHtmlImageResource\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedHtmlImageResource",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ]
+    },
+    {
+      "case": "nonmissing-response",
+      "html": "99d2d83034249831939ea12474a35aee1705571a91d4802e8766790dd99a28a4",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": null,
+      "exit": 1,
+      "error": "CSS admission did not certify the frame: UnprovedBackgroundImageOutcome\nzig-styled-browser: UnprovedBackgroundImageOutcome",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ]
+    },
+    {
+      "case": "wrong-doc-digest",
+      "html": "99d2d83034249831939ea12474a35aee1705571a91d4802e8766790dd99a28a4",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": null,
+      "exit": 1,
+      "error": "CSS admission did not certify the frame: UnprovedBackgroundCaptureSource\nzig-styled-browser: UnprovedBackgroundCaptureSource",
+      "requests": [
+        "/",
+        "/a.css"
+      ]
+    },
+    {
+      "case": "nested-owned-group",
+      "html": "e2b0604216f57dc5c1ff34acef66d63e405d272cc1e7117a802f1ac63e374921",
+      "css": "4e20d8a9d0e0f23ec30ee702e248fc2d5c0acaf67c49a530e689c93e617515f1",
+      "native": null,
+      "exit": 1,
+      "error": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS admission did not certify the frame: UnsupportedHtmlImageScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedHtmlImageScope",
+      "requests": [
+        "/",
+        "/a.css",
+        "/missing.svg"
+      ]
+    }
+  ]
+}

@@ -195,6 +195,14 @@ pub const Capture = struct {
         return if (bg.rootResourcePath(path)) readSvg(self, path) else null;
     }
 
+    /// A held negative route is data, not a missing image fallback by
+    /// itself. The image formatter separately proves the used input and
+    /// the reference UA's alternate-content behavior before discharging it.
+    pub fn unavailableSrc(self: *const Capture, src: []const u8) ?Status {
+        const path = if (std.mem.startsWith(u8, src, self.origin)) src[self.origin.len..] else src;
+        return if (bg.rootResourcePath(path)) read(self, path) else null;
+    }
+
     pub fn availableJpegHeader(self: *const Capture, src: []const u8) ?jpeg_header.Dimensions {
         if (!self.verified) return null;
         const path = if (std.mem.startsWith(u8, src, self.origin)) src[self.origin.len..] else src;
