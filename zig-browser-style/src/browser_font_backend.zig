@@ -1,7 +1,7 @@
 //! Explicit host-owned faces for the native page compositor. No ambient
 //! discovery, web font loading, fallback-to-a-lookalike, or hinting.
 const std = @import("std");
-const intake = @import("intake");
+const font_contract = @import("browser_font_contract");
 const metrics = @import("sfnt_metrics.zig");
 const latin = @import("latin_runs.zig");
 const weight_match = @import("font_weight_match.zig");
@@ -107,7 +107,7 @@ pub const CapturedFonts = struct {
         return count;
     }
 
-    pub fn sink(self: *CapturedFonts) intake.CaptureFaceSink {
+    pub fn sink(self: *CapturedFonts) font_contract.CaptureFaceSink {
         @memset(&self.active, false);
         @memset(&self.unavailable_active, false);
         return .{ .ctx = self, .enroll = enroll };
@@ -135,7 +135,7 @@ pub const CapturedFonts = struct {
         return false;
     }
 
-    fn select(self: *const CapturedFonts, req: intake.FontRequest) ?u32 {
+    fn select(self: *const CapturedFonts, req: font_contract.FontRequest) ?u32 {
         // No general shaping or synthesis is asserted. One non-space
         // ASCII scalar per text run avoids contextual substitution and
         // pair kerning. The fallback list cannot mask an unknown face.
@@ -285,7 +285,7 @@ pub const StockCapture = struct {
             self.source.binding.authenticated and self.source.finished();
     }
 
-    fn sink(self: *StockCapture) intake.CaptureFaceSink {
+    fn sink(self: *StockCapture) font_contract.CaptureFaceSink {
         self.source = .{ .profile = self.host.profile };
         return .{
             .ctx = self,
@@ -344,7 +344,7 @@ pub const FontSet = struct {
         return .{ .regular = null, .bold = null, .stock = stock };
     }
 
-    pub fn captureSink(self: *const FontSet) ?intake.CaptureFaceSink {
+    pub fn captureSink(self: *const FontSet) ?font_contract.CaptureFaceSink {
         return if (self.captured) |faces| faces.sink() else if (self.stock) |host| host.sink() else null;
     }
 
@@ -367,7 +367,7 @@ pub const FontSet = struct {
     /// non-ASCII placements in the trusted page provider.
     /// Text is validated before touching caller output; no shaping, kerning,
     /// font substitution, synthesis, normalization, or fallback to .notdef.
-    pub fn resolveLatinRun(self: *const FontSet, req: intake.FontRequest, out: []LatinPlacement) LatinResolution {
+    pub fn resolveLatinRun(self: *const FontSet, req: font_contract.FontRequest, out: []LatinPlacement) LatinResolution {
         if (req.features.hasReference()) return .unsupported_face;
         if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96)
             return .unsupported_face;
@@ -433,7 +433,7 @@ pub const FontSet = struct {
         } };
     }
 
-    fn capturedZeroAdvance(ctx: *const anyopaque, family: @FieldType(intake.FontRequest, "family"), px: f64, weight: f64) ?u32 {
+    fn capturedZeroAdvance(ctx: *const anyopaque, family: @FieldType(font_contract.FontRequest, "family"), px: f64, weight: f64) ?u32 {
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         const faces = self.captured orelse return null;
         if (!std.math.isFinite(px) or px < 8 or px > 96 or px != @floor(px)) return null;
@@ -447,7 +447,7 @@ pub const FontSet = struct {
         return ascii_run.positionDownloaded(&.{.{ .hmtx_advance = advance, .gpos_delta = 0 }}, face.metrics.units_per_em, @intFromFloat(px), &slot) catch null;
     }
 
-    fn ahemXHeight64(ctx: *const anyopaque, family: @FieldType(intake.FontRequest, "family"), px: f64, weight: f64) ?u32 {
+    fn ahemXHeight64(ctx: *const anyopaque, family: @FieldType(font_contract.FontRequest, "family"), px: f64, weight: f64) ?u32 {
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         const stack = family orelse return null;
         const first = stack.at(0) orelse return null;
@@ -462,7 +462,7 @@ pub const FontSet = struct {
         return @intFromFloat(scaled);
     }
 
-    pub fn provider(self: *const FontSet) intake.TextMetricsProvider {
+    pub fn provider(self: *const FontSet) font_contract.TextMetricsProvider {
         if (self.stock != null) return .{
             .ctx = self,
             .resolve = resolveStock,
@@ -492,7 +492,7 @@ pub const FontSet = struct {
     /// Math, in its own isolated one-glyph fallback run. This pinned fallback
     /// has mark/mkmk GPOS but no pair positioning; combining marks are excluded.
     /// Its alternate, full-width and RTL substitutions are not active here.
-    fn resolvePunctuationFallback(self: *const FontSet, req: intake.FontRequest, primary: *const Face, out: *intake.FaceMetrics) bool {
+    fn resolvePunctuationFallback(self: *const FontSet, req: font_contract.FontRequest, primary: *const Face, out: *font_contract.FaceMetrics) bool {
         const registered = if (self.punctuation_fallback) |*f| f else return false;
         const fallback = &registered.face;
         const allowed = req.punctuation orelse return false;
@@ -548,7 +548,7 @@ pub const FontSet = struct {
     /// SHA-pinned Ahem has no GPOS/GSUB. Accept a missing mark only
     /// if an actual canonically equivalent precomposed glyph exists.
     /// Selection and labels still refer to the immutable input bytes.
-    fn bindAhemCanonicalPairs(face: *const Face, req: intake.FontRequest, out: *intake.FaceMetrics) bool {
+    fn bindAhemCanonicalPairs(face: *const Face, req: font_contract.FontRequest, out: *font_contract.FaceMetrics) bool {
         const pairs = @import("canonical_ahem_pairs.zig");
         const scale = req.font_px / @as(f64, @floatFromInt(face.metrics.units_per_em));
         var resolved = out.*;
@@ -563,7 +563,7 @@ pub const FontSet = struct {
             if (len > req.text.len - cursor) return false;
             var cp = std.unicode.utf8Decode(req.text[cursor..][0..len]) catch return false;
             var width: u8 = len;
-            var source: @FieldType(intake.UnicodeGlyph, "source") = .scalar;
+            var source: @FieldType(font_contract.UnicodeGlyph, "source") = .scalar;
             if (cp < 128 and std.ascii.isAlphabetic(@intCast(cp)) and cursor + 1 < req.text.len and req.text[cursor + 1] >= 0x80) {
                 const mark_len = std.unicode.utf8ByteSequenceLength(req.text[cursor + 1]) catch return false;
                 if (mark_len > req.text.len - cursor - 1) return false;
@@ -599,23 +599,23 @@ pub const FontSet = struct {
         return true;
     }
 
-    fn positionAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionAscii(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         return positionCapturedAscii(ctx, req, out, false);
     }
 
-    fn positionCapturedSingleAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionCapturedSingleAscii(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         if (req.text.len != 1 or req.text[0] <= ' ' or req.text[0] > '~') return null;
         return positionCapturedAscii(ctx, req, out, true);
     }
 
-    fn positionDecimalLabel(raw: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionDecimalLabel(raw: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         return self.positionCapturedDecimalLabel(req, out);
     }
 
     /// Measured normal-feature decimal label. A complete glyph run is
     /// verified and kerned, not synthesized from single-digit widths.
-    pub fn positionCapturedDecimalLabel(self: *const FontSet, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    pub fn positionCapturedDecimalLabel(self: *const FontSet, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         if (req.text.len < 2 or req.text.len > 12 or !req.features.isNormal() or req.ligatures != .normal or req.letter_spacing_px != 0)
             return null;
         for (req.text) |c| if (!std.ascii.isDigit(c)) return null;
@@ -626,7 +626,7 @@ pub const FontSet = struct {
         return face;
     }
 
-    fn positionCapturedAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph, allow_single: bool) ?intake.FaceMetrics {
+    fn positionCapturedAscii(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph, allow_single: bool) ?font_contract.FaceMetrics {
         if (!req.features.isNormal()) return null;
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         const captured = self.captured orelse return null;
@@ -669,12 +669,12 @@ pub const FontSet = struct {
             const em: i64 = font.metrics.units_per_em;
             const size: i64 = @intFromFloat(req.font_px);
             const divisor = em * 1024; // fixed-65536 pens to px64.
-            var ink: ?intake.OutlineRunInk = null;
+            var ink: ?font_contract.OutlineRunInk = null;
             for (glyphs[0..out.len], slots[0..out.len]) |glyph, slot| {
                 if ((font.outlines.designBounds(glyph) catch return null)) |bounds| {
                     const pen = @as(i64, slot.draw_pen_65536) * em;
                     const unit = size * 65536;
-                    const box: intake.OutlineRunInk = .{
+                    const box: font_contract.OutlineRunInk = .{
                         .left_64 = std.math.cast(i32, @divFloor(pen + @as(i64, bounds.x_min) * unit, divisor)) orelse return null,
                         .top_64 = std.math.cast(i32, @divFloor(-@as(i64, bounds.y_max) * unit, divisor)) orelse return null,
                         .right_64 = std.math.cast(i32, -@divFloor(-(pen + @as(i64, bounds.x_max) * unit), divisor)) orelse return null,
@@ -701,12 +701,12 @@ pub const FontSet = struct {
         return positioned_metrics;
     }
 
-    fn positionLocalAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionLocalAscii(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         if (!req.features.isNormal()) return null;
         return positionLocalNotoBound(ctx, req, out, false, false, &.{});
     }
 
-    fn positionTableAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionTableAscii(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         if (req.ligatures != .normal) return null;
         // No break opportunity or bidi shaping must be invented for this
         // single-token table run. Commas between digits and a lone # use ASCII.
@@ -714,11 +714,11 @@ pub const FontSet = struct {
         return positionLocalNotoBound(ctx, req, out, true, true, &.{});
     }
 
-    fn positionLocalCodeAscii(ctx: *const anyopaque, req: intake.FontRequest, boundaries: []const u16, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionLocalCodeAscii(ctx: *const anyopaque, req: font_contract.FontRequest, boundaries: []const u16, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         if (!req.features.isNormal() or req.ligatures != .normal) return null;
         return positionLocalNotoBound(ctx, req, out, true, false, boundaries);
     }
-    fn positionLocalNotoBound(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph, neutral_ok: bool, table_run: bool, boundaries: []const u16) ?intake.FaceMetrics {
+    fn positionLocalNotoBound(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph, neutral_ok: bool, table_run: bool, boundaries: []const u16) ?font_contract.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         if (self.captured != null) return null;
         if (req.text.len == 0 or req.text.len > ascii_run.limit or req.text.len != out.len or
@@ -813,14 +813,14 @@ pub const FontSet = struct {
         return metrics_for_run;
     }
 
-    fn selectStock(self: *const FontSet, req: intake.FontRequest) ?stock_fallback.Id {
+    fn selectStock(self: *const FontSet, req: font_contract.FontRequest) ?stock_fallback.Id {
         if (req.letter_spacing_px != 0) return null;
         return self.selectStockFace(req);
     }
 
     /// Font identity is independent of letter spacing. Only positionStock
     /// can consume signed spacing; all other stock callers reject it.
-    fn selectStockFace(self: *const FontSet, req: intake.FontRequest) ?stock_fallback.Id {
+    fn selectStockFace(self: *const FontSet, req: font_contract.FontRequest) ?stock_fallback.Id {
         const host = self.stock orelse return null;
         if (!host.source.finished() or req.allow_latin or req.allow_ahem or
             !std.math.isFinite(req.font_px) or
@@ -835,7 +835,7 @@ pub const FontSet = struct {
         };
     }
 
-    fn stockFaceMetrics(self: *const FontSet, id: stock_fallback.Id, px: f64) ?intake.FaceMetrics {
+    fn stockFaceMetrics(self: *const FontSet, id: stock_fallback.Id, px: f64) ?font_contract.FaceMetrics {
         const key = first_stock_face_id + @as(u32, @backingInt(id));
         const font = (self.faceAt(key) orelse return null).metrics;
         const scale = px / @as(f64, @floatFromInt(font.units_per_em));
@@ -852,7 +852,7 @@ pub const FontSet = struct {
         };
     }
 
-    fn resolveStock(raw: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
+    fn resolveStock(raw: *const anyopaque, req: font_contract.FontRequest) ?font_contract.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         if (!req.features.isNormal() or req.text.len != 1 or req.text[0] < ' ' or req.text[0] > '~' or
             (self.stock.?.host.profile == .tailwind and !std.ascii.isAlphabetic(req.text[0]))) return null;
@@ -864,7 +864,7 @@ pub const FontSet = struct {
         return out;
     }
 
-    fn positionStockCommandBadge(raw: *const anyopaque, req: intake.FontRequest) ?intake.CommandBadgeGlyph {
+    fn positionStockCommandBadge(raw: *const anyopaque, req: font_contract.FontRequest) ?font_contract.CommandBadgeGlyph {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         if (!req.features.isNormal() or req.ligatures != .normal) return null;
         const id = self.selectStock(req) orelse return null;
@@ -886,7 +886,7 @@ pub const FontSet = struct {
         };
     }
 
-    fn positionStockNbsp(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionStockNbsp(raw: *const anyopaque, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         if (req.features.hasReference()) return null;
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         const id = self.selectStock(req) orelse return null;
@@ -906,7 +906,7 @@ pub const FontSet = struct {
         return out;
     }
 
-    fn positionStockLatinApostrophe(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionStockLatinApostrophe(raw: *const anyopaque, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         if (req.features.hasReference() or req.letter_spacing_px != 0) return null;
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         const id = self.selectStockFace(req) orelse return null;
@@ -981,7 +981,7 @@ pub const FontSet = struct {
         return .{ std.math.cast(u32, upper) orelse return null, std.math.cast(u32, lower) orelse return null, std.math.cast(u32, right) orelse return null };
     }
 
-    fn positionStock(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionStock(raw: *const anyopaque, req: font_contract.FontRequest, output: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         const id = self.selectStockFace(req) orelse return null;
         if (req.text.len < @as(usize, if (req.features.isNormal()) 2 else 1) or req.text.len > stock_fallback.limit or req.text.len != output.len) return null;
@@ -1033,7 +1033,7 @@ pub const FontSet = struct {
         return out;
     }
 
-    fn resolve(ctx: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
+    fn resolve(ctx: *const anyopaque, req: font_contract.FontRequest) ?font_contract.FaceMetrics {
         if (!req.features.isNormal()) return null;
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96) return null;
@@ -1052,7 +1052,7 @@ pub const FontSet = struct {
         const asc = @as(f64, @floatFromInt(font.ascent)) * scale;
         const desc = @as(f64, @floatFromInt(-@as(i32, font.descent))) * scale;
         const leading = @as(f64, @floatFromInt(font.line_gap)) * scale;
-        var out: intake.FaceMetrics = .{
+        var out: font_contract.FaceMetrics = .{
             .face_id = id,
             .ascent_64 = fixed(asc),
             .descent_64 = fixed(desc),
@@ -1205,7 +1205,7 @@ fn fixed(px: f64) u32 {
     return @intFromFloat(@round(px * 64));
 }
 
-fn registeredFace(req: intake.FontRequest, has_bold: bool, has_ahem: bool) ?u32 {
+fn registeredFace(req: font_contract.FontRequest, has_bold: bool, has_ahem: bool) ?u32 {
     // Explicitly chosen mapping for this host profile only; not an OS lookup.
     if (req.family) |stack| {
         if (stack.isDefault()) return registeredWeight(req.weight, has_bold);

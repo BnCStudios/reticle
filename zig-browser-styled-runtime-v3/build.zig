@@ -32,13 +32,22 @@ pub fn build(b: *std.Build) void {
         if (comptime !std.mem.eql(u8, dependency[0], "cascade")) page.addImport(dependency[0], module);
         if (comptime std.mem.eql(u8, dependency[0], "layout")) painter.addImport("layout", module);
     }
+    const font_contract = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-style/src/browser_font_contract.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "layout" }) |dependency| {
+        font_contract.addImport(dependency, intake.import_table.get(dependency).?);
+    }
+    intake.addImport("browser_font_contract", font_contract);
     painter.addImport("intake", intake);
     const font_backend = b.createModule(.{
         .root_source_file = b.path("../zig-browser-style/src/browser_font_backend.zig"),
         .target = target,
         .optimize = optimize,
     });
-    font_backend.addImport("intake", intake);
+    font_backend.addImport("browser_font_contract", font_contract);
     painter.addImport("trusted_text", font_backend);
     const burin = b.dependency("burin", .{ .target = target, .optimize = optimize, .sluice = false });
     painter.addImport("burin", burin.module("burin"));
@@ -109,6 +118,8 @@ pub fn build(b: *std.Build) void {
     journey_step.dependOn(&journey_io.step);
     const self_hosted_tests = b.option(bool, "self-hosted-tests", "Use the Zig self-hosted backend for native package tests") orelse false;
     const test_backend: ?bool = if (self_hosted_tests) false else null;
+    const verify_font_backend = b.addRunArtifact(b.addTest(.{ .root_module = font_backend, .use_llvm = test_backend, .use_lld = test_backend }));
+    b.step("test-font-backend", "Check font backend without the painter or browser intake").dependOn(&verify_font_backend.step);
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
     tests.dependOn(&integration.step);
     tests.dependOn(journey_step);

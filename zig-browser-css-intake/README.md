@@ -50,8 +50,16 @@ assigned-width measurement receipts, and that refusal leaves existing
 coordinates untouched. Authored finite fixtures are not whole-site evidence.
 
 Use `build(allocator, source, options: layout.Options, out: *Frame) !void`
-in `src/intake.zig`. Import with module names `dom`, `cascade`, and
-`layout`. Current errors leave the previous frame untouched. The frame owns
+in `src/intake.zig`. Import with module names `dom`, `cascade`, `layout`, and
+`browser_font_contract`. The last is
+`../zig-browser-style/src/browser_font_contract.zig`, with the same
+`cascade` and `layout` modules as intake. The host font backend and intake
+must share one contract module instance per build graph. It owns request,
+measurement and capture callback types; it does not choose actual fonts.
+Check contract defaults with `zig build test-font-contract` here and the
+real backend with `zig build test-font-backend` in the styled runtime.
+
+Current errors leave the previous frame untouched. The frame owns
 the valid prefixes given by `Frame.result`; `Frame.label(id)` returns a
 frame-owned view. `Frame.hit(x,y)` returns a frame-local button ID. IDs are
 1-based source-tree preorder indexes, not live-form action tokens, and must

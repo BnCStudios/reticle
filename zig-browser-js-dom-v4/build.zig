@@ -12,6 +12,15 @@ pub fn build(b: *std.Build) void {
     intake.addImport("dom", dom);
     intake.addImport("cascade", cascade);
     intake.addImport("layout", layout);
+    const font_contract = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-style/src/browser_font_contract.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "layout" }) |dependency| {
+        font_contract.addImport(dependency, intake.import_table.get(dependency).?);
+    }
+    intake.addImport("browser_font_contract", font_contract);
     const core = b.createModule(.{ .root_source_file = b.path("src/page.zig"), .target = target, .optimize = optimize });
     core.addImport("dom", dom);
     core.addImport("layout", layout);

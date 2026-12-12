@@ -1,0 +1,44 @@
+{
+  "evidence_sha256": {
+    "font-site.json": "16938a1c289570a0f264e9a40e963d9d693276728082373c06f65003c5c4e1b2",
+    "owned-cancel-journey.json": "bbb1aba6b3129774195365618181bca959af9a07c87fca29943ce05ea3b53a02",
+    "owned-click-phases.json": "1c53586f286d68aa89df2a9a7c3b2424d51e17ac365a76daaa4a219bfb9d10d1",
+    "owned-inline-journey.json": "e4fce3ec7e9926fa0cd92db76efac9c9e67e7e57eb1e2c0d6c3880c63a2445f5",
+    "owned-parent-journey.json": "0b63ab6b9092444c764b4c1ec190077f7f5e0d8fc6fb92c286998d68c26bdaca",
+    "product-journey.json": "fcd7829bb54cde5336263cc9529517eb2673f83eb992bce27ba1841ac2fff23b",
+    "retention.json": "c9d088dd478bac1457f4cab5395822dc228d8f068a243b04b3a8a479c8520e65",
+    "ten.json": "fb25913e94d556837a7ddacff1cf54cc3a183d92a2acedb1f01c8129680a0c49",
+    "visual.json": "0b5199791b0a2618b9896ec188a06ff6e81c4a3efd8fae45ad3c71a5dd0a322a"
+  },
+  "package_checks": {
+    "font_backend": "5/5 tests",
+    "intake": "23/23; 446 tests",
+    "journeys": "15/15 steps",
+    "js_dom": "6/6; 6 tests",
+    "runtime": "28/28; 22 tests"
+  },
+  "parent_revision": "378717a8dd8b0139eab6f4ab6d5b5cbf8c838ba1",
+  "pinned_suite_counts": {
+    "css": [
+      3018,
+      40514
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js_Test262": [
+      10373,
+      53832
+    ]
+  },
+  "product": {
+    "bootstrap_native_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+    "changed_retained_outputs": 0,
+    "original_first_frames": 1,
+    "original_total": 10,
+    "renderer_sha256": "02e1290e04c020fb1671a711b231ba8b4b88c1ed743e34dfb8e4a450654f70c8",
+    "retained_outputs": 2067
+  },
+  "verified_build_projection_tree": "bc92931b2043b10127fc2a572c6857083f68e2b1"
+}

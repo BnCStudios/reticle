@@ -6,6 +6,7 @@ const collector = @import("container_collector.zig");
 const dom = @import("dom");
 const cascade = @import("cascade");
 const layout = @import("layout");
+const font_contract = @import("browser_font_contract");
 const viewport_media = @import("media.zig");
 const integrity = @import("integrity.zig");
 const fixed_style = @import("fixed_style_projection.zig");
@@ -64,66 +65,13 @@ pub const ScrollBehaviorAdmission = enum {
     static_fixed_offset,
 };
 pub const BodyGeometryProfile = enum { legacy, standards_block_fixture };
-pub const FaceMetrics = layout.FaceMetrics;
-pub const OutlineRunInk = layout.OutlineRunInk;
-pub const UnicodeGlyph = layout.UnicodeGlyph;
-pub const FontRequest = struct {
-    family: ?cascade.FontFamily.Computed,
-    font_px: f64,
-    weight: f64 = 400,
-    /// Borrowed normalized label for a single style run. Unicode remains
-    /// opt-in at the caller; the provider must attest the whole run.
-    text: []const u8,
-    allow_latin: bool = false,
-    letter_spacing_px: f64 = 0,
-    punctuation: ?*const fn (u21) bool = null,
-    allow_punctuation_fallback: bool = false,
-    allow_ahem: bool = false,
-    ligatures: cascade.FontLigatures = .normal,
-    features: cascade.FontFeatures = .{},
-    measure_clip_ink: bool = false,
-    measure_outline_run_ink: bool = false,
-    measure_positioned_inline_ink: bool = false,
-    measure_nominal_vertical_ink: bool = false,
-};
-pub const PositionedAsciiGlyph = struct {
-    layout_advance_64: u32,
-    draw_pen_65536: u32,
-    substitute_glyph: u16 = 0,
-};
-pub const CommandBadgeGlyph = struct {
-    face: FaceMetrics,
-    glyph_id: u16,
-    advance_64: u32,
-    /// Signed source glyph bounds relative to the initial pen and baseline:
-    /// left, top, right, bottom in downward viewport coordinates.
-    ink_64: [4]i32,
-};
-pub const TextMetricsProvider = struct {
-    ctx: *const anyopaque,
-    resolve: *const fn (*const anyopaque, FontRequest) ?FaceMetrics,
-    position_command_badge: ?*const fn (*const anyopaque, FontRequest) ?CommandBadgeGlyph = null,
-    ahem_x_height_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
-    font_zero_advance_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
-    position_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
-    position_decimal_label: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
-    position_card_single_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
-    /// Explicit pinned local English/ASCII consumer only; must establish
-    /// one complete run with default shaping features and no wrap or fallback.
-    position_local_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
-    /// Code token shaping admits verified common-script ASCII and can
-    /// attest no pair adjustment across actual inline color boundaries.
-    position_local_code_ascii: ?*const fn (*const anyopaque, FontRequest, []const u16, []PositionedAsciiGlyph) ?FaceMetrics = null,
-    position_table_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
-    /// Pinned stock whole single-line Latin/ASCII run with an actual NBSP
-    /// glyph, no soft wrap, synthesis, folding or fallback.
-    position_single_nbsp: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
-    /// One scalar slot per UTF-8 character, with a genuine font glyph on
-    /// every admitted typographic apostrophe or an isolated period.
-    position_latin_prose: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
-    /// Whether sizing may separate the primary strut from a styled prefix.
-    punctuation_fallback: bool = false,
-};
+pub const FaceMetrics = font_contract.FaceMetrics;
+pub const OutlineRunInk = font_contract.OutlineRunInk;
+pub const UnicodeGlyph = font_contract.UnicodeGlyph;
+pub const FontRequest = font_contract.FontRequest;
+pub const PositionedAsciiGlyph = font_contract.PositionedAsciiGlyph;
+pub const CommandBadgeGlyph = font_contract.CommandBadgeGlyph;
+pub const TextMetricsProvider = font_contract.TextMetricsProvider;
 // Re-shape each actual line rather than assuming that isolated words retain
 // their glyphs and pens after wrap. The admitted model does not support
 // substitution, soft hyphen, bidi, multiple collapsed bytes, or justification.
@@ -221,7 +169,7 @@ fn proveCappedParagraphLines(a_: std.mem.Allocator, provider: TextMetricsProvide
     return output;
 }
 
-pub const CaptureFaceSink = viewport_media.CaptureFaceSink;
+pub const CaptureFaceSink = font_contract.CaptureFaceSink;
 const source_attributes = @import("source_attributes.zig");
 const indexed_source = @import("indexed_source.zig");
 const NodeInfo = indexed_source.NodeInfo;

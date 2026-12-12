@@ -10,6 +10,15 @@ fn core(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.O
     inline for (paths) |dependency| {
         module.addImport(dependency[0], b.createModule(.{ .root_source_file = b.path(dependency[1]), .target = target, .optimize = optimize }));
     }
+    const font_contract = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-style/src/browser_font_contract.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "layout" }) |dependency| {
+        font_contract.addImport(dependency, module.import_table.get(dependency).?);
+    }
+    module.addImport("browser_font_contract", font_contract);
     return module;
 }
 
@@ -34,6 +43,8 @@ pub fn build(b: *std.Build) void {
     cli.root_module.addImport("intake", module);
     b.installArtifact(cli);
     const native = b.addRunArtifact(b.addTest(.{ .root_module = module, .use_llvm = backend, .use_lld = backend }));
+    const font_contract_test = b.addTest(.{ .root_module = module.import_table.get("browser_font_contract").?, .use_llvm = backend, .use_lld = backend });
+    b.step("test-font-contract", "Check the shared font request and capture handshake").dependOn(&b.addRunArtifact(font_contract_test).step);
     const cli_tests = b.addSystemCommand(&.{ "python3", "test/test_cli.py" });
     cli_tests.setCwd(b.path("."));
     cli_tests.addArtifactArg(cli);
@@ -53,6 +64,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         });
         leaf.addImport("cascade", module.import_table.get("cascade").?);
+        leaf.addImport("browser_font_contract", module.import_table.get("browser_font_contract").?);
         const suite = b.addTest(.{ .root_module = leaf, .use_llvm = backend, .use_lld = backend });
         b.step(owner[0], owner[2]).dependOn(&b.addRunArtifact(suite).step);
     }

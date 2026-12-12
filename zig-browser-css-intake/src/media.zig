@@ -449,16 +449,7 @@ test "attributes resolve screen, inclusive viewport bounds, and orientation" {
 }
 
 const layer = @import("layer_plan.zig");
-pub const CaptureFaceSink = struct {
-    ctx: *anyopaque,
-    enroll: *const fn (*anyopaque, []const u8) bool,
-    prepare: ?*const fn (*anyopaque, []const u8, []const []const u8) bool = null,
-    complete: ?*const fn (*anyopaque) bool = null,
-    broad_class_inventory: bool = false,
-    /// The authenticated stock host may attest the exact immutable Tailwind
-    /// transcript after prepare/enroll/complete, not from a CSS class match.
-    exact_tailwind_plan_source: ?*const fn (*anyopaque) bool = null,
-};
+pub const CaptureFaceSink = @import("browser_font_contract").CaptureFaceSink;
 /// Optional only in a fixed scripts-off capture whose host has the full
 /// immutable element class inventory. False proves this exact ASCII name
 /// cannot occur; uncertainty must return true.
