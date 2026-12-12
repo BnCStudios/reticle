@@ -13,6 +13,7 @@ const collector = @import("container_collector.zig");
 const dom = @import("dom");
 const cascade = @import("cascade");
 const layout = @import("layout");
+const geometry_records = @import("geometry_records.zig");
 const font_contract = @import("browser_font_contract");
 const viewport_media = @import("media.zig");
 const integrity = @import("integrity.zig");
@@ -587,6 +588,8 @@ pub const OwnedPreviewReplay = struct {
     first_frame_only: bool,
 };
 
+pub const DocumentOwners = @import("document_owners.zig").View(StyledBox);
+
 pub const Frame = struct {
     pending_responsive_aperture: bool = false,
     owned_preview_replay: ?OwnedPreviewReplay = null,
@@ -985,9 +988,18 @@ pub const Frame = struct {
         return null;
     }
 
+    /// This immutable view is valid only while this same revision owns the
+    /// Frame. Indexed sidecars must be read against its unchanged slot keys.
+    pub fn owners(self: *const Frame) !DocumentOwners {
+        return DocumentOwners.borrow(&self.boxes, &self.lines, self.result);
+    }
+
     /// Hit testing operates only on published boxes and viewport coordinates.
+    /// The established grouped hit traversal remains in source slot order,
+    /// not painter z-order. Agent identities use the same retained slots.
     pub fn hit(self: *const Frame, x: u32, y: u32) ?u32 {
-        const boxes = self.boxes[0..self.result.boxes_written];
+        const document = self.owners() catch return null;
+        const boxes = document.boxes;
         for (boxes, 0..) |box, i| {
             if (!box.geometry.actionable) continue;
             if (box.owned_intrinsic_action) {
@@ -15059,6 +15071,18 @@ noinline fn finishPendingBackgrounds(census: *pending_background.Census, doc: do
     }
 }
 
+const PlanGeometryOrigins = struct {
+    plans: []const Plan,
+    source_count: usize,
+
+    fn classify(self: PlanGeometryOrigins, slot: usize, box: *const layout.Box) u32 {
+        const plan = &self.plans[slot];
+        if (plan.generated or plan.anonymous_body or plan.id == 0 or plan.id > self.source_count or plan.id != box.id)
+            return 0;
+        return plan.id;
+    }
+};
+
 noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier) !void {
     const allocator = ctx.allocator;
     const doc = ctx.doc;
@@ -15141,8 +15165,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     const blocks = try allocator.create([layout.max_blocks]layout.Block);
     defer allocator.destroy(blocks);
     var inline_underline_runs: ?[]?InlineUnderline = null;
-    const geometry = try allocator.create([layout.max_blocks]layout.Box);
-    defer allocator.destroy(geometry);
+    var geometry_store = try geometry_records.Store.init(allocator, frontier.count, geometry_records.Store.ordinary_budget);
+    defer geometry_store.deinit();
+    const geometry = geometry_store.draft();
     var spans: [layout.max_blocks]Span = @splat(.{});
     var nested_owner: [layout.max_blocks]bool = @splat(false);
     var detached_owner: [layout.max_blocks]bool = @splat(false);
@@ -17202,10 +17227,17 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         try bindBackdropBoxes(&next.backdrops, doc, frontier.body_index, plans[0..frontier.count], geometry[0..frontier.count], blocks[0..frontier.count]);
     }
     if (ctx.pending_backgrounds) |census| try finishPendingBackgrounds(census, doc, states, plans[0..frontier.count], geometry[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], options, separate_positioned_sections, frontier, prefs.offline_images);
+    // No mutable geometry is used from here. The source mapping does not
+    // enter the old material renderer as an admission shortcut.
+    const final_geometry = try geometry_store.seal(next.result, PlanGeometryOrigins{
+        .plans = plans[0..frontier.count],
+        .source_count = doc.nodes.len,
+    }, PlanGeometryOrigins.classify);
+    const settled_geometry = final_geometry.legacy();
     const has_measured_nested_row = for (blocks[0..frontier.count]) |block| {
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
-    for (plans[0..frontier.count], geometry[0..frontier.count], blocks[0..frontier.count], 0..) |plan, box, block, i| {
+    for (plans[0..frontier.count], settled_geometry, blocks[0..frontier.count], 0..) |plan, box, block, i| {
         if (plan.owned_raster_figure) |figure| {
             const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
             const width = if (box.horizontal) |h| h.content_px64 else box.rect.width * layout.subpixels_per_px;
@@ -17219,7 +17251,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         if (plan.owned_summary_paragraph) {
             const owner = plan.flow_parent orelse return error.UnsupportedOrderedGridSummary;
-            const summary_box = geometry[owner];
+            const summary_box = settled_geometry[owner];
             const used = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
             const region = summary_box.precise orelse layout.VerticalGeometry.fromRect(summary_box.rect);
             if (!plans[owner].owned_column_summary or box.actionable or box.visible_text_overflow or box.continuations != null or
@@ -17245,7 +17277,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         if (plan.owned_column_picture) |picture| {
             const parent = plan.flow_parent orelse return error.UnprovedOrderedGridPicturePaint;
-            const tile = geometry[parent];
+            const tile = settled_geometry[parent];
             const w = if (box.horizontal) |axis| axis.width_px64 else box.rect.width * layout.subpixels_per_px;
             const x = if (box.horizontal) |axis| axis.x_px64 else box.rect.x * layout.subpixels_per_px;
             const owner_w = if (tile.horizontal) |axis| axis.content_px64 else tile.rect.width * layout.subpixels_per_px;
@@ -17263,7 +17295,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         if (plan.owned_column_heading != null) {
             const parent = plan.flow_parent orelse return error.UnsupportedOrderedGridHeading;
-            const tile = geometry[parent];
+            const tile = settled_geometry[parent];
             if (!columnHeadingInteractionProfile(fixed_stock_interaction, prefs.navigation_links, options.scroll_y) or
                 !plans[parent].owned_grid_column or
                 tile.actionable or box.actionable or box.line_count != 1 or box.visible_text_overflow or
@@ -17287,7 +17319,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             // The unchanged zero-inset pseudo can cover only the admitted
             // tile padding box. If it reaches a published action, the static
             // projection cannot certify that action's coverage.
-            for (geometry[0..frontier.count]) |other| {
+            for (settled_geometry) |other| {
                 if (other.actionable and other.visible != null and
                     intersects(tile.visible orelse continue, other.visible.?))
                     return error.UnsupportedOrderedGridHeading;
@@ -17705,7 +17737,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 // image is only projectable onto a disjoint lane here.
                 for (plans[i + 1 .. frontier.count], i + 1..) |child, child_i| {
                     if (child.grid_owner != i) continue;
-                    const child_box = geometry[child_i];
+                    const child_box = settled_geometry[child_i];
                     if (child.generated or child_box.actionable or child.style.background_color != null or hasBackgroundImage(child.style) or
                         child.style.box_shadow != null or child_box.continuations != null or child_box.visible_text_overflow or
                         child.border_edges != null or hasPhysicalBorder(child.style) or child.svg_picture != null or child.grid_template != null or
@@ -17769,7 +17801,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 .width = box.rect.width * 64,
                 .height = paint.height * 64,
             };
-            for (geometry[0..frontier.count], plans[0..frontier.count], 0..) |other, other_plan, other_i| {
+            for (settled_geometry, plans[0..frontier.count], 0..) |other, other_plan, other_i| {
                 if (other_i == i or other.rect.width == 0 or other.rect.height == 0 or hiddenVisibility(other_plan.style)) continue;
                 const position = other_plan.style.position orelse .static;
                 if (other_i < i and position != .fixed and position != .sticky and !position.outOfFlow()) continue;
@@ -18050,9 +18082,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 const flex = plan.admitted_flex_owner orelse return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
                 if (iso >= flex or flex >= i or plans[iso].style.isolation != .isolate or
                     plans[flex].nested_isolation_svg_host != iso or
-                    (next.backdrops.count != 0 and !archiveSeparateBackdrop(separate_positioned_sections, doc, next, plans[0..frontier.count], geometry[0..frontier.count], iso)) or
+                    (next.backdrops.count != 0 and !archiveSeparateBackdrop(separate_positioned_sections, doc, next, plans[0..frontier.count], settled_geometry, iso)) or
                     !isolationAncestry(doc, plans[iso].id - 1, plan.id - 1) or
-                    !containmentRect(geometry[flex].rect, box.rect))
+                    !containmentRect(settled_geometry[flex].rect, box.rect))
                     return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
                 // Keep normal order only for the complete, effect-free
                 // isolated subtree. Unknown read/stack coupling holds.
@@ -18069,14 +18101,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             }
             if (plan.rounded_svg_owner) |owner| {
                 if (owner >= i or plans[owner].rounded_svg_child != plan.id - 1 or !plan.flex_item or
-                    plan.inline_svg_line != null or !std.meta.eql(geometry[owner].rect, next.boxes[owner].geometry.rect) or
-                    (if (geometry[owner].horizontal) |axis| !plans[owner].sticky_svg_anchor or
-                        axis.x_px64 != geometry[owner].rect.x * 64 or axis.width_px64 != geometry[owner].rect.width * 64 else false) or geometry[owner].precise != null or
-                    geometry[owner].visible == null or !std.meta.eql(geometry[owner].visible.?, geometry[owner].rect) or
-                    geometry[owner].rect.x + geometry[owner].rect.width > options.width or
-                    box.rect.x < geometry[owner].rect.x or box.rect.y < geometry[owner].rect.y or
-                    box.rect.x + box.rect.width > geometry[owner].rect.x + geometry[owner].rect.width or
-                    box.rect.y + box.rect.height > geometry[owner].rect.y + geometry[owner].rect.height or
+                    plan.inline_svg_line != null or !std.meta.eql(settled_geometry[owner].rect, next.boxes[owner].geometry.rect) or
+                    (if (settled_geometry[owner].horizontal) |axis| !plans[owner].sticky_svg_anchor or
+                        axis.x_px64 != settled_geometry[owner].rect.x * 64 or axis.width_px64 != settled_geometry[owner].rect.width * 64 else false) or settled_geometry[owner].precise != null or
+                    settled_geometry[owner].visible == null or !std.meta.eql(settled_geometry[owner].visible.?, settled_geometry[owner].rect) or
+                    settled_geometry[owner].rect.x + settled_geometry[owner].rect.width > options.width or
+                    box.rect.x < settled_geometry[owner].rect.x or box.rect.y < settled_geometry[owner].rect.y or
+                    box.rect.x + box.rect.width > settled_geometry[owner].rect.x + settled_geometry[owner].rect.width or
+                    box.rect.y + box.rect.height > settled_geometry[owner].rect.y + settled_geometry[owner].rect.height or
                     picture.count == 0)
                     return error.UnsupportedRoundedSvgOwner;
                 next.svg_graphics[i].?.rounded_clip_owner = @intCast(owner);
@@ -18084,8 +18116,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     if (!plans[owner].rounded_label_confirmed or i + 1 >= frontier.count or
                         plans[i + 1].rounded_svg_text_owner != owner or plans[i + 1].id - 1 != plans[owner].rounded_label_source.?)
                         return error.UnsupportedRoundedSvgOwner;
-                    const label = geometry[i + 1];
-                    const host_rect = geometry[owner].rect;
+                    const label = settled_geometry[i + 1];
+                    const host_rect = settled_geometry[owner].rect;
                     const row = plans[owner].flex_row.?;
                     const lx = if (label.horizontal) |x| x.x_px64 else label.rect.x * 64;
                     const lw = if (label.horizontal) |x| x.width_px64 else label.rect.width * 64;
@@ -18101,7 +18133,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 } else if (plans[owner].rounded_label_source) |label| {
                     if (!plans[owner].rounded_label_confirmed or next.clipped_svg_label_count == next.clipped_svg_labels.len)
                         return error.UnsupportedRoundedSvgOwner;
-                    const host = geometry[owner].rect;
+                    const host = settled_geometry[owner].rect;
                     const pad = blocks[owner].padding orelse layout.Insets{};
                     if ((pad.top + pad.bottom) >= host.height or (pad.left + pad.right) >= host.width) return error.UnsupportedRoundedSvgOwner;
                     // CSS's abspos static position for a sole hypothetical
@@ -18131,7 +18163,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
     }
     if (frontier.responsive_table) |*table| {
-        const marker = geometry[table.plan];
+        const marker = settled_geometry[table.plan];
         const vertical = marker.precise orelse layout.VerticalGeometry.fromRect(marker.rect);
         if (marker.actionable or marker.line_count != 0 or ResponsiveTable.usedWidth(marker) != table.width_64 or
             vertical.height_64 != table.height * table_unit) return error.UnsupportedResponsiveTableScope;
@@ -18153,15 +18185,15 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     }
     if (frontier.nested_table) |table| {
         if (frontier.fixed_row_count != 0 or any_positioned) return error.UnsupportedNestedTableScope;
-        try table.publish(next, geometry[0..frontier.count], blocks[0..frontier.count], options);
+        try table.publish(next, settled_geometry, blocks[0..frontier.count], options);
     }
     var fixed_owned_storage: [64]FixedOwnedPaint = undefined;
     const fixed_owned_paints = fixed_owned_storage[0..if (separate_positioned_sections != null) @as(usize, 64) else 22];
     var fixed_owned_count: usize = 0;
-    if (frontier.control_group) |group| try group.publish(next, geometry[group.owner], options);
+    if (frontier.control_group) |group| try group.publish(next, settled_geometry[group.owner], options);
     if (frontier.search_plate) |plate| {
         const before = next.result.boxes_written;
-        try plate.publish(next, geometry[plate.owner], options, prefs.text_metrics.?);
+        try plate.publish(next, settled_geometry[plate.owner], options, prefs.text_metrics.?);
         if (separate_positioned_sections != null) {
             for (before..next.result.boxes_written) |at| {
                 const source = next.boxes[at].source_node;
@@ -18191,7 +18223,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     }
     for (frontier.owned_previews[0..frontier.owned_preview_count]) |stage| {
         const before = next.result.boxes_written;
-        try stage.paint(next, doc, plans[0..frontier.count], geometry[0..frontier.count], options);
+        try stage.paint(next, doc, plans[0..frontier.count], settled_geometry, options);
         if (next.result.boxes_written == before) continue;
         if (separate_positioned_sections == null or next.result.boxes_written != before + 1 or fixed_owned_count == fixed_owned_paints.len or
             next.boxes[before].source_node != @as(u32, stage.intro.heading.node) + 1 or
@@ -18202,10 +18234,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     }
     // The existing complete isolation/source ledger must still assert
     // every published piece. No exception for this group or Search.
-    if (frontier.icon_control) |staged| try staged.publish(next, geometry[staged.owner], options);
+    if (frontier.icon_control) |staged| try staged.publish(next, settled_geometry[staged.owner], options);
     for (frontier.fixed_painted_controls[0..frontier.fixed_painted_count]) |staged| {
         const before = next.result.boxes_written;
-        try staged.publish(next, geometry[staged.owner], options);
+        try staged.publish(next, settled_geometry[staged.owner], options);
         if (next.result.boxes_written != before) {
             if (next.result.boxes_written != before + 1 or fixed_owned_count == fixed_owned_paints.len)
                 return archiveLateIsolationTrace(separate_positioned_sections != null, @src());
@@ -18214,7 +18246,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
     }
     for (frontier.positioned_labels[0..frontier.positioned_label_count]) |staged| {
-        fixed_owned_count += try staged.publish(next, geometry[staged.owner], options, fixed_owned_paints[fixed_owned_count..]);
+        fixed_owned_count += try staged.publish(next, settled_geometry[staged.owner], options, fixed_owned_paints[fixed_owned_count..]);
     }
     for (frontier.fixed_rows[0..frontier.fixed_row_count]) |row| {
         if (!frontier.root_viewport_overflow_visible or !(frontier.body_flow orelse return error.UnsupportedFixedScope).viewport_overflow_visible)
@@ -18277,7 +18309,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             const iso = for (view, 0..) |p, at| {
                 if (p.id == isolation_source + 1) break at;
             } else return error.UnsupportedIsolationScope;
-            if (!archiveSeparateBackdrop(separate_positioned_sections, doc, next, plans[0..frontier.count], geometry[0..frontier.count], iso))
+            if (!archiveSeparateBackdrop(separate_positioned_sections, doc, next, plans[0..frontier.count], settled_geometry, iso))
                 return error.UnsupportedIsolationScope;
             next.isolated_initial_backdrop = next.backdrops.entries[0].owner;
         }

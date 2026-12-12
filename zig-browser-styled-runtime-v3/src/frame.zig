@@ -329,7 +329,7 @@ fn validateInterruptedBadge(page: *const intake.Frame, options: layout.Options, 
             preview.overlay.top < @as(i64, options.height) * 64 or preview.filter.len < 2)
             return error.UnprovedVisibleContainedPreviewPaint;
     }
-    const input = try PaintInput.borrow(page);
+    const input = try page.owners();
     if (options.scroll_y != 0 or page.backdrops.count != 0 or page.local_polygon != null or
         page.calibrated_peel != null or page.calibrated_svg_rect != null or page.card_decoration_count != 0 or
         page.card_raster_count != 0 or page.result.lines_written > page.lines.len) return fail;
@@ -447,18 +447,6 @@ fn validateInterruptedBadge(page: *const intake.Frame, options: layout.Options, 
     if (!attached) return fail;
 }
 
-// The caller owns the committed Frame for this entire synchronous paint.
-// Both geometry and per-box paint records already share that owner. This
-// view must not outlive the call (or detach from the Frame's indexed sidecars).
-const PaintInput = struct {
-    boxes: []const intake.StyledBox,
-
-    fn borrow(page: *const intake.Frame) !PaintInput {
-        if (page.result.boxes_written > page.boxes.len) return error.InconsistentLayout;
-        return .{ .boxes = page.boxes[0..page.result.boxes_written] };
-    }
-};
-
 fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
     return paintPreparedFrameObserved(allocator, page, options, generation, identities, fonts, null, null, output);
 }
@@ -531,9 +519,10 @@ fn paintGapRules(
 fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, output: *std.Io.Writer) !void {
     if (capsule_replay) |replay| replay.result = null;
     if (svg_replay) |replay| replay.result = null;
-    const input = try PaintInput.borrow(page);
+    const input = try page.owners();
     try certifyDottedFrames(page, input.boxes, options);
-    const clip = [4]f32{ 0, 0, float(options.width), float(options.height) };
+    const view = input.presentation(options);
+    const clip = [4]f32{ 0, 0, float(view.width), float(view.height) };
 
     var actions: [layout.max_blocks]Action = undefined;
     var action_count: usize = 0;
@@ -578,15 +567,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         decorated = true;
     }
     var paint_indices: [layout.max_blocks]usize = undefined;
-    const painted = paint_indices[0..input.boxes.len];
-    for (painted, 0..) |*entry, i| entry.* = i;
-    for (painted, 0..) |index, i| {
-        var at = i;
-        while (at > 0 and input.boxes[painted[at - 1]].paint_order > input.boxes[index].paint_order) : (at -= 1) {
-            painted[at] = painted[at - 1];
-        }
-        painted[at] = index;
-    }
+    const painted = try view.paintOrder(&paint_indices);
     const scale_groups = try page.scale_paint.paintGroups();
     var scale_plan: ScalePaintPlan = .{};
     if (scale_groups.len != 0 or page.scale_paint.ink_count != 0) {
@@ -726,9 +707,13 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         const has_hit_y = if (box.visible_precise) |v| @as(u64, hit_y) * 64 < @as(u64, v.y_64) + v.height_64 else true;
         if (box.visible != null and box.actionable and has_hit_y) {
             if (page.hit(if (item.intrinsic_overlay) rect.x + rect.width / 2 else rect.x, hit_y) != box.id) return error.InconsistentHit;
-            const identity = if (identities) |resolver| resolver.lookup(resolver.state, item.source_node) else null;
+            const owner = try view.document.key(box_index);
+            if (owner.source_node != item.source_node or owner.geometry_id != box.id)
+                return error.InconsistentHit;
+            const identity = if (identities) |resolver| resolver.lookup(resolver.state, owner.source_node) else null;
             if (identities == null or identity != null) {
-                actions[action_count] = .{ .id = box.id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .horizontal_64 = if (item.control_group != null or item.owned_intrinsic_action) box.horizontal else null, .href = page.navigationHref(box_index) };
+                if (action_count == actions.len) return error.PresentationOwnerCapacity;
+                actions[action_count] = .{ .id = owner.geometry_id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .horizontal_64 = if (item.control_group != null or item.owned_intrinsic_action) box.horizontal else null, .href = page.navigationHref(box_index) };
                 action_count += 1;
             }
         }
@@ -1054,7 +1039,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
             try addScopeEvent(&events, allocator, instances.count, .{ .open_scroll_glyph_clip = glyph_clip }, scopeOwner(.glyph_clip, owned.port_slot, host));
             decorated = true;
         }
-        for (page.lines[box.first_line..][0..box.line_count]) |line| {
+        for (try view.document.lineRange(box_index)) |line| {
             if (owned_clip != null and line.font == null) return error.UnsupportedOwnedScrollGlyphClip;
             const top = @as(i64, line.rect.y) - @as(i64, options.scroll_y);
             if (top >= options.height or top + line.rect.height <= 0) continue;
@@ -3600,7 +3585,7 @@ test "actual rounded owner from native HTML through finished ordinary writer" {
         try intake.buildWithPreferences(a, fixture.source, options, prefs, null, null, page);
         if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
         page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
-        const input = try PaintInput.borrow(page);
+        const input = try page.owners();
         var item: ?intake.StyledBox = null;
         for (input.boxes) |box| if (box.geometry.rect.width == 80 and box.geometry.rect.height == 40) {
             try std.testing.expect(item == null);
@@ -3860,4 +3845,49 @@ test "actual integral SVG mask writer resolves the author cascade on its resourc
             try std.testing.expectEqual(@as(usize, 0), output.written().len);
         }
     }
+}
+
+test "document aperture keeps ordinary serialized action keys and hit owners bound to source slots" {
+    const a = std.testing.allocator;
+    const options: layout.Options = .{ .width = 224, .height = 180 };
+    const page = try a.create(intake.Frame);
+    defer a.destroy(page);
+    const clean = struct {
+        const value: intake.Frame = .{};
+    };
+    @memcpy(std.mem.asBytes(page), std.mem.asBytes(&clean.value));
+    try intake.build(a, "<button>First</button><button disabled>Inert</button><button>Last</button>", options, page);
+    try std.testing.expectEqual(@as(usize, 3), page.result.boxes_written);
+    // Different native layers change painter order, not Frame's hit order
+    // or the original source IDs used by revision-scoped action identity.
+    page.boxes[0].paint_order = 5;
+    page.boxes[1].paint_order = 0;
+    page.boxes[2].paint_order = 0;
+    const IDs = struct {
+        first: u32,
+        last: u32,
+        fn lookup(raw: *const anyopaque, source: u32) ?[]const u8 {
+            const ids: *const @This() = @ptrCast(@alignCast(raw));
+            return if (source == ids.first) "first-owner" else if (source == ids.last) "last-owner" else null;
+        }
+    };
+    const Child = struct { id: u32, key: []const u8, name: []const u8, rect: layout.Rect };
+    const Snapshot = struct { actions: []Child, svg: []const u8 };
+    const document = try page.owners();
+    const first = try document.key(0);
+    const last = try document.key(2);
+    const ids: IDs = .{ .first = first.source_node, .last = last.source_node };
+    var frame_out: std.Io.Writer.Allocating = .init(a);
+    defer frame_out.deinit();
+    try paintFrame(a, page, options, 41, .{ .state = &ids, .lookup = IDs.lookup }, &frame_out.writer);
+    const decoded = try std.json.parseFromSlice(Snapshot, a, frame_out.written(), .{ .ignore_unknown_fields = true });
+    defer decoded.deinit();
+    try std.testing.expectEqual(@as(usize, 2), decoded.value.actions.len);
+    try std.testing.expect(decoded.value.svg.len > 0);
+    const actions = decoded.value.actions;
+    try std.testing.expectEqual(last.geometry_id, actions[0].id);
+    try std.testing.expectEqual(first.geometry_id, actions[1].id);
+    try std.testing.expectEqualStrings("last-owner", actions[0].key);
+    try std.testing.expectEqualStrings("first-owner", actions[1].key);
+    for (actions) |action| try std.testing.expectEqual(@as(?u32, action.id), page.hit(action.rect.x, action.rect.y));
 }

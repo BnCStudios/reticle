@@ -129,7 +129,34 @@ pub fn build(b: *std.Build) void {
     const test_backend: ?bool = if (self_hosted_tests) false else null;
     const verify_font_backend = b.addRunArtifact(b.addTest(.{ .root_module = font_backend, .use_llvm = test_backend, .use_lld = test_backend }));
     b.step("test-font-backend", "Check font backend without the painter or browser intake").dependOn(&verify_font_backend.step);
+    const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
+    const owner_paint = b.addTest(.{
+        .root_module = painter,
+        .filters = &.{"document aperture keeps ordinary serialized action keys"},
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    ownership_controls.dependOn(&b.addRunArtifact(owner_paint).step);
+    inline for (.{
+        .{ "../zig-browser-css-intake/src/document_owners.zig", "extent and stable owner keys", false },
+        .{ "../zig-browser-css-intake/src/geometry_records.zig", "", true },
+    }) |control| {
+        const leaf = b.createModule(.{ .root_source_file = b.path(control[0]), .target = target, .optimize = optimize });
+        leaf.addImport("layout", intake.import_table.get("layout").?);
+        const suite = b.addTest(.{
+            .root_module = leaf,
+            .filters = if (control[2]) &.{
+                "authored geometry keys never alias",
+                "geometry lease rejects capacity",
+                "registered layout output and line references",
+            } else &.{control[1]},
+            .use_llvm = test_backend,
+            .use_lld = test_backend,
+        });
+        ownership_controls.dependOn(&b.addRunArtifact(suite).step);
+    }
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
+    tests.dependOn(ownership_controls);
     tests.dependOn(&integration.step);
     tests.dependOn(journey_step);
     tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = transport, .use_llvm = test_backend, .use_lld = test_backend })).step);
