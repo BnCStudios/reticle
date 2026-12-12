@@ -38,9 +38,15 @@ pub const GridTemplate = struct {
     justify_items_at_center: bool = false,
     align_items_at_center: bool = false,
     allow_visible_overflow: bool = false,
+    passive_root_track_overhang: ?GridOverhangSource = null,
     pinned_equal_flex_rounding: bool = false,
     checked_dual_text_halves: bool = false,
 };
+
+/// Static source authorization is separate from the exact track/area
+/// measurement. This cannot authorize an overlarge child paint box.
+pub const GridOverhangSource = struct { owner: u32, cells: usize };
+
 const flex_rows = @import("flex_row.zig");
 const advanced_flex = @import("flex_advanced.zig");
 pub const PairedCtaLayout = @import("paired_cta_layout.zig");
@@ -4056,7 +4062,51 @@ fn gapRuleFixedChildFits(child: Block, area: grid.Rect) bool {
         (@as(u64, inner_h) + y) * subpixels_per_px <= area.height;
 }
 
-fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed, opt: Options, rule_stage: ?*GapRuleGeometry.Stage) LayoutError!u32 {
+const PreparedGrid = struct { border_height_64: u32, tracks_overhang: bool = false };
+
+fn fixedOrAutoOverhangTracks(tracks: []const grid.Track) bool {
+    for (tracks) |track| switch (track) {
+        .auto => {},
+        .fixed => |length| if (length != .px_64 or length.px_64 == 0 or length.px_64 % subpixels_per_px != 0) return false,
+        else => return false,
+    };
+    return true;
+}
+
+fn settledPassiveTrackOverhang(source: ?GridOverhangSource, host_id: u32, template: GridTemplate, model: BoxModel, children: []const Block, areas: []const grid.Placed, selected: []const grid.Item, leading_rows: usize, leading_cols: usize) bool {
+    const roster = source orelse return false;
+    if (roster.owner != host_id or roster.cells == 0 or roster.cells != children.len or roster.cells != areas.len or
+        roster.cells != selected.len or !template.allow_visible_overflow or template.subgrid_columns or
+        template.column_repeat != null or template.row_repeat != null or
+        template.align_columns != .start or template.align_rows != .start or
+        template.justify_items_at_start or template.justify_items_at_center or template.align_items_at_center or
+        (template.mode != .row_sparse and template.mode != .column_sparse) or leading_rows != 0 or leading_cols != 0 or
+        !fixedOrAutoOverhangTracks(template.rows) or !fixedOrAutoOverhangTracks(template.columns) or
+        !fixedOrAutoOverhangTracks(template.auto_rows) or !fixedOrAutoOverhangTracks(template.auto_columns) or
+        model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
+        model.inline_px64 != null or model.content_height == null or model.height_bounds.min != 0 or model.height_bounds.max != null)
+        return false;
+    for (children, areas, selected) |child, slot, item| {
+        const cell = child.grid_item orelse return false;
+        const typed_lines = cell.authored orelse grid.AuthoredLines{};
+        if (!std.meta.eql(typed_lines, grid.AuthoredLines{}) or cell.row_start != null or cell.column_start != null or
+            item.column_span != 1 or item.row_span != 1 or child.kind != .text or child.text.len != 0 or child.font != null or
+            child.content_width != null or child.content_height != null or child.relative_width != null or child.relative_height != null or
+            child.fractional_width != null or child.intrinsic_width != null or child.aspect_ratio != null or child.stretch.any() or
+            child.min_width != null or child.max_width != null or child.min_height != null or child.max_height != null or
+            child.floating != null or child.replaced_line != null or child.replaced_block_height_64 != null or
+            child.replaced_column_height_64 != null or child.grid_replaced_flex != null or child.grid_flow_contents.len != 0 or
+            child.grid_inline_self != null or child.grid_block_self != null or child.percent_padding.any() or
+            (child.padding orelse Insets{}).horizontal() != 0 or (child.padding orelse Insets{}).vertical() != 0 or
+            !std.meta.eql(child.border_edges orelse Insets.uniform(child.border_width), Insets{}) or
+            slot.area.width == 0 or slot.area.height == 0 or slot.area.x % subpixels_per_px != 0 or slot.area.y % subpixels_per_px != 0 or
+            slot.area.width % subpixels_per_px != 0 or slot.area.height % subpixels_per_px != 0)
+            return false;
+    }
+    return true;
+}
+
+fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed, opt: Options, rule_stage: ?*GapRuleGeometry.Stage) LayoutError!PreparedGrid {
     var items: [max_blocks]grid.Item = undefined;
     for (children) |child| {
         if (child.margin.left != 0 or child.margin.right != 0 or child.margin.top != 0 or child.margin.bottom != 0 or
@@ -4169,9 +4219,12 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
             .height = if (rows.len == 0) 0 else try grid.sizeTracks(grid_options.rows, &axis),
         };
     };
+    const host_height_64 = if (height_64) |h| h else extent.height;
+    const tracks_overhang = (extent.width > width_64 or extent.height > host_height_64) and
+        settledPassiveTrackOverhang(template.passive_root_track_overhang, host_id, template, model, children, areas, selected, leading.rows, leading.columns);
     if (rule_stage) |stage| {
-        // No holes caused by crossing spans, no repeated-track collapse,
-        // no fragment or overflow. The ordinary solver owns exact tracks.
+        // Spans, repeated-track collapse and fragments are still separate
+        // owners. Track overhang cannot establish item visibility there.
         if (template.subgrid_columns or template.column_repeat != null or template.row_repeat != null or
             leading.columns != 0 or leading.rows != 0 or
             columns.len > GapRuleGeometry.max_slots or rows.len > GapRuleGeometry.max_slots) return error.UnsupportedGapDecorationGeometry;
@@ -4182,8 +4235,11 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
         var y_axis: [grid.max_tracks]grid.Slice = undefined;
         if (rows.len != 0 and try grid.sizeTracks(grid_options.rows, &y_axis) != extent.height)
             return error.UnsupportedGapDecorationGeometry;
-        const content_height = model.boxHeight64(extent.height) catch return error.UnsupportedGapDecorationGeometry;
         const inset_y = model.content_inset.vertical() * subpixels_per_px;
+        const content_height = if (tracks_overhang)
+            host_height_64
+        else
+            model.boxHeight64(extent.height) catch return error.UnsupportedGapDecorationGeometry;
         if (content_height < inset_y) return error.UnsupportedGapDecorationGeometry;
         var row_tracks_solved: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
         var col_tracks_solved: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
@@ -4191,12 +4247,18 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
             target.* = .{ .start_64 = slot.offset, .size_64 = slot.size };
         for (row_tracks_solved[0..rows.len], y_axis[0..rows.len]) |*target, slot|
             target.* = .{ .start_64 = slot.offset, .size_64 = slot.size };
-        const inline_size = try underfilledGridGapAxis(stage.snap, col_tracks_solved[0..columns.len], extent.width, width_64);
-        const block_size = try underfilledGridGapAxis(stage.snap, row_tracks_solved[0..rows.len], extent.height, content_height - inset_y);
-        try stage.install(row_tracks_solved[0..rows.len], col_tracks_solved[0..columns.len], .{ .inline_64 = inline_size, .block_64 = block_size }, gapRuleOffset(model));
+        const used_rows = row_tracks_solved[0..rows.len];
+        const used_columns = col_tracks_solved[0..columns.len];
+        if (tracks_overhang) {
+            try stage.installGridOverhang(used_rows, used_columns, .{ .inline_64 = extent.width, .block_64 = extent.height }, .{ .inline_64 = width_64, .block_64 = host_height_64 });
+        } else {
+            const inline_size = try underfilledGridGapAxis(stage.snap, used_columns, extent.width, width_64);
+            const block_size = try underfilledGridGapAxis(stage.snap, used_rows, extent.height, content_height - inset_y);
+            try stage.install(used_rows, used_columns, .{ .inline_64 = inline_size, .block_64 = block_size }, gapRuleOffset(model));
+        }
     }
     if (extent.height > max_document_height * subpixels_per_px) return error.UnsupportedGridScope;
-    if (!allow_overflow and (extent.width > model.content_width * subpixels_per_px or
+    if (!allow_overflow and !tracks_overhang and (extent.width > model.content_width * subpixels_per_px or
         extent.height > (model.content_height orelse max_document_height) * subpixels_per_px))
         return error.UnsupportedGridScope;
     for (areas, 0..) |slot, i| {
@@ -4225,9 +4287,11 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
                 return error.UnsupportedGridScope;
         }
     }
-    if (allow_overflow)
-        return model.height_bounds.clamp(model.content_height, extent.height) + model.content_inset.vertical() * subpixels_per_px;
-    return model.boxHeight64(extent.height);
+    if (tracks_overhang) return .{ .border_height_64 = host_height_64, .tracks_overhang = true };
+    return .{ .border_height_64 = if (allow_overflow)
+        model.height_bounds.clamp(model.content_height, extent.height) + model.content_inset.vertical() * subpixels_per_px
+    else
+        try model.boxHeight64(extent.height) };
 }
 
 fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, exact_inline_witnesses: bool) LayoutError!Result {
@@ -4280,6 +4344,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
     var fractional_flex_row = false;
     var grid_areas: [max_blocks]grid.Placed = undefined;
     var visible_grid: ?usize = null;
+    var visible_grid_track_end: ?usize = null;
     for (blocks, 0..) |specified, i| {
         var grid_area: ?grid.Rect = null;
         var block = specified;
@@ -4287,6 +4352,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, i, blocks, prepared, opt);
             container = null;
             visible_grid = null;
+            visible_grid_track_end = null;
             fractional_flex_row = false;
         }
         if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
@@ -5076,7 +5142,9 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             if (block.gap_rule_stage != null and (grid_basis_64 != null or block.flow_parent != null or block.flex_item or
                 block.rtl_containing or block.flex_overflow != .visible or block.fractional_width != null))
                 return error.UnsupportedGapDecorationGeometry;
-            box_height_64 = try prepareGrid(template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local, block.gap_rule_stage);
+            const settled = try prepareGrid(block.id, template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local, block.gap_rule_stage);
+            box_height_64 = settled.border_height_64;
+            if (settled.tracks_overhang) visible_grid_track_end = i;
         }
         if (atomic_line) |line| if (count != 1 or box_height_64 != line.block_size) return error.UnsupportedGridScope;
         const empty_table_line: ?inline_grid_text.Used = if (block.empty_inline_table_strut) |outer| blk: {
@@ -5148,7 +5216,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         if (grid_area) |area| {
             if (box_height_64 > area.height and visible_grid != container) return error.UnsupportedGridScope;
             const parent = container.?;
-            if (visible_grid == container) {
+            if (visible_grid == container or visible_grid_track_end == container) {
                 const far_edge: u64 = @as(u64, prepared[parent].model.content_inset.top) * subpixels_per_px + area.y + box_height_64;
                 prepared[i].extends_parent = far_edge > prepared[parent].height_64;
             }
@@ -9224,4 +9292,37 @@ test "start-aligned settled Grid gaps use occupied tracks inside the available a
     wrong[1].size_64 = 0;
     try std.testing.expectError(error.UnsupportedGapDecorationGeometry, underfilledGridGapAxis(stock, &wrong, 320 * u, 1280 * u));
     try std.testing.expectError(error.UnsupportedGapDecorationGeometry, underfilledGridGapAxis(stock, &normal, 324 * u, 1280 * u));
+}
+
+test "visible root Grid track overflow keeps the host height and the normal item fit proof" {
+    const u = subpixels_per_px;
+    const fixed = grid.Track{ .fixed = .{ .px_64 = 60 * u } };
+    const rows = [_]grid.Track{ fixed, fixed, fixed };
+    var observer: GapRuleGeometry.Stage = .{ .widths = .{ 5, 0 }, .snap = .chromium_dpr1_opaque_rect };
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 90, .content_height = 75, .gap_rule_stage = &observer, .grid_template = .{
+            .columns = &.{.auto},
+            .rows = &rows,
+            .mode = .column_sparse,
+            .row_gap = 10,
+            .allow_visible_overflow = true,
+            .passive_root_track_overhang = .{ .owner = 1, .cells = 3 },
+        } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{} },
+        .{ .id = 3, .text = "", .flex_item = true, .grid_item = .{} },
+        .{ .id = 4, .text = "", .flex_item = true, .grid_item = .{} },
+    };
+    var boxes: [blocks.len]Box = undefined;
+    const opts: Options = .{ .width = 170, .height = 140, .scroll_y = 110, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const result = try layout(&blocks, opts, &boxes, &.{});
+    try std.testing.expectEqual(@as(u32, 75), result.document_height);
+    try std.testing.expectEqual(@as(?u32, 200 * u), result.visible_child_overflow_end_64);
+    try std.testing.expect(boxes[0].visible == null);
+    try std.testing.expectEqual(Rect{ .x = 0, .y = 140, .width = 90, .height = 60 }, boxes[3].rect);
+    try std.testing.expectEqual(@as(u32, 133 * u), observer.batch.?.rules()[1].y_64);
+    try std.testing.expectEqual(@as(u32, 90 * u), observer.batch.?.rules()[1].width_64);
+    blocks[0].gap_rule_stage = null;
+    // A wider item is not made valid by the track-owned overflow fact.
+    blocks[3].content_width = 91;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opts, &boxes, &.{}));
 }

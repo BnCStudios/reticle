@@ -471,6 +471,53 @@ const SvgInkWitness = struct {
     before_rect: usize,
 };
 
+fn paintGapRules(
+    events: *std.ArrayList(PaintEvent),
+    allocator: std.mem.Allocator,
+    before: usize,
+    page: *const intake.Frame,
+    item: intake.StyledBox,
+    range: intake.GapRuleRange,
+    options: layout.Options,
+) !bool {
+    const box = item.geometry;
+    var emitted = false;
+    if (item.hidden_box_paint or box.actionable or box.continuations != null or range.count == 0 or
+        range.start > page.gap_rule_count or range.count > page.gap_rule_count - range.start)
+        return error.UnsupportedGapDecorationGeometry;
+    const unit = layout.subpixels_per_px;
+    const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    const x_64 = if (box.horizontal) |horizontal| horizontal.x_px64 else box.rect.x * unit;
+    const width_64 = if (box.horizontal) |horizontal| horizontal.width_px64 else box.rect.width * unit;
+    if (x_64 % unit != 0 or vertical.y_64 % unit != 0) return error.UnsupportedGapDecorationGeometry;
+    const host: layout.GapRuleGeometry.Size = .{ .inline_64 = width_64, .block_64 = vertical.height_64 };
+    const bounds = if (page.gap_rule_grid_overhang) |grid|
+        if (grid.source == box.id) try grid.aperture.boundsFor(host) else host
+    else
+        host;
+    const visible_width_64 = @as(i64, options.width) * unit;
+    const visible_height_64 = @as(i64, options.height) * unit;
+    for (page.gap_rules[range.start..][0..range.count]) |paint| {
+        const band = paint.rule;
+        if (paint.source != box.id or band.x_64 > bounds.inline_64 or band.width_64 > bounds.inline_64 - band.x_64 or
+            band.y_64 > bounds.block_64 or band.height_64 > bounds.block_64 - band.y_64)
+            return error.UnsupportedGapDecorationGeometry;
+        const x: i64 = @as(i64, x_64) + band.x_64;
+        const y: i64 = @as(i64, vertical.y_64) + band.y_64 - @as(i64, options.scroll_y) * unit;
+        const right = @min(visible_width_64, x + band.width_64);
+        const bottom = @min(visible_height_64, y + band.height_64);
+        const top = @max(0, y);
+        const left = @max(0, x);
+        if (left >= right or top >= bottom) continue;
+        try addEvent(events, allocator, before, .{ .border = .{
+            .points = .{ .{ .x = left, .y = top }, .{ .x = right, .y = top }, .{ .x = right, .y = bottom }, .{ .x = left, .y = bottom } },
+            .color = colorOf(paint.color),
+        } });
+        emitted = true;
+    }
+    return emitted;
+}
+
 fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, output: *std.Io.Writer) !void {
     if (capsule_replay) |replay| replay.result = null;
     if (svg_replay) |replay| replay.result = null;
@@ -619,7 +666,15 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 decorated = (try paintExteriorMask(&instances, box.rect, shadow, options)) or decorated;
             },
         };
-        if (box.visible == null and !box.visible_text_overflow and item.outline == null) continue;
+        if (box.visible == null and !box.visible_text_overflow and item.outline == null) {
+            // A scrolled-off host can still own visible overflowing ink.
+            // Do not reopen other phases of this invisible source box.
+            if (page.gap_rule_grid_overhang) |grid| if (grid.source == box.id) {
+                const range = item.gap_rules orelse return error.UnsupportedGapDecorationGeometry;
+                decorated = (try paintGapRules(&events, allocator, instances.count, page, item, range, options)) or decorated;
+            };
+            continue;
+        }
         if (item.native_plate) |plate| {
             // Paint-only representation of a certified fully visible
             // physical child. It neither changes flow nor emits actions.
@@ -909,36 +964,8 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                 }
             }
         }
-        if (item.gap_rules) |range| {
-            if (item.hidden_box_paint or box.actionable or box.continuations != null or range.count == 0 or
-                range.start > page.gap_rule_count or range.count > page.gap_rule_count - range.start)
-                return error.UnsupportedGapDecorationGeometry;
-            const unit = layout.subpixels_per_px;
-            const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-            const x_64 = if (box.horizontal) |horizontal| horizontal.x_px64 else box.rect.x * unit;
-            const width_64 = if (box.horizontal) |horizontal| horizontal.width_px64 else box.rect.width * unit;
-            if (x_64 % unit != 0 or vertical.y_64 % unit != 0) return error.UnsupportedGapDecorationGeometry;
-            const visible_width_64 = @as(i64, options.width) * unit;
-            const visible_height_64 = @as(i64, options.height) * unit;
-            for (page.gap_rules[range.start..][0..range.count]) |paint| {
-                const band = paint.rule;
-                if (paint.source != box.id or band.x_64 > width_64 or band.width_64 > width_64 - band.x_64 or
-                    band.y_64 > vertical.height_64 or band.height_64 > vertical.height_64 - band.y_64)
-                    return error.UnsupportedGapDecorationGeometry;
-                const x: i64 = @as(i64, x_64) + band.x_64;
-                const y: i64 = @as(i64, vertical.y_64) + band.y_64 - @as(i64, options.scroll_y) * unit;
-                const right = @min(visible_width_64, x + band.width_64);
-                const bottom = @min(visible_height_64, y + band.height_64);
-                const top = @max(0, y);
-                const left = @max(0, x);
-                if (left >= right or top >= bottom) continue;
-                try addEvent(&events, allocator, instances.count, .{ .border = .{
-                    .points = .{ .{ .x = left, .y = top }, .{ .x = right, .y = top }, .{ .x = right, .y = bottom }, .{ .x = left, .y = bottom } },
-                    .color = colorOf(paint.color),
-                } });
-                decorated = true;
-            }
-        }
+        if (item.gap_rules) |range|
+            decorated = (try paintGapRules(&events, allocator, instances.count, page, item, range, options)) or decorated;
         if (item.inline_bands) |stripe| {
             if (item.hidden_box_paint) return error.UnsupportedInlineBandScope;
             for (stripe.items[0..stripe.count]) |part| try addEvent(&events, allocator, instances.count, .{

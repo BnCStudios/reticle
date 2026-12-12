@@ -16,6 +16,45 @@ pub const Snap = enum { integral_only, chromium_dpr1_opaque_rect };
 pub const Track = struct { start_64: u32, size_64: u32 };
 pub const Size = struct { inline_64: u32, block_64: u32 };
 pub const Offset = struct { inline_64: u32 = 0, block_64: u32 = 0 };
+
+/// A native Grid owner has two different apertures: its unchanged CSS
+/// border box, and a track-owned ink envelope with its own endpoints.
+/// Neither can substitute for the viewport clip or the scroll extent.
+pub const GridOverhang = struct {
+    host: Size,
+    paint: Size,
+
+    pub fn boundsFor(self: GridOverhang, final_host: Size) Error!Size {
+        if (!std.meta.eql(self.host, final_host)) return error.UnsupportedGapDecorationGeometry;
+        return self.paint;
+    }
+
+    fn axisExtent(tracks: []const Track, used: u32) Error!u32 {
+        if (tracks.len == 0 or tracks.len > max_slots or tracks[0].start_64 != 0 or used % unit != 0)
+            return error.UnsupportedGapDecorationGeometry;
+        var previous_end: u32 = 0;
+        for (tracks) |track| {
+            if (track.start_64 < previous_end or track.start_64 % unit != 0 or track.size_64 == 0 or
+                track.size_64 % unit != 0 or track.start_64 > used or track.size_64 > used - track.start_64)
+                return error.UnsupportedGapDecorationGeometry;
+            previous_end = track.start_64 + track.size_64;
+        }
+        if (previous_end != used) return error.UnsupportedGapDecorationGeometry;
+        return used;
+    }
+
+    pub fn prove(rows: []const Track, columns: []const Track, used: Size, host: Size) Error!GridOverhang {
+        // This profile has no host border, padding, negative origin or
+        // local clip. Their exclusion is independently source checked.
+        if (host.inline_64 == 0 or host.block_64 == 0 or host.inline_64 % unit != 0 or host.block_64 % unit != 0 or
+            (used.inline_64 <= host.inline_64 and used.block_64 <= host.block_64))
+            return error.UnsupportedGapDecorationGeometry;
+        return .{ .host = host, .paint = .{
+            .inline_64 = try axisExtent(columns, used.inline_64),
+            .block_64 = try axisExtent(rows, used.block_64),
+        } };
+    }
+};
 /// Membership and cross edges of one line actually produced by Flex.
 pub const FlexLine = struct { start: u8, end: u8, cross: Track };
 pub const FlexLines = struct {
@@ -129,6 +168,7 @@ pub const Stage = struct {
     order: Order = .row_over_column,
     snap: Snap = .integral_only,
     batch: ?Batch = null,
+    grid_overhang: ?GridOverhang = null,
 
     pub fn install(self: *Stage, rows: []const Track, columns: []const Track, bounds: Size, origin: Offset) Error!void {
         var next: Batch = .{};
@@ -143,6 +183,14 @@ pub const Stage = struct {
             },
         }
         self.batch = next;
+        self.grid_overhang = null;
+    }
+
+    pub fn installGridOverhang(self: *Stage, rows: []const Track, columns: []const Track, used: Size, host: Size) Error!void {
+        if (self.snap != .chromium_dpr1_opaque_rect) return error.UnsupportedGapDecorationGeometry;
+        const aperture = try GridOverhang.prove(rows, columns, used, host);
+        try self.install(rows, columns, aperture.paint, .{});
+        self.grid_overhang = aperture;
     }
 
     pub fn installFlex(self: *Stage, vertical: bool, lines: FlexLines, slots: []const Track, bounds: Size, origin: Offset) Error!void {
@@ -184,6 +232,7 @@ pub const Stage = struct {
             }
         }
         self.batch = next;
+        self.grid_overhang = null;
     }
 };
 
@@ -359,4 +408,35 @@ test "zero-size Flex line owns adjacent positive gutters but emits no local stri
     real_lines.items[1].cross.start_64 = 50 * u;
     try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.installFlex(false, real_lines, &slots, viewport, .{}));
     try std.testing.expectEqualSlices(Rule, previous.rules(), stage.batch.?.rules());
+}
+
+test "Grid track overhang is independent of the host box and uses only actually solved endpoints" {
+    const columns = [_]Track{
+        .{ .start_64 = 0, .size_64 = 60 * unit },
+        .{ .start_64 = 70 * unit, .size_64 = 60 * unit },
+        .{ .start_64 = 140 * unit, .size_64 = 60 * unit },
+    };
+    const rows = [_]Track{.{ .start_64 = 0, .size_64 = 35 * unit }};
+    const host: Size = .{ .inline_64 = 90 * unit, .block_64 = 90 * unit };
+    const used: Size = .{ .inline_64 = 200 * unit, .block_64 = 35 * unit };
+    var stage: Stage = .{ .widths = .{ 5, 5 }, .snap = .chromium_dpr1_opaque_rect };
+    try stage.installGridOverhang(&rows, &columns, used, host);
+    const proof = stage.grid_overhang.?;
+    try std.testing.expectEqual(used, try proof.boundsFor(host));
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, proof.boundsFor(used));
+    const before = stage.batch.?;
+    try std.testing.expectEqualSlices(Rule, &.{
+        .{ .axis = .column, .x_64 = 63 * unit, .y_64 = 0, .width_64 = 5 * unit, .height_64 = 35 * unit },
+        .{ .axis = .column, .x_64 = 133 * unit, .y_64 = 0, .width_64 = 5 * unit, .height_64 = 35 * unit },
+    }, before.rules());
+    var degenerate = rows;
+    degenerate[0].size_64 = 0;
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.installGridOverhang(&degenerate, &columns, used, host));
+    var offset = columns;
+    offset[0].start_64 = unit;
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.installGridOverhang(&rows, &offset, used, host));
+    stage.snap = .integral_only;
+    try std.testing.expectError(error.UnsupportedGapDecorationGeometry, stage.installGridOverhang(&rows, &columns, used, host));
+    try std.testing.expectEqual(proof, stage.grid_overhang.?);
+    try std.testing.expectEqualSlices(Rule, before.rules(), stage.batch.?.rules());
 }

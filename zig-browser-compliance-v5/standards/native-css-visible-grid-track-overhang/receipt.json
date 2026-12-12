@@ -1,0 +1,80 @@
+{
+  "source_commit": "6fda4bc5f862a7407672edcda0a34508174393c7",
+  "source_tree": "d148c5732bba09a3b7eacf0827e72b6fd60e1407",
+  "exact_frozen_inputs": 1159,
+  "installed_candidate_sha256": "9abf974334c87b3cc5c9f23614ad91be4b3b441b5a48a1fc13f8c75fc4067d9c",
+  "base_installed_sha256": "16e2231629628e655415d9397fb360c967ffb3bb17c8193d27332726c4b6dfe9",
+  "source_patch_sha256": "725c185496eb927f262146bb9a31c94817677c8a800473207285be10e6354733",
+  "changed_source_files": {
+    "zig-browser-css-intake/src/intake.zig": {
+      "base_blob": "6978d549c53d63ce73ccce53c5481900d1d81bd4",
+      "base_sha": "8bc188f42338e779e2625bdb182dd26707e3171cff6bed85b1e9a972385055c3",
+      "candidate_blob": "3c53c7d437f63f09611982801a2a53990225f9bb",
+      "candidate_sha": "579434402b09eb04ab9c2c11f8aacdbdf12f7372ddb060eb55271ea18a831f3f"
+    },
+    "zig-browser-layout/gap_rule_geometry.zig": {
+      "base_blob": "265ebe43a869965d8e6d79a1674a16b9a7c6f721",
+      "base_sha": "33976adcab4aba9e5d4eef7cc43314685ddf8b9886c0bb287bcc28a4a0dcc29d",
+      "candidate_blob": "42841fa609a12fd0c83175514e910a5943e06b64",
+      "candidate_sha": "b4a033780294665077ac64fb256117127220ca9a37e31feebe2ba9a4c9c78e7b"
+    },
+    "zig-browser-layout/layout.zig": {
+      "base_blob": "2adfb2239ef568cfab4f59ee0045699ccbd6ae60",
+      "base_sha": "cb4704e4d3e2084888e7242007684111ebeef9c02e0ab5810f74c4f0cc7872c3",
+      "candidate_blob": "6c2dc59352c9c200462a4a9cb208a7b8eb14c79b",
+      "candidate_sha": "2d23626f10a6a31442148e1bc51513b8909124e076305b1cbb233d01baab8f6b"
+    },
+    "zig-browser-styled-runtime-v3/src/frame.zig": {
+      "base_blob": "4b5a8d81ae6048d387e0b4a67b1b40a539773b54",
+      "base_sha": "4aa74cfa74e0c9236f15312b6174de0d5a0e4ca58723ec69cf4c3954354e8672",
+      "candidate_blob": "49355c2fb02073e59d37696e96bdeaccc2be93d2",
+      "candidate_sha": "754fb4fb9ad55901bcffc7e2c04ba72e233fbeb9464d8da08a90b12390a2cda7"
+    }
+  },
+  "pinned_chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "new_complete_originals": [
+    "/css/css-gaps/grid/grid-gap-decorations-029.html",
+    "/css/css-gaps/grid/grid-gap-decorations-030.html",
+    "/css/css-gaps/grid/grid-gap-decorations-031.html"
+  ],
+  "prior_exact_official_gap_originals_replayed": [
+    "/css/css-gaps/flex/flex-gap-decorations-002.html",
+    "/css/css-gaps/flex/flex-gap-decorations-040.html",
+    "/css/css-gaps/flex/flex-gap-decorations-041.html",
+    "/css/css-gaps/flex/flex-gap-decorations-042.html",
+    "/css/css-gaps/flex/flex-gap-decorations-043.html",
+    "/css/css-gaps/flex/flex-gap-decorations-044.html",
+    "/css/css-gaps/flex/flex-gap-decorations-045.html",
+    "/css/css-gaps/flex/flex-gap-decorations-046.html",
+    "/css/css-gaps/flex/flex-gap-decorations-047.html",
+    "/css/css-gaps/flex/flex-gap-decorations-048.html",
+    "/css/css-gaps/flex/flex-gap-decorations-049.html",
+    "/css/css-gaps/flex/flex-gap-decorations-057.html",
+    "/css/css-gaps/flex/flex-gap-decorations-058.html",
+    "/css/css-gaps/flex/flex-gap-decorations-059.html",
+    "/css/css-gaps/flex/flex-gap-decorations-060.html",
+    "/css/css-gaps/flex/flex-gap-decorations-061.html",
+    "/css/css-gaps/grid/grid-gap-decorations-002.html",
+    "/css/css-gaps/grid/grid-gap-decorations-026.html"
+  ],
+  "all_original_pairs_native": 252,
+  "distinct_native_source_files": 491,
+  "independently_rastered_pairs": 51,
+  "no_old_official_raster_losses": true,
+  "unchanged_historical_default_bytes": 2067,
+  "scoped_authored_positive_full_rgb": 12,
+  "independently_retained_authored_scope_holds": 11,
+  "native_nonstock_recovered_profile_negatives": 18,
+  "bootstrap_original_json": "779759b70a9c4aa83a316e30c32d590c93a34344459629a06f66cf37987d6899",
+  "react_original_json": "ae08bbe0279548cc9ce6b652e92bbbabcf4aeb2c14ba9ed31a8008773d5c84ba",
+  "react_narrow_original_json": "cee65bc359f85d1a29935903ff2b14411d26f0af49f269474d650bff2a06d1f0",
+  "tailwind_same_refusal": "UnsupportedFlexContainer",
+  "new_unchanged_site_frames": 0,
+  "site_scope": "2/10",
+  "raw_receipt_sha256": {
+    "next-native-and-stock.json": "342e2bd194aa7faeb1d7ddfc04d790912e6c929b25f92a73a85f47ade7ee97c1",
+    "installed-overhang-audit.json": "fb2d5ff7b92bc07ae22c3b1cd12b32a28f7ef2a49d8f6bb7fbdd237ef653cc34",
+    "default-retention-exact.json": "73d5c4b290306eb0ca9b8607001c81759b77305dff2a77ff8961311804ae529a",
+    "nonstock-and-recovered-negative-profiles.json": "62b3dab6199abb77e91e7df05fafa62623e1c1ae5af444916a6ede8c051e0346"
+  }
+}
