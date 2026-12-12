@@ -19,7 +19,7 @@ pub fn marginIsAuto(value: ?cascade.MarginLength) bool {
 pub fn marginIsNegative(value: ?cascade.MarginLength) bool {
     return switch (value orelse return false) {
         .px, .px64, .percent => |n| n < 0,
-        .auto, .cqw => false,
+        .auto, .cqw, .ordinary_affine => false, // affine signs are checked after real inline sizing
     };
 }
 
@@ -43,6 +43,7 @@ pub fn resolveMargin(value: ?cascade.MarginLength, fallback: i32, containing_wid
         .px => |px| px,
         .px64 => error.UnsupportedFractionalMargin,
         .cqw => error.UnprovenContainerFrame,
+        .ordinary_affine => error.UnsupportedMarginContainingBlock,
         .percent => |percent| blk: {
             if (percent == 0) break :blk 0;
             const width = containing_width orelse return error.UnsupportedMarginContainingBlock;
@@ -154,7 +155,7 @@ pub fn widthBound(width: ?cascade.Width) !?layout.Width {
         .px => |n| .{ .px = n },
         .percent => |n| .{ .percent = n },
         .min_content, .max_content, .fit_content => error.UnsupportedIntrinsicInlineSize,
-        .fractional_px, .fractional_percent => error.UnsupportedFractionalWidthScope,
+        .fractional_px, .fractional_percent, .ordinary_affine => error.UnsupportedFractionalWidthScope,
         .stretch => null,
     };
 }
@@ -162,14 +163,14 @@ pub fn widthBound(width: ?cascade.Width) !?layout.Width {
 pub fn paddingPixels(length: ?cascade.PaddingLength) ?u32 {
     return switch (length orelse return null) {
         .px => |value| value,
-        .percent => null,
+        .percent, .ordinary_affine => null,
     };
 }
 
 fn paddingPercent(length: ?cascade.PaddingLength) ?f64 {
     return switch (length orelse return null) {
         .percent => |value| value,
-        .px => null,
+        .px, .ordinary_affine => null,
     };
 }
 

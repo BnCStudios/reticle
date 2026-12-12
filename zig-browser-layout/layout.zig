@@ -605,6 +605,8 @@ pub const OwnedInitialBlockExtent = struct {
     role: enum { contained, ordinary_footer },
 };
 
+pub const OrdinaryInlineMath = @import("ordinary_inline_math.zig");
+
 pub const Block = struct {
     /// A caller-bound, single text link can carry exact intrinsic geometry.
     owned_intrinsic_action: bool = false,
@@ -619,6 +621,7 @@ pub const Block = struct {
     owned_grid_nested_content: ?*const OwnedGridNestedContent = null,
     relative_width: ?u32 = null,
     fractional_width: ?FractionalWidth = null,
+    ordinary_inline_math: ?*const OrdinaryInlineMath.Recipe = null,
     intrinsic_width: ?IntrinsicWidth = null,
     /// Admitted ordinary non-replaced block box, not SVG/image/control or
     /// an anonymous/positioned paint plan. Only used as a child's witness.
@@ -4956,6 +4959,23 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
         if (block.flex_item and (percent.top != 0 or percent.right != 0 or percent.bottom != 0 or percent.left != 0))
             return error.InvalidFlex;
         const basis = local.width - 2 * local.outer;
+        var ordinary_math_padding = false;
+        if (block.ordinary_inline_math) |recipe| {
+            ordinary_math_padding = !std.meta.eql(recipe.padding, @as([4]?OrdinaryInlineMath.Term, @splat(null)));
+            if (grid_basis_64 != null or fractional_document or opt.margin_collapse == null or
+                block.kind != .text or block.flex_item or block.flex_row != null or block.grid_template != null or block.grid_item != null or
+                block.columns != null or block.floating != null or block.clear_float != .none or block.flow_root or block.rtl_containing or
+                block.intrinsic_width != null or block.aspect_ratio != null or block.stretch.any() or
+                block.replaced_line != null or block.replaced_block_height_64 != null or block.replaced_column_height_64 != null)
+                return error.UnsupportedFractionalWidthScope;
+            if (block.flow_parent) |parent| {
+                const host = blocks[parent];
+                if (host.intrinsic_width != null or host.flex_row != null or host.flex_item or host.grid_template != null or
+                    host.columns != null or host.floating != null or host.flow_root or prepared[parent].model.inline_px64 != null)
+                    return error.UnsupportedFractionalWidthScope;
+            }
+            try applyOrdinaryInlineMath(&block, recipe, basis, local.padding);
+        }
         if (block.percent_padding.any()) {
             if (block.flex_item or block.flex_row != null or block.grid_template != null or block.columns != null or
                 block.floating != null or block.clear_float != .none or block.flow_root or opt.margin_collapse == null)
@@ -5610,7 +5630,7 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
                 model.content_inset.top * subpixels_per_px + content_64
             else
                 null,
-            .resolved_percent_padding = if (block.percent_padding.any()) block.padding else null,
+            .resolved_percent_padding = if (block.percent_padding.any() or ordinary_math_padding) block.padding else null,
             .flex_inline = flex_inline,
             .columns = columns,
             .column_lines = column_lines,
@@ -6729,6 +6749,34 @@ fn widthBound(bound: Width, sizing: BoxSizing, containing_width: u32, inset: u32
     return if (sizing == .border_box) width -| inset else width;
 }
 
+fn applyOrdinaryInlineMath(block: *Block, recipe: *const OrdinaryInlineMath.Recipe, basis: u32, default_padding: u32) LayoutError!void {
+    if (recipe.width != null and (block.content_width != null or block.relative_width != null or block.fractional_width != null) or
+        recipe.minimum != null and block.min_width != null or recipe.maximum != null and block.max_width != null)
+        return error.InvalidMetrics;
+    if (recipe.width) |t| block.content_width = @intCast(t.used(basis, max_viewport_axis, true) catch return error.UnsupportedFractionalWidthScope);
+    if (recipe.minimum) |t| block.min_width = .{ .px = @intCast(t.used(basis, max_viewport_axis, true) catch return error.UnsupportedFractionalWidthScope) };
+    if (recipe.maximum) |t| block.max_width = .{ .px = @intCast(t.used(basis, max_viewport_axis, true) catch return error.UnsupportedFractionalWidthScope) };
+    var padding = block.padding orelse Insets.uniform(default_padding);
+    inline for (.{ "top", "right", "bottom", "left" }, 0..) |side, index| {
+        if (recipe.margin[index]) |t| {
+            if (@field(block.margin, side) != 0 or @field(block.percent_margin, side) != 0) return error.InvalidMetrics;
+            const used = t.used(basis, max_viewport_axis, false) catch return error.UnsupportedFractionalMargin;
+            // Existing standards-body overlap checks run on authored
+            // integral margins before this late join. Do not let the
+            // pending representation bypass their negative-margin fence.
+            if (used < 0) return error.UnsupportedFractionalMargin;
+            @field(block.margin, side) = @intCast(used);
+        }
+        if (recipe.padding[index]) |t| {
+            if (@field(block.percent_padding, side) != null) return error.InvalidMetrics;
+            @field(padding, side) = @intCast(t.used(basis, max_viewport_axis, true) catch return error.UnsupportedFractionalWidthScope);
+        }
+    }
+    if (block.padding != null or !std.meta.eql(recipe.padding, @as([4]?OrdinaryInlineMath.Term, @splat(null))))
+        block.padding = padding;
+    block.ordinary_inline_math = null;
+}
+
 fn resolveMarginPercentage(length: anytype, percent: @TypeOf(length), width: u32) LayoutError!@TypeOf(length) {
     if (percent == 0) return length;
     if (length != 0) return error.InvalidMetrics;
@@ -6927,7 +6975,7 @@ fn fitContentChildren(blocks: []const Block, owner: usize) LayoutError!?InlineIn
         if (host.text.len != 0 or host.flow_root or host.columns != null or
             host.floating != null or host.clear_float != .none or host.aspect_ratio != null or
             host.rtl_containing or host.stretch.any() or
-            !child.ordinary_fit_child or child.kind != .text or child.flex_item or child.flex_row != null or
+            !child.ordinary_fit_child or child.ordinary_inline_math != null or child.kind != .text or child.flex_item or child.flex_row != null or
             child.grid_template != null or child.grid_item != null or child.columns != null or
             child.floating != null or child.clear_float != .none or child.flow_root or
             child.replaced_line != null or child.aspect_ratio != null or child.stretch.any() or

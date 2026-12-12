@@ -240,12 +240,53 @@ pub const Borders = struct {
     }
 };
 
+/// Per-document authored affine terms. The key stays no larger than the
+/// existing payloads of Width/MarginLength/PaddingLength, so inactive
+/// computed styles keep their existing footprint. Backing storage is
+/// requested only from the real winning CSS computation.
+pub const InlineMathStore = struct {
+    pub const Key = enum(u16) { _ };
+    const limit = 1024;
+    allocator: std.mem.Allocator,
+    entries: std.ArrayList(font.LengthPercentage) = .empty,
+
+    pub fn value(self: *const InlineMathStore, key: Key) ?font.LengthPercentage {
+        const k = @backingInt(key);
+        return if (k < self.entries.items.len) self.entries.items[k] else null;
+    }
+
+    noinline fn append(self: *InlineMathStore, parts: font.LengthPercentage) ParseError!Key {
+        if (self.entries.items.len == limit) return error.ComputedLengthLimit;
+        const key: Key = @fromBackingInt(@intCast(self.entries.items.len));
+        self.entries.append(self.allocator, parts) catch return error.ComputedLengthLimit;
+        return key;
+    }
+};
+
 pub const DecimalWidth = struct {
     significand: u64,
     scale: u8,
 };
-pub const Width = union(enum) { px: u32, percent: u32, fractional_px: DecimalWidth, fractional_percent: DecimalWidth, min_content, max_content, fit_content, stretch };
-pub const PaddingLength = union(enum) { px: u32, percent: f64 };
+pub const Width = union(enum) { px: u32, percent: u32, fractional_px: DecimalWidth, fractional_percent: DecimalWidth, ordinary_affine: InlineMathStore.Key, min_content, max_content, fit_content, stretch };
+pub const PaddingLength = union(enum) { px: u32, percent: f64, ordinary_affine: InlineMathStore.Key };
+
+test "owned affine key never enlarges inherited common box-size storage" {
+    const OldWidth = union(enum) {
+        px: u32,
+        percent: u32,
+        fractional_px: DecimalWidth,
+        fractional_percent: DecimalWidth,
+        min_content,
+        max_content,
+        fit_content,
+        stretch,
+    };
+    const OldMargin = union(enum) { px: i32, px64: i32, percent: i32, auto, cqw: f32 };
+    const OldPadding = union(enum) { px: u32, percent: f64 };
+    try std.testing.expectEqual(@sizeOf(?OldWidth), @sizeOf(?Width));
+    try std.testing.expectEqual(@sizeOf(?OldMargin), @sizeOf(?MarginLength));
+    try std.testing.expectEqual(@sizeOf(?OldPadding), @sizeOf(?PaddingLength));
+}
 pub const ContainerAxis = enum { inline_axis, block_axis, min_axis, max_axis };
 pub const ContainerLength = struct { axis: ContainerAxis, units: f64 };
 pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, container_length: ContainerLength, auto, none, stretch, fit_content };
@@ -433,6 +474,7 @@ pub const MarginLength = union(enum) {
     percent: i32,
     auto,
     cqw: f32,
+    ordinary_affine: InlineMathStore.Key,
 
     pub fn isZero(value: ?MarginLength) bool {
         const length = value orelse return true;
@@ -440,7 +482,7 @@ pub const MarginLength = union(enum) {
             .px, .px64 => |px| px == 0,
             .percent => |percent| percent == 0,
             .auto => false,
-            .cqw => false, // must bind the stage witness before use
+            .cqw, .ordinary_affine => false, // must bind an actual containing size
         };
     }
 };
@@ -704,6 +746,7 @@ pub const Element = struct {
     inspect_archive_sparse_ring: bool = false,
     inspect_owned_identity_context: bool = false,
     inspect_owned_planar_affine: bool = false,
+    inspect_ordinary_inline_math: bool = false,
     inspect_owned_contained_paint_geometry: bool = false,
     inspect_owned_ordered_filter: bool = false,
 
@@ -1378,6 +1421,9 @@ pub const PendingBackgroundSink = struct {
 };
 
 pub const Program = struct {
+    /// Set only during one owning intake transaction; capture probes and
+    /// independently compiled programs have no scope by default.
+    ordinary_inline_math_store: ?*InlineMathStore = null,
     certify_values: bool = false,
     border_device_snap_1x: bool = false,
     // The certified static XHTML renderer takes its edges from CSS, not
@@ -2065,7 +2111,7 @@ pub const Program = struct {
         @setEvalBranchQuota(32768);
         var edge_parent = parent;
         edge_parent.style.direction = out.direction;
-        const edge_bases: FontBases = .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null };
+        const edge_bases: FontBases = .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .ordinary_inline_math = if (element.inspect_ordinary_inline_math and target == null and native_ink == .ordinary) self.ordinary_inline_math_store else null, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null };
         inline for (.{ "padding_", "margin_", "inset_" }) |group| {
             inline for (.{ "inline_start", "inline_end", "block_start", "block_end" }, 0..) |logical_side, i| {
                 const logical = group ++ logical_side;
@@ -2107,7 +2153,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .archive_local_translation = (element.inspect_archive_local_translation and target == null) or (element.inspect_owned_contained_paint_geometry and (target == .before or target == .after)), .computed_line_height = out.line_height, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .foreground_only = if (comptime std.mem.eql(u8, field, "color")) if (native_ink == .explicit_wide_foreground) if (native_plate) |bridge| bridge.foreground_only else null else null else null, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .retain_positive_block_margin = self.stock_positive_block_margin_64 and target == null, .archive_local_translation = (element.inspect_archive_local_translation and target == null) or (element.inspect_owned_contained_paint_geometry and (target == .before or target == .after)), .ordinary_inline_math = if (element.inspect_ordinary_inline_math and target == null and native_ink == .ordinary) self.ordinary_inline_math_store else null, .computed_line_height = out.line_height, .font_zero = self.font_zero, .ahem_x_height = self.ahem_x_height, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .foreground_only = if (comptime std.mem.eql(u8, field, "color")) if (native_ink == .explicit_wide_foreground) if (native_plate) |bridge| bridge.foreground_only else null else null else null, .direct_vector_fill = native_ink == .svg_path or native_ink == .svg_viewport, .gradient_allocator = if (comptime std.mem.eql(u8, field, "background_image")) allocator else null }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -4112,7 +4158,7 @@ pub fn supportsDeclaration(raw: []const u8) bool {
         const bang = declarationImportantAt(raw_value) catch return false;
         const value = if (bang) |i| trim(raw_value[0..i]) else raw_value;
         if (widthValue(value)) |width| switch (width) {
-            .fractional_px, .fractional_percent => return false,
+            .fractional_px, .fractional_percent, .ordinary_affine => return false,
             else => {},
         } else |_| {}
     }
@@ -4661,7 +4707,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             break :blk switch (try widthValue(value)) {
                 .px => |px| .{ .px = px },
                 .percent => |percent| .{ .percent = percent },
-                .fractional_px, .fractional_percent => return error.UnsupportedValue,
+                .fractional_px, .fractional_percent, .ordinary_affine => return error.UnsupportedValue,
                 .min_content, .max_content, .fit_content, .stretch => unreachable,
             };
         },
@@ -4681,7 +4727,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, archive_local_translation: bool = false, stock_legacy_rgba_foreground: bool = false, foreground_only: ?*?ColorCSSOM.WideInk = null, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
+const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, ahem_x_height: ?AhemXHeight = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, retain_positive_block_margin: bool = false, archive_local_translation: bool = false, ordinary_inline_math: ?*InlineMathStore = null, stock_legacy_rgba_foreground: bool = false, foreground_only: ?*?ColorCSSOM.WideInk = null, direct_vector_fill: bool = false, gradient_allocator: ?std.mem.Allocator = null };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -5544,7 +5590,10 @@ fn computedSpacingMath(comptime field: []const u8, raw: []const u8, bases: FontB
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     const parts = (try computedLinearLengthPercentage(raw, bases)) orelse return null;
     if (parts.percent != 0) {
-        if (parts.px != 0) return error.UncertifiedComputedValue;
+        if (parts.px != 0) {
+            const storage = bases.ordinary_inline_math orelse return error.UncertifiedComputedValue;
+            return .{ .ordinary_affine = try storage.append(parts) };
+        }
         if (comptime T == PaddingLength) return .{ .percent = @max(0, parts.percent) };
         if (@abs(parts.percent - @round(parts.percent)) > 1e-9) return error.UnsupportedFractionalGeometry;
         return .{ .percent = @intFromFloat(@round(parts.percent)) };
@@ -5586,7 +5635,13 @@ fn computedBoxSizeMath(comptime field: []const u8, raw: []const u8, bases: FontB
     const percent_syntax = std.mem.indexOfScalar(u8, raw, '%') != null;
     if (percent_syntax and std.mem.indexOf(u8, raw, "/*") != null) return error.UncertifiedComputedValue;
     if (percent_syntax) {
-        if (parts.px != 0) return error.UncertifiedComputedValue;
+        if (parts.px != 0) {
+            const T = @typeInfo(@FieldType(Style, field)).optional.child;
+            if (comptime T == Width) {
+                if (bases.ordinary_inline_math) |storage| return .{ .ordinary_affine = try storage.append(parts) };
+            }
+            return error.UncertifiedComputedValue;
+        }
         const n = @max(0, parts.percent);
         if (n > 32768) return error.ComputedLengthLimit;
         if (@abs(n - @round(n)) > 1e-9) return error.UnsupportedFractionalGeometry;
@@ -8264,6 +8319,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.initial_keyframes = null;
     program.offline_images = null;
     program.pending_background_sink = null;
+    program.ordinary_inline_math_store = null; // parseInto may initialize allocator-owned storage.
     var mark_index: usize = 0;
     program.count = 0;
     program.selectors_count = 0;

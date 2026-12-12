@@ -356,6 +356,7 @@ fn usedMargin(margin: ?cascade.MarginLength, width: u32) !i32 {
         .px => |px| px,
         .px64 => error.UnsupportedFractionalMargin,
         .cqw => error.UnprovenContainerFrame,
+        .ordinary_affine => error.UnsupportedMarginContainingBlock,
         .percent => |percent| blk: {
             const scaled = @as(i64, percent) * width;
             if (@mod(scaled, 100) != 0) return error.UnsupportedFractionalMargin;

@@ -1304,6 +1304,7 @@ fn computeScopedSubject(program: *const cascade.Program, doc: dom.Document, inde
 }
 
 const ArchiveStyleInspection = struct {
+    inspect_ordinary_inline_math: bool = false,
     inspect_archive_local_translation: bool = false,
     inspect_archive_sparse_ring: bool = false,
     inspect_owned_identity_context: bool = false,
@@ -1344,6 +1345,7 @@ fn computeScopedSubjectAffine(program: *const cascade.Program, doc: dom.Document
     element.inspect_owned_identity_context = archive.inspect_owned_identity_context;
     element.inspect_owned_ordered_filter = archive.inspect_owned_ordered_filter;
     element.inspect_owned_planar_affine = archive.inspect_owned_planar_affine;
+    element.inspect_ordinary_inline_math = archive.inspect_ordinary_inline_math;
     if (positively_owned_picture_subject) {
         if (program.responsive_image_origin == null or stage != null)
             return error.UnsupportedOrderedGridPicture;
@@ -2554,6 +2556,7 @@ const requiresHeightFlow = sizing_adapter.requiresHeightFlow;
 const resolveMargin = sizing_adapter.resolveMargin;
 const stretchFor = sizing_adapter.stretchFor;
 const widthBound = sizing_adapter.widthBound;
+const ordinary_inline_math = @import("ordinary_inline_math_owner.zig");
 
 fn hasVerticalMargin(style: cascade.Style) bool {
     return authoredMarginMayMove(style.margin_top) or authoredMarginMayMove(style.margin_bottom);
@@ -4550,7 +4553,7 @@ const BodyFlow = struct {
                 std.math.sub(u32, px, extra_width) catch return error.UnsupportedBodyGeometry
             else
                 px,
-            .min_content, .max_content, .fit_content, .stretch, .fractional_px, .fractional_percent => return error.UnsupportedBodyGeometry,
+            .min_content, .max_content, .fit_content, .stretch, .fractional_px, .fractional_percent, .ordinary_affine => return error.UnsupportedBodyGeometry,
         } else @as(u32, @intCast(available));
         if (width == 0 or width > available) return error.UnsupportedBodyGeometry;
         const auto: layout.AutoMargins = .{ .left = marginIsAuto(style.margin_left), .right = marginIsAuto(style.margin_right) };
@@ -6634,6 +6637,17 @@ fn nestedIsolationChain(doc: dom.Document, plans: []const Plan, parent_slot: usi
             return null;
         at = prior;
     }
+}
+
+noinline fn validateOrdinaryAffineSource(s: *const cascade.Style, generated: *const GeneratedBoxes, generated_count: usize) !void {
+    if (!ordinaryGridHolderPaint(s.*) or hasBackgroundImage(s.*) or
+        s.scale != null or s.outline_style != null or s.border_image_source != null or
+        (s.mix_blend_mode orelse .normal) != .normal or generated.active() or generated.first_letter != null or
+        generated_count != 0 or (s.display orelse .block) != .block or
+        (s.position orelse .static) != .static or (s.direction orelse .ltr) != .ltr or
+        (s.clear orelse .none) != .none or s.hasColumns() or preferredAspectRatio(s.*) != null or
+        stretchFor(s.*).any() or (s.overflow_x orelse .visible) != .visible or (s.overflow_y orelse .visible) != .visible)
+        return error.UnsupportedFractionalWidthScope;
 }
 
 fn ordinaryGridHolderPaint(style: cascade.Style) bool {
@@ -9996,6 +10010,7 @@ noinline fn certifySeparateOriginalPaint(owned: InitialSectionsPosition, doc: do
 
 const RenderOwnerFrontier = struct {
     steps_pending: ?*StepsPending = null,
+    ordinary_affine_count: usize = 0,
     inline_blend_pending: usize,
     isolation_hosts: [16]usize,
     isolation_host_count: usize,
@@ -10051,6 +10066,7 @@ const RenderOwnerContext = struct {
     plans: []Plan,
     states: []State,
     pending_backgrounds: ?*pending_background.Census,
+    ordinary_inline_math_store: ?*cascade.InlineMathStore,
 };
 
 const inert_host_probe = @import("collector_inert_host.zig");
@@ -10233,6 +10249,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     const frontier = try allocator.create(RenderOwnerFrontier);
     defer allocator.destroy(frontier);
     frontier.steps_pending = null;
+    frontier.ordinary_affine_count = 0; // Allocator.create does not initialize field defaults.
     frontier.inline_blend_pending = inline_blend_pending;
     frontier.isolation_host_count = 0;
     frontier.fixed_subtree_node = null;
@@ -10253,6 +10270,19 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     defer if (prove_backgrounds) {
         sheet.pending_background_sink = null;
     };
+    // This descriptor owns no memory unless CSS computes a real mixed
+    // term in the exact ordinary source profile below.
+    var ordinary_inline_math_store: cascade.InlineMathStore = .{ .allocator = variable_storage.allocator() };
+    const allow_ordinary_inline_math = prefs.body_geometry == .standards_block_fixture and receipt != null and attrs == null and loader == null and
+        !authenticated_archive and !fixed_stock_interaction and !prefs.navigation_links and !prefs.owned_root_scroll and
+        !prefs.plain_root_programmatic and !prefs.plain_root_wheel and !prefs.recovered_static_html and !prefs.recovered_parser_live_dom and
+        !prefs.recovered_static_xhtml and prefs.scroll_behavior == .reject and options.scroll_y == 0 and
+        prefs.reference_runtime == .chromium_158_linux_headless_stock and container_stage == null;
+    if (sheet.ordinary_inline_math_store != null) return error.UnsupportedFractionalWidthScope;
+    if (allow_ordinary_inline_math) sheet.ordinary_inline_math_store = &ordinary_inline_math_store;
+    defer if (allow_ordinary_inline_math) {
+        sheet.ordinary_inline_math_store = null;
+    };
     const owner_context: RenderOwnerContext = .{
         .allocator = allocator,
         .source = source,
@@ -10269,6 +10299,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         .plans = plans,
         .states = states,
         .pending_backgrounds = if (prove_backgrounds) &pending_backgrounds else null,
+        .ordinary_inline_math_store = if (allow_ordinary_inline_math) &ordinary_inline_math_store else null,
     };
     const cursor = try prepared.proof_storage.allocator().create(RenderOwnerCursor);
     cursor.* = .{};
@@ -11040,7 +11071,18 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (dom.eq(attr.name, "xml:lang")) state.english_default_latin = false;
                 }
                 var generated: GeneratedBoxes = .{ .generated_backgrounds = ctx.pending_backgrounds };
-                var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |sizing| sizing else null);
+                const math_store = if (!unproved_direction and !state.within_flex_item and !flex_item and !grid_item and
+                    (normalBlockTag(tag) or dom.eq(tag, "p"))) ctx.ordinary_inline_math_store else null;
+                var computed = try computeScopedSubjectAffine(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, container_stage, .ordinary, null, false, .{ .inspect_ordinary_inline_math = math_store != null });
+                if (ctx.ordinary_inline_math_store) |known| {
+                    if (known.entries.items.len != 0 and computed.style.display != .none and !node_attrs.hidden and
+                        ordinary_inline_math.present(&computed.style))
+                    {
+                        if (math_store == null) return error.UnsupportedFractionalWidthScope;
+                        try validateOrdinaryAffineSource(&computed.style, &generated, cursor.generated_scope_count);
+                        frontier.ordinary_affine_count += 1;
+                    }
+                }
                 if (inlineBlendDeclared(node_attrs.style)) frontier.inline_blend_pending -= 1;
                 if ((computed.style.mix_blend_mode orelse .normal) != .normal) {
                     // The mode is still parsed and cascaded. A supported
@@ -15108,7 +15150,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 button or generated.active() or generated.first_letter != null or
                                 (style.container_type == .size and options.padding != 0) or
                                 (style.width == null or switch (style.width.?) {
-                                    .px, .fractional_px, .fractional_percent => false,
+                                    .px, .fractional_px, .fractional_percent, .ordinary_affine => false,
                                     else => true,
                                 }))
                                 return error.UnprovenContainerFrame;
@@ -15970,13 +16012,31 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     // Only a successfully proved default-family link carries the lease.
     // Ordinary text/explicit-family owners never spend this one-frame slot.
     var passive_serif_owner: ?usize = null;
+    var staged_affine_count: usize = 0;
 
     for (plans[0..frontier.count], spans[0..frontier.count], blocks[0..frontier.count], mixed_runs[0..frontier.count], 0..) |plan, span, *block, mixed, plan_index| {
+        const affine = if (frontier.ordinary_affine_count != 0 and ordinary_inline_math.present(&plan.style)) joined: {
+            if (plan.id == 0 or plan.id > doc.nodes.len or plan.generated or plan.anonymous_body or plan.block or
+                plan.navigation_href != null or plan.flex_item or plan.flex_row != null or plan.grid_item != null or plan.grid_template != null or
+                plan.columns != null or plan.owned_grid_flow_leaf or plan.positioned_parent != null or plan.flow_root or
+                plan.inline_svg_line != null or plan.replaced_block_size != null or plan.paint_containment or plan.auto_visibility)
+                return error.UnsupportedFractionalWidthScope;
+            if (plan.flow_parent) |p| {
+                if (p >= plan_index or plans[p].id == 0 or plans[p].flow_parent != null or
+                    doc.nodes[plan.id - 1].parent != @as(u16, @intCast(plans[p].id - 1)) or
+                    (plans[p].style.position orelse .static) != .static)
+                    return error.UnsupportedFractionalWidthScope;
+            }
+            const storage = ctx.ordinary_inline_math_store orelse return error.UnsupportedFractionalWidthScope;
+            const held = try ordinary_inline_math.stage(variable_storage.allocator(), &plan.style, storage);
+            staged_affine_count += 1;
+            break :joined held;
+        } else null;
         const intrinsic: ?layout.IntrinsicWidth = if (plan.owned_grid_replaced_flex) null else if (plan.style.width) |w| switch (w) {
             .min_content => .min_content,
             .max_content => .max_content,
             .fit_content => .fit_content,
-            .px, .percent, .stretch, .fractional_px, .fractional_percent => null,
+            .px, .percent, .stretch, .fractional_px, .fractional_percent, .ordinary_affine => null,
         } else null;
         const owned_intrinsic_action = intrinsic == .max_content and prefs.owned_link_revision != null and plan.navigation_href != null and
             plan.style.display == .block and !hasTranslation(plan.style) and plan.style.clip == null and plan.style.clip_path == null and
@@ -16839,10 +16899,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 .{ .significand = @as(u64, plan.style.width.?.percent) * 10, .scale = 1, .unit = .percent }
             else
                 fractionalWidth(plan.style.width),
+            .ordinary_inline_math = affine,
             .intrinsic_width = intrinsic,
             .owned_intrinsic_action = owned_intrinsic_action,
-            .min_width = try widthBound(plan.style.min_width),
-            .max_width = try widthBound(plan.style.max_width),
+            .min_width = try widthBound(ordinary_inline_math.ordinary(plan.style.min_width)),
+            .max_width = try widthBound(ordinary_inline_math.ordinary(plan.style.max_width)),
             .content_height = if (plan.measured_hidden_grid_control) |control| control.height else fixedHeight(plan.style.height),
             .relative_height = percentHeight(plan.style.height),
             .aspect_ratio = preferredAspectRatio(plan.style),
@@ -16852,10 +16913,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .padding = paddingFor(plan.style, options.padding),
             .percent_padding = percentagePaddingFor(plan.style),
             .margin = .{
-                .top = if (plan.flow_parent != null or (plan.style.position orelse cascade.Position.static).outOfFlow()) nonPercentMargin(plan.style.margin_top) else try resolveMargin(plan.style.margin_top, 0, containing_width),
-                .right = if (plan.signed_tabs) 0 else if (plan.flow_parent != null or (plan.style.position orelse cascade.Position.static).outOfFlow()) nonPercentMargin(plan.style.margin_right) else try resolveMargin(plan.style.margin_right, 0, containing_width),
-                .bottom = if (plan.grid_direct_heading) 0 else if (plan.flow_parent != null or (plan.style.position orelse cascade.Position.static).outOfFlow()) nonPercentMargin(plan.style.margin_bottom) else try resolveMargin(plan.style.margin_bottom, 0, containing_width),
-                .left = if (plan.signed_tabs) 0 else if (plan.flow_parent != null or (plan.style.position orelse cascade.Position.static).outOfFlow()) nonPercentMargin(plan.style.margin_left) else try resolveMargin(plan.style.margin_left, 0, containing_width),
+                .top = if (plan.flow_parent != null or (plan.style.position orelse cascade.Position.static).outOfFlow()) nonPercentMargin(ordinary_inline_math.ordinary(plan.style.margin_top)) else try resolveMargin(ordinary_inline_math.ordinary(plan.style.margin_top), 0, containing_width),
+                .right = if (plan.signed_tabs) 0 else if (plan.flow_parent != null or (plan.style.position orelse cascade.Position.static).outOfFlow()) nonPercentMargin(ordinary_inline_math.ordinary(plan.style.margin_right)) else try resolveMargin(ordinary_inline_math.ordinary(plan.style.margin_right), 0, containing_width),
+                .bottom = if (plan.grid_direct_heading) 0 else if (plan.flow_parent != null or (plan.style.position orelse cascade.Position.static).outOfFlow()) nonPercentMargin(ordinary_inline_math.ordinary(plan.style.margin_bottom)) else try resolveMargin(ordinary_inline_math.ordinary(plan.style.margin_bottom), 0, containing_width),
+                .left = if (plan.signed_tabs) 0 else if (plan.flow_parent != null or (plan.style.position orelse cascade.Position.static).outOfFlow()) nonPercentMargin(ordinary_inline_math.ordinary(plan.style.margin_left)) else try resolveMargin(ordinary_inline_math.ordinary(plan.style.margin_left), 0, containing_width),
             },
             .percent_margin = if (plan.flow_parent != null) .{
                 .top = marginPercent(plan.style.margin_top),
@@ -16882,6 +16943,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             },
         };
     }
+    if (staged_affine_count != frontier.ordinary_affine_count) return error.UnsupportedFractionalWidthScope;
     if (frontier.positioned_grid_list) |bound|
         try bound.bindNormalFlowBlock(blocks[0..frontier.count]);
     if (frontier.control_group) |group| {
@@ -17286,6 +17348,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             });
         }
     }
+    if (any_positioned and staged_affine_count != 0) return error.UnsupportedFractionalWidthScope;
     const separate_positioned_sections = if (any_positioned and frontier.initial_footer != null)
         try InitialSectionsPosition.bind(doc, plans[0..frontier.count], placements[0..frontier.count], frontier, prefs, options)
     else
@@ -21863,6 +21926,27 @@ test "standards body asymmetric margins padding and fixed content dimensions tra
     try std.testing.expectEqualDeep(layout.Rect{ .x = 12, .y = 6, .width = 62, .height = 10 }, frame.boxes[0].geometry.rect);
     try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 255 }, frame.canvas_color.?);
     try std.testing.expectEqual(@as(u32, 48), frame.result.document_height);
+}
+
+test "ordinary affine census starts empty on reused allocator for px-only native receipts" {
+    var reused: std.heap.ArenaAllocator = .init(a);
+    defer reused.deinit();
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture, .reference_runtime = .chromium_158_linux_headless_stock };
+    const src1 = "<!doctype html><style>body{margin:8px;width:100px}main{width:47px;height:10px;background:red}</style><main></main>";
+    const src2 = "<!doctype html><style>body{margin:8px;width:100px}main{width:33px;height:11px;background:green}</style><main></main>";
+    for ([_][]const u8{ src1, src2, src1 }, [_]u32{ 47, 33, 47 }, [_]u32{ 10, 11, 10 }, [_]u8{ 0xa5, 0x5a, 0xff }) |src, width, height, junk| {
+        const heap = reused.allocator();
+        const prior = try heap.create(RenderOwnerFrontier);
+        @memset(std.mem.asBytes(prior), junk);
+        _ = reused.reset(.retain_capacity);
+        const frame = try heap.create(Frame);
+        initRenderFrame(frame);
+        var receipt: Certification = .{};
+        try buildWithPreferences(heap, src, body_fixture_options, prefs, null, &receipt, frame);
+        try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 8, .width = width, .height = height }, frame.boxes[0].geometry.rect);
+        try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+        _ = reused.reset(.retain_capacity);
+    }
 }
 
 test "standards body border-box subtracts padding and shrinks percentage child basis" {
