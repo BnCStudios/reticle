@@ -17,6 +17,13 @@ navigation pipeline. Enter from BODY does not navigate; successful navigation
 and reauthenticated history reload start with BODY focus, matching the
 observed Chromium without BFCache. Rejected transitions are not published.
 
+When a link is focused, a physical click inside the certified viewport but
+outside all of its hit boxes returns focus to BODY and clears the outline in
+one revision, without a request or history change. It uses the same held
+focus painter as Tab and requires identical action geometry. A missed click
+outside the viewport, with no focus owner, or after focus is already on BODY
+retains the original NoNavigationHit behavior.
+
 The gate drives actual Chromium keys against the same held HTML/CSS. It
 compares focus, visible action bounds, the authored outline ink, exact GET
 sequence, and first Tab after Back and Forward. No original-site or WPT

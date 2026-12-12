@@ -331,7 +331,21 @@ pub const Session = struct {
     pub fn click(self: *Session, revision: u64, x: u32, y: u32, host: anytype, comptime prepare: anytype) !View {
         if (revision == 0 or revision != self.revision) return error.StaleRevision;
         if (self.count == 0) return error.NotOpen;
-        const id = try self.history[self.index].page.links.actionAt(x, y);
+        const entry = &self.history[self.index];
+        const id = entry.page.links.actionAt(x, y) catch |err| {
+            if (err != error.NoNavigationHit) return err;
+            const scroll = switch (entry.page.authority) {
+                .scroll => |*value| value,
+                .none, .script => return err,
+            };
+            if (!scroll.viewport.target(x, y)) return err;
+            const focus = if (scroll.keyboard_owner) |*value| value else return err;
+            if (focus.state == .body) return err;
+            // This owner certifies only the root and fully visible,
+            // nonoverlapping links; the complement of its hit map
+            // cannot be a different focusable/scrollable element.
+            return self.commitKeyboardFocus(entry, scroll, focus, .body);
+        };
         return self.activate(revision, id, host, prepare);
     }
 
@@ -360,6 +374,10 @@ pub const Session = struct {
         for (entry.page.links.entries[0..entry.page.links.count], ids[0..entry.page.links.count]) |span, *id|
             id.* = span.id;
         const state = try focus.state.adjacent(ids[0..entry.page.links.count], key == .shift_tab);
+        return self.commitKeyboardFocus(entry, held, focus, state);
+    }
+
+    fn commitKeyboardFocus(self: *Session, entry: *Entry, held: *Scroll, focus: *Keyboard, state: keyboard.State) !View {
         const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
         const visual = try focus.project(held.ctx, held.viewport, state);
         errdefer self.allocator.free(visual.frame_json);
@@ -917,8 +935,7 @@ const KeyboardFixture = struct {
 
     fn project(ctx: *anyopaque, _: ScrollViewport, focus: keyboard.State) !VisualRevision {
         const self: *KeyboardFixture = @ptrCast(@alignCast(ctx));
-        if (focus.owner() == null) return error.BadFocusFixture;
-        return .{ .frame_json = try std.testing.allocator.dupe(u8, "focused"), .links = try self.links() };
+        return .{ .frame_json = try std.testing.allocator.dupe(u8, if (focus == .body) "body" else "focused"), .links = try self.links() };
     }
 
     fn noScroll(_: *anyopaque, _: ScrollViewport, _: u32, _: u32) !VisualRevision {
@@ -976,6 +993,28 @@ test "failed focus repaint retains the frame and successful Enter and history st
     try std.testing.expectEqualStrings("/start", back.path);
     try std.testing.expect(back.keyboard_focus.? == .body);
     try std.testing.expectEqual(@as(usize, 3), host.prepares);
+}
+
+test "background pointer blur is one no-wire focus transaction and refuses reflow" {
+    var host: KeyboardFixture = .{};
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    const open = try session.open("/start", &host, KeyboardFixture.prepare);
+    try std.testing.expectError(error.NoNavigationHit, session.click(open.revision, 70, 8, &host, KeyboardFixture.prepare));
+    const focused = try session.pressKey(open.revision, .tab, &host, KeyboardFixture.prepare);
+    try std.testing.expectError(error.NoNavigationHit, session.click(focused.revision, 100, 8, &host, KeyboardFixture.prepare));
+    host.reflow = true;
+    try std.testing.expectError(error.UnsupportedOwnedKeyboardReflow, session.click(focused.revision, 70, 8, &host, KeyboardFixture.prepare));
+    try std.testing.expectEqual(focused.revision, session.view().?.revision);
+    try std.testing.expectEqual(@as(?u32, 3), session.view().?.keyboard_focus.?.owner());
+    try std.testing.expectEqualStrings("focused", session.view().?.frame_json);
+    host.reflow = false;
+    const blurred = try session.click(focused.revision, 70, 8, &host, KeyboardFixture.prepare);
+    try std.testing.expect(blurred.keyboard_focus.? == .body);
+    try std.testing.expectEqual(focused.revision + 1, blurred.revision);
+    try std.testing.expectEqualStrings("body", blurred.frame_json);
+    try std.testing.expect(!blurred.back and !blurred.forward);
+    try std.testing.expectEqual(@as(usize, 1), host.prepares);
 }
 
 test "current reload preserves forward and route identity, advances only after successful preparation" {
