@@ -150,6 +150,18 @@ pub fn build(b: *std.Build) void {
         check.dependOn(&b.addRunArtifact(suite).step);
         test_step.dependOn(check);
     }
+    const gemini = b.step("test-gemini-sections", "Verify reconciled Gemini source and standalone section geometry");
+    inline for (.{ "callout_card", "footer_columns", "sidebar_nav", "bottom_bar" }) |name| {
+        const leaf = b.createModule(.{
+            .root_source_file = b.path("src/" ++ name ++ ".zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        leaf.addImport("dom", module.import_table.get("dom").?);
+        const suite = b.addTest(.{ .root_module = leaf, .use_llvm = backend, .use_lld = backend });
+        gemini.dependOn(&b.addRunArtifact(suite).step);
+    }
+    test_step.dependOn(gemini);
     const picture_attributes = b.createModule(.{
         .root_source_file = b.path("src/picture_source_attributes.zig"),
         .target = target,
