@@ -893,6 +893,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                         file_rule.rule.index, file_rule.rule.offset, std.fmt.bytesToHex(file_rule.source_sha256, .lower), owner.connected_html_input_count,
                     }) catch {};
                 }
+                if (receipt.first_independent_list_display) |list_decl| {
+                    diagnostics.print("CSS retained independent display:list-item: normalized rule {d}, byte {d}, sha256 {s}; used marker is separate\n", .{
+                        list_decl.rule.index, list_decl.rule.offset, std.fmt.bytesToHex(list_decl.source_sha256, .lower),
+                    }) catch {};
+                }
                 if (receipt.blocked_post_definition_inline) |blocked| {
                     diagnostics.print("CSS next inline declaration block: ordinal {d}, {d} bytes, sha256 {s}\n", .{
                         blocked.ordinal, blocked.bytes, std.fmt.bytesToHex(blocked.sha, .lower),

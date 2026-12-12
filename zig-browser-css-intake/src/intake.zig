@@ -7581,7 +7581,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         attrs == null and implied_shell == .none and prefs.fragmentless_initial_snapshot and !prefs.navigation_links and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and options.scroll_y == 0 and
         if (prefs.independent_no_file_owner) |observed| observed.permits(source, prefs.linked_container_generation.?) else false;
-    const certified_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
+    const unaided_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
         .container_certified_linked_passive_block_fit
     else if (passive_file_pseudo)
         .container_certified_linked_file_pseudo
@@ -7602,6 +7602,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .history_free_certified_linked
     else
         .certified_linked;
+    // A linked complete author tape may retain canonical list-item without
+    // appointing a generated marker painter or HTML disclosure owner.
+    const supports_owned_principal_list = linked_plan != null and candidate == null and fixed_stock_interaction and
+        attrs == null and implied_shell == .none and prefs.fragmentless_initial_snapshot and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.navigation_links and options.scroll_y == 0;
+    const certified_capture_profile = if (supports_owned_principal_list) unaided_capture_profile.withIndependentListDisplay() else unaided_capture_profile;
     const linked_offsets = if (linked_plan) |*plan| try plan.offsets() else null;
     const mask_base = receipt != null and fixed_stock_interaction and candidate == null and linked_plan == null and
         implied_shell == .none and attrs == null and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
@@ -11453,6 +11459,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 if (disclosure_summary and style.display == null) style.display = .list_item;
                 const item_role = list_item_flow.role(style.display == .list_item, style.list_style == .none, false);
                 if (item_role == .active_marker) return error.UnsupportedListMarkerPaint;
+                if (sheet.usesIndependentListDisplay() and item_role == .marker_free_list_item and
+                    (!normalBlockTag(tag) or (style.position orelse .static) != .static or
+                        (style.float orelse .none) != .none or style.direction == .rtl)) return error.UnprovedListPrincipalFlow;
                 if (disclosure_summary and style.display == .contents) return error.UnprovedDetailsContentSlots;
                 if (item_role == .marker_free_list_item) style.display = .block;
 

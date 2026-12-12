@@ -1,0 +1,31 @@
+{
+  "parent": "4afd9a64b5aaa17b28ac0c3c7591d73b61dff775",
+  "parent_tree": "abfa8fb290c9f615517e1b6b8d786495d862206f",
+  "renderer_sha256": "cfbf09bc762709d509762a7b5cc9cfb58146792b34380f057b9a6083c7b6f9f3",
+  "source_manifest_sha256": "2ea1c3f55f93e391e34312137ab91b6875c75602c33018c8648a4a190956e1c1",
+  "compiler_receipt_sha256": "6e8171ab9449a3f6a7efed29d08a96e7bd0402a47060fe016c9352902050c149",
+  "scope": "Retain ordinary author list-item through cascade without replacing winning display. Only proven ordinary static LTR markerless boxes are lowered; active markers and unproved disclosure remain outside scope.",
+  "authored_native_controls": 2,
+  "retained_preexisting_authored_entry_holds": 2,
+  "standards_new_credit": 0,
+  "hard_and_soft_stack_bytes": [
+    8388608,
+    8388608
+  ],
+  "strict_runtime": 17,
+  "default_css_retained": 2067,
+  "ordinary_math_wpt_retained": 5,
+  "true_originals_with_frames": [
+    2,
+    10
+  ],
+  "unchanged_vercel": {
+    "normalized_rule": 36,
+    "normalized_byte": 9939,
+    "first_unsupported": "::-webkit-search-decoration",
+    "reason": "UnsupportedSelector",
+    "native_bytes": 0,
+    "known_requests": 4,
+    "negative_controls": 5
+  }
+}

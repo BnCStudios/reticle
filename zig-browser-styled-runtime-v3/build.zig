@@ -183,6 +183,19 @@ pub fn build(b: *std.Build) void {
         const item = b.addTest(.{ .root_module = probe[0], .filters = &.{probe[1]}, .use_llvm = test_backend, .use_lld = test_backend });
         independent_file.dependOn(&b.addRunArtifact(item).step);
     }
+    const basic_list_flow = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/list_item_flow.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const independent_list_display = b.step("test-independent-list-display", "Check actual layered display winners and active marker holds");
+    inline for (.{
+        .{ basic_list_flow, "active list markers never borrow marker-free block geometry" },
+        .{ intake.import_table.get("cascade").?, "independent ordinary list display preserves real layer winner" },
+    }) |test_scope| {
+        const item = b.addTest(.{ .root_module = test_scope[0], .filters = &.{test_scope[1]}, .use_llvm = test_backend, .use_lld = test_backend });
+        independent_list_display.dependOn(&b.addRunArtifact(item).step);
+    }
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,

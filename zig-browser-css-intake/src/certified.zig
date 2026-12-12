@@ -58,6 +58,7 @@ pub const Receipt = struct {
     blocked_post_definition_inline: ?struct { ordinal: usize, bytes: usize, sha: [32]u8 } = null,
     first_independent_passive_highlight: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_inactive_file_selector: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
+    first_independent_list_display: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
 
     fn recordRetained(self: *Receipt, parsed: *const cascade.Program, scope: cascade.SourceProfile, raw_rule: []const u8, source_trace: Trace) void {
         std.debug.assert(parsed.count == 1);
@@ -76,6 +77,11 @@ pub const Receipt = struct {
             var digest: [32]u8 = undefined;
             std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
             self.first_independent_inactive_file_selector = .{ .rule = source_trace, .source_sha256 = digest };
+        }
+        if (scope.independentListDisplay() and parsed.ruleDeclaresOrdinaryListDisplay(0) and self.first_independent_list_display == null) {
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
+            self.first_independent_list_display = .{ .rule = source_trace, .source_sha256 = digest };
         }
     }
 

@@ -1,0 +1,649 @@
+{
+  "scope": "Compare independent no-list controls without altering original failing assertions; add actual in-flow inline siblings. No native compile or claim of active disclosure support.",
+  "elf": {
+    "published": "d2da5d90c0abbaf3626e977a5c73761c2deac1b1a5db72d35005c42031982b17",
+    "candidate": "cfbf09bc762709d509762a7b5cc9cfb58146792b34380f057b9a6083c7b6f9f3"
+  },
+  "results": {
+    "licensed-real-container-reference": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "45389669c312f7da178e3665befdff772bd5147f2ae1f1d4139907815ea75219",
+        "css": "a294db42f18ef2a91251b2e0b8b748669fc00fb4f92f712cc2223d828b2f599a",
+        "exit": 0,
+        "bytes": 1599,
+        "stderr": "",
+        "paint": {
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 110\" width=\"140\" height=\"110\">\n<defs>\n  <filter id=\"b-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n  <filter id=\"b-glow\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\"><feGaussianBlur stdDeviation=\"18\"/></filter>\n</defs>\n<rect width=\"140\" height=\"110\" fill=\"#ffffff\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"140.0\" height=\"45.0\" rx=\"0.0\" fill=\"#ffffff\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"25.0\" height=\"20.0\" rx=\"0.0\" fill=\"#008000\" fill-opacity=\"1.00\"/>\n</svg>\n",
+          "actions": [],
+          "viewport": {
+            "width": 140,
+            "height": 110
+          }
+        }
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "45389669c312f7da178e3665befdff772bd5147f2ae1f1d4139907815ea75219",
+        "css": "a294db42f18ef2a91251b2e0b8b748669fc00fb4f92f712cc2223d828b2f599a",
+        "exit": 0,
+        "bytes": 1599,
+        "stderr": "",
+        "paint": {
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 110\" width=\"140\" height=\"110\">\n<defs>\n  <filter id=\"b-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n  <filter id=\"b-glow\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\"><feGaussianBlur stdDeviation=\"18\"/></filter>\n</defs>\n<rect width=\"140\" height=\"110\" fill=\"#ffffff\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"140.0\" height=\"45.0\" rx=\"0.0\" fill=\"#ffffff\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"25.0\" height=\"20.0\" rx=\"0.0\" fill=\"#008000\" fill-opacity=\"1.00\"/>\n</svg>\n",
+          "actions": [],
+          "viewport": {
+            "width": 140,
+            "height": 110
+          }
+        }
+      }
+    },
+    "existing-inline-display-only": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "a593b1f3669b9cf0a6a58531a0b7e1a5c76dd1ee7e0b7e5aea81f2f0e9f47e37",
+        "css": "0c0e35ebd73a73f21c2926f0cc465ae768aca0013a0353a90cece3f40768d69d",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "a593b1f3669b9cf0a6a58531a0b7e1a5c76dd1ee7e0b7e5aea81f2f0e9f47e37",
+        "css": "0c0e35ebd73a73f21c2926f0cc465ae768aca0013a0353a90cece3f40768d69d",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+        "paint": {}
+      }
+    },
+    "same-issued-inline-list": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "a593b1f3669b9cf0a6a58531a0b7e1a5c76dd1ee7e0b7e5aea81f2f0e9f47e37",
+        "css": "379d4837af79aa66d62048c71b9ab818d61e07606e28b7f695554dcb10c4be51",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 163: UnsupportedValue\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "a593b1f3669b9cf0a6a58531a0b7e1a5c76dd1ee7e0b7e5aea81f2f0e9f47e37",
+        "css": "379d4837af79aa66d62048c71b9ab818d61e07606e28b7f695554dcb10c4be51",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 163, sha256 a7fc2b1baa8c96155a4f1394f4c3fd39e5c004219037bba39901bb85768a2280; used marker is separate\nCSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+        "paint": {}
+      }
+    },
+    "outside-container-inline-block": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "227ef8e11fed0f81e4baa101254deb8a07b6bb8b09bdbe69032c9a32687999c8",
+        "css": "f716462670e9d01a068ede5161d3e5f8e5764b7cebc57a6dd678d18fba4e6bd1",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "227ef8e11fed0f81e4baa101254deb8a07b6bb8b09bdbe69032c9a32687999c8",
+        "css": "f716462670e9d01a068ede5161d3e5f8e5764b7cebc57a6dd678d18fba4e6bd1",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+        "paint": {}
+      }
+    },
+    "outside-container-inline-list-loser": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "227ef8e11fed0f81e4baa101254deb8a07b6bb8b09bdbe69032c9a32687999c8",
+        "css": "e7fff691e2251a13b940f70ab50a6c2fda568557048b227f4956103e4c190a48",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 163: UnsupportedValue\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "227ef8e11fed0f81e4baa101254deb8a07b6bb8b09bdbe69032c9a32687999c8",
+        "css": "e7fff691e2251a13b940f70ab50a6c2fda568557048b227f4956103e4c190a48",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 163, sha256 4cee76f4b15a49a6a47400536b868827fd2ac86f329157066cfef062c6244dc7; used marker is separate\nCSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+        "paint": {}
+      }
+    },
+    "outside-container-inline-static-height": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "b8266037e2a2493e77d25c337e4600dd670c8941b4c43318a068eb9e1770948a",
+        "css": "4820bfdb07b1e62d654034dd252f348a5eda3b139d2b17c9fff2a0c41b5a020f",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 163: UnsupportedValue\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "b8266037e2a2493e77d25c337e4600dd670c8941b4c43318a068eb9e1770948a",
+        "css": "4820bfdb07b1e62d654034dd252f348a5eda3b139d2b17c9fff2a0c41b5a020f",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 163, sha256 1e8776fffea7db9293754538d52fa0a071c5f4aa667fc6892829c30164c7effe; used marker is separate\nCSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+        "paint": {}
+      }
+    },
+    "alternate-lower-inline-important": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "56afbcfaf2535d9bea7e5b994081770678117cd4fb6b0acaa338ac04c7e6d1b7",
+        "css": "1f94b0df39f411c45aad90e92ad6e0dfe984051e29e6bbe615b7e1632ad21251",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 163: UnsupportedValue\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "56afbcfaf2535d9bea7e5b994081770678117cd4fb6b0acaa338ac04c7e6d1b7",
+        "css": "1f94b0df39f411c45aad90e92ad6e0dfe984051e29e6bbe615b7e1632ad21251",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 163, sha256 b82c5c796cc9e7817b25694289370daecda6d10399275ccfd3b908679cbdbf33; used marker is separate\nCSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+        "paint": {}
+      }
+    },
+    "size-owner-reference": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "fca4acc438888c004616b6eb0c3d7c5e3a4af059a30193163a30789d20490e57",
+        "css": "79f04721867ce945b1c67bd8d0d126091117f6edf46e8200b59917b09274967a",
+        "exit": 0,
+        "bytes": 1709,
+        "stderr": "",
+        "paint": {
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 110\" width=\"140\" height=\"110\">\n<defs>\n  <filter id=\"b-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n  <filter id=\"b-glow\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\"><feGaussianBlur stdDeviation=\"18\"/></filter>\n</defs>\n<rect width=\"140\" height=\"110\" fill=\"#ffffff\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"140.0\" height=\"52.0\" rx=\"0.0\" fill=\"#ffffff\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"25.0\" height=\"20.0\" rx=\"0.0\" fill=\"#ff0000\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"45.0\" width=\"21.0\" height=\"7.0\" rx=\"0.0\" fill=\"#0012ff\" fill-opacity=\"1.00\"/>\n</svg>\n",
+          "actions": [],
+          "viewport": {
+            "width": 140,
+            "height": 110
+          }
+        }
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "fca4acc438888c004616b6eb0c3d7c5e3a4af059a30193163a30789d20490e57",
+        "css": "79f04721867ce945b1c67bd8d0d126091117f6edf46e8200b59917b09274967a",
+        "exit": 0,
+        "bytes": 1709,
+        "stderr": "",
+        "paint": {
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 110\" width=\"140\" height=\"110\">\n<defs>\n  <filter id=\"b-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n  <filter id=\"b-glow\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\"><feGaussianBlur stdDeviation=\"18\"/></filter>\n</defs>\n<rect width=\"140\" height=\"110\" fill=\"#ffffff\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"140.0\" height=\"52.0\" rx=\"0.0\" fill=\"#ffffff\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"25.0\" height=\"20.0\" rx=\"0.0\" fill=\"#ff0000\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"45.0\" width=\"21.0\" height=\"7.0\" rx=\"0.0\" fill=\"#0012ff\" fill-opacity=\"1.00\"/>\n</svg>\n",
+          "actions": [],
+          "viewport": {
+            "width": 140,
+            "height": 110
+          }
+        }
+      }
+    },
+    "size-owner-inline-list-override": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "fca4acc438888c004616b6eb0c3d7c5e3a4af059a30193163a30789d20490e57",
+        "css": "9b41d376505147e78ee3e928fb9a2433be7c5d565f901590d9062ad4fd0996db",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 6, byte 229: UnsupportedValue\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "fca4acc438888c004616b6eb0c3d7c5e3a4af059a30193163a30789d20490e57",
+        "css": "9b41d376505147e78ee3e928fb9a2433be7c5d565f901590d9062ad4fd0996db",
+        "exit": 0,
+        "bytes": 1709,
+        "stderr": "",
+        "paint": {
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 110\" width=\"140\" height=\"110\">\n<defs>\n  <filter id=\"b-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n  <filter id=\"b-glow\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\"><feGaussianBlur stdDeviation=\"18\"/></filter>\n</defs>\n<rect width=\"140\" height=\"110\" fill=\"#ffffff\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"140.0\" height=\"52.0\" rx=\"0.0\" fill=\"#ffffff\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"25.0\" height=\"20.0\" rx=\"0.0\" fill=\"#ff0000\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"45.0\" width=\"21.0\" height=\"7.0\" rx=\"0.0\" fill=\"#0012ff\" fill-opacity=\"1.00\"/>\n</svg>\n",
+          "actions": [],
+          "viewport": {
+            "width": 140,
+            "height": 110
+          }
+        }
+      }
+    },
+    "size-owner-no-inline-display-active": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5f811509eb76e4ca5f333a42734a660387679012f46d9f2024e423e8ef01d82f",
+        "css": "9b41d376505147e78ee3e928fb9a2433be7c5d565f901590d9062ad4fd0996db",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 6, byte 229: UnsupportedValue\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5f811509eb76e4ca5f333a42734a660387679012f46d9f2024e423e8ef01d82f",
+        "css": "9b41d376505147e78ee3e928fb9a2433be7c5d565f901590d9062ad4fd0996db",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 6, byte 229, sha256 5808f340c2e71d0cb9e91fa0d9b008bcc84513599afae42a1a8bc31120077801; used marker is separate\nCSS admission did not certify the frame: UnsupportedListMarkerPaint\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedListMarkerPaint\n",
+        "paint": {}
+      }
+    },
+    "size-owner-inline-important-override": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "9d87a32c0f4c7a477af65d3ecea89726e9af09f6467b1d40f4e8b09715178652",
+        "css": "fad414d3dd8a3eb1ef48da9a189c08157e8ac7062d97f23bb25d72f1271292ef",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 6, byte 229: UnsupportedValue\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "9d87a32c0f4c7a477af65d3ecea89726e9af09f6467b1d40f4e8b09715178652",
+        "css": "fad414d3dd8a3eb1ef48da9a189c08157e8ac7062d97f23bb25d72f1271292ef",
+        "exit": 0,
+        "bytes": 1709,
+        "stderr": "",
+        "paint": {
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 140 110\" width=\"140\" height=\"110\">\n<defs>\n  <filter id=\"b-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"12\"/></filter>\n  <filter id=\"b-glow\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\"><feGaussianBlur stdDeviation=\"18\"/></filter>\n</defs>\n<rect width=\"140\" height=\"110\" fill=\"#ffffff\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"140.0\" height=\"52.0\" rx=\"0.0\" fill=\"#ffffff\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"0.0\" width=\"25.0\" height=\"20.0\" rx=\"0.0\" fill=\"#ff0000\" fill-opacity=\"1.00\"/>\n<rect x=\"0.0\" y=\"45.0\" width=\"21.0\" height=\"7.0\" rx=\"0.0\" fill=\"#0012ff\" fill-opacity=\"1.00\"/>\n</svg>\n",
+          "actions": [],
+          "viewport": {
+            "width": 140,
+            "height": 110
+          }
+        }
+      }
+    },
+    "details-open-first-without-list-vs": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "f5bde85dd4ac8024c3eb178fc326766bdd9d0e4d8fc688c524fcf47cde7e6c1d",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "f5bde85dd4ac8024c3eb178fc326766bdd9d0e4d8fc688c524fcf47cde7e6c1d",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-open-first-authored-original": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "f5bde85dd4ac8024c3eb178fc326766bdd9d0e4d8fc688c524fcf47cde7e6c1d",
+        "css": "b93f7d19e3af7973e95d7620b5bdd5303a57f974b8df667023dff0a8c5d7bcd7",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 260: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "f5bde85dd4ac8024c3eb178fc326766bdd9d0e4d8fc688c524fcf47cde7e6c1d",
+        "css": "b93f7d19e3af7973e95d7620b5bdd5303a57f974b8df667023dff0a8c5d7bcd7",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 260, sha256 855beb65d2fd48804350aea66e86c01bf7e2214cc952b919a8f8b41c609f11a1; used marker is separate\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 4 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-open-with-secondary-without-list-vs": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "6eafa9a4491190702ee438c032a90fbbe049d8f0e92ad88122d8dc5415e5bebb",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "6eafa9a4491190702ee438c032a90fbbe049d8f0e92ad88122d8dc5415e5bebb",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-open-with-secondary-authored-original": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "6eafa9a4491190702ee438c032a90fbbe049d8f0e92ad88122d8dc5415e5bebb",
+        "css": "b93f7d19e3af7973e95d7620b5bdd5303a57f974b8df667023dff0a8c5d7bcd7",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 260: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "6eafa9a4491190702ee438c032a90fbbe049d8f0e92ad88122d8dc5415e5bebb",
+        "css": "b93f7d19e3af7973e95d7620b5bdd5303a57f974b8df667023dff0a8c5d7bcd7",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 260, sha256 855beb65d2fd48804350aea66e86c01bf7e2214cc952b919a8f8b41c609f11a1; used marker is separate\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 4 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-open-marker-free-first-without-list-vs": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "f5bde85dd4ac8024c3eb178fc326766bdd9d0e4d8fc688c524fcf47cde7e6c1d",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "f5bde85dd4ac8024c3eb178fc326766bdd9d0e4d8fc688c524fcf47cde7e6c1d",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-open-marker-free-first-authored-original": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "f5bde85dd4ac8024c3eb178fc326766bdd9d0e4d8fc688c524fcf47cde7e6c1d",
+        "css": "c93574a1624390003d44d4aaa7bc9793237b046f22a5314f503c0e63ae0df3da",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 260: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "f5bde85dd4ac8024c3eb178fc326766bdd9d0e4d8fc688c524fcf47cde7e6c1d",
+        "css": "c93574a1624390003d44d4aaa7bc9793237b046f22a5314f503c0e63ae0df3da",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 260, sha256 746ea133060abbc6257fdbb1e8cd8995d59336d7009249aae006d075e9d0781c; used marker is separate\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 4 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-closed-first-without-list-vs": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5fe377a92df0d79b70f565aebc44870748decc423f0fa3d24bdc72309ecbf3cd",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5fe377a92df0d79b70f565aebc44870748decc423f0fa3d24bdc72309ecbf3cd",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-closed-first-authored-original": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5fe377a92df0d79b70f565aebc44870748decc423f0fa3d24bdc72309ecbf3cd",
+        "css": "b93f7d19e3af7973e95d7620b5bdd5303a57f974b8df667023dff0a8c5d7bcd7",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 260: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5fe377a92df0d79b70f565aebc44870748decc423f0fa3d24bdc72309ecbf3cd",
+        "css": "b93f7d19e3af7973e95d7620b5bdd5303a57f974b8df667023dff0a8c5d7bcd7",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 260, sha256 855beb65d2fd48804350aea66e86c01bf7e2214cc952b919a8f8b41c609f11a1; used marker is separate\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 4 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-closed-with-secondary-without-list-vs": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "951fa75073294d40f248d301b89d282146e275f19992c7c017aa973b52a6d2a1",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "951fa75073294d40f248d301b89d282146e275f19992c7c017aa973b52a6d2a1",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-closed-with-secondary-authored-original": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "951fa75073294d40f248d301b89d282146e275f19992c7c017aa973b52a6d2a1",
+        "css": "b93f7d19e3af7973e95d7620b5bdd5303a57f974b8df667023dff0a8c5d7bcd7",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 260: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "951fa75073294d40f248d301b89d282146e275f19992c7c017aa973b52a6d2a1",
+        "css": "b93f7d19e3af7973e95d7620b5bdd5303a57f974b8df667023dff0a8c5d7bcd7",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 260, sha256 855beb65d2fd48804350aea66e86c01bf7e2214cc952b919a8f8b41c609f11a1; used marker is separate\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 4 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-closed-marker-free-first-without-list-vs": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5fe377a92df0d79b70f565aebc44870748decc423f0fa3d24bdc72309ecbf3cd",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5fe377a92df0d79b70f565aebc44870748decc423f0fa3d24bdc72309ecbf3cd",
+        "css": "5a938dad5631e59ef7218af9b68a7831d02ea97f6f6d1d7e22d69038815ca5d3",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 3 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    },
+    "details-closed-marker-free-first-authored-original": {
+      "published": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5fe377a92df0d79b70f565aebc44870748decc423f0fa3d24bdc72309ecbf3cd",
+        "css": "c93574a1624390003d44d4aaa7bc9793237b046f22a5314f503c0e63ae0df3da",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS admission refused: normalized rule 5, byte 260: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+        "paint": {}
+      },
+      "candidate": {
+        "wire": [
+          "/",
+          "/a.css"
+        ],
+        "source": "5fe377a92df0d79b70f565aebc44870748decc423f0fa3d24bdc72309ecbf3cd",
+        "css": "c93574a1624390003d44d4aaa7bc9793237b046f22a5314f503c0e63ae0df3da",
+        "exit": 1,
+        "bytes": 0,
+        "stderr": "CSS retained independent display:list-item: normalized rule 5, byte 260, sha256 746ea133060abbc6257fdbb1e8cd8995d59336d7009249aae006d075e9d0781c; used marker is separate\nCSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 4 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement\n",
+        "paint": {}
+      }
+    }
+  }
+}

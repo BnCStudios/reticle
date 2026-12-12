@@ -1,0 +1,533 @@
+{
+  "scope": "Pinned Chromium actual authors and exact visible text/box, with active marker/repeated summary counterexamples. No native compiler or site credit.",
+  "mode": "chromium",
+  "fixture_sha256": "b49af965823a58015f632de0e358b473b55159735c17cd2f4163fb67b67304fb",
+  "results": {
+    "text-reference": {
+      "geometry": [
+        {
+          "tag": "div",
+          "label": "Item",
+          "box": [
+            18,
+            0,
+            74,
+            24
+          ],
+          "text": [
+            18,
+            -1,
+            35.1875,
+            22
+          ],
+          "display": "block",
+          "listStyle": "disc",
+          "markerContent": "normal",
+          "visible": true,
+          "open": null
+        }
+      ],
+      "rgb": "b1260ed3b6e844669746758b7d29efa01c22946ad6a780555ab66ab17deb773a",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 4
+        }
+      ]
+    },
+    "text-override": {
+      "geometry": [
+        {
+          "tag": "div",
+          "label": "Item",
+          "box": [
+            18,
+            0,
+            74,
+            24
+          ],
+          "text": [
+            18,
+            -1,
+            35.1875,
+            22
+          ],
+          "display": "block",
+          "listStyle": "disc",
+          "markerContent": "normal",
+          "visible": true,
+          "open": null
+        }
+      ],
+      "rgb": "b1260ed3b6e844669746758b7d29efa01c22946ad6a780555ab66ab17deb773a",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 4
+        }
+      ]
+    },
+    "text-marker-free": {
+      "geometry": [
+        {
+          "tag": "div",
+          "label": "Item",
+          "box": [
+            18,
+            0,
+            74,
+            24
+          ],
+          "text": [
+            18,
+            -1,
+            35.1875,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "none",
+          "markerContent": "normal",
+          "visible": true,
+          "open": null
+        }
+      ],
+      "rgb": "b1260ed3b6e844669746758b7d29efa01c22946ad6a780555ab66ab17deb773a",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 4
+        }
+      ]
+    },
+    "text-live-marker": {
+      "geometry": [
+        {
+          "tag": "div",
+          "label": "Item",
+          "box": [
+            18,
+            0,
+            74,
+            24
+          ],
+          "text": [
+            18,
+            -1,
+            35.1875,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disc",
+          "markerContent": "normal",
+          "visible": true,
+          "open": null
+        }
+      ],
+      "rgb": "6447bfea96f6b5670d346b65f7e348522493e4c7a0cecb98a6666d216d2a5cfb",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 6
+        }
+      ]
+    },
+    "text-custom-marker": {
+      "geometry": [
+        {
+          "tag": "div",
+          "label": "Item",
+          "box": [
+            18,
+            0,
+            74,
+            24
+          ],
+          "text": [
+            18,
+            -1,
+            35.1875,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "none",
+          "markerContent": "\"X\"",
+          "visible": true,
+          "open": null
+        }
+      ],
+      "rgb": "92d08156b971226b052fa4bd63627843ad4d592e6b6370682735ef6b7c1eb5b0",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 5
+        }
+      ]
+    },
+    "details-open-first": {
+      "geometry": [
+        {
+          "tag": "summary",
+          "label": "First",
+          "box": [
+            18,
+            0,
+            92,
+            20
+          ],
+          "text": [
+            34.9375,
+            -1,
+            32.484375,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disclosure-open",
+          "markerContent": "normal",
+          "visible": true,
+          "open": true
+        }
+      ],
+      "rgb": "5decbe17f2603e83e642f6e7dcd128e746de8c8a8e47acb838d3f5a6a9afa7fa",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 7
+        }
+      ]
+    },
+    "details-open-with-secondary": {
+      "geometry": [
+        {
+          "tag": "summary",
+          "label": "First",
+          "box": [
+            18,
+            0,
+            92,
+            20
+          ],
+          "text": [
+            34.9375,
+            -1,
+            32.484375,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disclosure-open",
+          "markerContent": "normal",
+          "visible": true,
+          "open": true
+        },
+        {
+          "tag": "summary",
+          "label": "Second",
+          "box": [
+            18,
+            20,
+            92,
+            20
+          ],
+          "text": [
+            18,
+            19,
+            54.90625,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disc",
+          "markerContent": "normal",
+          "visible": true,
+          "open": true
+        }
+      ],
+      "rgb": "e8a113da074412815659afbe051930ce41adccfb7ad3915bf1934cf3ef762eac",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 7
+        }
+      ]
+    },
+    "details-open-marker-free-first": {
+      "geometry": [
+        {
+          "tag": "summary",
+          "label": "First",
+          "box": [
+            18,
+            0,
+            92,
+            20
+          ],
+          "text": [
+            18,
+            -1,
+            32.484375,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "none",
+          "markerContent": "normal",
+          "visible": true,
+          "open": true
+        }
+      ],
+      "rgb": "07ec71a434bb7a83fa581a245d729ecb47326d84c649250e0877a4b8375035ae",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 5
+        }
+      ]
+    },
+    "details-open-pure-reference": {
+      "geometry": [
+        {
+          "tag": "summary",
+          "label": "First",
+          "box": [
+            18,
+            0,
+            92,
+            20
+          ],
+          "text": [
+            34.9375,
+            -1,
+            32.484375,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disclosure-open",
+          "markerContent": "normal",
+          "visible": true,
+          "open": true
+        },
+        {
+          "tag": "summary",
+          "label": "Second",
+          "box": [
+            18,
+            20,
+            92,
+            20
+          ],
+          "text": [
+            18,
+            19,
+            54.90625,
+            22
+          ],
+          "display": "block",
+          "listStyle": "disc",
+          "markerContent": "normal",
+          "visible": true,
+          "open": true
+        }
+      ],
+      "rgb": "0dd33a3133df1d36063f95aac6359a9c32b8ecda9a248c3b1162f42b72c74a8d",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 7
+        }
+      ]
+    },
+    "details-closed-first": {
+      "geometry": [
+        {
+          "tag": "summary",
+          "label": "First",
+          "box": [
+            18,
+            0,
+            92,
+            20
+          ],
+          "text": [
+            34.9375,
+            -1,
+            32.484375,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disclosure-closed",
+          "markerContent": "normal",
+          "visible": true,
+          "open": false
+        }
+      ],
+      "rgb": "1927f3adc7f96b7ab8464466a485a4b2fcc15997baf2c92ec25d6862e9f3e10d",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 7
+        }
+      ]
+    },
+    "details-closed-with-secondary": {
+      "geometry": [
+        {
+          "tag": "summary",
+          "label": "First",
+          "box": [
+            18,
+            0,
+            92,
+            20
+          ],
+          "text": [
+            34.9375,
+            -1,
+            32.484375,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disclosure-closed",
+          "markerContent": "normal",
+          "visible": true,
+          "open": false
+        },
+        {
+          "tag": "summary",
+          "label": "Second",
+          "box": [
+            18,
+            20,
+            92,
+            20
+          ],
+          "text": [
+            18,
+            19,
+            54.90625,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disc",
+          "markerContent": "normal",
+          "visible": false,
+          "open": false
+        }
+      ],
+      "rgb": "1927f3adc7f96b7ab8464466a485a4b2fcc15997baf2c92ec25d6862e9f3e10d",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 7
+        }
+      ]
+    },
+    "details-closed-marker-free-first": {
+      "geometry": [
+        {
+          "tag": "summary",
+          "label": "First",
+          "box": [
+            18,
+            0,
+            92,
+            20
+          ],
+          "text": [
+            18,
+            -1,
+            32.484375,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "none",
+          "markerContent": "normal",
+          "visible": true,
+          "open": false
+        }
+      ],
+      "rgb": "a349b4b342bba9ef71cfd4fa287b6867cecb45a758f5da59d5f0ed88ca808bfe",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 5
+        }
+      ]
+    },
+    "details-closed-pure-reference": {
+      "geometry": [
+        {
+          "tag": "summary",
+          "label": "First",
+          "box": [
+            18,
+            0,
+            92,
+            20
+          ],
+          "text": [
+            34.9375,
+            -1,
+            32.484375,
+            22
+          ],
+          "display": "list-item",
+          "listStyle": "disclosure-closed",
+          "markerContent": "normal",
+          "visible": true,
+          "open": false
+        },
+        {
+          "tag": "summary",
+          "label": "Second",
+          "box": [
+            18,
+            20,
+            92,
+            20
+          ],
+          "text": [
+            18,
+            19,
+            54.90625,
+            22
+          ],
+          "display": "block",
+          "listStyle": "disc",
+          "markerContent": "normal",
+          "visible": false,
+          "open": false
+        }
+      ],
+      "rgb": "1927f3adc7f96b7ab8464466a485a4b2fcc15997baf2c92ec25d6862e9f3e10d",
+      "font": [
+        {
+          "familyName": "Noto Sans",
+          "postScriptName": "NotoSans-Regular",
+          "isCustomFont": false,
+          "glyphCount": 7
+        }
+      ]
+    }
+  }
+}

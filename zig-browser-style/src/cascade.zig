@@ -1351,10 +1351,10 @@ pub fn checkLinkedCaptureInlineWithVector(raw: []const u8, archive: bool, synth:
 }
 
 pub fn checkLinkedCaptureInlineFor(raw: []const u8, profile: SourceProfile) ParseError!void {
-    if (!profile.independentShapeRendering())
+    if (!profile.independentShapeRendering() and !profile.independentListDisplay())
         return checkLinkedCaptureInlineWithVector(raw, profile.archiveEscapes(), profile.linkedFontSynthesis(), profile.vectorHints());
     var custom: [max_declarations]vars.Input = undefined;
-    _ = try parseDeclarationsWithStorageFor(raw, &custom, false, max_compact_ordinary_declarations, false, false, .capture_shape_modes);
+    _ = try parseDeclarationsWithStorageFor(raw, &custom, false, max_compact_ordinary_declarations, false, false, independentDeclarationPolicy(profile));
 }
 
 pub fn checkIntegralSvgMaskInline(raw: []const u8) ParseError!void {
@@ -1572,7 +1572,15 @@ pub const Program = struct {
 
     /// Part of source-to-used-paint admission, not a screen diagnostic.
     pub fn requiresNativeShapeRendering(self: *const Program) bool {
-        return self.declaration_policy == .capture_shape_modes;
+        return self.declaration_policy == .capture_shape_modes or self.declaration_policy == .capture_shape_list_display;
+    }
+
+    pub fn usesIndependentListDisplay(self: *const Program) bool {
+        return self.declaration_policy == .capture_list_display or self.declaration_policy == .capture_shape_list_display;
+    }
+
+    pub fn ruleDeclaresOrdinaryListDisplay(self: *const Program, ordinal: usize) bool {
+        return ordinal < self.count and self.ruleView()[ordinal].declarations.style.display == .list_item;
     }
 
     /// A true computed display:none suppresses the formatting box.
@@ -1625,7 +1633,7 @@ pub const Program = struct {
         }
         if (inline_source) |raw| {
             var scratch: [max_declarations]vars.Input = undefined;
-            const policy: DeclarationPolicy = if (self.vectorHintsEnabled()) .capture_vectors else .capture_shape_modes;
+            const policy: DeclarationPolicy = if (self.vectorHintsEnabled()) .capture_vectors else self.declaration_policy;
             const decl = try parseDeclarationsWithStorageFor(raw, &scratch, false, max_compact_ordinary_declarations, false, false, policy);
             if ((decl.style.svg_shape_hint != null or decl.inherit[field]) and declarationOrder(inline_bit, null, self.layer_aware, decl.important[field]) >= rank_seen)
                 chosen = decl.style.svg_shape_hint orelse inherited;
@@ -7103,19 +7111,25 @@ const DeclarationPolicy = enum {
     capture,
     capture_synthesis,
     capture_shape_modes,
+    capture_list_display,
+    capture_shape_list_display,
     capture_vectors,
     capture_passive_block_fit,
     integral_svg_mask,
     neutral_grayscale_probe,
     fn checkedCapture(self: DeclarationPolicy) bool {
-        return self == .capture or self.acceptsSynthesis();
+        return self == .capture or self == .capture_list_display or self.acceptsSynthesis();
     }
     fn acceptsSynthesis(self: DeclarationPolicy) bool {
         return self == .capture_synthesis or self.hasShapeRendering();
     }
 
     fn hasShapeRendering(self: DeclarationPolicy) bool {
-        return self == .capture_shape_modes or self.hasVectorHints();
+        return self == .capture_shape_modes or self == .capture_shape_list_display or self.hasVectorHints();
+    }
+
+    fn hasOrdinaryListDisplay(self: DeclarationPolicy) bool {
+        return self == .capture_list_display or self == .capture_shape_list_display or self.hasVectorHints();
     }
 
     fn hasVectorHints(self: DeclarationPolicy) bool {
@@ -7887,7 +7901,7 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         // Keep it distinct through cascade so later display (such as flex)
         // can override it, and the flow consumer must prove marker policy.
         if (std.ascii.eqlIgnoreCase(name, "display") and std.ascii.eqlIgnoreCase(value, "list-item")) {
-            if (!policy.hasVectorHints()) return error.UnsupportedValue;
+            if (!policy.hasOrdinaryListDisplay()) return error.UnsupportedValue;
             declarations.put("display", comptime fieldIndex("display"), Display.list_item, important);
             continue;
         }
@@ -8167,6 +8181,10 @@ pub const SourceProfile = enum {
     container_certified_linked_highlights,
     container_certified_linked_shape_modes,
     container_certified_linked_shape_modes_no_file_owner,
+    container_certified_linked_list_display,
+    container_certified_linked_file_list_display,
+    container_certified_linked_shape_list_display,
+    container_certified_linked_shape_file_list_display,
     container_certified_linked_vectors,
     container_certified_linked_file_pseudo,
     container_certified_linked_input_parts,
@@ -8185,7 +8203,9 @@ pub const SourceProfile = enum {
         return profile == .history_free_certified_linked or profile == .archive_history_free_certified_linked or profile == .archive_initial_history_free_certified_linked;
     }
     pub fn linkedContainers(profile: SourceProfile) bool {
-        return profile == .container_certified_linked or profile == .container_certified_linked_no_file_owner or profile.linkedFontSynthesis();
+        return profile == .container_certified_linked or profile == .container_certified_linked_no_file_owner or
+            profile == .container_certified_linked_list_display or profile == .container_certified_linked_file_list_display or
+            profile.linkedFontSynthesis();
     }
 
     pub fn linkedFontSynthesis(profile: SourceProfile) bool {
@@ -8200,12 +8220,41 @@ pub const SourceProfile = enum {
     }
 
     pub fn independentShapeRendering(profile: SourceProfile) bool {
-        return profile == .container_certified_linked_shape_modes or profile == .container_certified_linked_shape_modes_no_file_owner;
+        return profile == .container_certified_linked_shape_modes or profile == .container_certified_linked_shape_modes_no_file_owner or
+            profile == .container_certified_linked_shape_list_display or profile == .container_certified_linked_shape_file_list_display;
     }
 
     pub fn independentNoFileOwner(profile: SourceProfile) bool {
         return switch (profile) {
-            .container_certified_linked_no_file_owner, .container_certified_linked_synthesis_no_file_owner, .container_certified_linked_shape_modes_no_file_owner => true,
+            .container_certified_linked_no_file_owner,
+            .container_certified_linked_synthesis_no_file_owner,
+            .container_certified_linked_shape_modes_no_file_owner,
+            .container_certified_linked_file_list_display,
+            .container_certified_linked_shape_file_list_display,
+            => true,
+            else => false,
+        };
+    }
+
+    /// Retain ordinary authored display as a separate principal-flow fact.
+    /// No DOM disclosure, native input or generated marker right follows.
+    pub fn withIndependentListDisplay(profile: SourceProfile) SourceProfile {
+        return switch (profile) {
+            .container_certified_linked => .container_certified_linked_list_display,
+            .container_certified_linked_no_file_owner => .container_certified_linked_file_list_display,
+            .container_certified_linked_shape_modes => .container_certified_linked_shape_list_display,
+            .container_certified_linked_shape_modes_no_file_owner => .container_certified_linked_shape_file_list_display,
+            else => profile,
+        };
+    }
+
+    pub fn independentListDisplay(profile: SourceProfile) bool {
+        return switch (profile) {
+            .container_certified_linked_list_display,
+            .container_certified_linked_file_list_display,
+            .container_certified_linked_shape_list_display,
+            .container_certified_linked_shape_file_list_display,
+            => true,
             else => false,
         };
     }
@@ -8229,6 +8278,13 @@ pub const SourceProfile = enum {
         return profile == .archive_initial_certified_linked or profile == .archive_initial_history_free_certified_linked;
     }
 };
+
+fn independentDeclarationPolicy(profile: SourceProfile) DeclarationPolicy {
+    return if (profile.independentListDisplay())
+        (if (profile.independentShapeRendering()) .capture_shape_list_display else .capture_list_display)
+    else
+        .capture_shape_modes;
+}
 
 /// Build into caller-owned scratch. On failure this scratch must be discarded.
 /// Linked input must have been admitted by the caller under a separate
@@ -8336,7 +8392,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering()) .capture_shape_modes else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering() or profile.independentListDisplay()) independentDeclarationPolicy(profile) else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -12172,4 +12228,48 @@ test "no-file linked profile retains dormant pseudo alongside ordinary selectors
     try parseCertifiedCaptureFor(css ++ "svg{shape-rendering:crispEdges}p::selection{color:blue}", p, s, null, stacked);
     try std.testing.expect(p.has_selection and p.has_file_selector_button and p.requiresNativeShapeRendering());
     try std.testing.expect(!p.vectorHintsEnabled() and !stacked.nativeInputParts());
+}
+
+test "independent ordinary list display preserves real layer winner and does not add native roles" {
+    const a = std.testing.allocator;
+    const p = try a.create(Program);
+    defer a.destroy(p);
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const s = arena.allocator();
+    const plain = SourceProfile.container_certified_linked.withIndependentListDisplay();
+    const combo = SourceProfile.container_certified_linked_shape_modes_no_file_owner.withIndependentListDisplay();
+    try std.testing.expect(plain.independentListDisplay() and !plain.independentShapeRendering());
+    try std.testing.expect(!plain.vectorHints() and !plain.nativeInputParts() and !plain.independentNoFileOwner() and !plain.independentPassiveHighlights());
+    try std.testing.expect(combo.independentListDisplay() and combo.independentNoFileOwner() and combo.independentPassiveHighlights());
+    try std.testing.expect(!combo.vectorHints() and !combo.nativeInputParts());
+    const base = "summary{display:list-item}";
+    const utilities = ".flex{display:flex}.list-none{list-style-type:none}";
+    const marks = [_]RuleLayer{ .{ .offset = 0, .rank = 0 }, .{ .offset = base.len, .rank = 1 }, .{ .offset = base.len + ".flex{display:flex}".len, .rank = 1 } };
+    const css = base ++ utilities;
+    try std.testing.expectError(error.UnsupportedValue, parseInto(css, .container_certified_linked, p));
+    try parseCertifiedCaptureFor(css, p, s, &marks, plain);
+    try std.testing.expect(p.usesIndependentListDisplay() and p.ruleDeclaresOrdinaryListDisplay(0));
+    try std.testing.expect(!p.ruleDeclaresOrdinaryListDisplay(1) and !p.requiresNativeShapeRendering());
+    const details: Element = .{ .tag = "details" };
+    const actual: Element = .{ .tag = "summary", .classes = &.{ "flex", "list-none" } };
+    const naked: Element = .{ .tag = "summary" };
+    const winner = try p.computeResolved(actual, &.{details}, null, .{}, s);
+    try std.testing.expectEqual(Display.flex, winner.style.display.?);
+    try std.testing.expectEqual(ListStyle.none, winner.style.list_style.?);
+    // The authored type selector still applies to an ordinary second or
+    // unrelated summary whose utility selector does not actually match.
+    const active = try p.computeResolved(naked, &.{details}, null, .{}, s);
+    try std.testing.expectEqual(Display.list_item, active.style.display.?);
+    try std.testing.expect(active.style.list_style == null);
+    try std.testing.expectEqual(Display.block, (try p.computeResolved(actual, &.{details}, "display:block", .{}, s)).style.display.?);
+    const base_important = "summary{display:list-item!important}";
+    const later_important = ".flex{display:flex!important}";
+    const reverse = [_]RuleLayer{ .{ .offset = 0, .rank = 0 }, .{ .offset = base_important.len, .rank = 1 } };
+    try parseCertifiedCaptureFor(base_important ++ later_important, p, s, &reverse, combo);
+    try std.testing.expectEqual(Display.list_item, (try p.computeResolved(actual, &.{details}, null, .{}, s)).style.display.?);
+    try std.testing.expect(p.requiresNativeShapeRendering() and !p.vectorHintsEnabled());
+    try std.testing.expectError(error.UnsupportedValue, parseInto("summary{display:block flow-root list-item}", plain, p));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("summary::marker{content:'bullet'}", plain, p));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("details::details-content{display:block}", plain, p));
 }

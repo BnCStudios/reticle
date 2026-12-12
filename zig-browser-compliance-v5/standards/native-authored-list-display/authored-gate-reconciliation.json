@@ -1,0 +1,31 @@
+{
+  "scope": "Two original assertions remain failed on earlier existing entry limits; separate exact controls prove supported paint/cascade behavior without altering them. No supported details or active marker renderer.",
+  "old": [
+    {
+      "author_gate_raw_result": "list-loopback.json",
+      "receipt_sha": "6899b9f9c003f490d605c460c1204c12e7411e316b97288f3ffd4744a1e1ac38",
+      "original_driver_exit": "1"
+    },
+    {
+      "author_gate_raw_result": "visible-text.json",
+      "receipt_sha": "f7359c27518ef54e88ad5172f4455c6852a2d14575969dfa50f610d51139faf1",
+      "original_driver_exit": "1"
+    }
+  ],
+  "independent_no_list_comparators": {
+    "plain_inline_existing_hold": "UnprovenContainerFrame",
+    "details_without_list_existing_hold": "UnsupportedTrustedTypographyElement",
+    "unchanged_details_exact_count": 6,
+    "all_previous_holds_emit_zero": true
+  },
+  "exact_licensed_inline_sized_geometry": true,
+  "normal_and_important_visible_svg_sha256": "b72076f26fcb255d2bf6fc83cd02ded3913bd4a5dcf95190ec24a8af8c4ca533",
+  "active_marker_correctly_refused": true,
+  "visible_noto_text_exact": true,
+  "evidence": {
+    "issued-failure-isolation.json": "c3710e5792c9a34d52de9635da2d5956bb08d4da783cc04a937ced46daca2bb6",
+    "issued-failure-isolation-sized.json": "2f9ec983f7cf204331d32556f406b3db5d9b295e98225d28415dead8b39f58a9",
+    "list-loopback.log": "35f7d7ba727a7ef2cb7ec57c7eeb1c5b251dfdb75d874d9b7eb0d7d14942c3f3",
+    "visible-text.log": "839512df29ec10b9b001e98e6f5ecb23a7f45b4267162dd1dc97085eec05fadd"
+  }
+}
