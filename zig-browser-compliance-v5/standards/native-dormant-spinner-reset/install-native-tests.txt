@@ -1,0 +1,14 @@
+Build Summary: 12/12 steps succeeded; 6/6 tests passed
+test-dormant-spin-reset success
++- run test 2 pass (2 total) 908us MaxRSS:2M
+|  +- compile test safe native success 641ms MaxRSS:140M
++- run test 2 pass (2 total) 2ms MaxRSS:7M
+|  +- compile test safe native success 6s MaxRSS:309M
++- run test 2 pass (2 total) 1ms MaxRSS:5M
+   +- compile test safe native success 5s MaxRSS:207M
+install success
++- install zig-styled-browser success
+   +- compile exe zig-styled-browser safe native success 4s MaxRSS:329M
+      +- options success
+      +- options success
+

@@ -1,0 +1,104 @@
+{
+  "scope": "Frozen source early base/components/utilities; lexical plain rules, measured-width media, no guessing multiline brace text; exact authenticated anchor and native destination reconcile independently.",
+  "frame": [
+    1280,
+    800
+  ],
+  "source": "b5f8065aeaa78b4f891e51fbe07335f41ba4eb43cc4948568bc677965ce4f8a3",
+  "native_receipt": "01d9b063c7e668cd08ef501c199316089839c306f4d012cb844c257fdaa90b35",
+  "first": {
+    "rule": 53,
+    "normal": 10814,
+    "physical": [
+      14207,
+      14247
+    ],
+    "sha": "696dda4b51d759e741b798cf96864075eac3319f85e074a68180fbe610989f42",
+    "raw": "::-webkit-inner-spin-button{height:auto}"
+  },
+  "actual": {
+    "rule": 1372,
+    "normal": 57012,
+    "physical": [
+      61809,
+      61835
+    ],
+    "sha": "0b6814cdc3cde721bc2852130972f5c35b4bf06777cef7efa8d6f1772ed08055",
+    "raw": ".h-fit{height:fit-content}"
+  },
+  "nearby": [
+    {
+      "rule": 1368,
+      "normal": 56868,
+      "physical": [
+        61665,
+        61736
+      ],
+      "sha": "e99c07c43d1f9cfb994da5c742677ac7cf6e283136ac67725e59d657e2409ecc",
+      "raw": ".h-\\[var\\(--visual-height\\,128px\\)\\]{height:var(--visual-height,128px)}"
+    },
+    {
+      "rule": 1369,
+      "normal": 56939,
+      "physical": [
+        61736,
+        61756
+      ],
+      "sha": "ab0dfa22eb2fa6ec27480fc1cd5e4faae609e5d595fe41fd7b376a314af4c872",
+      "raw": ".h-auto{height:auto}"
+    },
+    {
+      "rule": 1370,
+      "normal": 56959,
+      "physical": [
+        61756,
+        61788
+      ],
+      "sha": "9ebbdf14ae3cbb68d1d8caa2d230bde34817c5330926baacb31825d95e949108",
+      "raw": ".h-auto\\!{height:auto!important}"
+    },
+    {
+      "rule": 1371,
+      "normal": 56991,
+      "physical": [
+        61788,
+        61809
+      ],
+      "sha": "998e03eff230e9acc15c4e5fce61a04eb8a237f64f5dcb39f0a29b5f7207cd25",
+      "raw": ".h-dvh{height:100dvh}"
+    },
+    {
+      "rule": 1372,
+      "normal": 57012,
+      "physical": [
+        61809,
+        61835
+      ],
+      "sha": "0b6814cdc3cde721bc2852130972f5c35b4bf06777cef7efa8d6f1772ed08055",
+      "raw": ".h-fit{height:fit-content}"
+    }
+  ],
+  "media_discarded": [
+    [
+      15758,
+      16269,
+      "screen and (min-width:601px) and (not (min-width:961px))"
+    ],
+    [
+      16269,
+      16756,
+      "screen and not (min-width:601px)"
+    ],
+    [
+      35491,
+      35558,
+      "(min-width:1400px)"
+    ],
+    [
+      35794,
+      35849,
+      "(min-width:1400px)"
+    ]
+  ],
+  "flattened_through_focus_sha": "568755efed293ebc9d6924eca96ebfb877428fdb74dc9764e64718728b89addb"
+}

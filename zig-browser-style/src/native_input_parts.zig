@@ -28,6 +28,10 @@ pub fn fromEffectiveType(raw: []const u8) Mask {
     return 0;
 }
 pub const temporal = Owner.date.bit() | Owner.time.bit() | Owner.month.bit() | Owner.week.bit() | Owner.datetime_local.bit();
+/// Number is the witnessed active stock owner. Include temporal owners
+/// conservatively; absent pixels in five authored states are not proof
+/// that those widgets lack every spin surface on this rendering path.
+pub const spin_owners = Owner.number.bit() | temporal;
 const date_like = Owner.date.bit() | Owner.datetime_local.bit();
 const clock_like = Owner.time.bit() | Owner.datetime_local.bit();
 const descriptor = struct { []const u8, []const u8, Mask };
@@ -53,8 +57,8 @@ pub const table = [_]descriptor{
     .{ "ua_datetime_millisecond", "-webkit-datetime-edit-millisecond-field", clock_like },
     .{ "ua_datetime_meridiem", "-webkit-datetime-edit-meridiem-field", clock_like },
     .{ "ua_calendar_picker", "-webkit-calendar-picker-indicator", temporal },
-    .{ "ua_inner_spin", "-webkit-inner-spin-button", Owner.number.bit() | temporal },
-    .{ "ua_outer_spin", "-webkit-outer-spin-button", Owner.number.bit() | temporal },
+    .{ "ua_inner_spin", "-webkit-inner-spin-button", spin_owners },
+    .{ "ua_outer_spin", "-webkit-outer-spin-button", spin_owners },
     .{ "ua_slider_track", "-webkit-slider-runnable-track", Owner.range.bit() },
     .{ "ua_slider_thumb", "-webkit-slider-thumb", Owner.range.bit() },
     .{ "ua_color_swatch", "-webkit-color-swatch", Owner.color.bit() },
@@ -82,20 +86,38 @@ pub const TemporalReset = enum(u4) {
     }
 
     pub fn selector(self: TemporalReset) []const u8 {
-        inline for (table) |entry| {
-            if (std.mem.eql(u8, @tagName(self), entry[0])) return "::" ++ entry[1];
-        }
-        unreachable; // Every enum member is paired with a native terminal below.
+        return knownSelector(self);
     }
 };
+
+pub const SpinReset = enum(u1) {
+    ua_inner_spin,
+    ua_outer_spin,
+
+    pub fn fromTarget(target: anytype) ?SpinReset {
+        return std.meta.stringToEnum(SpinReset, @tagName(target));
+    }
+
+    pub fn selector(self: SpinReset) []const u8 {
+        return knownSelector(self);
+    }
+};
+
+fn knownSelector(target: anytype) []const u8 {
+    inline for (table) |entry| {
+        if (std.mem.eql(u8, @tagName(target), entry[0])) return "::" ++ entry[1];
+    }
+    unreachable; // Only closed typed reset cohorts call this helper.
+}
 
 pub const LinkedSelectorAuthority = struct {
     search_decoration: bool = false,
     temporal_reset: bool = false,
+    spin_reset: bool = false,
     ordinary_button_type_where: bool = false,
 
     pub fn any(self: LinkedSelectorAuthority) bool {
-        return self.search_decoration or self.temporal_reset or self.ordinary_button_type_where;
+        return self.search_decoration or self.temporal_reset or self.spin_reset or self.ordinary_button_type_where;
     }
 
     pub fn target(self: LinkedSelectorAuthority, comptime T: type, selector: []const u8) ?T {
@@ -103,6 +125,7 @@ pub const LinkedSelectorAuthority = struct {
         const found = parseTarget(T, selector[2..]) orelse return null;
         if (found == @field(T, "ua_search_decoration") and self.search_decoration) return found;
         if (self.temporal_reset and TemporalReset.fromTarget(found) != null) return found;
+        if (self.spin_reset and SpinReset.fromTarget(found) != null) return found;
         return null;
     }
 };

@@ -66,11 +66,32 @@ pub const Receipt = struct {
     /// The trace prefix is bounded; no grant or rule limit uses this array.
     dormant_temporal_resets: [32]TemporalResetTrace = undefined,
 
-    pub const TemporalResetTrace = struct {
-        rule: Trace,
-        target: cascade.NativeInputParts.TemporalReset,
-        source_sha256: [32]u8,
-    };
+    dormant_spin_reset_count: usize = 0,
+    dormant_spin_resets: [16]SpinResetTrace = undefined,
+
+    pub const TemporalResetTrace = ControlResetTrace(cascade.NativeInputParts.TemporalReset);
+    pub const SpinResetTrace = ControlResetTrace(cascade.NativeInputParts.SpinReset);
+
+    fn ControlResetTrace(comptime Target: type) type {
+        return struct {
+            rule: Trace,
+            target: Target,
+            source_sha256: [32]u8,
+        };
+    }
+
+    fn recordDormant(comptime Target: type, entries: []ControlResetTrace(Target), count: *usize, target: Target, raw: []const u8, trace: Trace) void {
+        if (count.* < entries.len) {
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
+            entries[count.*] = .{ .rule = trace, .target = target, .source_sha256 = digest };
+        }
+        count.* += 1;
+    }
+
+    pub fn dormantSpinResetTrace(self: *const Receipt) []const SpinResetTrace {
+        return self.dormant_spin_resets[0..@min(self.dormant_spin_reset_count, self.dormant_spin_resets.len)];
+    }
 
     pub fn dormantTemporalResetTrace(self: *const Receipt) []const TemporalResetTrace {
         return self.dormant_temporal_resets[0..@min(self.dormant_temporal_reset_count, self.dormant_temporal_resets.len)];
@@ -99,14 +120,10 @@ pub const Receipt = struct {
             std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
             self.first_independent_dormant_search_decoration = .{ .rule = source_trace, .source_sha256 = digest };
         }
-        if (parsed.dormantTemporalResetTarget(0)) |target| {
-            if (self.dormant_temporal_reset_count < self.dormant_temporal_resets.len) {
-                var digest: [32]u8 = undefined;
-                std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
-                self.dormant_temporal_resets[self.dormant_temporal_reset_count] = .{ .rule = source_trace, .target = target, .source_sha256 = digest };
-            }
-            self.dormant_temporal_reset_count += 1;
-        }
+        if (parsed.dormantTemporalResetTarget(0)) |target|
+            recordDormant(cascade.NativeInputParts.TemporalReset, &self.dormant_temporal_resets, &self.dormant_temporal_reset_count, target, raw_rule, source_trace);
+        if (parsed.dormantSpinResetTarget(0)) |target|
+            recordDormant(cascade.NativeInputParts.SpinReset, &self.dormant_spin_resets, &self.dormant_spin_reset_count, target, raw_rule, source_trace);
         if (parsed.ruleRetainsOrdinaryButtonTypeWhere(0) and self.first_ordinary_button_type_where == null) {
             var digest: [32]u8 = undefined;
             std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
@@ -1831,4 +1848,38 @@ test "ordinary button type where retains the mixed authored selector and declara
     try std.testing.expectEqual(h, proof.source_sha256);
     try std.testing.expectEqual(@as(usize, 1), proof.rule.index);
     try std.testing.expectEqual(@as(?usize, 0), offsets[0].compiled_ordinal);
+}
+
+test "dormant spin reset preserves duplicate author order importance and ordinary rule" {
+    const a = std.testing.allocator;
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const ctx: u8 = 0;
+    const index: Index = .{ .ctx = &ctx, .contains = Oracle.present, .stock_chromium_inner_spin_hosts_absent = true, .stock_fixed_archive_spin_parts = true };
+    const inner = "::-webkit-inner-spin-button{height:auto!important}";
+    const normal = "div{color:#008000}";
+    const outer = "::-webkit-outer-spin-button{height:auto}";
+    const inner_later = "::-webkit-inner-spin-button{height:12px}";
+    const src = inner ++ normal ++ outer ++ inner_later;
+    var offsets = [_]RetainedOffset{ .{ .flat_offset = 0 }, .{ .flat_offset = inner.len }, .{ .flat_offset = inner.len + normal.len }, .{ .flat_offset = inner.len + normal.len + outer.len } };
+    var receipt: Receipt = .{};
+    const profile = cascade.SourceProfile.container_certified_linked_shape_file_list_display;
+    const retained = try projectLayeredWithSelectorAuthority(a, a, src, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{ .spin_reset = true });
+    defer a.free(retained);
+    try std.testing.expectEqualStrings(src, retained);
+    try std.testing.expectEqual(@as(usize, 3), receipt.dormant_spin_reset_count);
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 0), receipt.dormant_temporal_reset_count);
+    const wanted = [_]cascade.NativeInputParts.SpinReset{ .ua_inner_spin, .ua_outer_spin, .ua_inner_spin };
+    for (receipt.dormantSpinResetTrace(), [_][]const u8{ inner, outer, inner_later }, [_]usize{ 1, 3, 4 }, wanted) |trace, raw, ordinal, target| {
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
+        try std.testing.expectEqual(digest, trace.source_sha256);
+        try std.testing.expectEqual(ordinal, trace.rule.index);
+        try std.testing.expectEqual(target, trace.target);
+        try std.testing.expectEqual(@as(?usize, ordinal - 1), offsets[ordinal - 1].compiled_ordinal);
+    }
 }

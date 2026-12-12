@@ -921,6 +921,16 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                             receipt.dormantTemporalResetTrace().len, receipt.dormant_temporal_reset_count,
                         }) catch {};
                     }
+                    for (receipt.dormantSpinResetTrace()) |reset| {
+                        diagnostics.print("CSS source-bound dormant {s}: normalized rule {d}, byte {d}, sha256 {s}; no connected number/temporal spin owner among {d} HTML inputs\n", .{
+                            reset.target.selector(), reset.rule.index, reset.rule.offset, std.fmt.bytesToHex(reset.source_sha256, .lower), owner.connected_html_input_count,
+                        }) catch {};
+                    }
+                    if (receipt.dormant_spin_reset_count > receipt.dormantSpinResetTrace().len) {
+                        diagnostics.print("CSS source-bound dormant spin reset trace prefix: {d} of {d} retained\n", .{
+                            receipt.dormantSpinResetTrace().len, receipt.dormant_spin_reset_count,
+                        }) catch {};
+                    }
                 }
                 if (receipt.first_ordinary_button_type_where) |button_rule| {
                     diagnostics.print("CSS retained ordinary input type :where(): normalized rule {d}, byte {d}, sha256 {s}; native button surface is separate\n", .{

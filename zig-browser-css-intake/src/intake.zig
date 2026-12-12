@@ -7631,6 +7631,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         break :census .{
             .search_decoration = if (observed) |owner| owner.permits(source, generation) else false,
             .temporal_reset = if (observed) |owner| owner.permitsAbsentCohort(source, generation, NativeInputParts.temporal, NativeInputParts.all_bits, NativeInputParts.Owner.search.bit()) else false,
+            .spin_reset = if (observed) |owner| owner.permitsAbsentCohort(source, generation, NativeInputParts.spin_owners, NativeInputParts.all_bits, NativeInputParts.Owner.search.bit()) else false,
             // Selector syntax is separate from role absence/paint. Unknown
             // namespace or decoded type provenance stays guarded at match
             // time by the actual Element attribute projection.
@@ -7952,7 +7953,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     } else if (sheet.has_file_selector_button and !passive_file_pseudo and !independent_no_file)
         return error.UnprovedInitialFileButton;
     if ((sheet.has_independent_dormant_search_decoration and !selector_authority.search_decoration) or
-        (sheet.has_independent_dormant_temporal_reset and !selector_authority.temporal_reset)) return error.UnprovedNativeControlParts;
+        (sheet.has_independent_dormant_temporal_reset and !selector_authority.temporal_reset) or
+        (sheet.has_independent_dormant_spin_reset and !selector_authority.spin_reset)) return error.UnprovedNativeControlParts;
     if (sheet.has_selection and !passive_highlights)
         return error.UnprovedInitialSelection;
     sheet.certify_values = receipt != null;

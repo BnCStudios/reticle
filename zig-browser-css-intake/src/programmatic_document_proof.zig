@@ -310,3 +310,39 @@ test "separate temporal attached owner cohort requires a complete same-generatio
     proven.lifetime = .unknown;
     try std.testing.expect(!proven.permitsAbsentCohort(doc, 31, temporal, known, search));
 }
+
+test "spin proof does not borrow separate temporal absence when number is live" {
+    const search: u16 = 1;
+    const temporal: u16 = 0b00111110;
+    const number: u16 = 0b01000000;
+    const unrelated_range: u16 = 0b10000000;
+    const known = search | temporal | number | unrelated_range;
+    const raw = "<!doctype html><input type=number hidden><input type=range>";
+    var hash: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(raw, &hash, .{});
+    const proof: NativeResetCensus = .{
+        .source_sha256 = hash,
+        .generation = 11,
+        .connected_html_input_count = 2,
+        .connected_search_input_count = 0,
+        .connected_native_owner_mask = number | unrelated_range,
+        .lifetime = .immutable_one_shot,
+    };
+    try std.testing.expect(proof.permits(raw, 11));
+    try std.testing.expect(proof.permitsAbsentCohort(raw, 11, temporal, known, search));
+    try std.testing.expect(!proof.permitsAbsentCohort(raw, 11, temporal | number, known, search));
+    const quiet = "<!doctype html><input type=range>";
+    var specimen = proof;
+    std.crypto.hash.sha2.Sha256.hash(quiet, &specimen.source_sha256, .{});
+    specimen.connected_html_input_count = 1;
+    specimen.connected_native_owner_mask = unrelated_range;
+    try std.testing.expect(specimen.permitsAbsentCohort(quiet, 11, temporal | number, known, search));
+    try std.testing.expect(!specimen.permitsAbsentCohort(raw, 11, temporal | number, known, search));
+    try std.testing.expect(!specimen.permitsAbsentCohort(quiet, 12, temporal | number, known, search));
+    try std.testing.expect(!specimen.permitsAbsentCohort(quiet ++ "<input type=time>", 11, temporal | number, known, search));
+    specimen.connected_native_owner_mask = null;
+    try std.testing.expect(!specimen.permitsAbsentCohort(quiet, 11, temporal | number, known, search));
+    specimen.connected_native_owner_mask = unrelated_range;
+    specimen.lifetime = .mutable;
+    try std.testing.expect(!specimen.permitsAbsentCohort(quiet, 11, temporal | number, known, search));
+}

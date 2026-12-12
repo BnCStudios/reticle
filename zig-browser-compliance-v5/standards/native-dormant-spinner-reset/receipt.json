@@ -1,0 +1,29 @@
+{
+  "parent": "fa949d85b46b3b65998553a0e094cdb71070eb30",
+  "parent_tree": "95a69d5a16ccb14477068c1ca0f08a371900ad27",
+  "renderer_sha256": "08c923638876ec5f8b58de79156547170e2bb344d210a28c8438cdc3f0429d56",
+  "source_manifest_sha256": "fe77da5eacaa37cda2c4717fad6c5726ba7686ccbe6fa742b445b94d548b5872",
+  "compiler_receipt_sha256": "2bb586733d8f03893bcc5bebc0db445a85db465edbf1291961e35c91da9ae423",
+  "scope": "Keep two exact dormant spinner resets ordered; require immutable absence of connected number and temporal owners. No change to active spinner paint, dynamic controls, or unrelated vendor selectors.",
+  "native_tests": 6,
+  "authored_loopbacks": 31,
+  "negative_unchanged_originals": 5,
+  "strict_runtime": 17,
+  "default_css_retained": 2067,
+  "standards_new_credit": 0,
+  "site_first_frames": [
+    2,
+    10
+  ],
+  "hard_soft_stack_bytes": [
+    8388608,
+    8388608
+  ],
+  "vercel_next": {
+    "normalized_rule": 1372,
+    "normalized_byte": 57012,
+    "reason": "UnsupportedValue",
+    "native_bytes": 0,
+    "known_wires": 4
+  }
+}

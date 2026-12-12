@@ -265,6 +265,22 @@ pub fn build(b: *std.Build) void {
         const item = b.addTest(.{ .root_module = scope[0], .filters = &.{scope[1]}, .use_llvm = test_backend, .use_lld = test_backend });
         button_ownership.dependOn(&b.addRunArtifact(item).step);
     }
+    const spin_reset_certifier = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/certified.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "dom", "layout" }) |dep|
+        spin_reset_certifier.addImport(dep, intake.import_table.get(dep).?);
+    const dormant_spin = b.step("test-dormant-spin-reset", "Check independent actual owner cohort, source-ordered duplicates, and prior button cascade");
+    inline for (.{
+        .{ source_epoch, &.{ "spin proof does not borrow separate temporal absence", "separate temporal attached owner cohort" } },
+        .{ intake.import_table.get("cascade").?, &.{ "independent dormant spin pair retains exact terminals", "ordinary button type where retains both arms" } },
+        .{ spin_reset_certifier, &.{ "dormant spin reset preserves duplicate author order", "ordinary button type where retains the mixed authored selector" } },
+    }) |scope| {
+        const item = b.addTest(.{ .root_module = scope[0], .filters = scope[1], .use_llvm = test_backend, .use_lld = test_backend });
+        dormant_spin.dependOn(&b.addRunArtifact(item).step);
+    }
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,

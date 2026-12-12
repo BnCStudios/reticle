@@ -1455,6 +1455,7 @@ pub const Program = struct {
     has_file_selector_button: bool = false,
     has_independent_dormant_search_decoration: bool = false,
     has_independent_dormant_temporal_reset: bool = false,
+    has_independent_dormant_spin_reset: bool = false,
     native_input_required: NativeInputParts.Mask = 0,
     has_passive_intrinsic_height: bool = false,
     has_touch_action: bool = false,
@@ -1753,12 +1754,21 @@ pub const Program = struct {
         return false;
     }
 
-    pub fn dormantTemporalResetTarget(self: *const Program, ordinal: usize) ?NativeInputParts.TemporalReset {
-        if (!self.has_independent_dormant_temporal_reset or ordinal >= self.count) return null;
+    fn bareGeneratedTarget(self: *const Program, ordinal: usize) ?GeneratedTarget {
+        if (ordinal >= self.count) return null;
         const rule = self.ruleView()[ordinal];
         if (rule.selectors.end - rule.selectors.start != 1) return null;
-        const target = self.selectorView()[rule.selectors.start].generated orelse return null;
-        return NativeInputParts.TemporalReset.fromTarget(target);
+        return self.selectorView()[rule.selectors.start].generated;
+    }
+
+    pub fn dormantTemporalResetTarget(self: *const Program, ordinal: usize) ?NativeInputParts.TemporalReset {
+        if (!self.has_independent_dormant_temporal_reset) return null;
+        return NativeInputParts.TemporalReset.fromTarget(self.bareGeneratedTarget(ordinal) orelse return null);
+    }
+
+    pub fn dormantSpinResetTarget(self: *const Program, ordinal: usize) ?NativeInputParts.SpinReset {
+        if (!self.has_independent_dormant_spin_reset) return null;
+        return NativeInputParts.SpinReset.fromTarget(self.bareGeneratedTarget(ordinal) orelse return null);
     }
 
     pub fn ruleIdentityAt(self: *const Program, offset: usize) ?RuleIdentity {
@@ -3803,6 +3813,8 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
                 program.has_independent_dormant_search_decoration = true
             else if (NativeInputParts.TemporalReset.fromTarget(dormant) != null)
                 program.has_independent_dormant_temporal_reset = true
+            else if (NativeInputParts.SpinReset.fromTarget(dormant) != null)
+                program.has_independent_dormant_spin_reset = true
             else
                 return error.UnsupportedSelector;
         } else program.native_input_required |= native_input;
@@ -8484,6 +8496,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_file_selector_button = false;
     program.has_independent_dormant_search_decoration = false;
     program.has_independent_dormant_temporal_reset = false;
+    program.has_independent_dormant_spin_reset = false;
     program.native_input_required = 0;
     program.has_passive_intrinsic_height = false;
     program.has_touch_action = false;
@@ -12511,4 +12524,42 @@ test "ordinary button type where retains both arms and zero specificity with exa
         // ordinary matching: evaluate the base linked profile for it.
         try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(css, .container_certified_linked, sheet, authority));
     }
+}
+
+test "independent dormant spin pair retains exact terminals but never active generated paint" {
+    const a = std.testing.allocator;
+    const p = try a.create(Program);
+    defer a.destroy(p);
+    const profile = SourceProfile.container_certified_linked_shape_file_list_display;
+    const spin = "::-webkit-inner-spin-button{height:auto}::-webkit-outer-spin-button{height:auto}";
+    const rule = "button,input:where([type=button],[type=reset],[type=submit]){appearance:button}";
+    try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(spin, profile, p, .{ .temporal_reset = true }));
+    try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(spin, profile, p, .{ .search_decoration = true }));
+    try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(spin, .container_certified_linked_passive_block_fit, p, .{ .spin_reset = true }));
+    try parseIntoWithSelectorAuthority(rule ++ spin ++ "::file-selector-button{box-sizing:border-box}" ++
+        "::-webkit-search-decoration{appearance:none}::-webkit-datetime-edit{display:inline-flex}", profile, p, .{
+        .ordinary_button_type_where = true,
+        .search_decoration = true,
+        .temporal_reset = true,
+        .spin_reset = true,
+    });
+    try std.testing.expect(p.ruleRetainsOrdinaryButtonTypeWhere(0));
+    try std.testing.expect(p.has_independent_dormant_search_decoration and p.has_independent_dormant_temporal_reset and p.has_file_selector_button and !p.has_generated);
+    try std.testing.expectEqual(NativeInputParts.Owner.file.bit(), p.native_input_required);
+    try std.testing.expectEqual(NativeInputParts.SpinReset.ua_inner_spin, p.dormantSpinResetTarget(1).?);
+    try std.testing.expectEqual(NativeInputParts.SpinReset.ua_outer_spin, p.dormantSpinResetTarget(2).?);
+    try std.testing.expectEqual(NativeInputParts.temporal | NativeInputParts.Owner.number.bit(), NativeInputParts.required(GeneratedTarget.ua_inner_spin));
+    for ([_]GeneratedTarget{ .ua_inner_spin, .ua_outer_spin }) |target|
+        try std.testing.expectError(error.UnsupportedSelector, p.computeGeneratedWithScratch(target, .{ .tag = "input", .attributes = &.{.{ .name = "type", .value = "number" }} }, &.{}, .{}, a, a));
+
+    for ([_][]const u8{
+        "::-webkit-search-cancel-button{appearance:none}",
+        "::-webkit-slider-thumb{appearance:none}",
+        "::-webkit-datetime-edit-week-field{appearance:none}",
+        "input::-webkit-inner-spin-button{height:auto}",
+        "div,::-webkit-inner-spin-button{height:auto}",
+        "::-webkit-inner-spin-button(){height:auto}",
+    }) |unowned| try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(unowned, profile, p, .{ .spin_reset = true }));
+    try parseInto("div{color:#008000}", profile, p);
+    try std.testing.expect(!p.has_independent_dormant_spin_reset and p.dormantSpinResetTarget(0) == null);
 }
