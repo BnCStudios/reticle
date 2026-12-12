@@ -108,7 +108,10 @@ const Measures = struct {
         return result.width;
     }
 };
-pub fn query(doc: dom.Document, owner: Winner, offer: u32, resolve: Resolve, provider: Shaper) !Proof {
+pub const Scope = struct { heading: Winner, paragraph: Winner, heading_text: []const u8, margin_after: u32 };
+
+// Shared across the anchor-bearing and ordinary mixed-inline branches.
+pub fn requireScope(doc: dom.Document, owner: Winner, resolve: Resolve) !Scope {
     var pair: [2]u16 = undefined;
     if (owner.node >= doc.nodes.len or !role(owner.computed.style, .block) or !zeroMargins(owner.computed.style) or
         try direct(doc, owner.node, &pair) != 2 or !element(doc, pair[0], "h4") or !element(doc, pair[1], "div")) return stop;
@@ -124,6 +127,16 @@ pub fn query(doc: dom.Document, owner: Winner, offer: u32, resolve: Resolve, pro
     if (try direct(doc, pwrap.node, &one) != 1 or !element(doc, one[0], "p")) return stop;
     const p = try resolve.at(resolve.ctx, one[0], pwrap.computed);
     if (p.node != one[0] or !role(p.computed.style, .block) or !zeroMargins(p.computed.style)) return stop;
+
+    const title = doc.nodes[try leaf(doc, h.node)].value;
+    if (title.len == 0 or title.len > 256 or !ascii(title) or std.mem.indexOfScalar(u8, title, '&') != null) return stop;
+    return .{ .heading = h, .paragraph = p, .heading_text = title, .margin_after = @as(u32, @intCast(margin.px)) * 64 };
+}
+
+pub fn query(doc: dom.Document, owner: Winner, offer: u32, resolve: Resolve, provider: Shaper) !Proof {
+    const scope = try requireScope(doc, owner, resolve);
+    const h = scope.heading;
+    const p = scope.paragraph;
     var parts: [8]u16 = undefined;
     const n = try direct(doc, p.node, &parts);
     var label: [256]u8 = undefined;
@@ -164,9 +177,7 @@ pub fn query(doc: dom.Document, owner: Winner, offer: u32, resolve: Resolve, pro
         .{ .id = @as(u32, link_text) + 1, .parent = @as(u32, a.node) + 1, .text = doc.nodes[link_text].value, .face = .link_semibold },
         .{ .id = @as(u32, suffix orelse return stop) + 1, .parent = @as(u32, p.node) + 1, .text = "." },
     };
-    const title = doc.nodes[try leaf(doc, h.node)].value;
-    if (title.len == 0 or title.len > 256 or !ascii(title) or std.mem.indexOfScalar(u8, title, '&') != null) return stop;
-    const title_shape = provider.at(provider.ctx, h.computed, title) orelse return stop;
+    const title_shape = provider.at(provider.ctx, h.computed, scope.heading_text) orelse return stop;
     const heading_width = title_shape.width;
     if (heading_width == 0 or heading_width > offer) return stop;
     const body = provider.at(provider.ctx, p.computed, "A") orelse return stop;
@@ -189,7 +200,7 @@ pub fn query(doc: dom.Document, owner: Winner, offer: u32, resolve: Resolve, pro
         .anchor = @as(u32, a.node) + 1,
         .width = offer,
         .heading_block = try resolve.line(h.computed, title_shape.face),
-        .heading_after = @as(u32, @intCast(margin.px)) * 64,
+        .heading_after = scope.margin_after,
         .line_strut = strut,
         .underline = a.computed.style.text_decoration_line == .underline,
         .underline_offset = @intFromFloat(@as(f64, @floatFromInt(offset.px)) * 64),

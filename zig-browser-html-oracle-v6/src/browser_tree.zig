@@ -205,7 +205,7 @@ fn buildFragment(allocator: Allocator, source: []const u8, limits: Limits, conte
         const name = context.local_name;
         // No last emitted start tag exists when a fragment tokenizer begins:
         // even a literal context end tag must be emitted as text.
-        if (one(name, &.{ "textarea", "title" })) b.scanner.enterText(.rcdata, "") else if (one(name, &.{ "style", "xmp", "iframe", "noembed", "noframes" }) or (scripting == .enabled and eq(name, "noscript"))) b.scanner.enterText(.rawtext, "") else if (eq(name, "script")) b.scanner.enterText(.script, "") else if (eq(name, "plaintext")) b.scanner.enterText(.plaintext, "");
+        if (token.htmlTextMode(name, scripting == .enabled)) |mode| b.scanner.enterText(mode, "");
     }
     while (true) {
         b.scanner.allow_cdata = b.nodes.items[b.current()].ns != .html;
@@ -1757,15 +1757,7 @@ const Builder = struct {
         if (one(name, &.{ "template", "caption", "td", "th", "applet", "marquee", "object" })) self.nodes.items[id].formatting_boundary = self.active.items.len;
         if (formatting(name)) try self.addFormatting(id);
         if (one(name, &.{ "textarea", "pre", "listing" })) self.strip_initial_lf = id;
-        if (one(name, &.{ "textarea", "title" })) {
-            self.scanner.enterText(.rcdata, name);
-        } else if (eq(name, "script")) {
-            self.scanner.enterText(.script, name);
-        } else if (self.isEnabledNoscript(name) or one(name, &.{ "style", "xmp", "iframe", "noembed", "noframes" })) {
-            self.scanner.enterText(.rawtext, name);
-        } else if (eq(name, "plaintext")) {
-            self.scanner.enterText(.plaintext, name);
-        }
+        if (token.htmlTextMode(name, self.parser_scripting == .enabled)) |mode| self.scanner.enterText(mode, name);
     }
 
     fn isEnabledNoscript(self: *const Builder, name: []const u8) bool {

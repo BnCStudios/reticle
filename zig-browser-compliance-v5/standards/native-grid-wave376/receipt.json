@@ -1,0 +1,64 @@
+{
+  "evidence_sha256": {
+    "charset.json": "a8e99b136954d4031b80234bfe4ec486f7baf8887c56e1b352daba1caadecdc8",
+    "font-site.json": "a6358cdf55bc4d2a3b55eee99c5e2e28de13b6f5dad1dcc0d344ee8dee8fcac4",
+    "html-retention.json": "e47ac96bb7e62602513c7fcdc691dc09a859ab389655a72ca44a56d64900cf80",
+    "mask-mode.json": "3252fbffafe0786dd77b6545aa0cf2d39533afb49b85449622739cd03e6893d8",
+    "owned-cancel-journey.json": "b827e398134f296111822078811b881aaa14c91a59cffcd7d5d3e9eeab5d82bc",
+    "owned-click-phases.json": "bb837fb8bb89441e9a2a4698d71bdf245cc51d107ecfff42b425ff3a783a4146",
+    "owned-inline-journey.json": "73952337ec4450cd76d30d2386781329baed737151411c17823f38b616855127",
+    "owned-parent-journey.json": "d77a02dbc6963533957e9f9000369566c7142fcffe63cf60bc0258af0d1556c4",
+    "owned-scroll-journey.json": "98d8c5582670aa6bc0fa1964c7e2580437eb6341ea5ed79ae46852a04b8de794",
+    "product-journey.json": "e51aea9969d664513fbf5cfa7735481cc14df34a724cb339f0c67b2fdfc46342",
+    "retention.json": "c4353461cb5323c8129530668de887a11db2e4ab2cde0160a01d5297b553d878",
+    "scoped-grayscale-results.json": "5a8f482c7552ada6ba20b793a9f3c195654159e94499f98d2d5f1d32838c93c6",
+    "tailwind-grid.json": "3376c555b13168221403a559b5cb50c5990b7928423000a0e093fe802288de64",
+    "ten.json": "e09d134581337f21cbdae33b1970d048c4b221368f784b04bc53da6f54f20bf1",
+    "visual.json": "6c09af64f755bf167b4ba114fc5bd087dad9ebe8b3fa8599308035359bcf39f1"
+  },
+  "grayscale": {
+    "five_explicit_filter_refusals": true,
+    "ordinary_linked_admission_changed": false,
+    "production_vercel_frame": false,
+    "scoped_opaque_and_neutral_authored_matches": 360
+  },
+  "html_byte_prescan": {
+    "candidate_sha256": "ef7db46c5bda3d94638e67e13ca8c07595cae67f6f322f3c69ef686ed446df50",
+    "improved": 79,
+    "matches": 173,
+    "new_credited_tests": 0,
+    "protected_outputs": 1956,
+    "visible_text_matches": 152
+  },
+  "parent_revision": "a41d31523091ad827c13d86c40b870c6aa53e163",
+  "pinned_suite_counts": {
+    "css": [
+      3018,
+      40514
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js_Test262": [
+      10373,
+      53832
+    ]
+  },
+  "product": {
+    "bootstrap_native_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+    "changed_retained_outputs": 0,
+    "original_first_frames": 1,
+    "original_total": 10,
+    "renderer_sha256": "943ba352716c78db8314c5bf842468840372a0d0b4990ffd92ac96b073d09d45",
+    "retained_outputs": 2067
+  },
+  "tailwind": {
+    "actual_original_grid_members_measured": 18,
+    "code_panels": 6,
+    "paragraph_line_widths": 16,
+    "production_frame": false,
+    "unpainted_copy_owners": 6
+  },
+  "verified_build_projection_tree": "6d531bad436538051f8796b5fbf774848916d811"
+}

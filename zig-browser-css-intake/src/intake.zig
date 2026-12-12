@@ -1192,7 +1192,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
                     if (sizeContainer(generated.style)) return error.UnprovenContainerFrame;
                     @field(result, @tagName(target)) = generated.style;
                 },
-                .unrepresented => return error.UnsupportedGeneratedBox,
+                .unrepresented, .ascii_graphic => return error.UnsupportedGeneratedBox,
             };
         }
     }
@@ -1664,7 +1664,7 @@ const CardPseudo = struct {
     style: cascade.Style,
 
     fn admit(style: cascade.Style, side: layout.OwnedGridCard.Side) !CardPseudo {
-        if (style.position != .absolute or style.display != .block or style.content != .empty or
+        if (style.position != .absolute or style.display != .block or (style.content orelse .suppressed) != .empty or
             style.width == null or style.width.? != .px or style.width.?.px == 0 or style.width.?.px > 128 or
             (style.height != null and style.height.? != .auto) or style.box_sizing == .border_box and hasPhysicalBorder(style) or
             style.top == null or style.top.? != .px or style.top.?.px != 0 or
@@ -1930,7 +1930,7 @@ fn clipTag(value: ?cascade.ClipPath) ?std.meta.Tag(cascade.ClipPath) {
 }
 
 fn polygonOverlayCandidate(before: cascade.Style, host: cascade.Style, allow: bool) !OrthogonalOverlayPlan {
-    if (!allow or before.position != .absolute or before.display != .block or before.content != .empty or
+    if (!allow or before.position != .absolute or before.display != .block or (before.content orelse .suppressed) != .empty or
         before.width != null or before.z_index != null or before.isolation == .isolate or before.left == null or before.right == null or
         before.bottom == null or before.top == null or before.left.? != .px or before.right.? != .px or before.bottom.? != .px or before.top.? != .px or
         before.left.?.px != 0 or before.right.?.px != 0 or before.bottom.?.px != 0 or (before.opacity orelse 1) != 1 or hiddenVisibility(before) or

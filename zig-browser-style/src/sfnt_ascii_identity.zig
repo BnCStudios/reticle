@@ -345,10 +345,14 @@ fn verifyBound(font: []const u8, run: []const u16, local_noto: bool, disable_opt
 /// in the *entire* immutable face, not merely inactive for Latin: a
 /// generated punctuation fragment may resolve to the default script.
 pub fn verifyPinnedStockNoLigatureIdentity(font: []const u8, run: []const u16, enabled: []const [4]u8) Error!void {
-    try verifyBound(font, run, true, true, true);
+    return verifyPinnedStockUnsubstitutedIdentity(font, run, enabled, true);
+}
+
+pub fn verifyPinnedStockUnsubstitutedIdentity(font: []const u8, run: []const u16, enabled: []const [4]u8, disable_optional_ligatures: bool) Error!void {
+    try verifyBound(font, run, true, disable_optional_ligatures, true);
     for ([_][]const u8{ "GSUB", "GPOS" }, 0..) |name, i| {
         const layout = try table(font, name);
-        try verifyLayout(layout, run, i == 1, true, i == 0, true, "DFLT");
+        try verifyLayout(layout, run, i == 1, true, i == 0 and disable_optional_ligatures, true, "DFLT");
         const features = try off(layout, 6);
         for (0..try len(features, 0, 6)) |index| {
             const key = try tag(features, 2 + index * 6);

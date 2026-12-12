@@ -131,6 +131,17 @@ pub fn build(b: *std.Build) void {
         check.dependOn(&b.addRunArtifact(suite).step);
         test_step.dependOn(check);
     }
+    inline for (.{
+        .{ "test-mixed-grid-description", "src/mixed_steps_description.zig", "Verify source-owned mixed description sizing and italic metrics" },
+        .{ "test-inline-generated-source", "src/owned_inline_generated.zig", "Verify generated graphic provenance" },
+    }) |owner| {
+        const leaf = b.createModule(.{ .root_source_file = b.path(owner[1]), .target = target, .optimize = optimize });
+        inline for (.{ "dom", "cascade", "layout" }) |dependency| leaf.addImport(dependency, module.import_table.get(dependency).?);
+        const suite = b.addTest(.{ .root_module = leaf, .use_llvm = backend, .use_lld = backend });
+        const check = b.step(owner[0], owner[2]);
+        check.dependOn(&b.addRunArtifact(suite).step);
+        test_step.dependOn(check);
+    }
     const picture_attributes = b.createModule(.{
         .root_source_file = b.path("src/picture_source_attributes.zig"),
         .target = target,

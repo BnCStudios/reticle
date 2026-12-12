@@ -55,6 +55,19 @@ pub const Token = struct {
     }
 };
 
+/// HTML callers decide whether the token enters a text element. Actual
+/// tree construction supplies namespace/phase; byte prescan is speculative.
+pub fn htmlTextMode(name: []const u8, scripting_enabled: bool) ?Mode {
+    if (eq(name, "title") or eq(name, "textarea")) return .rcdata;
+    if (eq(name, "script")) return .script;
+    if (eq(name, "plaintext")) return .plaintext;
+    if (scripting_enabled and eq(name, "noscript")) return .rawtext;
+    for ([_][]const u8{ "style", "xmp", "iframe", "noembed", "noframes" }) |tag| {
+        if (eq(name, tag)) return .rawtext;
+    }
+    return null;
+}
+
 /// Token slices borrow the original input. Callers bound input length and tree
 /// size, normalize line breaks before parsing, and select the text state once
 /// the tree builder has accepted a corresponding start tag.

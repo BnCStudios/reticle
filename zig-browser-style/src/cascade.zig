@@ -284,6 +284,7 @@ pub const BackgroundAttachment = enum { scroll, fixed, local };
 /// Non-none filter functions (even visually identity functions) need
 /// separate stacking/isolation and containing-block semantics.
 pub const PeelComposition = @import("peel_composition.zig");
+pub const NativeGray = @import("grayscale.zig");
 pub const Filter = enum { none, calibrated_peel10, calibrated_svg_rect2 };
 pub const BackdropFilter = union(enum) {
     none,
@@ -433,6 +434,7 @@ pub const Style = struct {
     background_repeat: ?StaticBackground.Decl = null,
     background_size: ?StaticBackground.Decl = null,
     filter: ?Filter = null,
+    neutral_filter: ?NativeGray.Effect = null,
     backdrop_filter: ?BackdropFilter = null,
     transform: ?Translate.Value = null,
     transform_origin: ?TransformOrigin.Value = null,
@@ -1037,6 +1039,10 @@ pub const Computed = struct {
     /// implicitly from its legacy projection. Refuse explicit inheritance
     /// of an omitted color; ordinary text and box inheritance stay intact.
     wide_color_omissions: u5 = 0,
+    /// Source evidence for bounded UA typography owners. A matched
+    /// shorthand on this element or its ancestors is held even if another
+    /// rule overrides a represented longhand; slant is not projected.
+    author_font_reset_in_chain: bool = false,
     /// Winning direct literal transparent, not an inherited/default reset,
     /// var() substitution, or a color sample rounded down to 8-bit zero.
     background_color_literal_transparent: bool = false,
@@ -1096,6 +1102,7 @@ fn initialLogicalEdge(comptime field: []const u8) @typeInfo(@FieldType(Style, fi
 }
 
 const Declarations = struct {
+    author_font_reset: bool = false,
     edge_sequence: [edge_fields.len]u16 = @splat(0),
     source_declaration: u16 = 0,
     initial_transition_count: u8 = 0,
@@ -1653,6 +1660,7 @@ pub const Program = struct {
         defer if (self.compact_variables) resolver.deinitCompact(scratch_allocator);
         try resolver.applyRegistrationsFor(self.registrations, self.sparse_invalid_registration_defaults);
         var local = self.registrations.len != 0;
+        var author_font_reset = parent.author_font_reset_in_chain;
         for (self.ruleView()[0..self.count], 0..) |rule, ordinal| {
             var best: ?u32 = null;
             for (self.selectorView()[rule.selectors.start..rule.selectors.end]) |selector| {
@@ -1668,6 +1676,7 @@ pub const Program = struct {
                 };
                 try rule.declarations.apply(rank, @intCast(ordinal + 1), rule.layer, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
                 local = local or rule.declarations.custom_count != 0;
+                author_font_reset = author_font_reset or rule.declarations.author_font_reset;
             }
         }
         const opacity_index = comptime fieldIndex("opacity");
@@ -1698,6 +1707,7 @@ pub const Program = struct {
         if (inline_declarations) |declarations| {
             try declarations.apply(inline_bit, std.math.maxInt(u16), null, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
             local = local or declarations.custom_count != 0;
+            author_font_reset = author_font_reset or declarations.author_font_reset;
         }
         if (only_display) {
             const index = comptime fieldIndex("display");
@@ -1976,9 +1986,9 @@ pub const Program = struct {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
             const custom_storage = try resolver.finish(properties, allocator);
-            return .{ .style = out, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+            return .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
         }
-        return .{ .style = out, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
+        return .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
     }
 };
 
@@ -5256,6 +5266,14 @@ fn substitutedMarginComponent(value: []const u8, bases: FontBases) ParseError!?M
 }
 
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
+    if (comptime std.mem.eql(u8, field, "neutral_filter")) {
+        if (deferred != .variable) return error.UncertifiedComputedValue;
+        var scratch: [vars.max_tokens]u8 = undefined;
+        const raw = (try resolver.resolve(deferred.variable, 0, &scratch)) orelse return error.UncertifiedComputedValue;
+        if (std.ascii.eqlIgnoreCase(raw, "inherit")) return parent.style.neutral_filter;
+        if (std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) return .none;
+        return NativeGray.Effect.resolved(raw) catch error.UncertifiedComputedValue;
+    }
     if (deferred == .text_decoration) {
         if (comptime @FieldType(Style, field) != ?TextDecorationColor and @FieldType(Style, field) != ?UnderlineLength) unreachable;
         const recipe = deferred.text_decoration;
@@ -6113,7 +6131,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
     }
     if (comptime std.mem.eql(u8, field, "content")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
-            return declarations.put(field, index, GeneratedContent.suppressed, important);
+            return declarations.put(field, index, @as(GeneratedContent, .suppressed), important);
     }
     if (comptime std.mem.eql(u8, field, "color_scheme")) {
         const scheme = if (std.ascii.eqlIgnoreCase(value, "initial")) "normal" else value;
@@ -6539,7 +6557,7 @@ fn provablyInvalidCaptureDeclaration(name: []const u8, value: []const u8) bool {
     return cssom_values.specified(name, value) == .invalid;
 }
 
-const DeclarationPolicy = enum { legacy, capture, integral_svg_mask };
+const DeclarationPolicy = enum { legacy, capture, integral_svg_mask, neutral_grayscale_probe };
 
 fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) ParseError!Declarations {
     var declarations: Declarations = undefined;
@@ -7148,7 +7166,7 @@ noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8,
     var matched = false;
     inline for (style_fields, 0..) |field, index| {
         const css_name = comptime cssName(field);
-        if (comptime std.mem.eql(u8, field, "svg_mask_type") or std.mem.eql(u8, field, "svg_mask_mode")) continue;
+        if (comptime std.mem.eql(u8, field, "svg_mask_type") or std.mem.eql(u8, field, "svg_mask_mode") or std.mem.eql(u8, field, "neutral_filter")) continue;
         if (std.ascii.eqlIgnoreCase(name, css_name)) {
             try putLonghand(declarations, field, index, value, deferred, important);
             matched = true;
@@ -7197,6 +7215,8 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
             ordinary_or_legacy_count += 1;
         }
         const name = canonicalProperty(entry.name);
+        if (!custom and FontShorthand.exactWord(name, "font all font-style font-synthesis font-synthesis-style"))
+            declarations.author_font_reset = true;
         var value = entry.value;
         var important = false;
         const contains_var = std.ascii.findIgnoreCase(value, "var(") != null;
@@ -7228,6 +7248,20 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         if (value.len == 0) return error.InvalidSyntax;
         if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
+        if (policy == .neutral_grayscale_probe and std.ascii.eqlIgnoreCase(name, "filter")) {
+            const field = "neutral_filter";
+            const slot = comptime fieldIndex(field);
+            if (std.ascii.eqlIgnoreCase(value, "inherit"))
+                declarations.putInherit(field, slot, important)
+            else if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+                declarations.put(field, slot, NativeGray.Effect.none, important)
+            else if (deferred)
+                declarations.putDeferred(field, slot, .{ .variable = value }, important)
+            else
+                declarations.put(field, slot, NativeGray.Effect.resolved(value) catch return error.UnsupportedValue, important);
+            continue;
+        }
+        if (policy == .neutral_grayscale_probe and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
         if (std.ascii.eqlIgnoreCase(name, "mask-type")) {
             if (policy != .integral_svg_mask) return error.UnsupportedProperty;
             if (contains_var or std.ascii.eqlIgnoreCase(value, "revert") or std.ascii.eqlIgnoreCase(value, "revert-layer")) return error.UnsupportedValue;
@@ -7468,6 +7502,7 @@ pub fn parse(source: []const u8) ParseError!Program {
 pub const SourceProfile = enum {
     inline_only,
     integral_svg_mask,
+    neutral_grayscale_probe,
     linked,
     container_inline,
     container_certified_linked,
@@ -7598,7 +7633,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .integral_svg_mask) .integral_svg_mask else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -8153,10 +8188,10 @@ test "generated targets have isolated selector lists, terminal grammar and type 
     try std.testing.expectEqual(null, parent.style.content);
     try std.testing.expectEqual(Width{ .px = 12 }, parent.style.width.?);
     const before = try program.computeGeneratedWithScratch(.before, origin, ancestors, parent, a, a);
-    try std.testing.expectEqual(GeneratedContent.empty, before.style.content.?);
+    try std.testing.expect(before.style.content.? == .empty);
     try std.testing.expectEqual(Width{ .px = 14 }, before.style.width.?);
     const after = try program.computeGeneratedWithScratch(.after, origin, ancestors, parent, a, a);
-    try std.testing.expectEqual(GeneratedContent.unrepresented, after.style.content.?);
+    try std.testing.expect(after.style.content.? == .unrepresented);
     try std.testing.expectEqual(Display.none, after.style.display.?);
     try std.testing.expectEqual(null, after.style.width);
     for ([_][]const u8{
@@ -8178,15 +8213,15 @@ test "generated content inherits variable environment but not origin content by 
     defer a.free(origin.custom);
     defer a.free(origin.custom_storage);
     const before = try program.computeGeneratedWithScratch(.before, element, &.{}, origin, a, a);
-    try std.testing.expectEqual(GeneratedContent.empty, before.style.content.?);
+    try std.testing.expect(before.style.content.? == .empty);
     try std.testing.expectEqual(origin.style.color, before.style.color);
     const after = try program.computeGeneratedWithScratch(.after, element, &.{}, origin, a, a);
     try std.testing.expectEqual(null, after.style.content);
     const suppressed = try parse("::after {content:initial} ::before {content:unset}");
     const initial = try suppressed.computeGeneratedWithScratch(.after, element, &.{}, origin, a, a);
-    try std.testing.expectEqual(GeneratedContent.suppressed, initial.style.content.?);
+    try std.testing.expect(initial.style.content.? == .suppressed);
     const unset = try suppressed.computeGeneratedWithScratch(.before, element, &.{}, origin, a, a);
-    try std.testing.expectEqual(GeneratedContent.suppressed, unset.style.content.?);
+    try std.testing.expect(unset.style.content.? == .suppressed);
 }
 
 test "line-height defaults to unauthored normal and explicit normal stays metric dependent" {
@@ -11099,4 +11134,20 @@ test "deferred wide block preserves actual resolved pigment without exposing pla
     const low_alpha = try parse(low_alpha_css);
     const low_parent = try low_alpha.computeResolved(.{ .tag = "div", .classes = &.{"base"} }, &.{}, null, .{}, a);
     try std.testing.expectError(error.UncertifiedComputedValue, low_alpha.computeWideBlock(target, &.{.{ .tag = "div", .classes = &.{"base"} }}, null, low_parent, a, a));
+}
+
+test "source font shorthand provenance is inherited and is not a slant style" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const p = try parse("main.reset{font:inherit} em.reset{font:inherit} .not-this{font-weight:700} em{font-size:14px}");
+    const parent: Element = .{ .tag = "main" };
+    const em: Element = .{ .tag = "em" };
+    const base = try p.computeResolved(parent, &.{}, null, .{}, a);
+    try std.testing.expect(!(try p.computeResolved(em, &.{parent}, null, base, a)).author_font_reset_in_chain);
+    try std.testing.expect(!(try p.computeResolved(em, &.{parent}, "font-weight:400", base, a)).author_font_reset_in_chain);
+    try std.testing.expect((try p.computeResolved(em, &.{parent}, "font:inherit", base, a)).author_font_reset_in_chain);
+    try std.testing.expect((try p.computeResolved(.{ .tag = "em", .classes = &.{"reset"} }, &.{parent}, null, base, a)).author_font_reset_in_chain);
+    const reset = try p.computeResolved(.{ .tag = "main", .classes = &.{"reset"} }, &.{}, null, .{}, a);
+    try std.testing.expect((try p.computeResolved(em, &.{parent}, null, reset, a)).author_font_reset_in_chain);
 }

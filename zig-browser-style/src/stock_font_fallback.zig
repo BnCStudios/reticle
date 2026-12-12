@@ -206,6 +206,17 @@ pub const StockFaces = struct {
     /// implicit feature toggles. Resolve both script candidates before
     /// admitting any metrics, and require no active kern lookups in either.
     pub fn positionMonoWithoutLigatures(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot) !u32 {
+        return self.positionIdentityMono(id, px, text, enabled, output, true);
+    }
+
+    /// Stock PRE code with normal optional ligatures. Mark-free true
+    /// punctuation/space glyphs are allowed only if both live script
+    /// tables prove unchanged identity and no positioning pairs.
+    pub fn positionMonoPre(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot) !u32 {
+        return self.positionIdentityMono(id, px, text, enabled, output, false);
+    }
+
+    fn positionIdentityMono(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot, no_optional_ligatures: bool) !u32 {
         if (self.profile != .tailwind or id != .mono_regular or px < 8 or px > 96 or
             text.len == 0 or text.len > limit or text.len != output.len or
             !std.mem.eql([4]u8, enabled, &.{ "ss02".*, "zero".* })) return error.UnsupportedStockFontRun;
@@ -222,7 +233,7 @@ pub const StockFaces = struct {
             };
         }
         const run = glyphs[0..text.len];
-        try identity.verifyPinnedStockNoLigatureIdentity(font.sfnt, run, enabled);
+        try identity.verifyPinnedStockUnsubstitutedIdentity(font.sfnt, run, enabled, no_optional_ligatures);
         if ((try pair.PairTable.fromPinnedStockMarkFree(font.sfnt, run)).len != 0 or
             (try pair.PairTable.fromDefaultScriptForRun(font.sfnt, run)).len != 0) return error.UnsupportedStockFontRun;
         return advance.positionLocalTracked(steps[0..text.len], font.view.metrics.units_per_em, px, 0, output);
@@ -295,14 +306,18 @@ pub const StockFaces = struct {
         return width;
     }
 
-    /// The pinned Inter reference has identical DFLT and latn
-    /// substitutions for this neutral singleton; there is no pair.
-    /// The fixture's isolated terminal period is not an inserted glyph.
     pub fn positionLatinPeriod(self: *const StockFaces, id: Id, px: u16, enabled: []const [4]u8, output: []Slot, replacement: []u16) !u32 {
-        if (self.profile != .tailwind or (id != .inter_regular and id != .inter_bold) or px < 8 or px > 96 or
+        return self.positionLatinNeutralSingleton(id, px, '.', enabled, output, replacement);
+    }
+
+    /// An authored ASCII space, period or comma may be its own text fragment
+    /// between same-line owners. Both true Latin and DFLT must preserve
+    /// identity; no pair or fallback even for a no-outline space.
+    pub fn positionLatinNeutralSingleton(self: *const StockFaces, id: Id, px: u16, scalar: u8, enabled: []const [4]u8, output: []Slot, replacement: []u16) !u32 {
+        if ((scalar != '.' and scalar != ' ' and scalar != ',') or self.profile != .tailwind or (id != .inter_regular and id != .inter_bold) or px < 8 or px > 96 or
             output.len != 1 or replacement.len != 1 or
             !std.mem.eql([4]u8, enabled, &.{ "cv02".*, "cv03".*, "cv04".*, "cv11".* })) return error.UnsupportedStockFontRun;
-        const g = self.face(id).view.metrics.glyphForCodepoint('.') orelse return error.UnsupportedStockFontRun;
+        const g = self.face(id).view.metrics.glyphForCodepoint(scalar) orelse return error.UnsupportedStockFontRun;
         try identity.verifyPinnedStockNeutralSingleton(self.face(id).sfnt, g);
         return self.positionMapped(id, px, &.{g}, enabled, 0, output, replacement);
     }

@@ -11,6 +11,10 @@ pub fn build(b: *std.Build) void {
     const run = b.addRunArtifact(b.addTest(.{ .use_llvm = test_backend, .use_lld = test_backend, .root_module = module }));
     const tests = b.step("test-cascade", "Test CSS subset syntax, cascade, and enforced bounds");
     tests.dependOn(&run.step);
+    const grayscale_module = b.createModule(.{ .root_source_file = b.path("src/grayscale_cascade_test.zig"), .target = target, .optimize = optimize });
+    const grayscale = b.addRunArtifact(b.addTest(.{ .use_llvm = test_backend, .use_lld = test_backend, .root_module = grayscale_module }));
+    b.step("test-neutral-grayscale", "Verify typed grayscale resolution without widening linked admission").dependOn(&grayscale.step);
+    tests.dependOn(&grayscale.step);
     const cssom_module = b.createModule(.{ .root_source_file = b.path("src/cssom_values.zig"), .target = target, .optimize = optimize });
     const cssom_unit = b.addRunArtifact(b.addTest(.{ .use_llvm = test_backend, .use_lld = test_backend, .root_module = cssom_module }));
     b.step("test-cssom", "Test specified CSSOM syntax and canonical serialization").dependOn(&cssom_unit.step);

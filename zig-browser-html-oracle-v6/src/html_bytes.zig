@@ -271,12 +271,15 @@ const Decoded = struct {
 };
 
 fn metaPrescan(bytes: []const u8) ?Encoding {
-    // Reusing bounded token slices skips ordinary comments, incomplete tags,
-    // and quoted fake declarations. Do not resolve entities in labels.
+    // A bounded, speculative HTML scan. Do not mistake text resembling
+    // markup in a text element for an encoding declaration. This doesn't
+    // model tree-time encoding restart, namespace scope or fetches.
+    // Preserve the existing policy for raw declaration attribute values.
     var scan: token.Tokenizer = .{ .source = bytes };
     while (scan.next()) |item| {
         if (item.kind != .start_tag) continue;
         const name = item.value;
+        if (token.htmlTextMode(name, false)) |mode| scan.enterText(mode, name);
         if (token.eq(name, "meta")) {
             if (metaLabel(item.attributes)) |encoding| return switch (encoding) {
                 .@"utf-16le", .@"utf-16be" => .@"utf-8",
@@ -469,4 +472,18 @@ test "BOMless UTF-16 signature at byte zero selects only complete recognized pre
     try std.testing.expectEqual(Provenance.xml_prescan, choose(little, .{}).provenance);
     try std.testing.expectEqual(Provenance.fallback, choose(little[0..5], .{}).provenance);
     try std.testing.expectEqual(Encoding.@"utf-8", choose(big, .{ .transport_label = "UTF-8" }).encoding);
+}
+
+test "bounded meta prescan does not mistake raw or RCDATA text for declarations" {
+    const sample = "<meta charset=iso-8859-2>";
+    for ([_][]const u8{ "title", "textarea", "script", "style", "xmp", "iframe", "noembed", "noframes" }) |tag| {
+        const raw = try std.fmt.allocPrint(std.testing.allocator, "<{s}>" ++ sample ++ "</{s}><meta charset=windows-1251>", .{ tag, tag });
+        defer std.testing.allocator.free(raw);
+        const result = choose(raw, .{});
+        try std.testing.expectEqual(Encoding.@"windows-1251", result.encoding);
+        try std.testing.expectEqual(Provenance.meta_prescan, result.provenance);
+    }
+    const never = choose("<plaintext>" ++ sample, .{});
+    try std.testing.expectEqual(Encoding.@"windows-1252", never.encoding);
+    try std.testing.expectEqual(Provenance.fallback, never.provenance);
 }

@@ -256,6 +256,10 @@ pub const LatinResolution = union(enum) {
 };
 
 pub const StockProfile = stock_fallback.Profile;
+const italic_latin = @import("stock_italic_latin.zig");
+pub const StockItalicGlyph = italic_latin.Glyph;
+pub const StockPreSlot = stock_fallback.Slot;
+pub const StockItalicMeasurement = struct { face: font_contract.FaceMetrics, advance: u32 };
 pub const StockCapture = struct {
     source: stock_fallback.ArchiveFaces = .{},
     host: stock_fallback.StockFaces,
@@ -311,6 +315,7 @@ pub const FontSet = struct {
     bold_sfnt: ?[]const u8 = null,
     captured: ?*CapturedFonts = null,
     stock: ?*StockCapture = null,
+    stock_italic: ?italic_latin.Face = null,
     bold: ?Face,
     ahem: ?Face = null,
     punctuation_fallback: ?RegisteredPunctuation = null,
@@ -342,6 +347,40 @@ pub const FontSet = struct {
 
     pub fn withStock(stock: *StockCapture) FontSet {
         return .{ .regular = null, .bold = null, .stock = stock };
+    }
+
+    /// Host-only opt in: immutable supplied bytes, no ambient fallback.
+    pub fn registerStockItalic(self: *FontSet, source: []const u8) !void {
+        const stock = self.stock orelse return error.WrongReferenceFace;
+        if (stock.host.profile != .tailwind) return error.WrongReferenceFace;
+        self.stock_italic = try italic_latin.Face.init(source);
+    }
+
+    /// The style side must prove direct UA emphasis from the same pinned
+    /// render transaction. ID 0 keeps this a sizing result, not paint
+    /// authorization; the emitted glyphs belong to the exact supplied face.
+    pub fn measureStockItalic(self: *const FontSet, req: font_contract.FontRequest, out: []StockItalicGlyph) ?StockItalicMeasurement {
+        const host = self.stock orelse return null;
+        if (host.host.profile != .tailwind or !host.source.finished() or !host.source.binding.authenticated or
+            req.allow_ahem or req.allow_latin or req.font_px != 14 or req.weight != 400 or req.ligatures != .normal)
+            return null;
+        const face = self.stock_italic orelse return null;
+        const family = req.family orelse return null;
+        if (stock_fallback.StockFaces.select(&family, 400, false, host.source.binding) != .inter_regular) return null;
+        var enabled: [7][4]u8 = undefined;
+        const width = face.position(14, 400, true, req.features.write(&enabled), req.text, out) catch return null;
+        const font = face.metrics;
+        const scale = req.font_px / @as(f64, @floatFromInt(font.units_per_em));
+        const asc = @as(f64, @floatFromInt(font.ascent)) * scale;
+        const desc = @as(f64, @floatFromInt(-@as(i32, font.descent))) * scale;
+        const leading = @as(f64, @floatFromInt(font.line_gap)) * scale;
+        return .{ .advance = width, .face = .{
+            .face_id = 0,
+            .ascent_64 = fixed(asc),
+            .descent_64 = fixed(desc),
+            .normal_line_height = @intFromFloat(@ceil(asc + desc + leading)),
+            .advances_64 = @splat(0),
+        } };
     }
 
     pub fn captureSink(self: *const FontSet) ?font_contract.CaptureFaceSink {
@@ -917,8 +956,8 @@ pub const FontSet = struct {
         var ids: [stock_fallback.limit]u16 = undefined;
         var tags: [7][4]u8 = undefined;
         const enabled = req.features.write(&tags);
-        if (std.mem.eql(u8, req.text, ".")) {
-            _ = self.stock.?.host.positionLatinPeriod(id, @intFromFloat(req.font_px), enabled, slots[0..output.len], ids[0..output.len]) catch return null;
+        if (req.text.len == 1 and (req.text[0] == '.' or req.text[0] == ' ' or req.text[0] == ',')) {
+            _ = self.stock.?.host.positionLatinNeutralSingleton(id, @intFromFloat(req.font_px), req.text[0], enabled, slots[0..output.len], ids[0..output.len]) catch return null;
         } else {
             _ = self.stock.?.host.positionLatinApostrophe(id, @intFromFloat(req.font_px), scalars[0..output.len], enabled, slots[0..output.len], ids[0..output.len]) catch return null;
         }

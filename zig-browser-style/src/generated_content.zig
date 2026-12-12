@@ -2,7 +2,21 @@
 //! downstream must refuse to paint them until they can be represented exactly.
 const std = @import("std");
 
-pub const Value = enum { suppressed, empty, unrepresented };
+pub const Value = union(enum(u8)) {
+    suppressed,
+    empty,
+    unrepresented,
+    /// One unescaped, non-whitespace ASCII graphic. Broader literal CSS
+    /// grammar remains unrepresented until its own layout/paint proof.
+    ascii_graphic: u8,
+
+    pub fn graphic(value: Value) ?u8 {
+        return switch (value) {
+            .ascii_graphic => |c| c,
+            else => null,
+        };
+    }
+};
 
 pub fn parse(raw: []const u8) ?Value {
     if (std.ascii.eqlIgnoreCase(raw, "none") or std.ascii.eqlIgnoreCase(raw, "normal")) return .suppressed;
@@ -19,7 +33,9 @@ pub fn parse(raw: []const u8) ?Value {
             else => |byte| {
                 if (byte == raw[0]) {
                     if (i + 1 != raw.len) return null;
-                    return if (i == 1) .empty else .unrepresented;
+                    if (i == 1) return .empty;
+                    if (i == 2 and raw[1] >= '!' and raw[1] <= '~') return .{ .ascii_graphic = raw[1] };
+                    return .unrepresented;
                 }
             },
         }
@@ -38,4 +54,12 @@ test "recognizes suppression, empty CSS string, and unsupported standalone conte
     try std.testing.expectEqual(null, parse("'bad\n'"));
     try std.testing.expectEqual(null, parse("'a' 'b'"));
     try std.testing.expectEqual(null, parse("attr(data-label)"));
+}
+
+test "single CSS graphic retains typed bytes without claiming escape or multi-run support" {
+    for ([_][]const u8{ "'`'", "\"[\"", "'X'" }, [_]u8{ '`', '[', 'X' }) |raw, expected|
+        try std.testing.expectEqual(expected, parse(raw).?.graphic().?);
+    for ([_][]const u8{ "' '", "'ab'", "'é'", "'\\60'", "''", "normal" }) |raw|
+        try std.testing.expectEqual(@as(?u8, null), parse(raw).?.graphic());
+    try std.testing.expectEqual(@as(?Value, null), parse("'a' 'b'"));
 }
