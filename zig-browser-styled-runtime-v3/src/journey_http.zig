@@ -151,18 +151,31 @@ pub const Scroll = struct {
     max_y: u32,
 };
 
+/// Exactly one authority can retain state behind a committed frame.
+pub const Authority = union(enum) {
+    none,
+    script: Owner,
+    scroll: Scroll,
+
+    fn deinit(self: Authority) void {
+        switch (self) {
+            .none => {},
+            .script => |script| script.destroy(script.ctx),
+            .scroll => |scroll| scroll.destroy(scroll.ctx),
+        }
+    }
+};
+
 pub const Prepared = struct {
     /// Owned renderer output. Use the same allocator as Session; ownership
     /// transfers on callback success, including when the session rejects it.
     frame_json: []u8,
     links: LinkSet = .{},
-    owner: ?Owner = null,
-    scrolling: ?Scroll = null,
+    authority: Authority = .none,
 
     fn deinit(self: Prepared, allocator: std.mem.Allocator) void {
         allocator.free(self.frame_json);
-        if (self.owner) |owner| owner.destroy(owner.ctx);
-        if (self.scrolling) |scroll| scroll.destroy(scroll.ctx);
+        self.authority.deinit();
     }
 };
 
@@ -205,6 +218,10 @@ pub const Session = struct {
     pub fn view(self: *const Session) ?View {
         if (self.count == 0) return null;
         const entry = &self.history[self.index];
+        const scroll: ?Scroll = switch (entry.page.authority) {
+            .scroll => |value| value,
+            .none, .script => null,
+        };
         return .{
             .revision = self.revision,
             .origin_port = self.port,
@@ -214,8 +231,8 @@ pub const Session = struct {
             .length = self.count,
             .back = self.index > 0,
             .forward = self.index + 1 < self.count,
-            .offset_y = if (entry.page.scrolling) |scroll| scroll.offset_y else null,
-            .max_y = if (entry.page.scrolling) |scroll| scroll.max_y else null,
+            .offset_y = if (scroll) |held| held.offset_y else null,
+            .max_y = if (scroll) |held| held.max_y else null,
         };
     }
 
@@ -236,21 +253,24 @@ pub const Session = struct {
         const link = entry.page.links.href(id) orelse return error.UnknownNavigationAction;
         if (self.index + 1 >= max_history) return error.HistoryLimit;
         if (self.revision == std.math.maxInt(u64)) return error.RevisionExhausted;
-        const live = if (entry.page.owner) |owner| switch (try owner.dispatch(owner.ctx)) {
-            .navigate => |href| href,
-            .canceled => {
-                self.revision += 1;
-                return self.view().?;
+        const live = switch (entry.page.authority) {
+            .none, .scroll => link,
+            .script => |owner| switch (try owner.dispatch(owner.ctx)) {
+                .navigate => |href| href,
+                .canceled => {
+                    self.revision += 1;
+                    return self.view().?;
+                },
+                .repaint => |next| {
+                    const previous = entry.page.frame_json;
+                    entry.page.frame_json = next.frame_json;
+                    entry.page.links = next.links;
+                    self.revision += 1;
+                    self.allocator.free(previous);
+                    return self.view().?;
+                },
             },
-            .repaint => |next| {
-                const previous = entry.page.frame_json;
-                entry.page.frame_json = next.frame_json;
-                entry.page.links = next.links;
-                self.revision += 1;
-                self.allocator.free(previous);
-                return self.view().?;
-            },
-        } else link;
+        };
         const destination = try entry.path.resolve(live);
         return self.navigate(destination, host, prepare);
     }
@@ -268,7 +288,10 @@ pub const Session = struct {
         if (revision == 0 or revision != self.revision) return error.StaleRevision;
         if (self.count == 0) return error.NotOpen;
         const entry = &self.history[self.index];
-        const scroll = if (entry.page.scrolling) |*value| value else return error.UnsupportedOwnedScrollScope;
+        const scroll = switch (entry.page.authority) {
+            .scroll => |*value| value,
+            .none, .script => return error.UnsupportedOwnedScrollScope,
+        };
         const offset: u32 = @intCast(std.math.clamp(@as(i64, y), 0, @as(i64, scroll.max_y)));
         if (offset == scroll.offset_y) return self.view().?;
         const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
@@ -479,4 +502,94 @@ test "overlapping coordinates cannot select a route or modify the committed fram
         .vertical_64 = .{ .y_64 = 1000, .height_64 = 2 },
     }));
     try std.testing.expect(links.href(1) == null);
+}
+
+const AuthorityFixture = struct {
+    script_calls: usize = 0,
+    scroll_calls: usize = 0,
+    destroyed: usize = 0,
+    fail_projection: bool = false,
+    empty_candidate: bool = false,
+
+    fn destroy(ctx: *anyopaque) void {
+        const self: *AuthorityFixture = @ptrCast(@alignCast(ctx));
+        self.destroyed += 1;
+    }
+
+    fn dispatch(ctx: *anyopaque) !OwnedActivation {
+        const self: *AuthorityFixture = @ptrCast(@alignCast(ctx));
+        self.script_calls += 1;
+        return .canceled;
+    }
+
+    fn project(ctx: *anyopaque, y: u32) !VisualRevision {
+        const self: *AuthorityFixture = @ptrCast(@alignCast(ctx));
+        self.scroll_calls += 1;
+        if (self.fail_projection) return error.UnstableScrollGeometry;
+        try std.testing.expectEqual(@as(u32, 20), y);
+        var links: LinkSet = .{};
+        try links.add(2, "/after-scroll");
+        return .{ .frame_json = try std.testing.allocator.dupe(u8, "scrolled"), .links = links };
+    }
+
+    fn prepare(self: *AuthorityFixture, path: []const u8, _: u16) !Prepared {
+        const authority: Authority = if (std.mem.eql(u8, path, "/script"))
+            .{ .script = .{ .ctx = self, .destroy = destroy, .dispatch = dispatch } }
+        else if (std.mem.eql(u8, path, "/scroll"))
+            .{ .scroll = .{ .ctx = self, .destroy = destroy, .project = project, .max_y = 20 } }
+        else
+            .none;
+        var links: LinkSet = .{};
+        try links.add(1, "/plain");
+        return .{ .frame_json = try std.testing.allocator.dupe(u8, if (self.empty_candidate) "" else path), .links = links, .authority = authority };
+    }
+};
+
+test "script and scroll authorities never borrow each other's dispatch path" {
+    var host: AuthorityFixture = .{};
+    {
+        var session = Session.init(std.testing.allocator, 46789);
+        defer session.deinit();
+        const first = try session.open("/script", &host, AuthorityFixture.prepare);
+        try std.testing.expect(first.offset_y == null and first.max_y == null);
+        try std.testing.expectError(error.UnsupportedOwnedScrollScope, session.scrollTo(first.revision, 1));
+        const canceled = try session.activate(first.revision, 1, &host, AuthorityFixture.prepare);
+        try std.testing.expectEqual(first.revision + 1, canceled.revision);
+        try std.testing.expectEqualStrings("/script", canceled.frame_json);
+    }
+    try std.testing.expectEqual(@as(usize, 1), host.script_calls);
+    try std.testing.expectEqual(@as(usize, 1), host.destroyed);
+    {
+        var session = Session.init(std.testing.allocator, 46789);
+        defer session.deinit();
+        const first = try session.open("/scroll", &host, AuthorityFixture.prepare);
+        try std.testing.expectEqual(@as(?u32, 0), first.offset_y);
+        try std.testing.expectEqual(@as(?u32, 20), first.max_y);
+        host.fail_projection = true;
+        try std.testing.expectError(error.UnstableScrollGeometry, session.scrollTo(first.revision, 30));
+        try std.testing.expectEqual(first.revision, session.view().?.revision);
+        try std.testing.expectEqualStrings("/scroll", session.view().?.frame_json);
+        host.fail_projection = false;
+        const scrolled = try session.scrollTo(first.revision, 30);
+        try std.testing.expectEqual(@as(?u32, 20), scrolled.offset_y);
+        try std.testing.expectError(error.UnknownNavigationAction, session.activate(scrolled.revision, 1, &host, AuthorityFixture.prepare));
+        const plain = try session.activate(scrolled.revision, 2, &host, AuthorityFixture.prepare);
+        try std.testing.expect(plain.offset_y == null and plain.max_y == null);
+        try std.testing.expectEqualStrings("/after-scroll", plain.path);
+    }
+    try std.testing.expectEqual(@as(usize, 1), host.script_calls);
+    try std.testing.expectEqual(@as(usize, 2), host.scroll_calls);
+    try std.testing.expectEqual(@as(usize, 2), host.destroyed);
+}
+
+test "rejected prepared authority is destroyed exactly once" {
+    var host: AuthorityFixture = .{ .empty_candidate = true };
+    for ([_][]const u8{ "/script", "/scroll" }, 1..) |path, expected| {
+        var session = Session.init(std.testing.allocator, 46789);
+        defer session.deinit();
+        try std.testing.expectError(error.NavigationFrameLimit, session.open(path, &host, AuthorityFixture.prepare));
+        try std.testing.expectEqual(expected, host.destroyed);
+        try std.testing.expect(session.view() == null);
+    }
+    try std.testing.expectEqual(@as(usize, 2), host.destroyed);
 }

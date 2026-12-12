@@ -167,7 +167,7 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
         value.* = .{ .document = page, .projection = policy };
         errdefer Owner.cleanup(value);
         const visual = try policy.renderDocument(page, try page.revision());
-        return .{ .frame_json = visual.frame_json, .links = visual.links, .owner = .{ .ctx = value, .destroy = Owner.cleanup, .dispatch = Owner.dispatch } };
+        return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .script = .{ .ctx = value, .destroy = Owner.cleanup, .dispatch = Owner.dispatch } } };
     }
     const visual = try policy.render(a, try journey.Path.absolute(path), response.body, css, null, parent);
     return .{ .frame_json = visual.frame_json, .links = visual.links };
@@ -175,7 +175,7 @@ pub fn prepare(a: std.mem.Allocator, io: std.Io, port: u16, path: []const u8, ro
 
 pub fn prepareFrame(a: std.mem.Allocator, snapshot: *std.Io.Writer.Allocating, owner: ?journey.Owner, parent: ?ParentEdge) !journey.Prepared {
     const result = try owned_frame.fromSnapshot(a, snapshot, owner != null, parent);
-    return .{ .frame_json = result.frame_json, .links = result.links, .owner = owner };
+    return .{ .frame_json = result.frame_json, .links = result.links, .authority = if (owner) |script| .{ .script = script } else .none };
 }
 
 fn equal(left: []const u8, right: []const u8) bool {

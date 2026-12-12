@@ -47,6 +47,9 @@ const State = struct {
     }
 };
 
+/// HTML and CSS response bytes are copied; the stylesheet route, any
+/// preference referents, and trusted fonts are borrowed from the CLI host.
+/// That host and its immutable inputs must outlive the Journey Session.
 pub fn prepare(a: std.mem.Allocator, path: journey.Path, html: []const u8, css_path: []const u8, css: []const u8, options: layout.Options, prefs: paint.Preferences, fonts: *const paint.TrustedFonts) !journey.Prepared {
     const state = try a.create(State);
     errdefer a.destroy(state);
@@ -60,5 +63,5 @@ pub fn prepare(a: std.mem.Allocator, path: journey.Path, html: []const u8, css_p
     var measured: u32 = undefined;
     const visual = try state.render(0, &measured);
     state.max_y = measured;
-    return .{ .frame_json = visual.frame_json, .links = visual.links, .scrolling = .{ .ctx = state, .destroy = State.cleanup, .project = State.project, .max_y = measured } };
+    return .{ .frame_json = visual.frame_json, .links = visual.links, .authority = .{ .scroll = .{ .ctx = state, .destroy = State.cleanup, .project = State.project, .max_y = measured } } };
 }

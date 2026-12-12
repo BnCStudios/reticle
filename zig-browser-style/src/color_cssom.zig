@@ -1690,3 +1690,90 @@ test "typed background source over keeps fractional alpha and actual opaque samp
     try std.testing.expectEqual(@as([3]u8, .{ 12, 34, 56 }), bg.sample(.{ 12, 34, 56 }, 0).?);
     try std.testing.expectEqual(@as(?[3]u8, null), (OpaqueSdrSourceOver{ .alpha = 1.1, .extended_srgb = @splat(0) }).sample(@splat(0), 65535));
 }
+
+/// A fully resolved bounded perceptual color, not a device sample. The
+/// original interpolation space and straight alpha survive until the
+/// caller has an explicit target surface. Missing channels are not filled.
+pub const WideInk = struct {
+    pub const ColorSpace = enum { lab, oklab };
+    space: ColorSpace,
+    components: [3]f64,
+    alpha: f64,
+
+    pub fn computed(self: WideInk) ?Serial {
+        if (!self.valid()) return null;
+        const space: Space = switch (self.space) {
+            .lab => .lab,
+            .oklab => .oklab,
+        };
+        var text: Serial = .{};
+        sample(&text, .{ .space = space, .value = .{ .channels = .{ self.components[0], self.components[1], self.components[2] }, .a = self.alpha } }) catch return null;
+        return text;
+    }
+
+    /// Named opaque SDR target only. Conversion remains extended until
+    /// the shared source-over operation combines prior pixels and coverage.
+    pub fn opaqueSdrSourceOver(self: WideInk) ?OpaqueSdrSourceOver {
+        if (!self.valid()) return null;
+        const linear = switch (self.space) {
+            .lab => Absolute.labToLinearSrgb(self.components),
+            .oklab => Absolute.okLabToLinearSrgb(self.components),
+        };
+        var rgb: [3]f64 = undefined;
+        for (linear, &rgb) |v, *c| {
+            c.* = Absolute.encodeExtendedSrgb(v);
+            if (!std.math.isFinite(c.*) or @abs(c.*) > 16) return null;
+        }
+        return .{ .extended_srgb = rgb, .alpha = self.alpha };
+    }
+
+    fn valid(self: WideInk) bool {
+        if (!std.math.isFinite(self.alpha) or self.alpha < 0 or self.alpha > 1) return false;
+        const max_l: f64 = if (self.space == .lab) 100 else 1;
+        const max_c: f64 = if (self.space == .lab) 125 else 0.4;
+        return std.math.isFinite(self.components[0]) and self.components[0] >= 0 and self.components[0] <= max_l and
+            std.math.isFinite(self.components[1]) and @abs(self.components[1]) <= max_c and
+            std.math.isFinite(self.components[2]) and @abs(self.components[2]) <= max_c;
+    }
+};
+
+/// The CSS value parser performs variable and interpolation rules once;
+/// do not use CSSOM's rounded string as an intermediate paint value.
+pub fn resolveWideInk(raw: []const u8, context: Context) ?WideInk {
+    const v = parseData(trim(raw), context, 0) catch return null;
+    const paint: WideInk = .{
+        .space = switch (v.space) {
+            .lab => .lab,
+            .oklab => .oklab,
+            else => return null,
+        },
+        .components = .{ v.value.channels[0] orelse return null, v.value.channels[1] orelse return null, v.value.channels[2] orelse return null },
+        .alpha = v.value.a orelse return null,
+    };
+    return if (paint.valid()) paint else null;
+}
+
+test "wide highlight keeps source space and alpha until the opaque target" {
+    const border = resolveWideInk("lab(70.687% -23.6078 -45.9483)", .{}).?;
+    const background = resolveWideInk("color-mix(in oklab, lab(80.3307% -20.2945 -31.385) 15%, transparent)", .{}).?;
+    var ser = border.computed().?;
+    try std.testing.expectEqualStrings("lab(70.687 -23.6078 -45.9483)", ser.slice());
+    ser = background.computed().?;
+    try std.testing.expect(std.mem.startsWith(u8, ser.slice(), "oklab("));
+    try std.testing.expectEqual(WideInk.ColorSpace.oklab, background.space);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.15), background.alpha, 1e-15);
+    const device = background.opaqueSdrSourceOver().?;
+    try std.testing.expect(device.extended_srgb[2] > 1);
+    const backdrop: [3]u8 = .{ 28, 32, 42 };
+    const swatch = device.sample(backdrop, 65535).?;
+    try std.testing.expectEqual(@as([3]u8, .{ 41, 59, 74 }), swatch);
+    const edge = border.opaqueSdrSourceOver().?.sample(swatch, 65535).?;
+    try std.testing.expectEqual(@as([3]u8, .{ 0, 188, 255 }), edge);
+    try std.testing.expectEqual(backdrop, device.sample(backdrop, 0).?);
+    const quart = resolveWideInk("lab(70 20 30 / 25%)", .{}).?;
+    try std.testing.expectEqual(@as(f64, 0.25), quart.alpha);
+    const zero = resolveWideInk("lab(70 20 30 / 0)", .{}).?;
+    try std.testing.expectEqual(backdrop, zero.opaqueSdrSourceOver().?.sample(backdrop, 65535).?);
+    for ([_][]const u8{ "lab(none 0 0)", "oklab(.5 0 0 / none)", "lab(50 999 1)", "color(display-p3 1 0 0)", "lab(50 NaN 0)", "nonsense" }) |bad|
+        try std.testing.expectEqual(@as(?WideInk, null), resolveWideInk(bad, .{}));
+}

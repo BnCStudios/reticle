@@ -999,6 +999,12 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
 fn backgroundOrNativeLayer(paint: ColorPaint, current: ?Color, native: ?*Program.NativePlateInk) ParseError!?Color {
     return resolveBackgroundPaint(paint, current) catch |err| {
         const plate = native orelse return err;
+        if (plate.wide) |wide| {
+            const ink = ColorCSSOM.resolveWideInk(paint.raw, .{ .scheme = paint.scheme, .font_px = paint.font_px }) orelse return err;
+            if (ink.alpha <= 0 or ink.alpha >= 1) return err;
+            wide.background = ink;
+            return null;
+        }
         if (!ColorCSSOM.isPaintFunction(paint.raw)) return err;
         const typed = ColorCSSOM.resolveOpaqueSdrSourceOver(paint.raw, .{ .scheme = paint.scheme, .font_px = paint.font_px }) orelse return err;
         if (typed.alpha <= 0 or typed.alpha >= 1) return err;
@@ -1243,6 +1249,9 @@ pub const Program = struct {
     stock_positive_block_margin_64: bool = false,
     responsive_image_origin: ?[]const u8 = null,
     responsive_image_viewport: u32 = 0,
+    // Computed-style diagnostic only. No paint/positioning consumer is
+    // authorized to lower the typed context to a translation.
+    probe_identity_transform_context: bool = false,
     stock_legacy_rgba_foreground: bool = false,
     has_generated: bool = false,
     has_first_letter: bool = false,
@@ -1470,13 +1479,52 @@ pub const Program = struct {
         return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false, .ordinary, null);
     }
 
-    pub const NativeInkScope = enum { ordinary, svg_path, svg_viewport, absolute_plate };
+    pub const NativeInkScope = enum { ordinary, svg_path, svg_viewport, absolute_plate, wide_block };
     /// A transaction-local carrier for the admitted absolute, childless
     /// paint plate. Never inflate ordinary border drafts or styles with it.
     pub const NativePlateInk = struct {
         background: ?ColorCSSOM.OpaqueSdrSourceOver = null,
         borders: [4]?ColorCSSOM.OpaqueSdrSourceOver = @splat(null),
+        wide: ?*WideBlockInk = null,
     };
+
+    pub const WideBlockInk = struct {
+        background: ?ColorCSSOM.WideInk = null,
+        borders: [4]?ColorCSSOM.WideInk = @splat(null),
+    };
+
+    pub const QualifiedWideBlock = struct {
+        /// Geometry only: legacy slots can be empty solely when the
+        /// corresponding color is present in ink, never a paint fallback.
+        geometry: Computed,
+        ink: WideBlockInk,
+    };
+
+    /// Explicit optical qualification for the closed native wide block
+    /// consumer. The ordinary style API remains held; this result cannot
+    /// be passed to ordinary paint or used as a child inheritance source.
+    /// Resolve all original selectors and declarations with normal order.
+    pub fn computeWideBlock(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, inherited: Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!QualifiedWideBlock {
+        if (element.root or inline_style != null or !element.nameEqual(element.tag, "span")) return error.UnsupportedValue;
+        var palette: WideBlockInk = .{};
+        var bridge: NativePlateInk = .{ .wide = &palette };
+        const geometry = try self.computeTargetWithScratch(null, element, ancestors, null, inherited, allocator, scratch, null, false, .wide_block, &bridge);
+        if (geometry.style.display != .block or (geometry.style.position orelse .static) != .static or
+            (geometry.style.opacity orelse 1) != 1 or geometry.style.background_image != null or
+            geometry.style.background_color != null or palette.background == null)
+            return error.UnsupportedValue;
+        const edges = geometry.style.borders orelse return error.UnsupportedValue;
+        var seen = false;
+        for (edges.edges, palette.borders) |edge, typed| {
+            if (edge.width == 0 or edge.style == .none or edge.style == .hidden) continue;
+            if (edge.style != .solid or typed == null or typed.?.alpha != 1 or edge.color != .transparent) {
+                return error.UnsupportedValue;
+            }
+            seen = true;
+        }
+        if (!seen) return error.UnsupportedValue;
+        return .{ .geometry = geometry, .ink = palette };
+    }
 
     /// Intake consumes this result only as a certified direct passive
     /// SVG viewport or a dedicated ordered native plate. Nothing travels
@@ -1699,7 +1747,7 @@ pub const Program = struct {
         // On this host they also need a typed initial style even when no
         // style declaration activates the existing path. Keep that typed
         // color available to descendants while all initial edges stay empty.
-        const css_border_widths = self.css_initial_border_none and target == null and native_ink == .ordinary and
+        const css_border_widths = self.css_initial_border_none and target == null and (native_ink == .ordinary or native_ink == .wide_block) and
             !element.nameEqual(element.tag, "svg");
         if (borders.active or (css_border_widths and borders.hasSymmetricWidthOrColor()) or (borders.all_inherit and parent.style.borders != null)) {
             // A legacy symmetric RGB value is still the computed color
@@ -1847,6 +1895,8 @@ pub const Program = struct {
         if (out.box_shadow) |shadow| if (shadow == .exterior) {
             out.box_shadow = .{ .exterior = try shadow.exterior.resolve(font_px, root_font_px) };
         };
+        if (!self.probe_identity_transform_context and (if (out.transform) |t| t.identity_context else false))
+            return error.UncertifiedComputedValue;
         if (out.animation_effect == .possible and out.display != .none) animation_sample: {
             const sampler = self.initial_keyframes orelse return error.UncertifiedComputedValue;
             const item = out.initial_animation orelse return error.UncertifiedComputedValue;
@@ -4855,7 +4905,9 @@ const BorderCascade = struct {
                 .inherit => inherited.style,
                 .edges => |drafts| drafts[i].style,
             };
-            const color = try borderWinner(values[@backingInt(BorderPart.color)], earlier[@backingInt(BorderPart.color)], resolver, if (native_plate) |plate| &plate.borders[i] else null);
+            const native_color = if (native_plate) |plate| if (plate.wide == null) &plate.borders[i] else null else null;
+            const wide_color = if (native_plate) |plate| if (plate.wide) |wide| &wide.borders[i] else null else null;
+            const color = try borderWinnerWide(values[@backingInt(BorderPart.color)], earlier[@backingInt(BorderPart.color)], resolver, native_color, wide_color);
             edge.color = switch (color) {
                 .initial, .revert, .revert_layer => .current_color,
                 .inherit => inherited.color,
@@ -4884,9 +4936,26 @@ const BorderCascade = struct {
 };
 
 fn borderWinner(entry_option: ?BorderEntry, earlier: ?BorderEntry, resolver: *vars.Resolver, native_plate_ink: ?*?ColorCSSOM.OpaqueSdrSourceOver) ParseError!BorderValue {
+    return borderWinnerWide(entry_option, earlier, resolver, native_plate_ink, null);
+}
+
+fn borderWinnerWide(entry_option: ?BorderEntry, earlier: ?BorderEntry, resolver: *vars.Resolver, native_plate_ink: ?*?ColorCSSOM.OpaqueSdrSourceOver, wide_ink: ?*?ColorCSSOM.WideInk) ParseError!BorderValue {
     const entry = entry_option orelse return .initial;
     var scratch: [vars.max_tokens]u8 = undefined;
     const raw = if (entry.deferred) (try resolver.resolve(entry.raw, 0, &scratch)) orelse return .initial else entry.raw;
+    if (wide_ink != null and entry.deferred and entry.property.group == .color) {
+        var tokens: Visual.Tokens = .{ .raw = raw };
+        if (try tokens.next()) |value| {
+            if (try tokens.next() == null) if (ColorCSSOM.resolveWideInk(value, .{})) |ink| {
+                // New qualified owner only. Legacy parser may reduce an
+                // opaque perceptual winner to 8-bit RGB even when it can
+                // parse that declaration; preserve the original channels.
+                if (ink.alpha != 1) return error.UncertifiedComputedValue;
+                wide_ink.?.* = ink;
+                return .{ .edges = @splat(.{ .color = .{ .color = .transparent } }) };
+            };
+        }
+    }
     const parsed = parseBorder(entry.property, raw) catch |err| layer: {
         if (native_plate_ink != null and entry.deferred and entry.property.group == .color and err == error.UnsupportedValue) {
             var tokens: Visual.Tokens = .{ .raw = raw };
@@ -4903,7 +4972,7 @@ fn borderWinner(entry_option: ?BorderEntry, earlier: ?BorderEntry, resolver: *va
         return if (entry.deferred and err == error.UnsupportedValue) error.UncertifiedComputedValue else err;
     };
     if (parsed == .revert_layer and entry.order & inline_bit != 0) {
-        if (earlier) |prior| return borderWinner(prior, null, resolver, native_plate_ink);
+        if (earlier) |prior| return borderWinnerWide(prior, null, resolver, native_plate_ink, wide_ink);
         return .revert;
     }
     if (parsed == .edges) if (entry.logical_draft) |index|
@@ -10913,4 +10982,67 @@ test "pending archived background stays a URL and requires an enrolled ordinary 
     try std.testing.expectError(error.UnprovedBackgroundImageRoute, p.compute(.{ .tag = "div" }));
     try std.testing.expectError(error.UnprovedBackgroundImageRoute, p.compute(.{ .tag = "html", .background_consumer = 19, .root = true }));
     try std.testing.expectError(error.UnprovedBackgroundImageRoute, p.compute(.{ .tag = "body", .background_consumer = 19 }));
+}
+
+test "computed identity transform list retains CSS context through variable substitution" {
+    var sheet = try parse("div{--dx:0;--dy:0;--r:0deg;--scale:1;transform:translate3d(var(--dx),var(--dy),0) rotate(var(--r)) skewX(0) skewY(0) scaleX(var(--scale)) scaleY(1)}" ++
+        ".empty{transform:none} .real{--dx:4px} .explicit{transform:translate3d(0,0,0) rotate(0) scaleX(1)}");
+    sheet.certify_values = true;
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(.{ .tag = "div" }));
+    sheet.probe_identity_transform_context = true;
+    const original = try sheet.compute(.{ .tag = "div" });
+    try std.testing.expect(original.transform.?.identity_context and original.transform.?.enabled);
+    const explicit = try sheet.compute(.{ .tag = "p", .classes = &.{"explicit"} });
+    try std.testing.expect(explicit.transform.?.identity_context and explicit.transform.?.enabled);
+    const absent = try sheet.compute(.{ .tag = "div", .classes = &.{"empty"} });
+    try std.testing.expect(!absent.transform.?.identity_context and !absent.transform.?.enabled);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(.{ .tag = "div", .classes = &.{"real"} }));
+}
+
+test "computed identity transform exact held authored cascade fragments" {
+    var sheet = try parse("div{--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;transform:translate3d(var(--tw-translate-x),var(--tw-translate-y),0) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))} .shift{--tw-translate-x:4px}");
+    sheet.certify_values = true;
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(.{ .tag = "div" }));
+    sheet.probe_identity_transform_context = true;
+    try std.testing.expect((try sheet.compute(.{ .tag = "div" })).transform.?.identity_context);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(.{ .tag = "div", .classes = &.{"shift"} }));
+}
+
+test "computed identity transform renderer API default certifies no unknown context" {
+    var css = try parse("body{transform:translate3d(0,0,0) rotate(0deg)} aside{transform:translateX(4px)}");
+    css.certify_values = true;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectError(error.UncertifiedComputedValue, css.computeResolvedWithScratchForRender(.{ .tag = "body" }, &.{}, null, .{}, a, a));
+    const ordinary = try css.computeResolvedWithScratchForRender(.{ .tag = "aside" }, &.{}, null, .{}, a, a);
+    try std.testing.expect(!ordinary.style.transform.?.identity_context);
+    try std.testing.expectEqual([2]i64{ 4, 0 }, try ordinary.style.transform.?.boundaryShift(null, 100, 40));
+}
+
+test "deferred wide block preserves actual resolved pigment without exposing placeholder paint" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".base{--line:lab(70.687% -23.6078 -45.9483);--bg:lab(80.3307% -20.2945 -31.385)}" ++
+        ".row{display:block;border-style:none none none solid;border-width:0 0 0 2px;border-color:var(--line);background-color:color-mix(in oklab,var(--bg) 15%,transparent)}";
+    const target = Element{ .tag = "span", .classes = &.{"row"} };
+    const program = try parse(css);
+    const base = try program.computeResolved(.{ .tag = "div", .classes = &.{"base"} }, &.{}, null, .{}, a);
+    try std.testing.expectError(error.UncertifiedComputedValue, program.computeResolved(target, &.{.{ .tag = "div", .classes = &.{"base"} }}, null, base, a));
+    const result = try program.computeWideBlock(target, &.{.{ .tag = "div", .classes = &.{"base"} }}, null, base, a, a);
+    try std.testing.expectEqual(@as(u32, 2), result.geometry.style.borders.?.get(.left).width);
+    try std.testing.expectEqual(@as(f64, 1), result.ink.borders[3].?.alpha);
+    try std.testing.expectEqual(ColorCSSOM.WideInk.ColorSpace.lab, result.ink.borders[3].?.space);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.15), result.ink.background.?.alpha, 1e-15);
+    try std.testing.expectEqual(ColorCSSOM.WideInk.ColorSpace.oklab, result.ink.background.?.space);
+    try std.testing.expectError(error.UnsupportedValue, program.computeWideBlock(target, &.{.{ .tag = "div", .classes = &.{"base"} }}, "border-color:red", base, a, a));
+    const override_css = css ++ ".row { border-left-color: red!important }";
+    const override = try parse(override_css);
+    const override_parent = try override.computeResolved(.{ .tag = "div", .classes = &.{"base"} }, &.{}, null, .{}, a);
+    try std.testing.expectError(error.UnsupportedValue, override.computeWideBlock(target, &.{.{ .tag = "div", .classes = &.{"base"} }}, null, override_parent, a, a));
+    const low_alpha_css = css ++ ".base{--line:lab(70.687% -23.6078 -45.9483 / .5)}";
+    const low_alpha = try parse(low_alpha_css);
+    const low_parent = try low_alpha.computeResolved(.{ .tag = "div", .classes = &.{"base"} }, &.{}, null, .{}, a);
+    try std.testing.expectError(error.UncertifiedComputedValue, low_alpha.computeWideBlock(target, &.{.{ .tag = "div", .classes = &.{"base"} }}, null, low_parent, a, a));
 }

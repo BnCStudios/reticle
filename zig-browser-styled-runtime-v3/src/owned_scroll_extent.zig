@@ -1,5 +1,5 @@
 //! Certified normal in-flow extent for the narrow pinned action-aware scroll.
-//! Intake has already ruled out nested scroll, position, clipping and effects.
+//! Intake proves normal flow plus at most one opaque viewport-fixed leaf.
 const intake = @import("intake");
 const layout = @import("layout");
 const root = @import("root_scroll_extent.zig");
@@ -15,19 +15,39 @@ pub fn certify(page: *const intake.Frame, options: layout.Options) !u32 {
 
     var extent = try root.Extent.init(options.width, options.height);
     try extent.add(.{ .root_flow_end_64 = flow_end });
-    for (page.boxes[0..page.result.boxes_written]) |item| {
+    const boxes = page.boxes[0..page.result.boxes_written];
+    var fixed_seen = false;
+    for (boxes) |item| {
         const geometry = item.geometry;
         const rect = geometry.rect;
         const used = geometry.precise orelse layout.VerticalGeometry.fromRect(rect);
         if (geometry.horizontal != null or geometry.continuations != null or item.control or
-            item.programmatic_viewport_fixed or @as(i64, used.y_64) + used.height_64 > flow_end)
+            (!item.programmatic_viewport_fixed and @as(i64, used.y_64) + used.height_64 > flow_end))
             return error.UnsupportedOwnedScrollExtent;
-        try extent.add(.{ .root_propagated = .{
+        const bounds: root.Box = .{
             .x0 = @as(i64, rect.x) * unit,
             .x1 = (@as(i64, rect.x) + rect.width) * unit,
             .y0 = used.y_64,
             .y1 = @as(i64, used.y_64) + used.height_64,
-        } });
+        };
+        if (item.programmatic_viewport_fixed) {
+            const scroll_top = @as(i64, options.scroll_y) * unit;
+            if (fixed_seen or geometry.actionable or geometry.line_count != 0 or geometry.precise != null or
+                bounds.x0 < 0 or bounds.x0 >= bounds.x1 or bounds.x1 > @as(i64, options.width) * unit or
+                bounds.y0 < scroll_top or bounds.y0 >= bounds.y1 or
+                bounds.y1 > scroll_top + @as(i64, options.height) * unit)
+                return error.UnsupportedOwnedScrollFixed;
+            for (boxes) |candidate| {
+                const r = candidate.geometry.rect;
+                // No opaque fixed paint over any part of any actionable
+                // x-band at any offset. The hit protocol has no z-map.
+                if (candidate.geometry.actionable and bounds.x0 < (@as(i64, r.x) + r.width) * unit and
+                    @as(i64, r.x) * unit < bounds.x1)
+                    return error.UnsupportedOwnedScrollFixed;
+            }
+            fixed_seen = true;
+            try extent.add(.{ .viewport_fixed = bounds });
+        } else try extent.add(.{ .root_propagated = bounds });
     }
     for (page.lines[0..page.result.lines_written]) |line| {
         const rect = line.rect;

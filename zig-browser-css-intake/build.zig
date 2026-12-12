@@ -78,6 +78,14 @@ pub fn build(b: *std.Build) void {
     }
     const sizing_test = b.addTest(.{ .root_module = sizing, .use_llvm = backend, .use_lld = backend });
     b.step("test-box-sizing", "Verify computed CSS sizing contracts").dependOn(&b.addRunArtifact(sizing_test).step);
+    const transform = b.createModule(.{
+        .root_source_file = b.path("src/used_transform.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "layout" }) |dependency| transform.addImport(dependency, module.import_table.get(dependency).?);
+    const transform_test = b.addTest(.{ .root_module = transform, .use_llvm = backend, .use_lld = backend });
+    b.step("test-used-transform", "Verify exact used transform binding and refusal").dependOn(&b.addRunArtifact(transform_test).step);
     const steps = b.createModule(.{
         .root_source_file = b.path("src/nested_steps_owner.zig"),
         .target = target,

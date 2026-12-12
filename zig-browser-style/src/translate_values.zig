@@ -6,6 +6,7 @@ const font = @import("font_length.zig");
 const Origin = @import("transform_origin.zig");
 const Tokens = @import("visual_values.zig").Tokens;
 const E = error{UnsupportedValue};
+const identity = @import("transform_identity.zig");
 pub const Axis = struct {
     px: f64 = 0,
     percent: f64 = 0,
@@ -31,6 +32,10 @@ pub const Axis = struct {
 pub const Exchange = enum { positive_positive, positive_negative, negative_positive, negative_negative };
 pub const Value = struct {
     enabled: bool = false,
+    // A composite identity list is non-none and still carries a CSS
+    // context obligation. Do not erase it when converting fonts or
+    // combining it with the independent translate property.
+    identity_context: bool = false,
     exchange: ?Exchange = null,
     reflect_x: bool = false,
     reflect_y: bool = false,
@@ -38,17 +43,19 @@ pub const Value = struct {
     y: Axis = .{},
     pub fn plus(a: Value, b: Value) E!Value {
         if (b.reflected() or b.exchange != null) return error.UnsupportedValue;
-        return .{ .enabled = a.enabled or b.enabled, .exchange = a.exchange, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.plus(b.x), .y = try a.y.plus(b.y) };
+        return .{ .enabled = a.enabled or b.enabled, .identity_context = a.identity_context or b.identity_context, .exchange = a.exchange, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.plus(b.x), .y = try a.y.plus(b.y) };
     }
     pub fn withFont(a: Value, em: f64, rem: f64) E!Value {
-        return .{ .enabled = a.enabled, .exchange = a.exchange, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.withFont(em, rem), .y = try a.y.withFont(em, rem) };
+        return .{ .enabled = a.enabled, .identity_context = a.identity_context, .exchange = a.exchange, .reflect_x = a.reflect_x, .reflect_y = a.reflect_y, .x = try a.x.withFont(em, rem), .y = try a.y.withFont(em, rem) };
     }
     pub fn reflected(t: Value) bool {
         return t.reflect_x or t.reflect_y;
     }
     /// The bounds of a uniform rectangle under T(pivot) S(-1) T(-pivot).
     pub fn boundaryShift(t: Value, origin: ?Origin.Value, w: f64, h: f64) E![2]i64 {
-        if (t.exchange != null) return error.UnsupportedValue;
+        // The shift-only renderer cannot implicitly take ownership of
+        // a non-none identity context even when numerical displacement is 0.
+        if (t.exchange != null or t.identity_context) return error.UnsupportedValue;
         const x = try t.x.resolve(w);
         const y = try t.y.resolve(h);
         if (!t.reflected()) return .{ x, y };
@@ -88,6 +95,9 @@ pub fn individual(raw: []const u8) E!Value {
 pub fn list(raw: []const u8) E!Value {
     var source = trim(raw);
     if (eq(source, "none")) return .{};
+    if (identity.classify(source)) |role| {
+        if (role == .identity_transform) return .{ .enabled = true, .identity_context = true };
+    } else |_| {}
     if (std.mem.indexOfScalar(u8, source, '(')) |open| reflection: {
         const name = source[0..open];
         const x_only = eq(name, "scaleX");
@@ -137,4 +147,21 @@ test "translate lists preserve independent typed coefficients and order-neutral 
     try std.testing.expectError(error.UnsupportedValue, n.x.resolve(99));
     try std.testing.expectError(error.UnsupportedValue, list("translate(10px) rotate(2deg)"));
     try std.testing.expectError(error.UnsupportedValue, individual("1px 2px 1px"));
+}
+
+test "identity context survives font resolution and individual translate" {
+    const t = std.testing;
+    const identity_value = try list("translate3d(0,0,0) rotate(0deg) skewX(0) skewY(0) scaleX(1) scaleY(1)");
+    const none = try list("none");
+    try t.expect(identity_value.enabled and identity_value.identity_context);
+    try t.expect(!none.enabled and !none.identity_context);
+    const combo = try (try identity_value.plus(try individual("2em 0"))).withFont(16, 16);
+    try t.expect(combo.enabled and combo.identity_context);
+    try t.expectEqual(@as(i64, 32), try combo.x.resolve(0));
+    try t.expectError(error.UnsupportedValue, combo.boundaryShift(null, 100, 50));
+    try t.expectError(error.UnsupportedValue, list("translate3d(4px,0,0) rotate(0deg)"));
+    try t.expectError(error.UnsupportedValue, list("rotate(1deg) scaleX(1)"));
+    const legacy = try list("translateX(4px)");
+    try t.expect(legacy.enabled and !legacy.identity_context);
+    try t.expectEqual([2]i64{ 4, 0 }, try legacy.boundaryShift(null, 100, 50));
 }

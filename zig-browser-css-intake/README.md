@@ -37,6 +37,11 @@ checks distinct source versus recovered attributes and template/noscript
 projection without linking layout. These owners do not authorize resources,
 extend the source parser or publish frame receipts.
 
+For used CSS transforms, `zig build test-used-transform` checks that an
+enabled identity remains distinct from `none`, and that symbolic translations
+and signed axis exchanges bind to precise border boxes. The adapter does not
+admit transformed containership, layers, or actions; intake keeps those checks.
+
 For selector evidence, `zig build test-selector-topology test-linked-guard-inventory`
 separates bounded selector membership and actual ancestry from the
 independent linked CSS guard inventory. Both borrow indexed source and

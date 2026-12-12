@@ -14,6 +14,7 @@ const declaration_support = @import("declaration_support.zig");
 const stylesheet_source = @import("stylesheet_source.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
+const used_transform = @import("used_transform.zig");
 const pending_background = @import("pending_background_capture.zig");
 const positioned_svg_origin = @import("positioned_svg_origin.zig");
 const independent_svg_opacity = @import("independent_svg_opacity.zig");
@@ -2552,10 +2553,7 @@ fn unshiftedRelativeCapturedText(style: cascade.Style) bool {
     return true;
 }
 
-fn hasTranslation(style: cascade.Style) bool {
-    return (if (style.transform) |t| t.enabled else false) or (if (style.translate) |t| t.enabled else false);
-}
-
+const hasTranslation = used_transform.establishesTransform;
 fn mapColumns(style: cascade.Style, font_px: f64) !layout.multicol.Columns {
     const gap = switch (style.column_gap orelse .normal) {
         .px => |px| px,
@@ -3648,7 +3646,7 @@ const BodyFlow = struct {
         return @divExact(shift, unit);
     }
 
-    fn applyPositioned(self: BodyFlow, allocator: std.mem.Allocator, blocks: []const layout.Block, placements: []const positioned.Placement, sticky_flex_owners: []const ?usize, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, plain_root_programmatic: bool) !layout.Result {
+    fn applyPositioned(self: BodyFlow, allocator: std.mem.Allocator, blocks: []const layout.Block, placements: []const positioned.Placement, sticky_flex_owners: []const ?usize, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, plain_root_programmatic: bool, owned_root_scroll: bool) !layout.Result {
         if (blocks.len != placements.len or blocks.len != sticky_flex_owners.len or boxes.len < blocks.len) return error.UnsupportedPositionScope;
         var normal_blocks: [layout.max_blocks]layout.Block = undefined;
         var normal_boxes: [layout.max_blocks]layout.Box = undefined;
@@ -3677,9 +3675,13 @@ const BodyFlow = struct {
         }
         if (!any_positioned) return self.apply(blocks, opt, boxes, lines, body, body_precise);
         // Navigation and text selection are not claimed across overlapping layers.
-        for (blocks, placements) |block, placement|
-            if (block.kind != .text and (!block.clipped_control_label or placement.position != .absolute))
+        for (blocks, placements) |block, placement| {
+            // Owned root scroll independently rejects any fixed rectangle
+            // overlapping an actionable horizontal band before publication.
+            const owned_normal_link = owned_root_scroll and block.kind == .link and placement.position == .static;
+            if (block.kind != .text and !owned_normal_link and (!block.clipped_control_label or placement.position != .absolute))
                 return error.UnsupportedPositionActions;
+        }
         positioned.allowPositionedLeadingStrut(normal_blocks[0..count], placements, normal_indices[0..count]);
         var result = try self.apply(normal_blocks[0..count], opt, normal_boxes[0..count], lines, body, body_precise);
         for (normal_boxes[0..count], normal_indices[0..count]) |box, original| boxes[original] = box;
@@ -3735,7 +3737,7 @@ const BodyFlow = struct {
                 if (fixed) {
                     const unit64 = layout.subpixels_per_px;
                     const flow_end = result.document_height_64 orelse result.document_height * unit64;
-                    const inside = if (plain_root_programmatic)
+                    const inside = if (plain_root_programmatic or owned_root_scroll)
                         opt.scroll_y <= (try layout.root_scroll_axis.pinnedDpr1(flow_end, opt.height)).max_scroll_y
                     else
                         opt.scroll_y * unit64 <= flow_end -| (opt.height * unit64);
@@ -8031,6 +8033,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 }
                 const contain_active = if (style.contain) |c| c.active() else false;
                 const live_box = style.display != .none and !node_attrs.hidden;
+                // The computed list is an identity matrix, but the flat
+                // paint path has no general proof of its containing and
+                // stacking context. Never lower it to a zero shift here.
+                if (live_box and (if (style.transform) |t| t.identity_context else false))
+                    return error.UnprovedIdentityTransformContext;
                 const auto_visibility = live_box and style.content_visibility == .auto;
                 // The current compositor only skips a definite-width
                 // ordinary box. Its inline size cannot be affected by a
@@ -9370,7 +9377,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (requiresHeightFlow(style) and (!standards_body or unproved_direction or (is_flex and !is_grid) or (flex_item and !grid_item and !flex_ratio) or
                         (state.within_flex_item and !grid_item) or position == .relative or button or generated.active() or generated_scope_count != 0))
                         return error.UnsupportedHeightScope;
-                    if (position == .fixed and (!sticky_profile or !isDirectBodyChild(doc, i, frontier.body_index) or
+                    const owned_fixed_leaf = prefs.owned_root_scroll and position == .fixed and dom.eq(tag, "div") and
+                        isDirectBodyChild(doc, i, frontier.body_index) and (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i))) and
+                        state.owner == null and !node_attrs.hidden and !generated.active() and generated.first_letter == null and
+                        !is_flex and !is_grid and !flex_item and !grid_item and
+                        fixedSubtreeStyle(style) and fixedSubtreeAncestors(doc, states, i);
+                    if (position == .fixed and !owned_fixed_leaf and (!sticky_profile or !isDirectBodyChild(doc, i, frontier.body_index) or
                         generated.active() or is_flex or state.owner != null or hasTranslation(style) or style.clip == .empty_rect))
                     {
                         if (frontier.fixed_subtree_node != null or !sticky_profile or !fixed_stock_interaction or options.scroll_y != 0 or
@@ -12948,9 +12960,27 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             frontier.fixed_row_count != 0 or frontier.fixed_subtree_node != null or
             frontier.inline_atom_count != 0 or frontier.isolation_host_count != 0)
             return error.UnsupportedOwnedScrollFlow;
+        var fixed_count: u8 = 0;
         for (plans[0..frontier.count], placements[0..frontier.count], blocks[0..frontier.count]) |plan, placement, block| {
             const style = plan.style;
-            if (placement.position != .static or placement.sticky_port != .visible or
+            const fixed_leaf = placement.position == .fixed;
+            if (fixed_leaf) {
+                fixed_count += 1;
+                if (fixed_count > 1 or plan.id == 0 or plan.id > doc.nodes.len or
+                    !dom.eq(doc.nodes[plan.id - 1].value, "div") or !isDirectBodyChild(doc, plan.id - 1, frontier.body_index) or
+                    !fixedSubtreeAncestors(doc, states, plan.id - 1) or
+                    placement.parent != null or block.text.len != 0 or plan.navigation_href != null or
+                    block.content_width == null or block.content_height == null or
+                    style.width == null or style.width.? != .px or (style.height orelse .auto) != .px or
+                    (style.left orelse .auto) != .px or (style.top orelse .auto) != .px or
+                    !isAutoPositionInset(style.right) or !isAutoPositionInset(style.bottom) or
+                    !fixedSubtreeStyle(style) or style.z_index != null or hasPhysicalBorder(style) or style.hasCornerPaint() or
+                    (style.background_color orelse return error.UnsupportedOwnedScrollFixed).a != 255 or
+                    !std.meta.eql(block.margin, layout.Margins{}) or
+                    !std.meta.eql(block.padding orelse layout.Insets{}, layout.Insets{}))
+                    return error.UnsupportedOwnedScrollFixed;
+            }
+            if ((placement.position != .static and !fixed_leaf) or placement.sticky_port != .visible or
                 block.flow_parent != null or block.flex_row != null or block.flex_item or block.grid_template != null or
                 (block.kind != .text and block.kind != .link) or plan.generated or plan.columns != null or plan.paint_containment or plan.auto_visibility or
                 hasTranslation(style) or hasBackgroundImage(style) or style.filter != null or style.backdrop_filter != null or
@@ -13319,7 +13349,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const flow = frontier.body_flow orelse return error.UnsupportedResponsiveTableScope;
         const probe = try proof_storage.allocator().create(Frame);
         probe.* = .{};
-        _ = try flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &probe.lines, &probe.body_geometry, &probe.body_geometry_precision, prefs.plain_root_programmatic);
+        _ = try flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &probe.lines, &probe.body_geometry, &probe.body_geometry_precision, prefs.plain_root_programmatic, prefs.owned_root_scroll);
         table.width_64 = ResponsiveTable.usedWidth(geometry[table.plan]);
         const exact = try table.compose(allocator, proof_storage.allocator(), doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, .{ .width_64 = table.width_64 });
         if (exact.result.document_height == 0 or exact.result.document_height_64 != null)
@@ -13416,7 +13446,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     } else if (frontier.body_flow) |flow| positioned_layout: {
         var final_flow = flow;
         final_flow.svg_origins = &next.positioned_svg_origins;
-        break :positioned_layout try final_flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic);
+        break :positioned_layout try final_flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic, prefs.owned_root_scroll);
     } else try layout.layout(blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines);
     if (detached_opacity) |pair| {
         const svg = geometry[pair.svg];
@@ -13458,7 +13488,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const flow = frontier.body_flow orelse return error.UnsupportedContentVisibilityScope;
         const before = used.rect.y;
         next.positioned_svg_origins = .{};
-        next.result = try flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic);
+        next.result = try flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic, prefs.owned_root_scroll);
         if (geometry[i].rect.y != before or geometry[i].precise != null or geometry[i].rect.height != host.intrinsic_height)
             return error.UnsupportedContentVisibilityProximity;
     }
@@ -13467,9 +13497,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     for (plans[0..frontier.count], geometry[0..frontier.count], 0..) |plan, *box, i| {
         if (!hasTranslation(plan.style)) continue;
         if (plan.navigation_href != null or blocks[i].kind != .text) return error.UnsupportedTranslationScope;
-        const t = try cascade.Translate.Value.plus(plan.style.transform orelse .{}, plan.style.translate orelse .{});
+        const t = try used_transform.compose(plan.style.transform, plan.style.translate);
         const unit = layout.subpixels_per_px;
-        const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
         if (t.reflected() or t.exchange != null) {
             // Only an opaque rectangular leaf is invariant under reflection.
             const block = blocks[i];
@@ -13482,34 +13511,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 box.horizontal != null or box.continuations != null or plan.paint_containment or plan.auto_visibility)
                 return error.UnsupportedTranslationScope;
         }
-        if (t.exchange != null) {
-            if (box.actionable or box.line_count != 0 or box.precise != null or options.scroll_y != 0 or
-                plan.style.translate != null or plan.style.z_index != null or
-                (plan.style.filter != null and plan.style.filter.? != .none) or
-                (plan.style.backdrop_filter != null and plan.style.backdrop_filter.? != .none) or
-                (plan.style.mix_blend_mode orelse .normal) != .normal)
-                return error.UnsupportedTranslationScope;
-            const axis = cascade.AxisExchange.Transform.fromTyped(t) catch return error.UnsupportedTranslationPrecision;
-            const used = axis.bind(plan.style.transform_origin, .{
-                .x = @as(i64, box.rect.x) * unit,
-                .y = @as(i64, box.rect.y) * unit,
-            }, @as(i64, box.rect.width) * unit, @as(i64, box.rect.height) * unit) catch return error.UnsupportedTranslationPrecision;
-            if (@mod(used.min.x, unit) != 0 or @mod(used.min.y, unit) != 0 or
-                @mod(used.max.x, unit) != 0 or @mod(used.max.y, unit) != 0 or
-                used.min.x < 0 or used.min.y < 0 or used.max.x > @as(i64, options.width) * unit or
-                used.max.y > @as(i64, options.height) * unit)
-                return error.UnsupportedTranslationPrecision;
-            box.rect = .{
-                .x = @intCast(@divExact(used.min.x, unit)),
-                .y = @intCast(@divExact(used.min.y, unit)),
-                .width = @intCast(@divExact(used.max.x - used.min.x, unit)),
-                .height = @intCast(@divExact(used.max.y - used.min.y, unit)),
-            };
-            box.visible = box.rect;
-            box.visible_precise = null;
-        } else {
-            const shift = t.boundaryShift(plan.style.transform_origin, @floatFromInt(box.rect.width), @as(f64, @floatFromInt(raw.height_64)) / unit) catch return error.UnsupportedTranslationPrecision;
-            try positioned.shift(box, &next.lines, shift[0], shift[1], options);
+        switch (try used_transform.bind(t, plan.style, box.*, options)) {
+            .exchange => |rect| {
+                box.rect = rect;
+                box.visible = rect;
+                box.visible_precise = null;
+            },
+            .shift => |shift| try positioned.shift(box, &next.lines, shift[0], shift[1], options),
         }
         const final = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
         const end = final.y_64 + final.height_64;
@@ -14243,7 +14251,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const decoration = if (plan.summary_label_source) |label| states[label].computed.style else plan.style;
         next.boxes[i] = .{
             .rounded_svg_text_owner = if (plan.rounded_svg_text_owner) |owner| @intCast(owner) else null,
-            .programmatic_viewport_fixed = prefs.plain_root_programmatic and placements[i].position == .fixed,
+            .programmatic_viewport_fixed = (prefs.plain_root_programmatic or prefs.owned_root_scroll) and placements[i].position == .fixed,
             .inline_underline = inline_underline,
             .border_image = border_image,
             .inline_bands = inline_bands,

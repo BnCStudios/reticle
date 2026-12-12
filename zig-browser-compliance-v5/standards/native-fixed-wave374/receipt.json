@@ -1,0 +1,61 @@
+{
+  "evidence_sha256": {
+    "auth-unit.log": "34cfc769de29a5ec9e7cf29f7c61e696b6d8e57cfad41241f8e1a8e886770760",
+    "font-site.json": "f895b4da6ae842b1d7a1b57f5371dfbdb198e5b044b1c52e70d1e68d502444c5",
+    "identity-unit.log": "99af237b6ebd3511ae11030bd47a2d722fb700e1cfb66ade7be420b396840a7b",
+    "owned-cancel-journey.json": "6007af933de1309bfa0ca5bd6dd9e2e26f32b67cb3c2e27a37852f95b860088c",
+    "owned-click-phases.json": "57b92a7d653fcf2f78d208c824f28e7bde7ce7ba67b67c3bf1a336e88de5e876",
+    "owned-inline-journey.json": "b89592f42ef8c7850aeecf74332479f5bafc31907623ba4930de4426338ba743",
+    "owned-parent-journey.json": "b4251c39a9973ae2fe0fb558ee9151cfb57eb7056d88765060730a16b439c3ef",
+    "owned-scroll-journey.json": "488acf0338e930c6a906b39cbc8771b1cca6e5be851c1a28226290eca0eef9a1",
+    "product-journey.json": "23fc647a87a9254f72fd8573d1464b9b827f942fd97d96a5e68374a07f87bf10",
+    "retention.json": "cb4ca721da4947478ca0f00ba9ca8344f37598ccf5b4205925f7eb66ecf77786",
+    "ten.json": "cd4b8f36a2f4cf4a7122cd6644ed763ea2b69db812dd2fafc07b175b240da181",
+    "visual.json": "3a599d28ab6fc12553d5698e6b2fc923d55ce5a533e6ee3ebab4a8c782435e5d",
+    "wide-color-unit.log": "fad6c93d05d5574d1bf0431849331e4045716321c24d9923edab2db4fe262785"
+  },
+  "owned_scroll": {
+    "fixed_and_flow_states_per_mode": 6,
+    "fixed_refusals": 3,
+    "manual_history_reloads_per_mode": 2,
+    "native_default_restoration_supported": false,
+    "ordinary_chromium_restores_y": 340,
+    "original_site_support_claimed": false,
+    "requests_during_scroll": 0,
+    "requests_with_navigation_and_history_per_mode": 8
+  },
+  "parent_revision": "4cd31ab21b329b05c539cfe0f47167d3f5902c67",
+  "pinned_suite_counts": {
+    "css": [
+      3018,
+      40514
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ],
+    "js_Test262": [
+      10373,
+      53832
+    ]
+  },
+  "product": {
+    "bootstrap_native_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+    "changed_retained_outputs": 0,
+    "original_first_frames": 1,
+    "original_total": 10,
+    "renderer_sha256": "8dd6f45eff742c19ff15848e29ceef5eb5ea7b17b77e175ede170665f2078f1a",
+    "retained_outputs": 2067
+  },
+  "typed_css": {
+    "computed_and_used_owner_tests": {
+      "authority": 8,
+      "identity_cascade": 3,
+      "used_transform": 3,
+      "wide_color_cascade": 1
+    },
+    "default_identity_admission_changed": false,
+    "default_wide_color_admission_changed": false
+  },
+  "verified_build_projection_tree": "825257058db0d6a8eb12a1c9e56da092f84159ea"
+}
