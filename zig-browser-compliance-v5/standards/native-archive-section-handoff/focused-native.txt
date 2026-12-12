@@ -1,0 +1,10 @@
+Build Summary: 8/8 steps succeeded; 1/1 tests passed
+test-archive-render-handoff success
++- run test 1 pass (1 total) 3ms MaxRSS:4M
+   +- compile test safe native success 4s MaxRSS:261M
+install success
++- install zig-styled-browser success
+   +- compile exe zig-styled-browser safe native success 4s MaxRSS:335M
+      +- options success
+      +- options success
+

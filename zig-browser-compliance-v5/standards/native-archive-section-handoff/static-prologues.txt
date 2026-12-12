@@ -1,0 +1,580 @@
+SHA 4b6a8cd60a3e81f661e99b3320f168138f8415ef3a4d9b008ae1f3872050414f
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+00000000011ce930 <intake.buildWithPreferences>:
+ 11ce930:	push   %rbp
+ 11ce931:	mov    %rsp,%rbp
+ 11ce934:	test   %esp,-0x1000(%rsp)
+ 11ce93b:	sub    $0x1130,%rsp
+ 11ce942:	vmovdqu 0x20(%rbp),%ymm0
+ 11ce947:	vmovdqu %ymm0,0x1058(%rsp)
+ 11ce950:	mov    0x40(%rbp),%rsi
+ 11ce954:	mov    %rsi,0x1078(%rsp)
+ 11ce95c:	mov    0x48(%rbp),%esi
+ 11ce95f:	mov    %esi,0x1080(%rsp)
+ 11ce966:	lea    0x3a0(%rsp),%r8
+ 11ce96e:	mov    %r8,0x6a8(%rsp)
+ 11ce976:	mov    0x6a8(%rsp),%rdi
+ 11ce97e:	mov    %rsi,0x6b0(%rsp)
+ 11ce986:	lea    0x50(%rbp),%r8
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000000170d670 <owned_initial_footer.Collector(intake.OwnedInitialFooter__struct_1840).measure>:
+ 170d670:	push   %rbp
+ 170d671:	mov    %rsp,%rbp
+ 170d674:	mov    $0x2df30,%r10d
+ 170d67a:	sub    %r10,%rsp
+ 170d67d:	test   %esp,-0x1000(%rsp,%r10,1)
+ 170d685:	sub    $0x1000,%r10
+ 170d68c:	jae    170d67d <owned_initial_footer.Collector(intake.OwnedInitialFooter__struct_1840).measure+0xd>
+ 170d692:	mov    %rax,0x1880(%rsp)
+ 170d69a:	mov    %dil,0x2deea(%rsp)
+ 170d6a2:	lea    0x1888(%rsp),%r8
+ 170d6aa:	mov    %r8,0x19b8(%rsp)
+ 170d6b2:	mov    0x19b8(%rsp),%rdi
+ 170d6ba:	mov    %rsi,0x19c0(%rsp)
+ 170d6c2:	lea    0x10(%rbp),%r8
+ 170d6c6:	rex.WR
+ 170d6c7:	.byte 0x89
+ 170d6c8:	.byte 0x84
+ 170d6c9:	.byte 0x24
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+00000000017280f0 <intake.OwnedCommunity.measureTrack>:
+ 17280f0:	push   %rbp
+ 17280f1:	mov    %rsp,%rbp
+ 17280f4:	mov    $0x2b510,%r10d
+ 17280fa:	sub    %r10,%rsp
+ 17280fd:	test   %esp,-0x1000(%rsp,%r10,1)
+ 1728105:	sub    $0x1000,%r10
+ 172810c:	jae    17280fd <intake.OwnedCommunity.measureTrack+0xd>
+ 1728112:	mov    %rax,0x1780(%rsp)
+ 172811a:	vmovdqu 0x10(%rbp),%xmm0
+ 172811f:	vmovdqu %xmm0,0x1788(%rsp)
+ 1728128:	vmovdqu 0x30(%rbp),%xmm0
+ 172812d:	vmovdqu %xmm0,0x1798(%rsp)
+ 1728136:	mov    0x1870(%rbp),%rax
+ 172813d:	mov    %rax,0x17a8(%rsp)
+ 1728145:	rex.W
+ 1728146:	.byte 0x89
+ 1728147:	xchg   %eax,%esp
+ 1728148:	and    $0xb0,%al
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001731bd0 <intake.OwnedCommunity.measureOutro>:
+ 1731bd0:	push   %rbp
+ 1731bd1:	mov    %rsp,%rbp
+ 1731bd4:	mov    $0x1f250,%r10d
+ 1731bda:	sub    %r10,%rsp
+ 1731bdd:	test   %esp,-0x1000(%rsp,%r10,1)
+ 1731be5:	sub    $0x1000,%r10
+ 1731bec:	jae    1731bdd <intake.OwnedCommunity.measureOutro+0xd>
+ 1731bf2:	vmovdqu 0x30(%rbp),%xmm0
+ 1731bf7:	vmovdqu %xmm0,0x1780(%rsp)
+ 1731c00:	vmovdqu 0x40(%rbp),%xmm0
+ 1731c05:	vmovdqu %xmm0,0x1f1d4(%rsp)
+ 1731c0e:	mov    0x50(%rbp),%rsi
+ 1731c12:	mov    %rsi,0x1f1e4(%rsp)
+ 1731c1a:	mov    0x58(%rbp),%si
+ 1731c1e:	mov    %si,0x1f1ec(%rsp)
+ 1731c26:	rex.WR
+ 1731c27:	.byte 0x8d
+ 1731c28:	.byte 0x84
+ 1731c29:	.byte 0x24
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001735ae0 <intake.OwnedCommunity.measure>:
+ 1735ae0:	push   %rbp
+ 1735ae1:	mov    %rsp,%rbp
+ 1735ae4:	push   %r15
+ 1735ae6:	push   %r14
+ 1735ae8:	push   %r13
+ 1735aea:	push   %r12
+ 1735aec:	push   %r11
+ 1735aee:	mov    $0x35e28,%r10d
+ 1735af4:	sub    %r10,%rsp
+ 1735af7:	test   %esp,-0x1000(%rsp,%r10,1)
+ 1735aff:	sub    $0x1000,%r10
+ 1735b06:	jae    1735af7 <intake.OwnedCommunity.measure+0x17>
+ 1735b0c:	mov    %rax,0x1880(%rsp)
+ 1735b14:	vmovdqu 0x30(%rbp),%xmm0
+ 1735b19:	vmovdqu %xmm0,0x1888(%rsp)
+ 1735b22:	vmovdqu 0x40(%rbp),%xmm0
+ 1735b27:	vmovdqu %xmm0,0x35da0(%rsp)
+ 1735b30:	mov    0x50(%rbp),%rax
+ 1735b34:	rex.W
+ 1735b35:	.byte 0x89
+ 1735b36:	test   %ah,(%rax,%rsi,4)
+ 1735b39:	pop    %rbp
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000000174a840 <intake.OwnedPlatformSection.measure>:
+ 174a840:	push   %rbp
+ 174a841:	mov    %rsp,%rbp
+ 174a844:	mov    $0x3a010,%r10d
+ 174a84a:	sub    %r10,%rsp
+ 174a84d:	test   %esp,-0x1000(%rsp,%r10,1)
+ 174a855:	sub    $0x1000,%r10
+ 174a85c:	jae    174a84d <intake.OwnedPlatformSection.measure+0xd>
+ 174a862:	lea    0x2ea0(%rsp),%rbx
+ 174a86a:	mov    %rbx,0x2fd0(%rsp)
+ 174a872:	mov    0x2fd0(%rsp),%rdi
+ 174a87a:	lea    0x10(%rbp),%rbx
+ 174a87e:	mov    %rbx,0x2fd8(%rsp)
+ 174a886:	mov    0x2fd8(%rsp),%rsi
+ 174a88e:	mov    %rdx,0x2fe0(%rsp)
+ 174a896:	rex.W
+ 174a897:	.byte 0x8b
+ 174a898:	.byte 0x8c
+ 174a899:	.byte 0x24
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001755960 <intake.OwnedUpgradeSection.measure>:
+ 1755960:	push   %rbp
+ 1755961:	mov    %rsp,%rbp
+ 1755964:	mov    $0x35e10,%r10d
+ 175596a:	sub    %r10,%rsp
+ 175596d:	test   %esp,-0x1000(%rsp,%r10,1)
+ 1755975:	sub    $0x1000,%r10
+ 175597c:	jae    175596d <intake.OwnedUpgradeSection.measure+0xd>
+ 1755982:	lea    0x2ea0(%rsp),%rcx
+ 175598a:	mov    %rcx,0x2fd0(%rsp)
+ 1755992:	mov    0x2fd0(%rsp),%rdi
+ 175599a:	lea    0x10(%rbp),%rcx
+ 175599e:	mov    %rcx,0x2fd8(%rsp)
+ 17559a6:	mov    0x2fd8(%rsp),%rsi
+ 17559ae:	mov    %rbx,0x2fe0(%rsp)
+ 17559b6:	rex.W
+ 17559b7:	.byte 0x8b
+ 17559b8:	.byte 0x8c
+ 17559b9:	.byte 0x24
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001759ad0 <intake.OwnedTerminalSection.measure>:
+ 1759ad0:	push   %rbp
+ 1759ad1:	mov    %rsp,%rbp
+ 1759ad4:	test   %esp,-0x1000(%rsp)
+ 1759adb:	test   %esp,-0x2000(%rsp)
+ 1759ae2:	sub    $0x2090,%rsp
+ 1759ae9:	lea    0x1aa0(%rsp),%rbx
+ 1759af1:	mov    %rbx,0x1bd0(%rsp)
+ 1759af9:	mov    0x1bd0(%rsp),%rdi
+ 1759b01:	lea    0x10(%rbp),%rbx
+ 1759b05:	mov    %rbx,0x1bd8(%rsp)
+ 1759b0d:	mov    0x1bd8(%rsp),%rsi
+ 1759b15:	mov    %rdx,0x1be0(%rsp)
+ 1759b1d:	mov    0x1be0(%rsp),%rcx
+ 1759b25:	rex.W
+ 1759b26:	.byte 0xc7
+ 1759b27:	shll   $0x1,(%rax)
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+00000000017bf0f0 <intake.collectRenderOwners>:
+ 17bf0f0:	push   %rbp
+ 17bf0f1:	mov    %rsp,%rbp
+ 17bf0f4:	push   %r15
+ 17bf0f6:	push   %r14
+ 17bf0f8:	push   %r13
+ 17bf0fa:	push   %r12
+ 17bf0fc:	push   %r11
+ 17bf0fe:	mov    $0x584d68,%r10d
+ 17bf104:	sub    %r10,%rsp
+ 17bf107:	test   %esp,-0x1000(%rsp,%r10,1)
+ 17bf10f:	sub    $0x1000,%r10
+ 17bf116:	jae    17bf107 <intake.collectRenderOwners+0x17>
+ 17bf11c:	mov    %rax,0x5da0(%rsp)
+ 17bf124:	mov    %rdx,0x5da8(%rsp)
+ 17bf12c:	mov    %rbx,0x5db0(%rsp)
+ 17bf134:	mov    0x5da0(%rsp),%rcx
+ 17bf13c:	vmovdqu (%rcx),%xmm0
+ 17bf140:	vmovdqu %xmm0,0x5db8(%rsp)
+ 17bf149:	rex.W
+
+
+/tmp/browser435-home-typed-form-and-lines/late-width-wave436/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000000199a150 <intake.finishRenderOwners>:
+ 199a150:	push   %rbp
+ 199a151:	mov    %rsp,%rbp
+ 199a154:	push   %r15
+ 199a156:	push   %r14
+ 199a158:	push   %r13
+ 199a15a:	push   %r12
+ 199a15c:	push   %r11
+ 199a15e:	mov    $0x354f28,%r10d
+ 199a164:	sub    %r10,%rsp
+ 199a167:	test   %esp,-0x1000(%rsp,%r10,1)
+ 199a16f:	sub    $0x1000,%r10
+ 199a176:	jae    199a167 <intake.finishRenderOwners+0x17>
+ 199a17c:	mov    %rax,0x4ac0(%rsp)
+ 199a184:	mov    %rdx,0x4ac8(%rsp)
+ 199a18c:	vmovdqu 0x10(%rbp),%ymm0
+ 199a191:	vmovdqu %ymm0,0x4ad0(%rsp)
+ 199a19a:	mov    0x4ad0(%rsp),%rax
+ 199a1a2:	mov    0x4ac0(%rsp),%rbx
+
+SHA 99bfbc4793177574daccf53f803cb0b0de42d11d2d68008782aa0b30bb44c211
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+00000000011ce930 <intake.buildWithPreferences>:
+ 11ce930:	push   %rbp
+ 11ce931:	mov    %rsp,%rbp
+ 11ce934:	test   %esp,-0x1000(%rsp)
+ 11ce93b:	sub    $0x1130,%rsp
+ 11ce942:	vmovdqu 0x20(%rbp),%ymm0
+ 11ce947:	vmovdqu %ymm0,0x1058(%rsp)
+ 11ce950:	mov    0x40(%rbp),%rsi
+ 11ce954:	mov    %rsi,0x1078(%rsp)
+ 11ce95c:	mov    0x48(%rbp),%esi
+ 11ce95f:	mov    %esi,0x1080(%rsp)
+ 11ce966:	lea    0x3a0(%rsp),%r8
+ 11ce96e:	mov    %r8,0x6a8(%rsp)
+ 11ce976:	mov    0x6a8(%rsp),%rdi
+ 11ce97e:	mov    %rsi,0x6b0(%rsp)
+ 11ce986:	lea    0x50(%rbp),%r8
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+00000000016fc960 <intake.queueCapturedSection>:
+ 16fc960:	push   %rbp
+ 16fc961:	mov    %rsp,%rbp
+ 16fc964:	test   %esp,-0x1000(%rsp)
+ 16fc96b:	test   %esp,-0x2000(%rsp)
+ 16fc972:	test   %esp,-0x3000(%rsp)
+ 16fc979:	test   %esp,-0x4000(%rsp)
+ 16fc980:	sub    $0x4750,%rsp
+ 16fc987:	mov    %rax,0x20(%rsp)
+ 16fc98c:	mov    %rdx,0x28(%rsp)
+ 16fc991:	mov    %rbx,0x30(%rsp)
+ 16fc996:	mov    0x30(%rsp),%rax
+ 16fc99b:	mov    0x20(%rsp),%rdx
+ 16fc9a0:	mov    0x380(%rdx),%rbx
+ 16fc9a7:	mov    0xb0(%rbx),%rdx
+ 16fc9ae:	lea    0x30(%rax),%rbx
+ 16fc9b2:	mov    %rbx,0x38(%rsp)
+ 16fc9b7:	rex.W
+ 16fc9b8:	.byte 0x89
+ 16fc9b9:	push   %rsp
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+00000000017634e0 <intake.collectRenderOwners>:
+ 17634e0:	push   %rbp
+ 17634e1:	mov    %rsp,%rbp
+ 17634e4:	push   %r15
+ 17634e6:	push   %r14
+ 17634e8:	push   %r13
+ 17634ea:	push   %r12
+ 17634ec:	push   %r11
+ 17634ee:	mov    $0x56d588,%r10d
+ 17634f4:	sub    %r10,%rsp
+ 17634f7:	test   %esp,-0x1000(%rsp,%r10,1)
+ 17634ff:	sub    $0x1000,%r10
+ 1763506:	jae    17634f7 <intake.collectRenderOwners+0x17>
+ 176350c:	mov    %rax,0x5da0(%rsp)
+ 1763514:	mov    %rdx,0x5da8(%rsp)
+ 176351c:	mov    %rbx,0x5db0(%rsp)
+ 1763524:	mov    0x5da0(%rsp),%rcx
+ 176352c:	vmovdqu (%rcx),%xmm0
+ 1763530:	vmovdqu %xmm0,0x5db8(%rsp)
+ 1763539:	rex.W
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000000182fcf0 <intake.OwnedCommunity.measureTrack>:
+ 182fcf0:	push   %rbp
+ 182fcf1:	mov    %rsp,%rbp
+ 182fcf4:	mov    $0x2b510,%r10d
+ 182fcfa:	sub    %r10,%rsp
+ 182fcfd:	test   %esp,-0x1000(%rsp,%r10,1)
+ 182fd05:	sub    $0x1000,%r10
+ 182fd0c:	jae    182fcfd <intake.OwnedCommunity.measureTrack+0xd>
+ 182fd12:	mov    %rax,0x1780(%rsp)
+ 182fd1a:	vmovdqu 0x10(%rbp),%xmm0
+ 182fd1f:	vmovdqu %xmm0,0x1788(%rsp)
+ 182fd28:	vmovdqu 0x30(%rbp),%xmm0
+ 182fd2d:	vmovdqu %xmm0,0x1798(%rsp)
+ 182fd36:	mov    0x1870(%rbp),%rax
+ 182fd3d:	mov    %rax,0x17a8(%rsp)
+ 182fd45:	rex.W
+ 182fd46:	.byte 0x89
+ 182fd47:	xchg   %eax,%esp
+ 182fd48:	and    $0xb0,%al
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001839bb0 <intake.OwnedCommunity.measureOutro>:
+ 1839bb0:	push   %rbp
+ 1839bb1:	mov    %rsp,%rbp
+ 1839bb4:	mov    $0x1f250,%r10d
+ 1839bba:	sub    %r10,%rsp
+ 1839bbd:	test   %esp,-0x1000(%rsp,%r10,1)
+ 1839bc5:	sub    $0x1000,%r10
+ 1839bcc:	jae    1839bbd <intake.OwnedCommunity.measureOutro+0xd>
+ 1839bd2:	vmovdqu 0x30(%rbp),%xmm0
+ 1839bd7:	vmovdqu %xmm0,0x1780(%rsp)
+ 1839be0:	vmovdqu 0x40(%rbp),%xmm0
+ 1839be5:	vmovdqu %xmm0,0x1f1d4(%rsp)
+ 1839bee:	mov    0x50(%rbp),%rsi
+ 1839bf2:	mov    %rsi,0x1f1e4(%rsp)
+ 1839bfa:	mov    0x58(%rbp),%si
+ 1839bfe:	mov    %si,0x1f1ec(%rsp)
+ 1839c06:	rex.WR
+ 1839c07:	.byte 0x8d
+ 1839c08:	.byte 0x84
+ 1839c09:	.byte 0x24
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000000183dac0 <intake.OwnedCommunity.measure>:
+ 183dac0:	push   %rbp
+ 183dac1:	mov    %rsp,%rbp
+ 183dac4:	push   %r15
+ 183dac6:	push   %r14
+ 183dac8:	push   %r13
+ 183daca:	push   %r12
+ 183dacc:	push   %r11
+ 183dace:	mov    $0x35e28,%r10d
+ 183dad4:	sub    %r10,%rsp
+ 183dad7:	test   %esp,-0x1000(%rsp,%r10,1)
+ 183dadf:	sub    $0x1000,%r10
+ 183dae6:	jae    183dad7 <intake.OwnedCommunity.measure+0x17>
+ 183daec:	mov    %rax,0x1880(%rsp)
+ 183daf4:	vmovdqu 0x30(%rbp),%xmm0
+ 183daf9:	vmovdqu %xmm0,0x1888(%rsp)
+ 183db02:	vmovdqu 0x40(%rbp),%xmm0
+ 183db07:	vmovdqu %xmm0,0x35da0(%rsp)
+ 183db10:	mov    0x50(%rbp),%rax
+ 183db14:	rex.W
+ 183db15:	.byte 0x89
+ 183db16:	test   %ah,(%rax,%rsi,4)
+ 183db19:	pop    %rbp
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001852820 <intake.OwnedPlatformSection.measure>:
+ 1852820:	push   %rbp
+ 1852821:	mov    %rsp,%rbp
+ 1852824:	mov    $0x3a010,%r10d
+ 185282a:	sub    %r10,%rsp
+ 185282d:	test   %esp,-0x1000(%rsp,%r10,1)
+ 1852835:	sub    $0x1000,%r10
+ 185283c:	jae    185282d <intake.OwnedPlatformSection.measure+0xd>
+ 1852842:	lea    0x2ea0(%rsp),%rbx
+ 185284a:	mov    %rbx,0x2fd0(%rsp)
+ 1852852:	mov    0x2fd0(%rsp),%rdi
+ 185285a:	lea    0x10(%rbp),%rbx
+ 185285e:	mov    %rbx,0x2fd8(%rsp)
+ 1852866:	mov    0x2fd8(%rsp),%rsi
+ 185286e:	mov    %rdx,0x2fe0(%rsp)
+ 1852876:	rex.W
+ 1852877:	.byte 0x8b
+ 1852878:	.byte 0x8c
+ 1852879:	.byte 0x24
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000000185d940 <intake.OwnedUpgradeSection.measure>:
+ 185d940:	push   %rbp
+ 185d941:	mov    %rsp,%rbp
+ 185d944:	mov    $0x35e10,%r10d
+ 185d94a:	sub    %r10,%rsp
+ 185d94d:	test   %esp,-0x1000(%rsp,%r10,1)
+ 185d955:	sub    $0x1000,%r10
+ 185d95c:	jae    185d94d <intake.OwnedUpgradeSection.measure+0xd>
+ 185d962:	lea    0x2ea0(%rsp),%rcx
+ 185d96a:	mov    %rcx,0x2fd0(%rsp)
+ 185d972:	mov    0x2fd0(%rsp),%rdi
+ 185d97a:	lea    0x10(%rbp),%rcx
+ 185d97e:	mov    %rcx,0x2fd8(%rsp)
+ 185d986:	mov    0x2fd8(%rsp),%rsi
+ 185d98e:	mov    %rbx,0x2fe0(%rsp)
+ 185d996:	rex.W
+ 185d997:	.byte 0x8b
+ 185d998:	.byte 0x8c
+ 185d999:	.byte 0x24
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001861ab0 <intake.OwnedTerminalSection.measure>:
+ 1861ab0:	push   %rbp
+ 1861ab1:	mov    %rsp,%rbp
+ 1861ab4:	test   %esp,-0x1000(%rsp)
+ 1861abb:	test   %esp,-0x2000(%rsp)
+ 1861ac2:	sub    $0x2090,%rsp
+ 1861ac9:	lea    0x1aa0(%rsp),%rbx
+ 1861ad1:	mov    %rbx,0x1bd0(%rsp)
+ 1861ad9:	mov    0x1bd0(%rsp),%rdi
+ 1861ae1:	lea    0x10(%rbp),%rbx
+ 1861ae5:	mov    %rbx,0x1bd8(%rsp)
+ 1861aed:	mov    0x1bd8(%rsp),%rsi
+ 1861af5:	mov    %rdx,0x1be0(%rsp)
+ 1861afd:	mov    0x1be0(%rsp),%rcx
+ 1861b05:	rex.W
+ 1861b06:	.byte 0xc7
+ 1861b07:	shll   $0x1,(%rax)
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001870530 <owned_initial_footer.Collector(intake.OwnedInitialFooter__struct_1840).measure>:
+ 1870530:	push   %rbp
+ 1870531:	mov    %rsp,%rbp
+ 1870534:	mov    $0x2df30,%r10d
+ 187053a:	sub    %r10,%rsp
+ 187053d:	test   %esp,-0x1000(%rsp,%r10,1)
+ 1870545:	sub    $0x1000,%r10
+ 187054c:	jae    187053d <owned_initial_footer.Collector(intake.OwnedInitialFooter__struct_1840).measure+0xd>
+ 1870552:	mov    %rax,0x1880(%rsp)
+ 187055a:	mov    %dil,0x2deea(%rsp)
+ 1870562:	lea    0x1888(%rsp),%r8
+ 187056a:	mov    %r8,0x19b8(%rsp)
+ 1870572:	mov    0x19b8(%rsp),%rdi
+ 187057a:	mov    %rsi,0x19c0(%rsp)
+ 1870582:	lea    0x10(%rbp),%r8
+ 1870586:	rex.WR
+ 1870587:	.byte 0x89
+ 1870588:	.byte 0x84
+ 1870589:	.byte 0x24
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000001875020 <intake.finishCapturedSection>:
+ 1875020:	push   %rbp
+ 1875021:	mov    %rsp,%rbp
+ 1875024:	push   %r14
+ 1875026:	push   %r13
+ 1875028:	push   %r12
+ 187502a:	push   %r11
+ 187502c:	mov    $0x1afb0,%r10d
+ 1875032:	sub    %r10,%rsp
+ 1875035:	test   %esp,-0x1000(%rsp,%r10,1)
+ 187503d:	sub    $0x1000,%r10
+ 1875044:	jae    1875035 <intake.finishCapturedSection+0x15>
+ 187504a:	mov    %rax,0x2ea0(%rsp)
+ 1875052:	mov    %rdx,0x2ea8(%rsp)
+ 187505a:	mov    %rbx,0x2eb0(%rsp)
+ 1875062:	vmovdqu 0x10(%rbp),%xmm0
+ 1875067:	vmovdqu %xmm0,0x2eb8(%rsp)
+ 1875070:	mov    0x20(%rbp),%rax
+ 1875074:	rex.W
+ 1875075:	.byte 0x89
+ 1875076:	test   %ah,(%rax,%rcx,8)
+ 1875079:	cs
+
+
+/tmp/vercel419-active-mask.yyowHU/product-run-w437-cold-archive-only/install/bin/zig-styled-browser:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000000199b6d0 <intake.finishRenderOwners>:
+ 199b6d0:	push   %rbp
+ 199b6d1:	mov    %rsp,%rbp
+ 199b6d4:	push   %r15
+ 199b6d6:	push   %r14
+ 199b6d8:	push   %r13
+ 199b6da:	push   %r12
+ 199b6dc:	push   %r11
+ 199b6de:	mov    $0x354f28,%r10d
+ 199b6e4:	sub    %r10,%rsp
+ 199b6e7:	test   %esp,-0x1000(%rsp,%r10,1)
+ 199b6ef:	sub    $0x1000,%r10
+ 199b6f6:	jae    199b6e7 <intake.finishRenderOwners+0x17>
+ 199b6fc:	mov    %rax,0x4ac0(%rsp)
+ 199b704:	mov    %rdx,0x4ac8(%rsp)
+ 199b70c:	vmovdqu 0x10(%rbp),%ymm0
+ 199b711:	vmovdqu %ymm0,0x4ad0(%rsp)
+ 199b71a:	mov    0x4ad0(%rsp),%rax
+ 199b722:	mov    0x4ac0(%rsp),%rbx
+

@@ -1,0 +1,20 @@
+{
+  "parent": "d1a3e5bd708f30497ef7b414fce2f1c1f591e28a",
+  "parent_tree": "878626d6fcaad99dfe6d6cabd6106b4dcf900c62",
+  "renderer_sha256": "99bfbc4793177574daccf53f803cb0b0de42d11d2d68008782aa0b30bb44c211",
+  "source_projection_sha256": "05c0f3e135810ff45ddd68c050bcf39413806c9ee73eaae3afd46c6df8217b81",
+  "compiler_receipt_sha256": "071e0120dde124f099f38838d2fb31414acaf28626d8b10b1722c6ff264f9fea",
+  "phase": "Use one bounded arena-owned queue item and verify exact source, generation and slot before terminal React archived section measurement resumes outside the collector frame. No new admission or site behavior.",
+  "focused_native": 1,
+  "react_exact": 14,
+  "collector_stack_before": 5786984,
+  "collector_stack_after": 5690760,
+  "collector_stack_delta": -96224,
+  "strict_runtime": 17,
+  "default_css_retained": 2067,
+  "site_first_frames": [
+    2,
+    10
+  ],
+  "standards_new_credit": 0
+}

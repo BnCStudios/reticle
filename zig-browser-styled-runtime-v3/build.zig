@@ -296,6 +296,17 @@ pub fn build(b: *std.Build) void {
         .use_lld = test_backend,
     });
     independent_fit.dependOn(&b.addRunArtifact(fit_test).step);
+    const archive_measurement_handoff = b.step("test-archive-render-handoff", "Check cold archive work ticket, exact resume and allocation rollback");
+    const archive_handoff_test = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../zig-browser-css-intake/src/archive_render_handoff.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    archive_measurement_handoff.dependOn(&b.addRunArtifact(archive_handoff_test).step);
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,

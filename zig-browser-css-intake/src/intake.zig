@@ -10569,6 +10569,13 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     const cursor = try prepared.proof_storage.allocator().create(RenderOwnerCursor);
     cursor.* = .{};
     while (try collectRenderOwners(&owner_context, frontier, cursor)) {
+        if (try cursor.captured_section.ready(cursor.next, frontier.count, doc.nodes.len)) |pending| {
+            if (cursor.steps_chapter != null) return error.UnprovedArchivedSectionResume;
+            try finishCapturedSection(&owner_context, frontier, pending.value, pending.ticket);
+            try cursor.captured_section.finish(pending.ticket);
+            cursor.anonymous_body = null;
+            continue;
+        }
         if (cursor.steps_chapter) |stage| {
             if (@as(usize, stage.source) + 1 != cursor.next or stage.owner >= frontier.count or frontier.steps_pending != null) {
                 archive_trace("Tailwind source collector resume refused source={d} cursor={d} parent_slot={d} live_count={d} existing_measure={any} (not a frame)\n", .{ @as(usize, stage.source) + 1, cursor.next, stage.owner, frontier.count, frontier.steps_pending != null });
@@ -10590,6 +10597,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             return error.UnsupportedFlexContainer;
         }
     }
+    if (cursor.captured_section.pending != null) return error.UnprovedArchivedSectionResume;
     const completed = try ownership.complete(cursor.next, frontier.count);
     try finishRenderOwners(&owner_context, frontier, completed);
     if (frontier.steps_pending) |verified| {
@@ -10828,10 +10836,140 @@ noinline fn collectExactArchivedIntro(ctx: *const RenderOwnerContext, frontier: 
 
 /// Bounded DOM transaction continuation. The large ordinary node walker
 /// returns before entering the separate, deeply measured archive chapter.
+const archived_measurement_handoff = @import("archive_render_handoff.zig");
+
+const CapturedSection = struct {
+    const Kind = union(enum) {
+        terminal: struct { column: OwnedContainedColumn, roster: OwnedTerminalSection.kind },
+        footer: [3]u16,
+    };
+
+    kind: Kind,
+    computed: cascade.Computed,
+    style: cascade.Style,
+    inherited: State,
+
+    fn unsupported(self: *const CapturedSection) anyerror {
+        return switch (self.kind) {
+            .terminal => error.UnprovedTerminalResource,
+            .footer => error.UnprovedInitialFooter,
+        };
+    }
+};
+
+noinline fn queueCapturedSection(ctx: *const RenderOwnerContext, frontier: *const RenderOwnerFrontier, cursor: *RenderOwnerCursor, i: usize, kind: CapturedSection.Kind, computed: *const cascade.Computed, style: *const cascade.Style, state: *const State) !void {
+    const put = try cursor.captured_section.begin(ctx.prepared.proof_storage.allocator(), i, frontier.count);
+    put.kind = kind;
+    put.computed = computed.*;
+    put.style = style.*;
+    put.inherited = state.*;
+    cursor.next = i + 1;
+}
+
+// Expensive terminal/font/vector producers run only here, after the common
+// collector has yielded and released its activation. Structural eligibility
+// and resource/used geometry proofs are exactly the ones selected above.
+noinline fn finishCapturedSection(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, work: *const CapturedSection, ticket: archived_measurement_handoff.Ticket) !void {
+    const i = ticket.source;
+    const doc = ctx.doc;
+    const plans = ctx.plans;
+    const prep = ctx.prepared;
+    const prefs = ctx.prefs;
+    const width = ctx.options.width * 64;
+    const src = doc.nodes[i];
+    const parent = src.parent orelse return work.unsupported();
+    const parent_slot = work.inherited.owner orelse return work.unsupported();
+    if (parent_slot >= ticket.plan_count or frontier.count != ticket.plan_count or
+        plans[parent_slot].id != @as(u32, parent) + 1 or @as(usize, parent) >= i)
+        return work.unsupported();
+
+    // Validate the resume extent before any Plan or phase-private
+    // measurement state is published. Parser source order is unchanged.
+    var limit = i + 1;
+    while (limit < doc.nodes.len and isDescendant(doc, limit, i)) : (limit += 1) {}
+    const end = std.math.cast(u16, limit) orelse return work.unsupported();
+
+    switch (work.kind) {
+        .terminal => |terminal| {
+            if (terminal.column.frame_parent != parent_slot or frontier.terminal_count == frontier.terminal.len)
+                return error.UnprovedTerminalResource;
+            const scope: OwnedPlatformSection.Scope = .{
+                .owned = prep.proof_storage.allocator(), .scratch = ctx.allocator,
+                .doc = doc, .indexes = prep.indexes, .sheet = prep.sheet,
+                .shell = prep.implied_shell, .provider = prefs.text_metrics orelse return error.UnprovedTerminalResource,
+            };
+            const used = OwnedTerminalSection.measure(scope, terminal.roster, work.computed, width, prefs) catch |err| {
+                archive_trace("Terminal exact source owner={d} kind={s} retained first refusal={s}\n", .{ i, @tagName(terminal.roster), @errorName(err) });
+                return err;
+            };
+            const border_top = work.style.borders.?.edges[0].width * 64;
+            const inner = std.math.sub(u32, used, border_top) catch return error.UnprovedTerminalResource;
+            var projected = work.style;
+            projected.display = .block;
+            projected.flex_direction = null;
+            const slot = try addPlan(plans, &frontier.count, i, work.inherited, false, projected);
+            plans[slot].paint_containment = true;
+            plans[slot].flow_root = true;
+            plans[slot].flow_parent = parent_slot;
+            plans[slot].owned_initial_block_extent = .{
+                .source = @intCast(i + 1), .parent_source = plans[parent_slot].id, .height_64 = inner, .role = .contained,
+            };
+            frontier.terminal[frontier.terminal_count] = .{
+                .root = @intCast(i), .end = end, .width64 = width, .used_block64 = used, .slot = slot,
+            };
+            frontier.terminal_count += 1;
+            ctx.states[i] = work.inherited;
+            ctx.states[i].owner = slot;
+            ctx.states[i].admitted_flex_parent = null;
+            ctx.states[i].flex_parent = false;
+            ctx.states[i].positioned_parent = slot;
+        },
+        .footer => |roster| {
+            if (frontier.initial_footer != null or frontier.terminal_count != frontier.terminal.len)
+                return error.UnprovedInitialFooter;
+            const images = prefs.offline_images orelse return error.UnprovedInitialFooter;
+            if (!images.verified or images.envelope != .react_terminal_v1 or plans[parent_slot].flex_row != null or
+                plans[parent_slot].grid_template != null or (plans[parent_slot].style.position orelse .static) != .static)
+                return error.UnprovedInitialFooter;
+            var preceding_source: ?u32 = null;
+            for (doc.nodes[@as(usize, parent) + 1 .. i], @as(usize, parent) + 1..) |sibling, at| {
+                if (sibling.parent == parent and sibling.kind == .element)
+                    preceding_source = @as(u32, @intCast(at)) + 1;
+            }
+            const prev_source = preceding_source orelse return error.UnprovedInitialFooter;
+            if (!dom.eq(doc.nodes[prev_source - 1].value, "article")) return error.UnprovedInitialFooter;
+            const predecessor = for (plans[parent_slot + 1 .. frontier.count]) |prev| {
+                if (prev.id == prev_source and prev.flow_parent == parent_slot and (prev.style.position orelse .static) == .static)
+                    break prev.id;
+            } else return error.UnprovedInitialFooter;
+            const scope: OwnedPlatformSection.Scope = .{
+                .owned = prep.proof_storage.allocator(), .scratch = ctx.allocator,
+                .doc = doc, .indexes = prep.indexes, .sheet = prep.sheet,
+                .shell = prep.implied_shell, .provider = prefs.text_metrics orelse return error.UnprovedInitialFooter,
+            };
+            const used = OwnedInitialFooter.measure(scope, @intCast(i), roster, work.computed, width, images, prefs.react_archive_desktop_1024) catch |err| {
+                archive_trace("Footer exact ordinary source={d} refused={s}\n", .{ i, @errorName(err) });
+                return err;
+            };
+            const slot = try addPlan(plans, &frontier.count, i, work.inherited, false, work.style);
+            plans[slot].flow_parent = parent_slot;
+            plans[slot].owned_initial_block_extent = .{
+                .source = @intCast(i + 1), .parent_source = plans[parent_slot].id,
+                .height_64 = used.block64, .preceding_source = predecessor, .role = .ordinary_footer,
+            };
+            frontier.initial_footer = .{ .source = @intCast(i), .end = end, .slot = slot, .used = used, .frame_inline64 = width };
+            ctx.states[i] = work.inherited;
+            ctx.states[i].owner = slot;
+            ctx.states[i].computed = work.computed;
+        },
+    }
+}
+
 const RenderOwnerCursor = struct {
     const GeneratedScope = struct { index: usize, after: ?cascade.Style };
 
     steps_chapter: ?StepsChapter = null,
+    captured_section: archived_measurement_handoff.Work(CapturedSection) = .{},
     next: usize = 0,
     body_seen: bool = false,
     detached_root: ?struct { index: usize, style: cascade.Style } = null,
@@ -12846,47 +12984,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         doc.nodes[i].parent != null and dom.eq(doc.nodes[doc.nodes[i].parent.?].value, "main"))
                     {
                         if (OwnedInitialFooter.identify(doc, @intCast(i))) |r| {
-                            const images = prefs.offline_images orelse return error.UnprovedInitialFooter;
-                            const source_parent = node.parent.?;
-                            const measure_parent = state.owner orelse return error.UnprovedInitialFooter;
-                            if (!images.verified or images.envelope != .react_terminal_v1 or plans[measure_parent].id != @as(u32, source_parent) + 1 or
-                                plans[measure_parent].flex_row != null or plans[measure_parent].grid_template != null or
-                                (plans[measure_parent].style.position orelse .static) != .static)
-                                return error.UnprovedInitialFooter;
-                            var preceding_source: ?u32 = null;
-                            for (doc.nodes[@as(usize, source_parent) + 1 .. i], @as(usize, source_parent) + 1..) |sibling, at| {
-                                if (sibling.parent == source_parent and sibling.kind == .element)
-                                    preceding_source = @as(u32, @intCast(at)) + 1;
-                            }
-                            const prev_source = preceding_source orelse return error.UnprovedInitialFooter;
-                            if (!dom.eq(doc.nodes[prev_source - 1].value, "article")) return error.UnprovedInitialFooter;
-                            const previous_plan = for (plans[measure_parent + 1 .. frontier.count]) |prev| {
-                                if (prev.id == prev_source and prev.flow_parent == measure_parent and (prev.style.position orelse .static) == .static)
-                                    break prev.id;
-                            } else return error.UnprovedInitialFooter;
-                            const x: OwnedPlatformSection.Scope = .{ .owned = proof_storage.allocator(), .scratch = allocator, .doc = doc, .indexes = indexes, .sheet = sheet, .shell = implied_shell, .provider = prefs.text_metrics orelse return error.UnprovedInitialFooter };
-                            const w = options.width * 64;
-                            const used = OwnedInitialFooter.measure(x, @intCast(i), r, computed, w, images, prefs.react_archive_desktop_1024) catch |e| {
-                                archive_trace("Footer exact ordinary source={d} refused={s}\n", .{ i, @errorName(e) });
-                                return e;
-                            };
-                            const slot = try addPlan(plans, &frontier.count, i, state, false, style);
-                            plans[slot].flow_parent = measure_parent;
-                            plans[slot].owned_initial_block_extent = .{
-                                .source = @intCast(i + 1),
-                                .parent_source = plans[measure_parent].id,
-                                .height_64 = used.block64,
-                                .preceding_source = previous_plan,
-                                .role = .ordinary_footer,
-                            };
-                            var end = i + 1;
-                            while (end < doc.nodes.len and isDescendant(doc, end, i)) : (end += 1) {}
-                            frontier.initial_footer = .{ .source = @intCast(i), .end = @intCast(end), .slot = slot, .used = used, .frame_inline64 = w };
-                            state.owner = slot;
-                            state.computed = computed;
-                            states[i] = state;
-                            cursor.anonymous_body = null;
-                            continue;
+                            try queueCapturedSection(ctx, frontier, cursor, i, .{ .footer = r }, &computed, &style, &state);
+                            return true;
                         }
                     }
                     if (contained_column) |contained| {
@@ -12897,50 +12996,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             prefs.fragmentless_initial_snapshot and frontier.terminal_count < frontier.terminal.len)
                         {
                             if (OwnedTerminalSection.identify(doc, @intCast(i), contained.source_child)) |roster| {
-                                const owned_scope: OwnedPlatformSection.Scope = .{
-                                    .owned = proof_storage.allocator(),
-                                    .scratch = allocator,
-                                    .doc = doc,
-                                    .indexes = indexes,
-                                    .sheet = sheet,
-                                    .shell = implied_shell,
-                                    .provider = prefs.text_metrics orelse return error.UnprovedTerminalResource,
-                                };
-                                const used = OwnedTerminalSection.measure(owned_scope, roster, computed, options.width * 64, prefs) catch |err| {
-                                    archive_trace("Terminal exact source owner={d} kind={s} retained first refusal={s}\n", .{ i, @tagName(roster), @errorName(err) });
-                                    return err;
-                                };
-                                const border_top = style.borders.?.edges[0].width * 64;
-                                var projected = style;
-                                projected.display = .block;
-                                projected.flex_direction = null;
-                                const slot = try addPlan(plans, &frontier.count, i, state, false, projected);
-                                plans[slot].paint_containment = true;
-                                plans[slot].flow_root = true;
-                                plans[slot].flow_parent = contained.frame_parent;
-                                plans[slot].owned_initial_block_extent = .{
-                                    .source = @intCast(i + 1),
-                                    .parent_source = plans[contained.frame_parent].id,
-                                    .height_64 = std.math.sub(u32, used, border_top) catch return error.UnprovedTerminalResource,
-                                    .role = .contained,
-                                };
-                                var end = i + 1;
-                                while (end < doc.nodes.len and isDescendant(doc, end, i)) : (end += 1) {}
-                                frontier.terminal[frontier.terminal_count] = .{
-                                    .root = @intCast(i),
-                                    .end = @intCast(end),
-                                    .width64 = options.width * 64,
-                                    .used_block64 = used,
-                                    .slot = slot,
-                                };
-                                frontier.terminal_count += 1;
-                                state.owner = slot;
-                                state.admitted_flex_parent = null;
-                                state.flex_parent = false;
-                                state.positioned_parent = slot;
-                                states[i] = state;
-                                cursor.anonymous_body = null;
-                                continue;
+                                try queueCapturedSection(ctx, frontier, cursor, i, .{ .terminal = .{ .column = contained, .roster = roster } }, &computed, &style, &state);
+                                return true;
                             }
                         }
                         const owner = try addPlan(plans, &frontier.count, i, state, false, style);
