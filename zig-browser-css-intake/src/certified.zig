@@ -58,6 +58,7 @@ pub const Receipt = struct {
     blocked_post_definition_inline: ?struct { ordinal: usize, bytes: usize, sha: [32]u8 } = null,
     first_independent_passive_highlight: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_inactive_file_selector: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
+    first_independent_dormant_search_decoration: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_list_display: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
 
     fn recordRetained(self: *Receipt, parsed: *const cascade.Program, scope: cascade.SourceProfile, raw_rule: []const u8, source_trace: Trace) void {
@@ -77,6 +78,11 @@ pub const Receipt = struct {
             var digest: [32]u8 = undefined;
             std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
             self.first_independent_inactive_file_selector = .{ .rule = source_trace, .source_sha256 = digest };
+        }
+        if (parsed.has_independent_dormant_search_decoration and self.first_independent_dormant_search_decoration == null) {
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(raw_rule, &digest, .{});
+            self.first_independent_dormant_search_decoration = .{ .rule = source_trace, .source_sha256 = digest };
         }
         if (scope.independentListDisplay() and parsed.ruleDeclaresOrdinaryListDisplay(0) and self.first_independent_list_display == null) {
             var digest: [32]u8 = undefined;
@@ -218,6 +224,14 @@ pub const MaskOwner = union(enum) {
 };
 
 pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner) ![]const u8 {
+    return projectLayeredWithSelectorAuthority(allocator, scratch_backing, source, style_attributes, proof_index, receipt, layers, selector_profile, offsets, css_profile, binding, .none);
+}
+
+/// The entry point passes this authority only after verifying the linked
+/// document's real parsed input census and immutable generation.
+pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner, selector_authority: cascade.CaptureSelectorAuthority) ![]const u8 {
+    if (selector_authority != .none and (selector_profile != .chromium_158_linux_headless_stock or offsets == null or
+        !css_profile.linkedContainers() or css_profile.nativeInputParts())) return error.UnprovedNativeControlParts;
     const owned_mask: ?svg_mask_inline.Witness = if (binding) |w| switch (w) {
         .standalone => |owner| owner,
         .linked_definition => |definition| def: {
@@ -522,7 +536,12 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
                 }
             }
         }
-        if (!escaped and reach.definitelyAbsent(selector, index)) {
+        // Keep the source rule itself, not a raw-type/pruned branch proof.
+        // This exception applies only to the same bare selector grammar
+        // the destination parser accepts; every other rule keeps old admission.
+        const retained_dormant_search = selector_authority == .dormant_search_decoration and
+            cascade.NativeInputParts.standaloneSearchDecoration(selector);
+        if (!escaped and !retained_dormant_search and reach.definitelyAbsent(selector, index)) {
             recordAbsent(receipt, trace, selector, index, false, false);
             continue;
         }
@@ -581,7 +600,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
                 press_pruned = projection.press;
             }
         }
-        const checked = cascade.parseInto(rule, css_profile, parsed);
+        const checked = cascade.parseIntoWithSelectorAuthority(rule, css_profile, parsed, selector_authority);
         if (checked) |_| {} else |err| {
             if (css_profile.archiveEscapes() and (err == error.UnsupportedSelector or err == error.SelectorLimit) and
                 allArchivePositiveArmsAbsent(selector, index))
@@ -629,7 +648,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
                 // Only the byte-exact rule, in the same source position, can
                 // use the exact compact path. Never project mixed declarations.
                 if (project_error == error.UnsupportedCustomProjection) {
-                    try validateCompact(scratch.allocator(), rule, parsed, trace, receipt, css_profile);
+                    try validateCompact(scratch.allocator(), rule, parsed, trace, receipt, css_profile, selector_authority);
                     try proveNativeControlParts(parsed, index, css_profile, receipt, trace);
                     if (rule.len > out.len - written) return error.CertificationLimit;
                     @memcpy(out[written..][0..rule.len], rule);
@@ -659,7 +678,7 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
             written += emitted.len;
             out[written] = '}';
             written += 1;
-            try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt, css_profile);
+            try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt, css_profile, selector_authority);
             try proveNativeControlParts(parsed, index, css_profile, receipt, trace);
             _ = scratch.reset(.free_all);
         }
@@ -718,8 +737,8 @@ fn allArchivePositiveArmsAbsent(selector: []const u8, index: Index) bool {
     return count != 0;
 }
 
-fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt, css_profile: cascade.SourceProfile) !void {
-    cascade.parseCompactInto(rule, css_profile, parsed, scratch) catch |err| {
+fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt, css_profile: cascade.SourceProfile, selector_authority: cascade.CaptureSelectorAuthority) !void {
+    cascade.parseCompactIntoWithSelectorAuthority(rule, css_profile, parsed, scratch, selector_authority) catch |err| {
         if (err == error.OutOfMemory) return err;
         receipt.blocked = .{ .rule = trace, .reason = @errorName(err) };
         return error.UncertifiedStylesheet;
@@ -1694,4 +1713,37 @@ test "pinned Unicode class absence never discards an active string marker or alt
         try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, proof, &certificate, null, profile, null, .archive_certified_linked));
         try std.testing.expectEqual(@as(usize, 0), certificate.rules_proven_absent);
     }
+}
+
+test "search-decoration authority keeps precise authored selector through normal projection" {
+    const a = std.testing.allocator;
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const ctx: u8 = 0;
+    const index: Index = .{ .ctx = &ctx, .contains = Oracle.present };
+    const css = "::-webkit-search-decoration{-webkit-appearance:none}";
+    const profile = cascade.SourceProfile.container_certified_linked_shape_file_list_display;
+    var receipt: Receipt = .{};
+    var offsets = [_]RetainedOffset{.{ .flat_offset = 0 }};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithMaskOwner(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null));
+    try std.testing.expect(receipt.first_independent_dormant_search_decoration == null);
+    receipt = .{};
+    offsets = .{.{ .flat_offset = 0 }};
+    try std.testing.expectError(error.UnprovedNativeControlParts, projectLayeredWithSelectorAuthority(a, a, css, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .dormant_search_decoration));
+    var pruning_index = index;
+    pruning_index.stock_html_type_search_absent = true;
+    const retained = try projectLayeredWithSelectorAuthority(a, a, css, &.{}, pruning_index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .dormant_search_decoration);
+    defer a.free(retained);
+    const proof = receipt.first_independent_dormant_search_decoration.?;
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(css, &digest, .{});
+    try std.testing.expectEqualStrings(css, retained);
+    try std.testing.expectEqual(digest, proof.source_sha256);
+    try std.testing.expectEqual(@as(usize, 1), proof.rule.index);
+    try std.testing.expectEqual(@as(usize, 0), proof.rule.offset);
+    try std.testing.expectEqual(@as(?usize, 0), offsets[0].compiled_ordinal);
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
 }

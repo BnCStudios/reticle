@@ -211,6 +211,7 @@ pub const ProgrammaticDocumentProof = programmatic_document.Proof;
 pub const InitialSelectionProof = programmatic_document.InitialSelection;
 pub const InitialFileControlProof = programmatic_document.InitialFileControls;
 pub const IndependentNoFileOwner = programmatic_document.IndependentNoFileOwner;
+pub const SearchDecorationCensus = programmatic_document.SearchDecorationCensus;
 pub const NativeInputParts = cascade.NativeInputParts;
 const pending_inline_figure = @import("pending_inline_figure.zig");
 const pending_literal_png = @import("pending_literal_png_key.zig");
@@ -245,6 +246,7 @@ pub const Preferences = struct {
     initial_file_controls: ?InitialFileControlProof = null,
     /// No permission over other browser control widgets or selection.
     independent_no_file_owner: ?IndependentNoFileOwner = null,
+    search_decoration_census: ?SearchDecorationCensus = null,
 
     /// One stateless certified initial frame only. The host guarantees no
     /// initial pointer target and never reuses this for pointer updates.
@@ -7615,6 +7617,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         attrs == null and implied_shell == .none and prefs.fragmentless_initial_snapshot and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.navigation_links and options.scroll_y == 0;
     const certified_capture_profile = if (supports_owned_principal_list) unaided_capture_profile.withIndependentListDisplay() else unaided_capture_profile;
+    const selector_authority: cascade.CaptureSelectorAuthority =
+        if (supports_owned_principal_list and wide_capture_lists and certified_capture_profile.linkedContainers() and
+        !certified_capture_profile.nativeInputParts() and !prefs.recovered_parser_live_dom and
+        prefs.owned_link_revision == null and !prefs.plain_root_programmatic and
+        if (prefs.search_decoration_census) |observed| observed.permits(source, prefs.linked_container_generation.?) else false)
+            .dormant_search_decoration
+        else
+            .none;
     const linked_offsets = if (linked_plan) |*plan| try plan.offsets() else null;
     const mask_base = receipt != null and fixed_stock_interaction and candidate == null and linked_plan == null and
         implied_shell == .none and attrs == null and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
@@ -7696,7 +7706,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const bound_html_state = fixed_stock_interaction and fixed_capture_attributes and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml and source.len <= 128 * 1024 and
             std.unicode.utf8ValidateSlice(source) and std.mem.indexOfScalar(u8, source, 0) == null;
-        break :proof try certified.projectLayeredWithMaskOwner(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
+        break :proof try certified.projectLayeredWithSelectorAuthority(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
             .ctx = &selector_index,
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
@@ -7770,7 +7780,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
             .chromium_158_linux_headless_stock => .chromium_158_linux_headless_stock,
             .unspecified => .portable,
-        }, linked_offsets, if (mask_cascade_owned) .integral_svg_mask else if (wide_capture_lists) certified_capture_profile else .linked, mask_binding);
+        }, linked_offsets, if (mask_cascade_owned) .integral_svg_mask else if (wide_capture_lists) certified_capture_profile else .linked, mask_binding, selector_authority);
     } else css[0..css_len];
     // This envelope certifies inline effects on individual elements only.
     // Reject stylesheet effects until equivalent paint ownership is tracked.
@@ -7833,9 +7843,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     else if (exact_initial_archive) |capacity|
         try cascade.parseExactInitialArchiveCapture(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, capacity)
     else if (measured_capture_rules or measured_managed_linked_rules)
-        try cascade.parseMeasuredCertifiedCaptureFor(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile)
+        try cascade.parseCertifiedCaptureWithSelectorAuthority(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, true, selector_authority)
     else if (wide_capture_lists)
-        try cascade.parseCertifiedCaptureFor(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile)
+        try cascade.parseCertifiedCaptureWithSelectorAuthority(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, false, selector_authority)
     else if (receipt != null and layer_plan.count != 0)
         try cascade.parseCompactLayeredInto(compiler_source, source_profile, sheet, proof_storage.allocator(), layered_proof.out[0..layered_proof.written])
     else if (receipt != null)
@@ -7929,6 +7939,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             return error.UnprovedActiveNativeControlPart;
     } else if (sheet.has_file_selector_button and !passive_file_pseudo and !independent_no_file)
         return error.UnprovedInitialFileButton;
+    if (sheet.has_independent_dormant_search_decoration and selector_authority != .dormant_search_decoration)
+        return error.UnprovedNativeControlParts;
     if (sheet.has_selection and !passive_highlights)
         return error.UnprovedInitialSelection;
     sheet.certify_values = receipt != null;

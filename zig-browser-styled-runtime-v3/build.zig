@@ -209,6 +209,23 @@ pub fn build(b: *std.Build) void {
         const item = b.addTest(.{ .root_module = test_scope[0], .filters = &.{test_scope[1]}, .use_llvm = test_backend, .use_lld = test_backend });
         independent_list_display.dependOn(&b.addRunArtifact(item).step);
     }
+    const search_certifier = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/certified.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "dom", "layout" }) |dep|
+        search_certifier.addImport(dep, intake.import_table.get(dep).?);
+    const independent_search = b.step("test-dormant-search-decoration", "Check exact type census, source lifetime, typed CSS terminal and author retention");
+    inline for (.{
+        .{ file_probe, "connected stock search census is independent" },
+        .{ source_epoch, "independent search decoration census only grants" },
+        .{ intake.import_table.get("cascade").?, "one dormant search terminal retains identity" },
+        .{ search_certifier, "search-decoration authority keeps precise authored selector" },
+    }) |scope| {
+        const item = b.addTest(.{ .root_module = scope[0], .filters = &.{scope[1]}, .use_llvm = test_backend, .use_lld = test_backend });
+        independent_search.dependOn(&b.addRunArtifact(item).step);
+    }
     const ownership_controls = b.step("test-document-owners", "Check retained source geometry, aperture and actual paint/action ordering");
     const owner_paint = b.addTest(.{
         .root_module = painter,

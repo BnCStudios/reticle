@@ -773,10 +773,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 .lifetime = .one_shot_no_mutation,
             };
         } else null;
-        const independent_no_file_owner: ?paint.IndependentNoFileOwner = file_owner: {
+        const initial_connected_inputs: ?file_control_origin.Census = census: {
             if (!linked_container_first_frame or !certify_static or !fixed_first_frame or !fragmentless_snapshot or
                 !standards_body_flow or recover_static_html or use_static_xhtml or options.scroll_y != 0)
-                break :file_owner null;
+                break :census null;
             // Host lifetime in this non-scripted branch, not a selection
             // witness. Both native selection observations stay unknown.
             initial_origin.verify(.{
@@ -788,18 +788,29 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 .host_pointer_outside = true,
                 .dispatched_user_input = false,
                 .live_or_resumable_session = false,
-            }, html) catch break :file_owner null;
-            const measured = file_control_origin.observeNoFile(init.gpa, html, 1, .none_for_this_frame) catch break :file_owner null;
-            break :file_owner paint.IndependentNoFileOwner{
+            }, html) catch break :census null;
+            break :census file_control_origin.observe(init.gpa, html, 1, .none_for_this_frame) catch null;
+        };
+        const independent_no_file_owner: ?paint.IndependentNoFileOwner = if (initial_connected_inputs) |measured|
+            if (measured.file_inputs == 0) .{
                 .source_sha256 = measured.bytes_sha256,
                 .generation = measured.generation,
                 .connected_html_input_count = measured.html_inputs,
                 .lifetime = .immutable_one_shot,
-            };
-        };
+            } else null
+        else
+            null;
+        const search_decoration_census: ?paint.SearchDecorationCensus = if (initial_connected_inputs) |measured| .{
+            .source_sha256 = measured.bytes_sha256,
+            .generation = measured.generation,
+            .connected_html_input_count = measured.html_inputs,
+            .connected_search_input_count = measured.search_inputs,
+            .lifetime = .immutable_one_shot,
+        } else null;
         const prefs: paint.Preferences = .{
             .react_archive_desktop_1024 = react_archive_desktop_1024,
             .independent_no_file_owner = independent_no_file_owner,
+            .search_decoration_census = search_decoration_census,
             .initial_selection = initial_selection,
             .initial_file_controls = initial_file_controls,
             .motion = motion orelse .no_preference,
@@ -891,6 +902,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 if (receipt.first_independent_inactive_file_selector) |file_rule| {
                     if (independent_no_file_owner) |owner| diagnostics.print("CSS source-bound inactive ::file-selector-button: normalized rule {d}, byte {d}, sha256 {s}; no connected file among {d} HTML inputs\n", .{
                         file_rule.rule.index, file_rule.rule.offset, std.fmt.bytesToHex(file_rule.source_sha256, .lower), owner.connected_html_input_count,
+                    }) catch {};
+                }
+                if (receipt.first_independent_dormant_search_decoration) |search_rule| {
+                    if (search_decoration_census) |owner| diagnostics.print("CSS source-bound dormant ::-webkit-search-decoration: normalized rule {d}, byte {d}, sha256 {s}; no connected search among {d} HTML inputs\n", .{
+                        search_rule.rule.index, search_rule.rule.offset, std.fmt.bytesToHex(search_rule.source_sha256, .lower), owner.connected_html_input_count,
                     }) catch {};
                 }
                 if (receipt.first_independent_list_display) |list_decl| {

@@ -142,6 +142,24 @@ test "independent no-file ownership never follows an epoch or changes to source 
     try std.testing.expect(!measured.permits(source, 91));
 }
 
+/// Independent stock search-decoration membership, not generic native
+/// input rights. A real search owner keeps its paint gate closed even when
+/// display:none, hidden, or outside the viewport. Unproved lifetime is no proof.
+pub const SearchDecorationCensus = struct {
+    source_sha256: [32]u8,
+    generation: u32,
+    connected_html_input_count: u16,
+    connected_search_input_count: u16,
+    lifetime: enum { unknown, immutable_one_shot, mutable },
+
+    pub fn permits(self: SearchDecorationCensus, source: []const u8, generation: u32) bool {
+        if (self.connected_search_input_count != 0 or self.lifetime != .immutable_one_shot or
+            generation == 0 or self.generation != generation) return false;
+        const origin: Proof = .{ .source_sha256 = self.source_sha256 };
+        return origin.matchesSource(source);
+    }
+};
+
 pub const InitialFileControls = struct {
     source_sha256: [32]u8,
     generation: u32,
@@ -213,4 +231,28 @@ test "native input inventory cannot move across generations or mutable source au
     proof.lifetime = .one_shot_no_mutation;
     proof.observed_native_input_owners = null;
     try std.testing.expect(proof.nativeOwners(source, 2) == null);
+}
+
+test "independent search decoration census only grants the unchanged zero-search snapshot" {
+    const doc = "<!doctype html><input type=file><input type=radio><input>";
+    var h: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(doc, &h, .{});
+    var effect: SearchDecorationCensus = .{
+        .source_sha256 = h,
+        .generation = 11,
+        .connected_html_input_count = 3,
+        .connected_search_input_count = 0,
+        .lifetime = .immutable_one_shot,
+    };
+    try std.testing.expect(effect.permits(doc, 11));
+    try std.testing.expect(!effect.permits(doc, 0));
+    try std.testing.expect(!effect.permits(doc, 12));
+    try std.testing.expect(!effect.permits(doc ++ "<input type=search>", 11));
+    effect.connected_search_input_count = 1;
+    try std.testing.expect(!effect.permits(doc, 11));
+    effect.connected_search_input_count = 0;
+    effect.lifetime = .mutable;
+    try std.testing.expect(!effect.permits(doc, 11));
+    effect.lifetime = .unknown;
+    try std.testing.expect(!effect.permits(doc, 11));
 }

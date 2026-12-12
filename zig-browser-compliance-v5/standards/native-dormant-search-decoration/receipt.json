@@ -1,0 +1,31 @@
+{
+  "parent": "094540e590aa8e16d4a12976dbd54160bb954333",
+  "parent_tree": "36b0c81c19870cb5611abd930d1208421779ae04",
+  "renderer_sha256": "e7c0ac8b8306a9931e7a33c1cbb878860fd647b8f1ca31058939bcf1c3a7cd11",
+  "source_manifest_sha256": "5bff0ea7da3117098405144e7ee255910973d7d2fbadb8c74918e765ea7c5601",
+  "compiler_receipt_sha256": "9f827a7d071e6293b27cef06dd5d5d207e265600360eb43a29adf4d69cb861c1",
+  "scope": "Retain exact standalone legacy search-decoration after a bound immutable parsed source proves no connected search input. Active search, unrelated vendor widgets and mutable/no-role sources gain no authority.",
+  "authored_native_controls": 4,
+  "authored_loopback_cases": 24,
+  "standards_new_credit": 0,
+  "hard_and_soft_stack_bytes": [
+    8388608,
+    8388608
+  ],
+  "strict_runtime": 17,
+  "default_css_retained": 2067,
+  "ordinary_math_wpt_retained": 5,
+  "true_originals_with_frames": [
+    2,
+    10
+  ],
+  "unchanged_vercel": {
+    "normalized_rule": 37,
+    "normalized_byte": 9991,
+    "first_unsupported": "::-webkit-date-and-time-value",
+    "reason": "UnsupportedSelector",
+    "native_bytes": 0,
+    "known_requests": 4,
+    "negative_controls": 5
+  }
+}

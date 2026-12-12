@@ -61,6 +61,12 @@ pub const table = [_]descriptor{
     .{ "ua_color_swatch_wrapper", "-webkit-color-swatch-wrapper", Owner.color.bit() },
     .{ "ua_file_upload_button", "-webkit-file-upload-button", Owner.file.bit() },
 };
+/// The unrelated vendor roles and qualified/logical grammar remain on
+/// their own existing paths. This feature grants only a bare terminal.
+pub fn standaloneSearchDecoration(selector: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(selector, "::-webkit-search-decoration");
+}
+
 pub fn parseTarget(comptime T: type, token: []const u8) ?T {
     inline for (table) |entry| {
         if (std.ascii.eqlIgnoreCase(token, entry[1])) return @field(T, entry[0]);

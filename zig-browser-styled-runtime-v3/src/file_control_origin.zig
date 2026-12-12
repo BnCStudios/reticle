@@ -11,6 +11,7 @@ pub const Census = struct {
     html_inputs: u16,
     file_inputs: u16,
     radio_inputs: u16,
+    search_inputs: u16,
     observed_native_input_owners: ?u16 = null,
 };
 
@@ -50,7 +51,7 @@ pub fn observeKinds(comptime Roles: type, allocator: std.mem.Allocator, source: 
     // tokenizer decides namespaces, template body ownership, replacement
     // of NUL in data and first duplicate attributes. No raw size shortcut.
     const rows = try html.parseDomIncludingTemplateContents(storage.allocator(), source, .{});
-    var found: Census = .{ .bytes_sha256 = undefined, .generation = generation, .html_inputs = 0, .file_inputs = 0, .radio_inputs = 0, .observed_native_input_owners = if (Roles == void) null else 0 };
+    var found: Census = .{ .bytes_sha256 = undefined, .generation = generation, .html_inputs = 0, .file_inputs = 0, .radio_inputs = 0, .search_inputs = 0, .observed_native_input_owners = if (Roles == void) null else 0 };
     for (rows, 0..) |row, i| {
         if (row.parent) |p| if (p >= i) return error.UnprovedFileControlInventory;
         if (!htmlEl(row)) continue;
@@ -66,6 +67,7 @@ pub fn observeKinds(comptime Roles: type, allocator: std.mem.Allocator, source: 
             // token from the parser: whitespace/unknown values become text.
             if (std.ascii.eqlIgnoreCase(attr.value, "file")) found.file_inputs += 1;
             if (std.ascii.eqlIgnoreCase(attr.value, "radio")) found.radio_inputs += 1;
+            if (std.ascii.eqlIgnoreCase(attr.value, "search")) found.search_inputs += 1;
             if (Roles != void) found.observed_native_input_owners.? |= Roles.fromEffectiveType(attr.value);
             break;
         }
@@ -108,4 +110,31 @@ test "no-file owner uses connected native type semantics and refuses a live or m
     try std.testing.expectError(error.UnprovedFileControlInventory, observeNoFile(a, source, 9, .unknown));
     try std.testing.expectError(error.UnprovedFileControlInventory, observeNoFile(a, source, 0, .none_for_this_frame));
     try std.testing.expectError(error.UnprovedFileControlInventory, observeNoFile(a, "<div><template shadowrootmode=open><input type=file></template></div>", 9, .none_for_this_frame));
+}
+
+test "connected stock search census is independent of file and radio roles" {
+    const a = std.testing.allocator;
+    const source = "<!doctype html><input><input type=' search '><input type=text type=search>" ++
+        "<template><input type=search></template><svg><input type=search/></svg>" ++
+        "<script>var hint = '<input type=search>';</script><input type=radio><input type=file>";
+    const quiet = try observe(a, source, 6, .none_for_this_frame);
+    try std.testing.expectEqual(@as(u16, 5), quiet.html_inputs);
+    try std.testing.expectEqual(@as(u16, 0), quiet.search_inputs);
+    try std.testing.expectEqual(@as(u16, 1), quiet.file_inputs);
+    try std.testing.expectEqual(@as(u16, 1), quiet.radio_inputs);
+    try std.testing.expectEqual(@as(?u16, null), quiet.observed_native_input_owners);
+    for ([_][]const u8{
+        "<input type=search>",
+        "<input type=SeArCh type=text>",
+        "<input type='s&#101;arch'>",
+        "<input type=search hidden>",
+        "<svg><foreignObject><input type=search></foreignObject></svg>",
+    }) |active| {
+        const shown = try observe(a, active, 6, .none_for_this_frame);
+        try std.testing.expectEqual(@as(u16, 1), shown.search_inputs);
+    }
+    try std.testing.expectError(error.UnprovedFileControlInventory, observe(a, source, 6, .possible));
+    try std.testing.expectError(error.UnprovedFileControlInventory, observe(a, source, 6, .unknown));
+    try std.testing.expectError(error.UnprovedFileControlInventory, observe(a, source, 0, .none_for_this_frame));
+    try std.testing.expectError(error.UnprovedFileControlInventory, observe(a, "<div><template shadowrootmode=closed><input type=search></template></div>", 6, .none_for_this_frame));
 }

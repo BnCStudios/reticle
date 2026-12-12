@@ -923,6 +923,7 @@ const ParsedScope = struct {
     allow_selection: bool = false,
     allow_file_selector_button: bool = false,
     allow_native_input_parts: bool = false,
+    standalone_search_decoration: bool = false,
     input_type_where: bool = false,
     proof_allow_hover: bool = false,
     proof_extra_input: ?ArchivedInputState = null,
@@ -1449,6 +1450,7 @@ pub const Program = struct {
     has_placeholder: bool = false,
     has_selection: bool = false,
     has_file_selector_button: bool = false,
+    has_independent_dormant_search_decoration: bool = false,
     native_input_required: NativeInputParts.Mask = 0,
     has_passive_intrinsic_height: bool = false,
     has_touch_action: bool = false,
@@ -3386,6 +3388,8 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                     GeneratedTarget.selection
                 else if (scope.allow_file_selector_button and double and std.ascii.eqlIgnoreCase(name, "file-selector-button"))
                     GeneratedTarget.file_selector_button
+                else if (scope.standalone_search_decoration and double and std.ascii.eqlIgnoreCase(name, "-webkit-search-decoration"))
+                    GeneratedTarget.ua_search_decoration
                 else if (scope.allow_native_input_parts and double and std.ascii.startsWithIgnoreCase(name, "-webkit-"))
                     NativeInputParts.parseTarget(GeneratedTarget, name)
                 else
@@ -3704,7 +3708,8 @@ pub fn archiveRequiredNestedHover(source: []const u8) bool {
     return false;
 }
 
-fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profile: SourceProfile) ParseError!Span {
+fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profile: SourceProfile, authority: CaptureSelectorAuthority) ParseError!Span {
+    const standalone_search = authority == .dormant_search_decoration and NativeInputParts.standaloneSearchDecoration(s);
     const start = program.selectors_count;
     var i: usize = 0;
     while (true) {
@@ -3719,7 +3724,7 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
         while (true) {
             if (program.parts_count == program.partView().len or program.parts_count - parts_start == max_selector_parts)
                 return error.SelectorLimit;
-            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.admitsFileButton(), .allow_native_input_parts = profile.nativeInputParts() });
+            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes(), .allow_selection = profile.retainsSelection(), .allow_file_selector_button = profile.admitsFileButton(), .allow_native_input_parts = profile.nativeInputParts(), .standalone_search_decoration = standalone_search });
             if (i - selector_start > max_selector_bytes) return error.SelectorLimit;
             if (program.captured) |store| store.parts[program.parts_count] = part else program.parts[program.parts_count] = part;
             program.parts_count += 1;
@@ -3742,7 +3747,10 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profi
         if (program.captured) |store| store.selectors[program.selectors_count] = selector else program.selectors[program.selectors_count] = selector;
         program.selectors_count += 1;
         const native_input = if (generated) |target| NativeInputParts.required(target) else 0;
-        program.native_input_required |= native_input;
+        if (standalone_search and generated == .ua_search_decoration)
+            program.has_independent_dormant_search_decoration = true
+        else
+            program.native_input_required |= native_input;
         program.has_generated = program.has_generated or (generated != null and generated != .selection and native_input == 0);
         program.has_selection = program.has_selection or generated == .selection;
         program.has_file_selector_button = program.has_file_selector_button or generated == .file_selector_button;
@@ -8286,11 +8294,21 @@ fn independentDeclarationPolicy(profile: SourceProfile) DeclarationPolicy {
         .capture_shape_modes;
 }
 
+/// Passed separately so one new widget proof cannot broaden or multiply
+/// unrelated declaration, mask, history, or selector-family profiles.
+pub const CaptureSelectorAuthority = enum { none, dormant_search_decoration };
+
 /// Build into caller-owned scratch. On failure this scratch must be discarded.
 /// Linked input must have been admitted by the caller under a separate
 /// transport capability. Rule, selector and value limits are identical.
 pub fn parseInto(source: []const u8, profile: SourceProfile, program: *Program) ParseError!void {
-    parseIntoPolicy(source, profile, program, null, null, null) catch |err| switch (err) {
+    return parseIntoWithSelectorAuthority(source, profile, program, .none);
+}
+
+/// The caller binds this authority to the actual immutable connected
+/// input inventory. No generation/rendering API accepts an active part.
+pub fn parseIntoWithSelectorAuthority(source: []const u8, profile: SourceProfile, program: *Program, authority: CaptureSelectorAuthority) ParseError!void {
+    parseIntoPolicy(source, profile, program, null, null, null, authority) catch |err| switch (err) {
         error.OutOfMemory => unreachable,
         else => |known| return known,
     };
@@ -8298,13 +8316,17 @@ pub fn parseInto(source: []const u8, profile: SourceProfile, program: *Program) 
 
 /// The arena and source bytes must outlive this compiled Program.
 pub fn parseCompactInto(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!void {
-    return parseIntoPolicy(source, profile, program, arena, null, null);
+    return parseCompactIntoWithSelectorAuthority(source, profile, program, arena, .none);
+}
+
+pub fn parseCompactIntoWithSelectorAuthority(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator, authority: CaptureSelectorAuthority) (ParseError || error{OutOfMemory})!void {
+    return parseIntoPolicy(source, profile, program, arena, null, null, authority);
 }
 
 /// Mark offsets refer to exact retained rule beginnings in certified bytes.
 /// A non-null empty list still distinguishes a source with declared layers.
 pub fn parseCompactLayeredInto(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator, marks: []const RuleLayer) (ParseError || error{OutOfMemory})!void {
-    return parseIntoPolicy(source, profile, program, arena, marks, null);
+    return parseIntoPolicy(source, profile, program, arena, marks, null, .none);
 }
 
 /// A caller that has certified exact linked bytes and complete static
@@ -8331,14 +8353,14 @@ fn archiveCaptureRuleCount(source: []const u8) ParseError!usize {
 }
 
 pub fn parseCertifiedCaptureFor(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile) (ParseError || error{OutOfMemory})!void {
-    return parseCaptureWithBudget(source, program, arena, marks, profile, false);
+    return parseCertifiedCaptureWithSelectorAuthority(source, program, arena, marks, profile, false, .none);
 }
 
 /// The caller has a sealed document and CSS transcript, and has certified
 /// the exact compiler source. This opt-in grows only measured rule storage;
 /// it neither changes the chosen CSS source profile nor selector limits.
 pub fn parseMeasuredCertifiedCaptureFor(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile) (ParseError || error{OutOfMemory})!void {
-    return parseCaptureWithBudget(source, program, arena, marks, profile, true);
+    return parseCertifiedCaptureWithSelectorAuthority(source, program, arena, marks, profile, true, .none);
 }
 
 /// The host must have completed the immutable initial archive certificate on
@@ -8347,7 +8369,7 @@ pub fn parseMeasuredCertifiedCaptureFor(source: []const u8, program: *Program, a
 pub fn parseExactInitialArchiveCapture(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: ExactArchiveCapacity) (ParseError || error{OutOfMemory})!void {
     if (!profile.isTimelineFreeArchive() or source.len > max_linked_source) return error.SourceLimit;
     try measured.validate();
-    try parseCaptureWithCapacity(source, program, arena, marks, profile, measured, true);
+    try parseCaptureWithCapacity(source, program, arena, marks, profile, measured, true, .none);
     program.sparse_invalid_registration_defaults = true;
 }
 
@@ -8357,19 +8379,19 @@ pub fn parseExactInitialArchiveCapture(source: []const u8, program: *Program, ar
 pub fn parseMeasuredQuietLinkedCapture(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, measured: ExactArchiveCapacity) (ParseError || error{OutOfMemory})!void {
     if (source.len > max_linked_source) return error.SourceLimit;
     try measured.validate();
-    try parseCaptureWithCapacity(source, program, arena, marks, .linked, measured, true);
+    try parseCaptureWithCapacity(source, program, arena, marks, .linked, measured, true, .none);
 }
 
-fn parseCaptureWithBudget(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: bool) (ParseError || error{OutOfMemory})!void {
+pub fn parseCertifiedCaptureWithSelectorAuthority(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: bool, authority: CaptureSelectorAuthority) (ParseError || error{OutOfMemory})!void {
     if (!profile.certifiedLinked() or source.len > max_linked_source) return error.SourceLimit;
     try parseCaptureWithCapacity(source, program, arena, marks, profile, .{
         .rules = if (measured) try archiveCaptureRuleCount(source) else max_captured_rules,
         .selectors = max_captured_selectors,
         .compounds = max_captured_parts,
-    }, false);
+    }, false, authority);
 }
 
-fn parseCaptureWithCapacity(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, capacity: ExactArchiveCapacity, require_exact: bool) (ParseError || error{OutOfMemory})!void {
+fn parseCaptureWithCapacity(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, capacity: ExactArchiveCapacity, require_exact: bool, authority: CaptureSelectorAuthority) (ParseError || error{OutOfMemory})!void {
     const rules = try arena.alloc(Rule, capacity.rules);
     errdefer arena.free(rules);
     const selectors = try arena.alloc(Selector, capacity.selectors);
@@ -8382,14 +8404,15 @@ fn parseCaptureWithCapacity(source: []const u8, program: *Program, arena: std.me
         .rules = rules,
         .selectors = selectors,
         .parts = parts,
-    });
+    }, authority);
     if (require_exact and (program.count != capacity.rules or program.selectors_count != capacity.selectors or
         program.parts_count != capacity.compounds)) return error.InvalidSyntax;
 }
 
-fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer, captured: ?CapturedStore) (ParseError || error{OutOfMemory})!void {
+fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer, captured: ?CapturedStore, authority: CaptureSelectorAuthority) (ParseError || error{OutOfMemory})!void {
     const byte_limit: usize = if (profile == .linked or profile.certifiedLinked()) max_linked_source else max_source;
     if (source.len > byte_limit) return error.SourceLimit;
+    if (authority != .none and (!profile.linkedContainers() or profile.nativeInputParts())) return error.UnsupportedSelector;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
     program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering() or profile.independentListDisplay()) independentDeclarationPolicy(profile) else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
@@ -8404,6 +8427,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_placeholder = false;
     program.has_selection = false;
     program.has_file_selector_button = false;
+    program.has_independent_dormant_search_decoration = false;
     program.native_input_required = 0;
     program.has_passive_intrinsic_height = false;
     program.has_touch_action = false;
@@ -8432,7 +8456,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const boundary = try @import("rule_boundary.zig").find(rest);
         const open = boundary.open;
         const close = boundary.close;
-        const selectors = try parseSelectors(program, trim(rest[0..open]), if (profile.certifiedLinked()) max_certified_capture_selector_list else max_selector_list, profile);
+        const selectors = try parseSelectors(program, trim(rest[0..open]), if (profile.certifiedLinked()) max_certified_capture_selector_list else max_selector_list, profile, authority);
         const body = rest[open + 1 .. close];
         if (profile.retainsSelection()) for (program.selectorView()[selectors.start..selectors.end]) |sel| {
             if (sel.generated != .selection) continue;
@@ -12272,4 +12296,44 @@ test "independent ordinary list display preserves real layer winner and does not
     try std.testing.expectError(error.UnsupportedValue, parseInto("summary{display:block flow-root list-item}", plain, p));
     try std.testing.expectError(error.UnsupportedSelector, parseInto("summary::marker{content:'bullet'}", plain, p));
     try std.testing.expectError(error.UnsupportedSelector, parseInto("details::details-content{display:block}", plain, p));
+}
+
+test "one dormant search terminal retains identity without authorizing generated paint or role siblings" {
+    const a = std.testing.allocator;
+    const p = try a.create(Program);
+    defer a.destroy(p);
+    const profile = SourceProfile.container_certified_linked_shape_file_list_display;
+    const bare = "::-WeBkIt-SeArCh-DeCoRaTiOn{-webkit-appearance:none}";
+    try std.testing.expectError(error.UnsupportedSelector, parseInto(bare, profile, p));
+    try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(bare, .linked, p, .dormant_search_decoration));
+    try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(bare, .container_certified_linked_passive_block_fit, p, .dormant_search_decoration));
+    try parseIntoWithSelectorAuthority(bare ++ "::file-selector-button{box-sizing:border-box}summary{display:list-item}", profile, p, .dormant_search_decoration);
+    try std.testing.expectEqual(@as(usize, 3), p.count);
+    try std.testing.expectEqual(GeneratedTarget.ua_search_decoration, p.selectorView()[p.ruleView()[0].selectors.start].generated.?);
+    try std.testing.expect(p.has_independent_dormant_search_decoration and p.has_file_selector_button and !p.has_generated);
+    try std.testing.expectEqual(NativeInputParts.Owner.file.bit(), p.native_input_required);
+    try std.testing.expect(p.ruleDeclaresOrdinaryListDisplay(2));
+    try std.testing.expectError(error.UnsupportedSelector, p.computeGeneratedWithScratch(.ua_search_decoration, .{ .tag = "input" }, &.{}, .{}, a, a));
+    for ([_][]const u8{
+        "::-webkit-search-cancel-button{appearance:none}",
+        "::-webkit-search-results-decoration{appearance:none}",
+        "::-webkit-slider-thumb{appearance:none}",
+        "::-webkit-calendar-picker-indicator{appearance:none}",
+        "input::-webkit-search-decoration{appearance:none}",
+        "div,::-webkit-search-decoration{appearance:none}",
+        "::-webkit-search-decoration(){appearance:none}",
+    }) |rule| {
+        try std.testing.expectError(error.UnsupportedSelector, parseIntoWithSelectorAuthority(rule, profile, p, .dormant_search_decoration));
+    }
+    // A forgiving inner list follows the ordinary parser outcome, never
+    // the standalone authority. Some accepted lists can match other arms.
+    const forgiving = ":is(::-webkit-search-decoration,div){color:red}";
+    if (parseInto(forgiving, profile, p)) |_| {
+        try parseIntoWithSelectorAuthority(forgiving, profile, p, .dormant_search_decoration);
+        try std.testing.expect(!p.has_independent_dormant_search_decoration);
+    } else |err| {
+        try std.testing.expectError(err, parseIntoWithSelectorAuthority(forgiving, profile, p, .dormant_search_decoration));
+    }
+    try parseInto("main{color:red}", profile, p);
+    try std.testing.expect(!p.has_independent_dormant_search_decoration);
 }
