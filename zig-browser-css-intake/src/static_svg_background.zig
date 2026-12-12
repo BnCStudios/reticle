@@ -232,6 +232,44 @@ noinline fn inkInsideInitialViewport(path: []const u8, width: f64, height: f64) 
         ink.left >= ink.right or ink.top >= ink.bottom) return error.UnsupportedBackgroundSvg;
 }
 
+const initial_fill: svg.Paint = .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
+
+/// A bounded ordinary CSS style-attribute subset for the existing hosted
+/// leaf-path profile. Only inherited fill is admitted: the shell or any
+/// other property cannot acquire new paint/network authority. A valid
+/// inline declaration wins over presentation and the supported author
+/// class declarations, which already reject importance.
+fn hostedPathInlineFill(authored: []const u8, inherited_fill: svg.Paint) Error!?svg.Paint {
+    if (authored.len > 128) return error.UnsupportedBackgroundSvg;
+    var result: ?svg.Paint = null;
+    var n: usize = 0;
+    var declarations = std.mem.splitScalar(u8, authored, ';');
+    while (declarations.next()) |raw| {
+        const declaration = B.trim(raw);
+        if (declaration.len == 0) continue;
+        if (n == 4) return error.UnsupportedBackgroundSvg;
+        n += 1;
+        const colon = std.mem.indexOfScalar(u8, declaration, ':') orelse return error.UnsupportedBackgroundSvg;
+        if (!std.ascii.eqlIgnoreCase(B.trim(declaration[0..colon]), "fill")) return error.UnsupportedBackgroundSvg;
+        const value = B.trim(declaration[colon + 1 ..]);
+        result = if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            inherited_fill
+        else if (std.ascii.eqlIgnoreCase(value, "initial"))
+            initial_fill
+        else if (std.ascii.eqlIgnoreCase(value, "none") or std.ascii.eqlIgnoreCase(value, "currentcolor"))
+            svg.optionalPaint(value) catch return error.UnsupportedBackgroundSvg
+        else color: {
+            // No functions, escapes, paint-server URLs, importance, CSS
+            // variables or CSS-wide rollback in this bounded reader.
+            if (value.len != 4 and value.len != 7) return error.UnsupportedBackgroundSvg;
+            if (value[0] != '#') return error.UnsupportedBackgroundSvg;
+            for (value[1..]) |c| _ = std.fmt.charToDigit(c, 16) catch return error.UnsupportedBackgroundSvg;
+            break :color svg.optionalPaint(value) catch return error.UnsupportedBackgroundSvg;
+        };
+    }
+    return result;
+}
+
 fn readHostedSvgResource(bytes: []const u8, expected: ?ExpectedDimensions, initial_color: ?cascade.Color, scope: ViewportSource) !Intrinsic {
     if (bytes.len == 0 or bytes.len > 8192) return error.UnsupportedBackgroundSvg;
     for (bytes) |c| if ((c < 0x20 and (c != ' ' and c != '\t' and c != '\n' and c != '\r')) or c > 0x7e) return error.UnsupportedBackgroundSvg;
@@ -265,7 +303,7 @@ fn readHostedSvgResource(bytes: []const u8, expected: ?ExpectedDimensions, initi
     const default_paint: svg.Paint = if (host.attr("fill")) |paint|
         try svg.optionalPaint(paint)
     else
-        .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
+        initial_fill;
     if (default_paint == .current_color) return error.UnsupportedBackgroundSvg;
     var picture: svg.Picture = .{ .view_box = vb };
     var fills: [8]ClassFill = undefined;
@@ -282,7 +320,8 @@ fn readHostedSvgResource(bytes: []const u8, expected: ?ExpectedDimensions, initi
         }
         for (path.attrs[0..path.len]) |attr| {
             if (!std.mem.eql(u8, attr.name, "d") and !std.mem.eql(u8, attr.name, "fill") and
-                !std.mem.eql(u8, attr.name, "fill-rule") and !std.mem.eql(u8, attr.name, "class"))
+                !std.mem.eql(u8, attr.name, "fill-rule") and !std.mem.eql(u8, attr.name, "class") and
+                !std.mem.eql(u8, attr.name, "style"))
                 return error.UnsupportedBackgroundSvg;
         }
         const data = path.attr("d") orelse return error.UnsupportedBackgroundSvg;
@@ -298,6 +337,7 @@ fn readHostedSvgResource(bytes: []const u8, expected: ?ExpectedDimensions, initi
                 }
             }
         }
+        if (path.attr("style")) |authored| paint = (try hostedPathInlineFill(authored, default_paint)) orelse paint;
         const rule: svg.Rule = if (path.attr("fill-rule")) |v| rule: {
             if (std.mem.eql(u8, v, "nonzero")) break :rule .nonzero;
             if (std.mem.eql(u8, v, "evenodd")) break :rule .evenodd;
@@ -836,4 +876,35 @@ test "unresolved sizes, path overflow and effects cannot get a natural SVG exten
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><path d=\"M-4 1H8V8H1Z\"/></svg>",
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><path transform=\"translate(4)\" d=\"M1 1H8V8H1Z\"/></svg>",
     }) |rejected| try std.testing.expectError(error.UnsupportedBackgroundSvg, readOwnedHostedSvg(rejected));
+}
+
+test "hosted path fill declarations follow presentation, class, and inherited precedence" {
+    const open = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 48\" fill=\"#123456\">" ++
+        "<style>.class-paint{fill:#445566;}</style>";
+    const tail = "</svg>";
+    const data = " d=\"M0 0h40v48H0z\" class=\"class-paint\" fill=\"#def\"";
+    const with_both = try readHostedSvg(open ++ "<path" ++ data ++ " style=\"  FILL: #f00; fill: #00ff00 ;\"/>" ++ tail, null);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 255, .b = 0 }, with_both.picture.paths[0].paint);
+    const inherited = try readHostedSvg(open ++ "<path" ++ data ++ " style=\"fill:inherit\"/><path" ++ data ++ " style=\"fill: UnSet;\"/>" ++ tail, null);
+    try std.testing.expectEqual(@as(usize, 2), inherited.picture.count);
+    for (inherited.picture.paths[0..inherited.picture.count]) |p| {
+        try std.testing.expectEqual(cascade.Color{ .r = 18, .g = 52, .b = 86 }, p.paint);
+    }
+    const initial_and_none = try readHostedSvg(open ++ "<path" ++ data ++ " style=\"fill:none\"/><path" ++ data ++ " style=\"fill:initial\"/>" ++ tail, null);
+    try std.testing.expectEqual(@as(usize, 1), initial_and_none.picture.count);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 0 }, initial_and_none.picture.paths[0].paint);
+    const default = try readHostedSvg(open ++ "<path" ++ data ++ " style=\" ; \"/>" ++ tail, null);
+    try std.testing.expectEqual(cascade.Color{ .r = 68, .g = 85, .b = 102 }, default.picture.paths[0].paint);
+    inline for (.{
+        "fill:#fff;stroke:#000",
+        "fill:#fff;opacity:0",
+        "fill:#fff;fill-opacity:0",
+        "fill:var(--x)",
+        "fill:url(#other)",
+        "fill:#fff !important",
+        "fill:revert",
+        "fill:inherit;fill:#fff;fill:#fff;fill:#fff;fill:#fff",
+    }) |unbound| {
+        try std.testing.expectError(error.UnsupportedBackgroundSvg, readHostedSvg(open ++ "<path" ++ data ++ " style=\"" ++ unbound ++ "\"/>" ++ tail, null));
+    }
 }

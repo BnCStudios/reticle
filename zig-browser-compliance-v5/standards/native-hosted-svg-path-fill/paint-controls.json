@@ -1,0 +1,416 @@
+{
+  "native_elf": "277c352687ca4d7589d64187795297e2df7fc2ea734ca8179440171bfd11082a",
+  "rows": {
+    "actual-issued-symbol-ink": {
+      "chromium": {
+        "center": [
+          251,
+          251,
+          251
+        ],
+        "raster_sha256": "bc0ae487725d72aa995f54f7c2045b7c6b946037aa03d6f2b654409764d760c4",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 276
+      },
+      "classification": "paint-reference-only",
+      "svg_sha256": "1d5117671d611c3d74fc2b920d108751ed608eb1ed9f8528b8a62dd2ddadb616"
+    },
+    "important-is-not-bounded": {
+      "chromium": {
+        "center": [
+          255,
+          255,
+          255
+        ],
+        "raster_sha256": "1a7493ff2f2bde5f78405d46eb01abfeaea9b0a95fa5b6cec211b05faa0cf1d3",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 1024
+      },
+      "classification": "held",
+      "native": {
+        "bytes": 0,
+        "exit": 1,
+        "stderr": "Archive CSS images: 1 authenticated available SVGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedBackgroundSvg\nCSS admission progress: 3 rules admitted (0 exact compact), 3 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackgroundSvg\n",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "db1355acef0c62f23bc5f2e53cf39a5b8bb6b877c84ee2b4c8ac94d4281ea494"
+    },
+    "inherit-overrides-class": {
+      "chromium": {
+        "center": [
+          18,
+          52,
+          86
+        ],
+        "raster_sha256": "d953fa60c082019beda94154cb538b8f0b0b1ddd0c5fbeda55a96c54815facab",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 0
+      },
+      "classification": "supported",
+      "native": {
+        "bytes": 1436,
+        "exit": 0,
+        "path_ink": [
+          "#123456"
+        ],
+        "stderr": "",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "30e8c9ccfbe31dff6f153109dd2fec8cc50af8c0c711370962222d3628ba76e8"
+    },
+    "initial-is-black": {
+      "chromium": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "raster_sha256": "e80232b4d18d0bb7e794be263ba937626f383f9917d4b8a737ba893a8f752293",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 0
+      },
+      "classification": "supported",
+      "native": {
+        "bytes": 1436,
+        "exit": 0,
+        "path_ink": [
+          "#000000"
+        ],
+        "stderr": "",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "5c8805db4a18224e50c590cb0f070312fef6e926760def77f4410f9e70c3e819"
+    },
+    "none-is-not-black": {
+      "chromium": {
+        "center": [
+          238,
+          238,
+          238
+        ],
+        "raster_sha256": "d23b8c425a2da26f8a85e64b61ea8cfe3310b7bd7685eef75f6f37795e1b16e5",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 0
+      },
+      "classification": "supported",
+      "native": {
+        "bytes": 1434,
+        "exit": 0,
+        "path_ink": [
+          "#bd114b"
+        ],
+        "stderr": "",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "c87d9b8096d41586c7b03f536de30d469b0bb7be0c4100570b3b4c82768a0a4d"
+    },
+    "normal-last-wins": {
+      "chromium": {
+        "center": [
+          0,
+          255,
+          0
+        ],
+        "raster_sha256": "5ef4b0b605b5fa870faeaff48b9b42aaaba8bce63a3608760af314025748a48d",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 0
+      },
+      "classification": "supported",
+      "native": {
+        "bytes": 1436,
+        "exit": 0,
+        "path_ink": [
+          "#00ff00"
+        ],
+        "stderr": "",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "de772c6de6622b30b5967886b56b1b8ea36a874bc112dce4f67bec3a8d0da309"
+    },
+    "plain-existing": {
+      "chromium": {
+        "center": [
+          204,
+          23,
+          83
+        ],
+        "raster_sha256": "85517b4770ca181a511526e4233f622ebc9dddd4976a443505881129d5f67774",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 0
+      },
+      "classification": "old",
+      "native": {
+        "bytes": 1436,
+        "exit": 0,
+        "path_ink": [
+          "#cc1753"
+        ],
+        "stderr": "",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "885f12e44e7f6cc5f0326180814d651c6382027f7f930f3fc536aaa36590cc4e"
+    },
+    "presentation-plus-class": {
+      "chromium": {
+        "center": [
+          68,
+          85,
+          102
+        ],
+        "raster_sha256": "b8c3fca122eaf3909ced52713173578600ad6a4a6076db5a343c8dbf668c74cb",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 0
+      },
+      "classification": "old",
+      "native": {
+        "bytes": 1436,
+        "exit": 0,
+        "path_ink": [
+          "#445566"
+        ],
+        "stderr": "",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "530a656d3233ba7c86147cb6383346a65657fb0868bb28cc840b9c5918e6c807"
+    },
+    "unknown-path-attribute": {
+      "chromium": {
+        "center": [
+          255,
+          255,
+          255
+        ],
+        "raster_sha256": "1a7493ff2f2bde5f78405d46eb01abfeaea9b0a95fa5b6cec211b05faa0cf1d3",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 1024
+      },
+      "classification": "held",
+      "native": {
+        "bytes": 0,
+        "exit": 1,
+        "stderr": "Archive CSS images: 1 authenticated available SVGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedBackgroundSvg\nCSS admission progress: 3 rules admitted (0 exact compact), 3 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackgroundSvg\n",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "62cd6ef1f831b6097f47f95da0949c0b68ae0b3c5c4f30d750d601586446678c"
+    },
+    "unscoped-opacity": {
+      "chromium": {
+        "center": [
+          238,
+          238,
+          238
+        ],
+        "raster_sha256": "e8565631e7a82840fd418964c3952acec13f9b6b6d905bb164a5028eaf2d7213",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 0
+      },
+      "classification": "held",
+      "native": {
+        "bytes": 0,
+        "exit": 1,
+        "stderr": "Archive CSS images: 1 authenticated available SVGs, 0 confirmed unavailable routes\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnsupportedBackgroundSvg\nCSS admission progress: 3 rules admitted (0 exact compact), 3 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackgroundSvg\n",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "0855c3cd1d23206980d6d1e0ac4eaa9d814006431c70893bb1250c82aeb1bfe7"
+    },
+    "unset-overrides-class": {
+      "chromium": {
+        "center": [
+          18,
+          52,
+          86
+        ],
+        "raster_sha256": "d953fa60c082019beda94154cb538b8f0b0b1ddd0c5fbeda55a96c54815facab",
+        "requests": [
+          "/index.html",
+          "/styles.css",
+          "/art/guard.svg"
+        ],
+        "white_pixels": 0
+      },
+      "classification": "supported",
+      "native": {
+        "bytes": 1436,
+        "exit": 0,
+        "path_ink": [
+          "#123456"
+        ],
+        "stderr": "",
+        "wire": [
+          [
+            "/index.html",
+            200
+          ],
+          [
+            "/styles.css",
+            200
+          ],
+          [
+            "/art/guard.svg",
+            200
+          ]
+        ]
+      },
+      "svg_sha256": "fd122ee05670424f2ea0fa8d0323daf0c6fbd280426a97f471774f5f130bb14a"
+    }
+  },
+  "scope": "local authored SVG and isolated actual stock media; no original page credit",
+  "stock_elf": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+}
