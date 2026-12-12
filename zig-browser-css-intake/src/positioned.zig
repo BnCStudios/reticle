@@ -3,6 +3,33 @@ const std = @import("std");
 const cascade = @import("cascade");
 const layout = @import("layout");
 
+/// Source-attested direct-body, passive block with authored definite
+/// block start. Only its hypothetical *inline* coordinate is missing.
+/// Its normal-flow block cursor never participates in this contract.
+pub const RootBody = union(enum) { explicit: u32, implied_standards };
+
+pub const RootStaticInline = struct {
+    source: u32,
+    body_owner: RootBody,
+    top: u32,
+    width: u32,
+    height: u32,
+
+    pub fn atBodyContentStart(self: RootStaticInline, current_source: u32, current_body: RootBody, body_rect: layout.Rect, padding: layout.Insets, body_content_width: u32, viewport_width: u32) error{UnsupportedPositionStaticInset}!i64 {
+        if (self.source == 0 or current_source != self.source or !std.meta.eql(current_body, self.body_owner) or
+            (self.body_owner == .explicit and (self.body_owner.explicit == 0 or self.body_owner.explicit == self.source)) or
+            self.width == 0 or self.height == 0 or padding.left > layout.max_viewport_axis or padding.right > layout.max_viewport_axis or
+            body_content_width == 0 or body_rect.width != @as(u64, body_content_width) + padding.left + padding.right or
+            body_rect.x > viewport_width or body_rect.width > viewport_width - body_rect.x or
+            self.top > layout.max_document_height or self.height > layout.max_document_height - self.top)
+            return error.UnsupportedPositionStaticInset;
+        const inline_start = body_rect.x + padding.left;
+        if (inline_start > viewport_width or self.width > viewport_width - inline_start)
+            return error.UnsupportedPositionStaticInset;
+        return inline_start;
+    }
+};
+
 pub const Placement = struct {
     position: cascade.Position = .static,
     top: ?cascade.Offset = null,
@@ -19,6 +46,7 @@ pub const Placement = struct {
     /// Inline hypothetical box at an empty immediate padding-box owner.
     /// The body layout resolves the vertical offset before adding margin.
     inline_static_block_start: bool = false,
+    root_static_inline: ?RootStaticInline = null,
     sticky_port: enum { visible, hidden, clip, unproved } = .visible,
     margin: [4]?cascade.MarginLength = @splat(null),
     auto_top: bool = false,
@@ -389,4 +417,27 @@ test "absolute preferred ratio transfers out of the only inset-definite axis" {
     try std.testing.expectEqual(@as(?u32, 140), detached.content_width);
     try std.testing.expectEqual(@as(?u32, 70), detached.content_height);
     try std.testing.expectError(error.UnsupportedAspectRatio, sizeAbsolute(b, 0, rect, .{ .before = null, .after = 5 }, .{ .before = 20, .after = null }, true, true, .{}));
+}
+
+test "source-attested root inline anchor uses the resolved body content edge and absolute document top" {
+    const fixture: RootStaticInline = .{ .source = 12, .body_owner = .{ .explicit = 6 }, .top = 50, .width = 110, .height = 10 };
+    const body: layout.Rect = .{ .x = 17, .y = 20, .width = 200, .height = 140 };
+    const pad: layout.Insets = .{ .left = 7, .right = 3 };
+    try std.testing.expectEqual(24, try fixture.atBodyContentStart(12, .{ .explicit = 6 }, body, pad, 190, 320));
+    const absolute: layout.Rect = .{ .x = 24, .y = fixture.top, .width = fixture.width, .height = fixture.height };
+    const first = layout.clipVertical(absolute, null, 48, 0);
+    try std.testing.expect(first == null);
+    const replay = layout.clipVertical(absolute, null, 48, 46);
+    const clipped: layout.Rect = .{ .x = 24, .y = 4, .width = 110, .height = 10 };
+    try std.testing.expectEqual(clipped, replay.?.rect);
+    try std.testing.expectError(error.UnsupportedPositionStaticInset, fixture.atBodyContentStart(12, .implied_standards, body, pad, 190, 320));
+    try std.testing.expectError(error.UnsupportedPositionStaticInset, fixture.atBodyContentStart(11, .{ .explicit = 6 }, body, pad, 190, 320));
+    try std.testing.expectError(error.UnsupportedPositionStaticInset, fixture.atBodyContentStart(12, .{ .explicit = 6 }, body, pad, 191, 320));
+    try std.testing.expectError(error.UnsupportedPositionStaticInset, fixture.atBodyContentStart(12, .{ .explicit = 6 }, body, .{ .left = std.math.maxInt(u32) }, 190, 320));
+    var implied = fixture;
+    implied.body_owner = .implied_standards;
+    try std.testing.expectEqual(24, try implied.atBodyContentStart(12, .implied_standards, body, pad, 190, 320));
+    var overflow = fixture;
+    overflow.width = 297;
+    try std.testing.expectError(error.UnsupportedPositionStaticInset, overflow.atBodyContentStart(12, .{ .explicit = 6 }, body, pad, 190, 320));
 }

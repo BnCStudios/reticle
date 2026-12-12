@@ -341,7 +341,7 @@ fn validateInterruptedBadge(page: *const intake.Frame, options: layout.Options, 
             item.programmatic_viewport_fixed or item.native_plate != null or item.outline != null or
             item.exterior_shadow != null or item.inset_shadow != null or item.opacity != 1 or item.border_image != null or
             item.inline_bands != null or item.orthogonal_overlay != null or item.inline_svg_line != null or
-            item.underline or item.inline_underline != null or item.column_rule != null or item.cursor != null or
+            item.underline or item.inline_underline != null or item.column_rule != null or item.gap_rules != null or item.cursor != null or
             item.intrinsic_overlay or item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or
             item.background_clip != .border_box or !std.meta.eql(item.used_padding, layout.Insets{}) or
             page.svg_graphics[index] != null or page.background_svgs[index] != null or page.navigationHref(index) != null)
@@ -873,6 +873,36 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
                     }
                     decorated = true;
                 }
+            }
+        }
+        if (item.gap_rules) |range| {
+            if (item.hidden_box_paint or box.actionable or box.continuations != null or range.count == 0 or
+                range.start > page.gap_rule_count or range.count > page.gap_rule_count - range.start)
+                return error.UnsupportedGapDecorationGeometry;
+            const unit = layout.subpixels_per_px;
+            const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const x_64 = if (box.horizontal) |horizontal| horizontal.x_px64 else box.rect.x * unit;
+            const width_64 = if (box.horizontal) |horizontal| horizontal.width_px64 else box.rect.width * unit;
+            if (x_64 % unit != 0 or vertical.y_64 % unit != 0) return error.UnsupportedGapDecorationGeometry;
+            const visible_width_64 = @as(i64, options.width) * unit;
+            const visible_height_64 = @as(i64, options.height) * unit;
+            for (page.gap_rules[range.start..][0..range.count]) |paint| {
+                const band = paint.rule;
+                if (paint.source != box.id or band.x_64 > width_64 or band.width_64 > width_64 - band.x_64 or
+                    band.y_64 > vertical.height_64 or band.height_64 > vertical.height_64 - band.y_64)
+                    return error.UnsupportedGapDecorationGeometry;
+                const x: i64 = @as(i64, x_64) + band.x_64;
+                const y: i64 = @as(i64, vertical.y_64) + band.y_64 - @as(i64, options.scroll_y) * unit;
+                const right = @min(visible_width_64, x + band.width_64);
+                const bottom = @min(visible_height_64, y + band.height_64);
+                const top = @max(0, y);
+                const left = @max(0, x);
+                if (left >= right or top >= bottom) continue;
+                try addEvent(&events, allocator, instances.count, .{ .border = .{
+                    .points = .{ .{ .x = left, .y = top }, .{ .x = right, .y = top }, .{ .x = right, .y = bottom }, .{ .x = left, .y = bottom } },
+                    .color = colorOf(paint.color),
+                } });
+                decorated = true;
             }
         }
         if (item.inline_bands) |stripe| {
@@ -1420,7 +1450,7 @@ fn enqueueScaleInk(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloca
     if (box.actionable or item.control or item.owned_intrinsic_action or item.intrinsic_overlay or item.programmatic_viewport_fixed or box.line_count != 0 or box.continuations != null or
         item.hidden_box_paint or item.same_owner_rounded_inset != null or item.rounded_svg_text_owner != null or item.line_scroll_clip != null or
         item.native_plate != null or item.outline != null or item.inset_shadow != null or item.exterior_shadow != null or item.border_image != null or
-        item.inline_bands != null or item.orthogonal_overlay != null or item.inline_underline != null or item.underline or item.column_rule != null or item.inline_svg_line != null or
+        item.inline_bands != null or item.orthogonal_overlay != null or item.inline_underline != null or item.underline or item.column_rule != null or item.gap_rules != null or item.inline_svg_line != null or
         item.border_width != 0 or item.border_edges != null or !cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or
         item.control_group != null or page.background_svgs[slot] != null) return error.UnprovedScalePaintMaterial;
     for (page.card_rasters[0..page.card_raster_count]) |record| if (record.owner == slot) return error.UnprovedScalePaintMaterial;
@@ -2044,7 +2074,7 @@ fn certifyDottedFrames(page: *const intake.Frame, boxes: []const intake.StyledBo
             item.control or item.intrinsic_overlay or item.hidden_box_paint or item.native_plate != null or
             item.control_group != null or item.opacity != 1 or item.outline != null or item.inset_shadow != null or
             item.exterior_shadow != null or item.border_image != null or item.background_clip != .border_box or
-            item.orthogonal_overlay != null or item.inline_bands != null or item.column_rule != null or
+            item.orthogonal_overlay != null or item.inline_bands != null or item.column_rule != null or item.gap_rules != null or
             !cascade.PaintRadius.squareAll(item.radii) or page.svg_graphics[i] != null or page.background_svgs[i] != null)
             return error.UnsupportedDottedBorderScope;
         try checkDottedEdges(.{ .x0 = @as(i64, box.rect.x) * 64, .y0 = @as(i64, box.rect.y) * 64, .x1 = (@as(i64, box.rect.x) + box.rect.width) * 64, .y1 = (@as(i64, box.rect.y) + box.rect.height) * 64 }, .{ paintEdge(sides[0]), paintEdge(sides[1]), paintEdge(sides[2]), paintEdge(sides[3]) });

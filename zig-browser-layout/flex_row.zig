@@ -2,6 +2,7 @@
 //! No intrinsic size guesses, grow/shrink, reverse direction or overflow
 //! policy belongs in this helper. The caller certifies those restrictions.
 const std = @import("std");
+const gap_rules = @import("gap_rule_geometry.zig");
 
 pub const Error = error{ InvalidFlex, UnsupportedFlexOverflow, UnsupportedFractionalFlexGap, FlexLimit };
 pub const max_items = 256;
@@ -58,6 +59,10 @@ const Line = struct { start: usize, end: usize, width: u32, height_64: u32 };
 /// container. In this scope align-content is the flex default (stretch),
 /// including with several lines; unresolved fractional distributions refuse.
 pub fn place(items: []const Item, width: u32, cross_size_64: ?u32, row: Row, out: []Slot) Error!u32 {
+    return placeObserved(items, width, cross_size_64, row, out, null);
+}
+
+pub fn placeObserved(items: []const Item, width: u32, cross_size_64: ?u32, row: Row, out: []Slot, observation: ?*gap_rules.FlexLines) Error!u32 {
     if (row.alignment == .baseline) return error.InvalidFlex; // Advanced path owns baseline groups.
     if (width > max_axis or row.column_gap > max_axis or row.row_gap > max_axis) return error.InvalidFlex;
     if (items.len > max_items or out.len < items.len) return error.FlexLimit;
@@ -99,6 +104,7 @@ pub fn place(items: []const Item, width: u32, cross_size_64: ?u32, row: Row, out
     const stretch_cross_64: u32 = @intCast(extra_cross_64 / count);
 
     var staged: [max_items]Slot = undefined;
+    var observed: gap_rules.FlexLines = .{};
     var y_64: u32 = 0;
     for (lines[0..count], 0..) |line, line_index| {
         const height_64 = line.height_64 + stretch_cross_64;
@@ -129,6 +135,7 @@ pub fn place(items: []const Item, width: u32, cross_size_64: ?u32, row: Row, out
                 break :distribution edge;
             },
         };
+        if (observation != null) observed.append(line.start, line.end, .{ .start_64 = y_64, .size_64 = height_64 }) catch return error.FlexLimit;
         var x = first;
         for (items[line.start..line.end], staged[line.start..line.end]) |item, *slot| {
             const outer_height_64 = item.outerHeight64() orelse unreachable;
@@ -151,6 +158,7 @@ pub fn place(items: []const Item, width: u32, cross_size_64: ?u32, row: Row, out
     }
     std.debug.assert(y_64 == target_cross_64);
     @memcpy(out[0..items.len], staged[0..items.len]);
+    if (observation) |witness| witness.* = observed;
     return target_cross_64;
 }
 

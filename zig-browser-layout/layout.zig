@@ -10,6 +10,7 @@ pub const AutoTable = @import("auto_table.zig");
 pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
+pub const GapRuleGeometry = @import("gap_rule_geometry.zig");
 pub const grouped_grid_flow = @import("grouped_grid_flow.zig");
 pub const OwnedGridCard = @import("owned_grid_card.zig");
 pub const GridReplacedFlex = @import("grid_replaced_flex.zig").Fit;
@@ -588,6 +589,9 @@ pub const Block = struct {
     text: []const u8,
     kind: BlockKind = .text,
     disabled: bool = false,
+    // Optional arena-owned observer of the actual solved formatting slot.
+    // Publication belongs to intake after the full layout succeeds.
+    gap_rule_stage: ?*GapRuleGeometry.Stage = null,
     content_width: ?u32 = null,
     owned_grid_nested_content: ?*const OwnedGridNestedContent = null,
     relative_width: ?u32 = null,
@@ -1081,7 +1085,7 @@ pub const LayoutError = error{
     UnsupportedTextIndent,
     UnsupportedMulticolScope,
     UnsupportedFloatScope,
-} || flex_rows.Error || grid.Error || multicol.Error || floats.Error;
+} || flex_rows.Error || grid.Error || multicol.Error || floats.Error || GapRuleGeometry.Error;
 
 pub const InlineMeasurement = struct {
     generation: u64,
@@ -2705,6 +2709,30 @@ fn nestedFlexExactHold(gate: u8, source: u32, parent: u32) error{UnsupportedNest
     return error.UnsupportedNestedFlex;
 }
 
+fn gapRuleOffset(model: BoxModel) GapRuleGeometry.Offset {
+    return .{ .inline_64 = model.content_inset.left * subpixels_per_px, .block_64 = model.content_inset.top * subpixels_per_px };
+}
+
+fn admitFlexRuleSlots(host: Block, children: []const Block, row: FlexRow, exact: bool) LayoutError!void {
+    if (!exact or row.wrap_reverse or (row.direction != .row and row.direction != .column) or
+        host.flow_parent != null or host.flex_item or host.replaced_line != null or host.rtl_containing or
+        host.fractional_width != null or host.flex_overflow != .visible or children.len > GapRuleGeometry.max_slots)
+        return error.UnsupportedGapDecorationGeometry;
+    for (children) |child| {
+        const sizing = child.flex_sizing orelse FlexSizing{};
+        if (child.kind != .text or child.flex_row != null or child.grid_item != null or child.replaced_line != null or
+            child.flow_parent != null or child.rtl_containing or child.fractional_width != null or
+            !std.meta.eql(child.margin, Margins{}) or !std.meta.eql(child.auto_margin, AutoMargins{}) or
+            child.flex_auto_block != null or sizing.order != 0)
+            return error.UnsupportedGapDecorationGeometry;
+    }
+}
+
+fn installFlexRules(stage: *GapRuleGeometry.Stage, model: BoxModel, vertical: bool, lines: GapRuleGeometry.FlexLines, slots: []const GapRuleGeometry.Track, block_height_64: u32) LayoutError!void {
+    const size: GapRuleGeometry.Size = .{ .inline_64 = model.exactWidth(), .block_64 = block_height_64 };
+    try stage.installFlex(vertical, lines, slots, size, gapRuleOffset(model));
+}
+
 fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
@@ -2760,7 +2788,16 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
     }
     const model = prepared[container].model;
     const cross_size_64 = if (model.content_height) |height| height * subpixels_per_px else null;
-    const content_height_64 = try flex_rows.place(items[0 .. end - start], model.content_width, cross_size_64, row, slots[0 .. end - start]);
+    var rule_lines: GapRuleGeometry.FlexLines = .{};
+    const content_height_64 = try flex_rows.placeObserved(items[0 .. end - start], model.content_width, cross_size_64, row, slots[0 .. end - start], if (blocks[container].gap_rule_stage != null) &rule_lines else null);
+    if (blocks[container].gap_rule_stage) |stage| {
+        try admitFlexRuleSlots(blocks[container], blocks[start..end], row, true);
+        var tracks: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
+        for (tracks[0 .. end - start], slots[0 .. end - start], items[0 .. end - start]) |*track, slot, item| {
+            track.* = .{ .start_64 = slot.x * subpixels_per_px, .size_64 = item.width * subpixels_per_px };
+        }
+        try installFlexRules(stage, model, false, rule_lines, tracks[0 .. end - start], content_height_64);
+    }
     const height_64 = @as(u64, content_height_64) + model.content_inset.vertical() * subpixels_per_px;
     if (height_64 > max_document_height * subpixels_per_px) return error.InputLimit;
     prepared[container].height_64 = @intCast(height_64);
@@ -3100,7 +3137,8 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             break true;
         }
     } else false;
-    const planned = try advanced_flex.placeMeasured(inputs[0 .. end - start], .{
+    var rule_lines: GapRuleGeometry.FlexLines = .{};
+    const planned = try advanced_flex.placeMeasuredObserved(inputs[0 .. end - start], .{
         .main = if (fractional) container_model.exactWidth() else if (main_size) |size| size * subpixels_per_px else null,
         .cross = if (exact_column_cross) container_model.exactWidth() else if (cross_size) |size| size * subpixels_per_px else null,
         .main_gap = (if (vertical) row.row_gap else row.column_gap) * subpixels_per_px,
@@ -3113,7 +3151,15 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .align_items = row.alignment,
         .allow_visible_main_overflow = visible_ratio_overhang,
         .allow_distributed_visible_main_overflow = visible_distributed_overhang,
-    }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt, .vertical = vertical, .alignment = row.alignment, .definite_stretch_cross = if (row.wrap) null else cross_size }, FlexCrossMeasurement.used);
+    }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt, .vertical = vertical, .alignment = row.alignment, .definite_stretch_cross = if (row.wrap) null else cross_size }, FlexCrossMeasurement.used, if (blocks[container].gap_rule_stage != null) &rule_lines else null);
+    if (blocks[container].gap_rule_stage) |stage| {
+        try admitFlexRuleSlots(blocks[container], blocks[start..end], row, !fractional and !reverse);
+        var tracks: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
+        for (tracks[0 .. end - start], positions[0 .. end - start]) |*track, slot| {
+            track.* = .{ .start_64 = slot.main, .size_64 = slot.main_size };
+        }
+        try installFlexRules(stage, container_model, vertical, rule_lines, tracks[0 .. end - start], if (vertical) planned.main else planned.cross);
+    }
     prepared[container].height_64 = (if (vertical) planned.main else planned.cross) + container_model.content_inset.vertical() * subpixels_per_px;
     for (blocks[start..end], prepared[start..end], positions[0 .. end - start]) |block, *item, slot| {
         const width_64 = if (vertical) slot.cross_size else slot.main_size;
@@ -3950,7 +3996,27 @@ fn gridCanOverflow(template: GridTemplate, children: []const Block) bool {
     return true;
 }
 
-fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed, opt: Options) LayoutError!u32 {
+/// Overflow capability is not evidence of actual overflow. Keep the
+/// existing native liberal placement branch, but prove each fixed
+/// passive border box really fits its own solved grid area before the
+/// rule painter can use that branch. No viewport/track clipping guess.
+fn gapRuleFixedChildFits(child: Block, area: grid.Rect) bool {
+    if (!child.grid_overflow_leaf or child.replaced_line != null or child.replaced_block_height_64 != null or
+        child.replaced_column_height_64 != null or child.owned_grid_nested_content != null or
+        child.grid_replaced_flex != null or child.grid_flow_contents.len != 0 or child.percent_padding.any())
+        return false;
+    const pads = child.padding orelse Insets{};
+    const border = child.border_edges orelse Insets.uniform(child.border_width);
+    if (!pads.bounded() or !border.bounded()) return false;
+    const x = pads.horizontal() + border.horizontal();
+    const y = pads.vertical() + border.vertical();
+    const inner_w = (innerSize(child.content_width, child.box_sizing, x) catch return false) orelse return false;
+    const inner_h = (innerSize(child.content_height, child.box_sizing, y) catch return false) orelse return false;
+    return (@as(u64, inner_w) + x) * subpixels_per_px <= area.width and
+        (@as(u64, inner_h) + y) * subpixels_per_px <= area.height;
+}
+
+fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed, opt: Options, rule_stage: ?*GapRuleGeometry.Stage) LayoutError!u32 {
     var items: [max_blocks]grid.Item = undefined;
     for (children) |child| {
         if (child.margin.left != 0 or child.margin.right != 0 or child.margin.top != 0 or child.margin.bottom != 0 or
@@ -4063,6 +4129,31 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
             .height = if (rows.len == 0) 0 else try grid.sizeTracks(grid_options.rows, &axis),
         };
     };
+    if (rule_stage) |stage| {
+        // No holes caused by crossing spans, no repeated-track collapse,
+        // no fragment or overflow. The ordinary solver owns exact tracks.
+        if (template.subgrid_columns or template.column_repeat != null or template.row_repeat != null or
+            leading.columns != 0 or leading.rows != 0 or
+            columns.len > GapRuleGeometry.max_slots or rows.len > GapRuleGeometry.max_slots) return error.UnsupportedGapDecorationGeometry;
+        for (selected, children, areas) |placed, child, slot| {
+            if (placed.column_span != 1 or placed.row_span != 1 or
+                (allow_overflow and !gapRuleFixedChildFits(child, slot.area))) return error.UnsupportedGapDecorationGeometry;
+        }
+        var y_axis: [grid.max_tracks]grid.Slice = undefined;
+        if (rows.len != 0 and try grid.sizeTracks(grid_options.rows, &y_axis) != extent.height)
+            return error.UnsupportedGapDecorationGeometry;
+        const content_height = model.boxHeight64(extent.height) catch return error.UnsupportedGapDecorationGeometry;
+        const inset_y = model.content_inset.vertical() * subpixels_per_px;
+        if (content_height < inset_y or (columns.len != 0 and extent.width != width_64) or
+            (rows.len != 0 and extent.height != content_height - inset_y)) return error.UnsupportedGapDecorationGeometry;
+        var row_tracks_solved: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
+        var col_tracks_solved: [GapRuleGeometry.max_slots]GapRuleGeometry.Track = undefined;
+        for (col_tracks_solved[0..columns.len], column_geometry[0..columns.len]) |*target, slot|
+            target.* = .{ .start_64 = slot.offset, .size_64 = slot.size };
+        for (row_tracks_solved[0..rows.len], y_axis[0..rows.len]) |*target, slot|
+            target.* = .{ .start_64 = slot.offset, .size_64 = slot.size };
+        try stage.install(row_tracks_solved[0..rows.len], col_tracks_solved[0..columns.len], .{ .inline_64 = width_64, .block_64 = content_height - inset_y }, gapRuleOffset(model));
+    }
     if (extent.height > max_document_height * subpixels_per_px) return error.UnsupportedGridScope;
     if (!allow_overflow and (extent.width > model.content_width * subpixels_per_px or
         extent.height > (model.content_height orelse max_document_height) * subpixels_per_px))
@@ -4941,7 +5032,10 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             var end = i + 1;
             while (end < blocks.len and blocks[end].flex_item) : (end += 1) {}
             if (gridCanOverflow(template, blocks[i + 1 .. end])) visible_grid = i;
-            box_height_64 = try prepareGrid(template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local);
+            if (block.gap_rule_stage != null and (grid_basis_64 != null or block.flow_parent != null or block.flex_item or
+                block.rtl_containing or block.flex_overflow != .visible or block.fractional_width != null))
+                return error.UnsupportedGapDecorationGeometry;
+            box_height_64 = try prepareGrid(template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local, block.gap_rule_stage);
         }
         if (atomic_line) |line| if (count != 1 or box_height_64 != line.block_size) return error.UnsupportedGridScope;
         const empty_table_line: ?inline_grid_text.Used = if (block.empty_inline_table_strut) |outer| blk: {
@@ -9023,4 +9117,49 @@ test "source-owned max-content link keeps subpixel width and rejects wider unset
     block.owned_intrinsic_action = true;
     block.intrinsic_width = .min_content;
     try std.testing.expectError(error.UnsupportedIntrinsicInlineSize, layout(&.{block}, opt, &boxes, &lines));
+}
+
+test "the real wrapped Flex solver retains membership and local gap strips" {
+    const style: FlexRow = .{ .column_gap = 10, .row_gap = 10, .wrap = true };
+    var stage: GapRuleGeometry.Stage = .{ .widths = .{ 10, 10 } };
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 110, .content_height = 110, .flex_row = style, .gap_rule_stage = &stage },
+        .{ .id = 2, .text = "", .content_width = 50, .content_height = 50, .flex_item = true, .admitted_flex_owner = 0 },
+        .{ .id = 3, .text = "", .content_width = 50, .content_height = 50, .flex_item = true, .admitted_flex_owner = 0 },
+        .{ .id = 4, .text = "", .content_width = 50, .content_height = 50, .flex_item = true, .admitted_flex_owner = 0 },
+        .{ .id = 5, .text = "", .content_width = 50, .content_height = 50, .flex_item = true, .admitted_flex_owner = 0 },
+    };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [blocks.len]Line = undefined;
+    const scope: Options = .{ .width = 120, .height = 120, .gap = 0, .padding = 0, .outer = 0, .margin_collapse = .{} };
+    _ = try layout(&blocks, scope, &boxes, &lines);
+    const strips = stage.batch.?.rules();
+    try std.testing.expectEqual(3, strips.len);
+    try std.testing.expectEqual(50 * subpixels_per_px, strips[0].x_64);
+    try std.testing.expectEqual(60 * subpixels_per_px, strips[1].y_64);
+    try std.testing.expectEqual(110 * subpixels_per_px, strips[2].width_64);
+    // The advanced native solver takes the same source slot ordering and
+    // line geometry, through a genuinely used flex sizing input.
+    var advanced = blocks;
+    advanced[1].flex_sizing = .{};
+    stage.batch = null;
+    _ = try layout(&advanced, scope, &boxes, &lines);
+    try std.testing.expectEqual(3, stage.batch.?.rules().len);
+    try std.testing.expectEqual(60 * subpixels_per_px, stage.batch.?.rules()[1].y_64);
+}
+
+test "decorated Grid recognizes a bounds proof rather than a permission to overflow" {
+    const example: Block = .{ .id = 1, .text = "", .grid_overflow_leaf = true, .content_width = 40, .content_height = 40 };
+    const area: grid.Rect = .{ .x = 0, .y = 0, .width = 40 * subpixels_per_px, .height = 40 * subpixels_per_px };
+    try std.testing.expect(gapRuleFixedChildFits(example, area));
+    var changed = example;
+    changed.padding = .{ .left = 1 };
+    try std.testing.expect(!gapRuleFixedChildFits(changed, area));
+    changed.box_sizing = .border_box;
+    try std.testing.expect(gapRuleFixedChildFits(changed, area));
+    changed.content_height = 41;
+    try std.testing.expect(!gapRuleFixedChildFits(changed, area));
+    changed = example;
+    changed.percent_padding.left = 10;
+    try std.testing.expect(!gapRuleFixedChildFits(changed, area));
 }

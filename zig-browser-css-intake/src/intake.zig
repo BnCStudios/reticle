@@ -311,6 +311,9 @@ pub const BorderEdges = struct {
 };
 
 pub const ColumnRule = struct { width: u32, color: cascade.Color };
+pub const GapRulePaint = struct { source: u32, rule: layout.GapRuleGeometry.Rule, color: cascade.Color };
+pub const GapRuleRange = struct { start: u8, count: u8 };
+const gap_rule_frame_capacity = 96;
 pub const OutlinePaint = struct { width: u32, offset: i32, color: cascade.Color, stroke: cascade.Outline.Stroke };
 
 const InlineSvgLine = struct {
@@ -432,6 +435,7 @@ pub const StyledBox = struct {
     underline_offset: cascade.UnderlineLength = .auto,
     underline_thickness: cascade.UnderlineLength = .auto,
     column_rule: ?ColumnRule = null,
+    gap_rules: ?GapRuleRange = null,
     paint_order: i64 = 0,
     cursor: ?cascade.CursorKeyword = null,
     intrinsic_overlay: bool = false,
@@ -607,6 +611,8 @@ pub const Frame = struct {
     card_decoration_count: u8 = 0,
     card_rasters: [4]CardRaster = undefined,
     card_raster_count: u8 = 0,
+    gap_rules: [gap_rule_frame_capacity]GapRulePaint = undefined,
+    gap_rule_count: u8 = 0,
     card_pixels: [8192]cascade.StaticBackground.IndexedPng.Rgba = undefined,
     card_pixels_used: usize = 0,
     text_color_runs: [max_text_color_runs]TextColorRun = undefined,
@@ -2808,6 +2814,40 @@ fn horizontalRuleDefaults(style: *cascade.Style, font_px: f64) !void {
     }
 }
 
+fn bindRootStaticInline(doc: dom.Document, body: ?usize, owner: positioned.RootBody, plan: Plan, block: layout.Block, place: positioned.Placement) ?positioned.RootStaticInline {
+    if (plan.id == 0 or plan.id > doc.nodes.len or block.id != plan.id or
+        !isDirectBodyChild(doc, plan.id - 1, body) or
+        doc.nodes[plan.id - 1].kind != .element or !normalBlockTag(doc.nodes[plan.id - 1].value) or
+        !ordinaryClearanceMarginLeaf(plan) or plan.block or plan.svg_picture != null or
+        plan.replaced_block_size != null or plan.inline_svg_line != null or plan.grid_item != null or
+        plan.flow_parent != null or place.parent != null or place.static_position_parent != null or
+        place.inline_static_block_start or place.owned_auto_port != null or place.level != null or
+        place.position != .absolute or !isAutoPositionInset(place.left) or !isAutoPositionInset(place.right) or
+        !isAutoPositionInset(place.bottom) or place.top == null or place.top.? != .px or place.top.?.px < 0 or
+        !zeroRowMargins(plan.style) or !layoutAutoMarginsEmpty(block) or block.text.len != 0 or block.rtl_containing or
+        block.content_width == null or block.content_height == null or block.content_width.? == 0 or block.content_height.? == 0 or
+        plan.style.display != null and plan.style.display != .block or
+        hasPhysicalBorder(plan.style) or !zeroIntrinsicPadding(plan.style) or
+        block.aspect_ratio != null or block.min_width != null or block.max_width != null or block.min_height != null or
+        block.max_height != null or block.stretch.any() or block.flex_overflow != .visible or
+        plan.style.background_color == null or plan.style.background_color.?.a != 255 or
+        hiddenVisibility(plan.style) or plan.style.clip != null or plan.style.clip_path != null or
+        plan.style.filter != null or plan.style.backdrop_filter != null or plan.style.box_shadow != null or
+        plan.style.outline_style != null or hasBackgroundImage(plan.style))
+        return null;
+    return .{
+        .source = plan.id,
+        .body_owner = owner,
+        .top = @intCast(place.top.?.px),
+        .width = block.content_width.?,
+        .height = block.content_height.?,
+    };
+}
+
+fn layoutAutoMarginsEmpty(block: layout.Block) bool {
+    return std.meta.eql(block.auto_margin, layout.AutoMargins{});
+}
+
 fn isAutoPositionInset(offset: ?cascade.Offset) bool {
     return offset == null or offset.? == .auto;
 }
@@ -2893,6 +2933,51 @@ fn mapOutline(style: cascade.Style, text_color: ?cascade.Color) !?OutlinePaint {
         .color = ink,
         .stroke = stroke,
     };
+}
+
+fn mapGapRules(style: cascade.Style, text_color: ?cascade.Color) ![2]?ColumnRule {
+    return .{
+        try mapGapRule(style.row_rule_style, style.row_rule_width, style.row_rule_color, style.color_scheme, text_color),
+        try mapGapRule(style.column_rule_style, style.column_rule_width, style.column_rule_color, style.color_scheme, text_color),
+    };
+}
+
+fn mapGapRule(stroke: ?cascade.BorderStyle, width: ?u32, recipe: ?cascade.ColumnRuleColor, scheme_value: ?cascade.ColorScheme.Scheme, text_color: ?cascade.Color) !?ColumnRule {
+    const thickness = width orelse 3;
+    if (thickness == 0) return null;
+    switch (stroke orelse .none) {
+        .none, .hidden => return null,
+        .solid => {},
+        else => return error.UnsupportedGapDecorationStyle,
+    }
+    const scheme = scheme_value orelse .light;
+    const ink = switch (recipe orelse cascade.ColumnRuleColor{ .color = .current_color }) {
+        .system => |system| cascade.systemRgb(system, scheme),
+        .color => |value| switch (value) {
+            .rgb => |color| color,
+            .current_color => text_color orelse cascade.systemRgb(.canvas_text, scheme),
+            .transparent => return null,
+        },
+    };
+    if (ink.a == 0) return null;
+    if (ink.a != 255 or thickness > 128) return error.UnsupportedGapDecorationStyle;
+    return .{ .width = thickness, .color = ink };
+}
+
+fn publishGapRules(frame: *Frame, slot: layout.Box, stage: *const layout.GapRuleGeometry.Stage, inks: [2]?ColumnRule) !?GapRuleRange {
+    const batch = if (stage.batch) |*value| value else return error.UnsupportedGapDecorationGeometry;
+    const rules = batch.rules();
+    if (rules.len == 0) return null;
+    if (slot.actionable or slot.continuations != null or rules.len > frame.gap_rules.len - frame.gap_rule_count)
+        return error.UnsupportedGapDecorationGeometry;
+    const begin = frame.gap_rule_count;
+    const final = begin + @as(u8, @intCast(rules.len));
+    for (rules, frame.gap_rules[begin..final]) |band, *target| {
+        const ink = inks[@backingInt(band.axis)] orelse return error.UnsupportedGapDecorationGeometry;
+        target.* = .{ .source = slot.id, .rule = band, .color = ink.color };
+    }
+    frame.gap_rule_count = final;
+    return .{ .start = begin, .count = @intCast(rules.len) };
 }
 
 fn mapColumnRule(style: cascade.Style, text_color: ?cascade.Color) !?ColumnRule {
@@ -3722,6 +3807,7 @@ const BodyFlow = struct {
     height_bounds: layout.HeightBounds,
     viewport_overflow_visible: bool,
     svg_origins: ?*positioned_svg_origin.Store = null,
+    static_inline_body_owner: ?positioned.RootBody = null,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
         if (hasBackgroundImage(style)) return error.UnsupportedBackgroundSvgScope;
@@ -4124,6 +4210,20 @@ const BodyFlow = struct {
                         l = @as(i64, parent_box.rect.x) + borders.left + pads.left - containing.x;
                     if (t == null and b == null)
                         t = @as(i64, parent_box.rect.y) + borders.top + pads.top - containing.y;
+                }
+                if (placement.root_static_inline) |proof| {
+                    if (fixed or placement.parent != null or block.flow_parent != null or !self.viewport_overflow_visible or
+                        l != null or r != null or t != @as(i64, proof.top) or b != null or
+                        block.content_width != proof.width or block.content_height != proof.height or
+                        !std.meta.eql(margin, layout.Margins{}))
+                        return error.UnsupportedPositionStaticInset;
+                    // Pure inline geometry: no block-position hypothesis,
+                    // no reuse of a preceding Flex/Grid descendant's AABB.
+                    // Keep the authored document-relative top and the
+                    // existing detached-placement scroll clip unmodified.
+                    const body_rect = body.* orelse return error.UnsupportedPositionStaticInset;
+                    const bound_body_owner = self.static_inline_body_owner orelse return error.UnsupportedPositionStaticInset;
+                    l = try proof.atBodyContentStart(block.id, bound_body_owner, body_rect, self.padding, self.width, containing.width);
                 }
                 if (placement.parent == null and ((l == null and r == null) or (t == null and b == null))) {
                     if (fixed) return error.UnsupportedFixedStaticInset;
@@ -14814,6 +14914,41 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 font.trim = snapped;
             }
         }
+        const gap_rule_stage: ?*layout.GapRuleGeometry.Stage = init: {
+            // The archive proof graph and one-shot parser-live frame do
+            // not confer gap-paint authority. Keep previous column-rule
+            // routes, and hold newly recognized row-specific material.
+            if (prepared.authenticated_archive or prefs.recovered_parser_live_dom) {
+                if (plan.style.row_rule_style != null or plan.style.row_rule_width != null or
+                    plan.style.row_rule_color != null or plan.style.rule_overlap != null)
+                    return error.UnsupportedGapDecorationGeometry;
+                break :init null;
+            }
+            if (plan.columns != null and (plan.style.row_rule_style orelse .none) != .none and
+                (plan.style.row_rule_style orelse .none) != .hidden) return error.UnsupportedGapDecorationGeometry;
+            if (plan.grid_template == null and plan.flex_row == null) break :init null;
+            const ink = try mapGapRules(plan.style, plan.color);
+            if (ink[0] == null and ink[1] == null) break :init null;
+            if (!standards_body or plan.generated or plan.anonymous_body or plan.block or plan.navigation_href != null or
+                plan.flow_parent != null or plan.flex_item or plan.grid_item != null or plan.columns != null or
+                plan.positioned_parent != null or (plan.style.position orelse .static) != .static or hasTranslation(plan.style) or
+                plan.paint_containment or plan.auto_visibility or plan.style.z_index != null or
+                !stickyViewportVisible(plan.style) or hiddenVisibility(plan.style) or containing_rtl[plan_index] or
+                (plan.style.opacity orelse 1) != 1 or plan.style.hasCornerPaint() or
+                plan.style.filter != null or plan.style.backdrop_filter != null or plan.style.box_shadow != null or
+                plan.style.clip != null or plan.style.clip_path != null or hasBackgroundImage(plan.style) or
+                (plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible)
+                return error.UnsupportedGapDecorationGeometry;
+            const stage = try variable_storage.allocator().create(layout.GapRuleGeometry.Stage);
+            stage.* = .{
+                .widths = .{ if (ink[0]) |value| value.width else 0, if (ink[1]) |value| value.width else 0 },
+                .order = switch (plan.style.rule_overlap orelse .row_over_column) {
+                    .row_over_column => .row_over_column,
+                    .column_over_row => .column_over_row,
+                },
+            };
+            break :init stage;
+        };
         block.* = .{
             .id = plan.id,
             .text = text,
@@ -14839,6 +14974,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 break :blk witness.strutExtents() orelse return error.UnsupportedInlineGridScope;
             } else null,
             .kind = if (plan.block) .control else if (plan.navigation_href != null) .link else .text,
+            .gap_rule_stage = gap_rule_stage,
             .ordinary_fit_child = plan.flow_parent != null and !plan.generated and !plan.anonymous_body and plan.replaced_block_size == null and
                 plan.svg_picture == null and plan.inline_svg_line == null and plan.first_letter == null and
                 !hasTranslation(plan.style) and (plan.style.position orelse .static) == .static and
@@ -15098,7 +15234,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     const placements = try allocator.create([layout.max_blocks]positioned.Placement);
     defer allocator.destroy(placements);
     var any_positioned = false;
-    for (plans[0..frontier.count], placements[0..frontier.count]) |plan, *placement| {
+    const static_inline_body: ?positioned.RootBody = if (standards_body and receipt != null and
+        !prepared.authenticated_archive and !prefs.recovered_parser_live_dom and
+        frontier.root_viewport_overflow_visible and !unproved_direction)
+        if (frontier.body_index) |owner| .{ .explicit = @intCast(owner + 1) } else if (implied_shell == .html_and_body) .implied_standards else null
+    else
+        null;
+    if (frontier.body_flow) |*body_flow| body_flow.static_inline_body_owner = static_inline_body;
+    for (plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count]) |plan, block, *placement| {
         placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
         placement.integral_svg_origin = !plan.generated and plan.svg_picture != null and
             placement.position == .absolute and plan.positioned_parent != null;
@@ -15113,6 +15256,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         placement.static_position_parent = plan.static_position_parent;
         placement.owned_auto_port = plan.owned_auto_port;
         placement.inline_static_block_start = plan.inline_static_block_start;
+        if (static_inline_body) |owner|
+            placement.root_static_inline = bindRootStaticInline(doc, frontier.body_index, owner, plan, block, placement.*);
         any_positioned = any_positioned or placement.position != .static;
     }
     var owned_static_stack: [layout.max_blocks]?i64 = @splat(null);
@@ -16635,6 +16780,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .control = plan.block,
             .disabled = plan.disabled,
             .column_rule = if (plan.columns != null) try mapColumnRule(plan.style, plan.color) else null,
+            .gap_rules = if (blocks[i].gap_rule_stage) |stage|
+                try publishGapRules(next, box, stage, try mapGapRules(plan.style, plan.color))
+            else
+                null,
             .background_color = if (resolved_background) |bg| bg.bottom orelse plan.style.background_color else plan.style.background_color,
             .hidden_box_paint = hiddenVisibility(plan.style),
             .paint_sticky_inset_band = sticky_inset_band[i],
@@ -19151,7 +19300,7 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
             if (in[i] and box.paint_order < 0) return archiveIsolationTrace(fixed_owned, @src());
             if (box.geometry.visible == null and !box.geometry.visible_text_overflow and box.outline == null and box.exterior_shadow == null) continue;
             if (box.geometry.continuations != null or box.geometry.visible_text_overflow or
-                box.outline != null or box.exterior_shadow != null or box.underline or box.column_rule != null)
+                box.outline != null or box.exterior_shadow != null or box.underline or box.column_rule != null or box.gap_rules != null)
             {
                 if (fixed_owned.len != 0 and fixed_owned[0].archive_role != .none) archive_trace("Archive isolation special paint host={d} slot={d} source={d} outline={any} shadow={any} underline={any}\n", .{ host, i, source, box.outline != null, box.exterior_shadow != null, box.underline });
                 return archiveIsolationTrace(fixed_owned, @src());
@@ -19463,7 +19612,7 @@ fn publishOpaqueIsolationOrder(doc: dom.Document, page: *Frame, plans: []const P
         if (source == 0 or source <= previous_source or source > doc.nodes.len or source != plan.id or
             doc.nodes[source - 1].kind != .element or box.geometry.actionable or box.control or box.intrinsic_overlay or
             box.opacity != 1 or box.hidden_box_paint or box.underline or !cascade.PaintRadius.squareAll(box.radii) or
-            box.inset_shadow != null or box.exterior_shadow != null or box.outline != null or box.column_rule != null or
+            box.inset_shadow != null or box.exterior_shadow != null or box.outline != null or box.column_rule != null or box.gap_rules != null or
             box.border_edges != null or box.border_width != 0 or box.orthogonal_overlay != null or
             page.svg_graphics[i] != null or page.background_svgs[i] != null or
             box.geometry.line_count != 0 or box.geometry.continuations != null or box.geometry.visible_text_overflow or
@@ -26242,7 +26391,7 @@ const OwnedAdjacentDesktop = struct {
         return box.geometry.actionable or box.geometry.line_count != 0 or out.svg_graphics[slot] != null or
             out.background_svgs[slot] != null or box.background_color != null or box.border_edges != null or
             box.border_width != 0 or box.border_image != null or box.outline != null or box.paint_sticky_inset_band or
-            box.exterior_shadow != null or box.inset_shadow != null or box.column_rule != null or
+            box.exterior_shadow != null or box.inset_shadow != null or box.column_rule != null or box.gap_rules != null or
             box.inline_bands != null or box.orthogonal_overlay != null or box.native_plate != null;
     }
 };

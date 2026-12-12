@@ -555,6 +555,10 @@ pub const Style = struct {
     column_rule_width: ?u32 = null,
     column_rule_style: ?BorderStyle = null,
     column_rule_color: ?ColumnRuleColor = null,
+    row_rule_width: ?u32 = null,
+    row_rule_style: ?BorderStyle = null,
+    row_rule_color: ?ColumnRuleColor = null,
+    rule_overlap: ?GapRuleOrder = null,
     break_before: ?Columns.Break = null,
     break_after: ?Columns.Break = null,
     break_inside: ?Columns.Break = null,
@@ -1126,7 +1130,7 @@ fn backgroundOrNativeLayer(paint: ColorPaint, current: ?Color, native: ?*Program
 pub const BorderImageBands = @import("border_image_bands.zig");
 pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
 pub const BorderImageSlice = union(enum) { percent100, number: u32 };
-const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, outline_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, outline_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, gap_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     /// A qualified owner's separately held pigment cannot be inherited
@@ -4216,9 +4220,10 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?Columns.Fill) return .balance;
     if (comptime @FieldType(Style, field) == ?Columns.Span) return .none;
     if (comptime @FieldType(Style, field) == ?Columns.LineCount) return .{ .count = 2 };
-    if (comptime std.mem.eql(u8, field, "column_rule_width")) return 3;
-    if (comptime std.mem.eql(u8, field, "column_rule_style")) return .none;
-    if (comptime std.mem.eql(u8, field, "column_rule_color")) return .{ .color = .current_color };
+    if (comptime isGapRuleComponent(field, "width")) return 3;
+    if (comptime isGapRuleComponent(field, "style")) return .none;
+    if (comptime isGapRuleComponent(field, "color")) return .{ .color = .current_color };
+    if (comptime @FieldType(Style, field) == ?GapRuleOrder) return .row_over_column;
     if (comptime isGap(field)) return 0;
     if (comptime cornerIndex(field) != null) return .{};
     if (comptime std.mem.eql(u8, field, "pointer_events") or std.mem.eql(u8, field, "cursor")) return .auto;
@@ -4423,6 +4428,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Columns.LineCount => .{ .count = try Columns.integer(value) },
         BorderStyle => Visual.borderStyle(value) orelse error.UnsupportedValue,
         ColumnRuleColor => try parseBorderColor(value),
+        GapRuleOrder => try keyword(value, GapRuleOrder, &.{ .{ "row-over-column", .row_over_column }, .{ "column-over-row", .column_over_row } }),
         TransformOrigin.Value => try TransformOrigin.Value.parse(value),
         cssom_values.ScaleFactors => cssom_values.computedScaleFactors(value, .{}) catch return error.UnsupportedValue,
         TouchAction.Value => TouchAction.Value.parse(value) catch return error.UnsupportedValue,
@@ -4619,11 +4625,15 @@ fn isFragmentLineCount(comptime field: []const u8) bool {
 fn isMulticol(comptime field: []const u8) bool {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return T == Columns.Count or T == Columns.Width or T == Columns.Fill or T == Columns.Span or T == Columns.Break or T == Columns.LineCount or
-        isColumnRule(field);
+        T == GapRuleOrder or isGapRule(field);
 }
 
-fn isColumnRule(comptime field: []const u8) bool {
-    return std.mem.startsWith(u8, field, "column_rule_");
+fn isGapRule(comptime field: []const u8) bool {
+    return std.mem.startsWith(u8, field, "column_rule_") or std.mem.startsWith(u8, field, "row_rule_");
+}
+
+fn isGapRuleComponent(comptime field: []const u8, comptime suffix: []const u8) bool {
+    return std.mem.eql(u8, field, "column_rule_" ++ suffix) or std.mem.eql(u8, field, "row_rule_" ++ suffix);
 }
 
 fn isScopedFlex(comptime field: []const u8) bool {
@@ -4896,6 +4906,7 @@ fn resolveLineHeight(winner: LineHeightWinner, inherited: ?LineHeight.Computed, 
 }
 
 const BorderPart = enum { width, style, color };
+pub const GapRuleOrder = enum { row_over_column, column_over_row };
 pub const ColumnRuleColor = union(enum) { color: BorderColor, system: SystemColor };
 const BorderDraftColor = union(enum) { color: BorderColor, system: SystemColor };
 const BorderDraft = struct {
@@ -5746,7 +5757,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
-        .variable, .flex_flow, .gap_shorthand, .place_content, .place_self, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand, .margin_shorthand, .list_shorthand => |raw| raw,
+        .variable, .flex_flow, .gap_shorthand, .place_content, .place_self, .columns_shorthand, .gap_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand, .margin_shorthand, .list_shorthand => |raw| raw,
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
@@ -5821,16 +5832,16 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         const parts = parseBoundedListStyle(value) catch return error.UncertifiedComputedValue;
         return if (comptime @FieldType(Style, field) == ?ListStyle) parts.kind else parts.position;
     }
-    if (deferred == .column_rule_shorthand) {
-        if (comptime !isColumnRule(field)) unreachable;
+    if (deferred == .gap_rule_shorthand) {
+        if (comptime !isGapRule(field)) unreachable;
         const values = (try parseBorder(.{ .group = .full }, value));
         if (values != .edges) return error.UncertifiedComputedValue;
         const draft = values.edges[0];
-        if (comptime std.mem.eql(u8, field, "column_rule_width")) return try computedLength(field, draft.width, bases);
-        if (comptime std.mem.eql(u8, field, "column_rule_style")) return draft.style;
+        if (comptime isGapRuleComponent(field, "width")) return try computedLength(field, draft.width, bases);
+        if (comptime isGapRuleComponent(field, "style")) return draft.style;
         return columnRuleFromDraft(draft.color);
     }
-    if (comptime std.mem.eql(u8, field, "column_rule_width")) {
+    if (comptime isGapRuleComponent(field, "width")) {
         const length = Visual.borderWidth(value) orelse return error.UncertifiedComputedValue;
         return try computedLength(field, length, bases);
     }
@@ -6400,7 +6411,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         if (comptime isFragmentLineCount(field)) {
             if (std.ascii.eqlIgnoreCase(value, "unset")) return declarations.putInherit(field, index, important);
         }
-        if (comptime std.mem.eql(u8, field, "column_rule_width")) {
+        if (comptime isGapRuleComponent(field, "width")) {
             const length = Visual.borderWidth(value) orelse return error.UnsupportedValue;
             return declarations.putDeferred(field, index, .{ .length = length }, important);
         }
@@ -7136,25 +7147,39 @@ noinline fn parseOrdinaryFront(declarations: *Declarations, name: []const u8, va
 noinline fn parseOrdinaryLayout(declarations: *Declarations, name: []const u8, value: []const u8, deferred: bool, important: bool) ParseError!bool {
     @setEvalBranchQuota(24000);
     const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
-    if (std.ascii.eqlIgnoreCase(name, "column-rule")) {
+    if (std.ascii.eqlIgnoreCase(name, "column-rule") or std.ascii.eqlIgnoreCase(name, "row-rule") or std.ascii.eqlIgnoreCase(name, "rule")) {
         const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
         const components = if (deferred or wide) null else try parseBorder(.{ .group = .full }, value);
-        inline for (.{ "column_rule_width", "column_rule_style", "column_rule_color" }) |field| {
-            const index = comptime fieldIndex(field);
-            if (deferred) {
-                declarations.putDeferred(field, index, .{ .column_rule_shorthand = value }, important);
-            } else if (components) |c| {
-                if (c != .edges) return error.UnsupportedValue;
-                const draft = c.edges[0];
-                if (comptime std.mem.eql(u8, field, "column_rule_width"))
-                    declarations.putDeferred(field, index, .{ .length = draft.width }, important)
-                else if (comptime std.mem.eql(u8, field, "column_rule_style"))
-                    declarations.put(field, index, draft.style, important)
-                else
-                    declarations.put(field, index, columnRuleFromDraft(draft.color), important);
-            } else try putLonghand(declarations, field, index, value, false, important);
+        inline for (.{ "column", "row" }) |axis| {
+            if (std.ascii.eqlIgnoreCase(name, axis ++ "-rule") or std.ascii.eqlIgnoreCase(name, "rule")) {
+                inline for (.{ "width", "style", "color" }) |component| {
+                    const field = axis ++ "_rule_" ++ component;
+                    const index = comptime fieldIndex(field);
+                    if (deferred) {
+                        declarations.putDeferred(field, index, .{ .gap_rule_shorthand = value }, important);
+                    } else if (components) |c| {
+                        if (c != .edges) return error.UnsupportedValue;
+                        const draft = c.edges[0];
+                        if (comptime std.mem.eql(u8, component, "width"))
+                            declarations.putDeferred(field, index, .{ .length = draft.width }, important)
+                        else if (comptime std.mem.eql(u8, component, "style"))
+                            declarations.put(field, index, draft.style, important)
+                        else
+                            declarations.put(field, index, columnRuleFromDraft(draft.color), important);
+                    } else try putLonghand(declarations, field, index, value, false, important);
+                }
+            }
         }
         return true;
+    }
+    inline for (.{ "width", "style", "color" }) |component| {
+        if (std.ascii.eqlIgnoreCase(name, "rule-" ++ component)) {
+            inline for (.{ "column", "row" }) |axis| {
+                const field = axis ++ "_rule_" ++ component;
+                try putLonghand(declarations, field, comptime fieldIndex(field), value, deferred, important);
+            }
+            return true;
+        }
     }
     if (std.ascii.eqlIgnoreCase(name, "columns")) {
         const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
@@ -11768,4 +11793,20 @@ test "closed archive observations do not widen ordinary shadow or transform pain
     const captured = try sheet.computeResolved(el, &.{}, null, .{}, alloc);
     try std.testing.expectEqual(@as(u8, 2), captured.style.box_shadow.?.exterior.source_slots);
     try std.testing.expectEqual(@as(u8, 2), captured.style.box_shadow.?.exterior.live_source_mask);
+}
+
+test "single-value gap rules cascade across shared shorthand and both actual longhands" {
+    const css = "div { --a: 10px solid blue; rule: var(--a); row-rule: 6px solid red; column-rule-width: 8px; rule-overlap:column-over-row; }";
+    const s = try (try parse(css)).compute(.{ .tag = "div" });
+    try std.testing.expectEqual(@as(?u32, 8), s.column_rule_width);
+    try std.testing.expectEqual(@as(?u32, 6), s.row_rule_width);
+    try std.testing.expectEqual(@as(?BorderStyle, .solid), s.row_rule_style);
+    try std.testing.expectEqual(@as(?GapRuleOrder, .column_over_row), s.rule_overlap);
+    try std.testing.expectEqual(Color{ .r = 255, .g = 0, .b = 0 }, s.row_rule_color.?.color.rgb);
+    try std.testing.expectEqual(Color{ .r = 0, .g = 0, .b = 255 }, s.column_rule_color.?.color.rgb);
+    const restored = try (try parse("div{rule: 2px solid blue;rule-style:none;row-rule:initial}")).compute(.{ .tag = "div" });
+    try std.testing.expectEqual(@as(?u32, 2), restored.column_rule_width);
+    try std.testing.expectEqual(@as(?u32, 3), restored.row_rule_width);
+    try std.testing.expectEqual(@as(?BorderStyle, .none), restored.column_rule_style);
+    try std.testing.expectEqual(@as(?BorderStyle, .none), restored.row_rule_style);
 }

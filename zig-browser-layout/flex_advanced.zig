@@ -1,6 +1,7 @@
 //! Bounded CSS flex flexible-length resolution. Sizes are box extents in
 //! 1/64 CSS pixel; callers reject unsupported intrinsic or paint geometries.
 const std = @import("std");
+const gap_rules = @import("gap_rule_geometry.zig");
 const legacy = @import("flex_row.zig");
 const max = legacy.max_items;
 pub const Error = legacy.Error;
@@ -154,6 +155,10 @@ fn existingCross(_: void, _: usize, _: u32, measured: u32) Error!u32 {
 /// The caller can reflow inline content at its resolved main size before
 /// collecting line cross sizes and applying stretch/baseline alignment.
 pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, context: anytype, comptime measureCross: anytype) !Result {
+    return placeMeasuredObserved(items, settings, output, context, measureCross, null);
+}
+
+pub fn placeMeasuredObserved(items: []const Item, settings: Settings, output: []Slot, context: anytype, comptime measureCross: anytype, observation: ?*gap_rules.FlexLines) !Result {
     if (items.len > max or output.len < items.len) return error.FlexLimit;
     if (items.len == 0) return .{ .main = settings.main orelse 0, .cross = settings.cross orelse 0 };
     var ordered: [max]usize = undefined;
@@ -220,10 +225,19 @@ pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, co
     const cross_stretch = !settings.wrap or settings.align_content == .stretch;
     const each_cross: f64 = if (cross_stretch) @as(f64, @floatFromInt(free_cross)) / @as(f64, @floatFromInt(used_lines)) else 0;
     var staged: [max]Slot = undefined;
+    var observed: gap_rules.FlexLines = .{};
     var origin: f64 = 0;
     for (lines[0..used_lines], 0..) |line, l| {
         const extra = if (cross_stretch) 0 else offset(settings.align_content, free_cross, used_lines, l);
         const cross_line = @as(f64, @floatFromInt(line.cross)) + each_cross;
+        if (observation != null) {
+            if (settings.reverse or settings.cross_reverse) return error.InvalidFlex;
+            for (ordered[line.lo..line.hi], line.lo..) |index, expected| if (index != expected) return error.InvalidFlex;
+            observed.append(line.lo, line.hi, .{
+                .start_64 = try fixed(origin + extra),
+                .size_64 = try fixed(origin + extra + cross_line) - try fixed(origin + extra),
+            }) catch return error.FlexLimit;
+        }
         const free = main -| line.main;
         var automatic_edges: u32 = 0;
         for (ordered[line.lo..line.hi]) |index| {
@@ -262,6 +276,7 @@ pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, co
         origin += cross_line + @as(f64, @floatFromInt(settings.cross_gap));
     }
     @memcpy(output[0..items.len], staged[0..items.len]);
+    if (observation) |witness| witness.* = observed;
     return .{ .main = main, .cross = cross };
 }
 
