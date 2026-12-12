@@ -22,6 +22,7 @@ const declaration_support = @import("declaration_support.zig");
 const stylesheet_source = @import("stylesheet_source.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
+const normal_position_projection = @import("normal_position_projection.zig");
 pub const SourceAttachment = @import("source_attachment.zig");
 const used_transform = @import("used_transform.zig");
 const owned_scrollbar_chrome = @import("owned_scrollbar_chrome.zig");
@@ -4533,8 +4534,12 @@ const BodyFlow = struct {
     }
 
     fn applyMeasured(self: BodyFlow, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, generation: u64, measurements: ?[]layout.InlineMeasurement) !layout.Result {
+        return self.applyScratch(null, blocks, opt, boxes, lines, body, body_precise, generation, measurements);
+    }
+
+    fn applyScratch(self: BodyFlow, scratch_allocator: ?std.mem.Allocator, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, generation: u64, measurements: ?[]layout.InlineMeasurement) !layout.Result {
         // A small fixed body must not hide a bad viewport width or scroll.
-        _ = try layout.measure(&.{}, opt);
+        try layout.validateEmptyFlow(opt);
         var local = opt;
         local.width = self.width;
         local.scroll_y = 0;
@@ -4542,6 +4547,8 @@ const BodyFlow = struct {
         local.margin_collapse = .{ .before = self.padding.top == 0, .after = self.padding.bottom == 0 and self.fixed_height == null };
         var result = if (measurements) |actual|
             try layout.layoutWithInlineMeasurements(blocks, local, boxes, lines, generation, actual)
+        else if (scratch_allocator) |allocator|
+            try layout.layoutWithAllocatedScratch(allocator, blocks, local, boxes, lines)
         else
             try layout.layout(blocks, local, boxes, lines);
         const scale = layout.subpixels_per_px;
@@ -4700,32 +4707,11 @@ const BodyFlow = struct {
 
     fn applyPositioned(self: BodyFlow, allocator: std.mem.Allocator, blocks: []const layout.Block, placements: []const positioned.Placement, sticky_flex_owners: []const ?usize, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, plain_root_programmatic: bool, owned_root_scroll: bool) !layout.Result {
         if (blocks.len != placements.len or blocks.len != sticky_flex_owners.len or boxes.len < blocks.len) return error.UnsupportedPositionScope;
-        var normal_blocks: [layout.max_blocks]layout.Block = undefined;
-        var normal_boxes: [layout.max_blocks]layout.Box = undefined;
-        var normal_indices: [layout.max_blocks]usize = undefined;
-        var flow_indices: [layout.max_blocks]?usize = @splat(null);
-        var count: usize = 0;
-        var any_positioned = false;
+        if (blocks.len > layout.max_blocks) return error.InputLimit;
         const ports = try ownedAutoPortMembership(blocks, placements);
-        for (blocks, placements, 0..) |block, placement, index| {
-            if (placement.position != .static) any_positioned = true;
-            if (placement.position.outOfFlow() or ports[index] != null) continue;
-            normal_blocks[count] = block;
-            if (block.flow_parent) |parent| {
-                if (parent >= index) return error.UnsupportedPositionScope;
-                normal_blocks[count].flow_parent = flow_indices[parent] orelse return error.UnsupportedPositionScope;
-            }
-            if (block.admitted_flex_owner) |parent|
-                normal_blocks[count].admitted_flex_owner = flow_indices[parent] orelse return error.UnsupportedPositionScope;
-            if (block.grid_owner) |parent| {
-                if (parent >= index) return error.UnsupportedPositionScope;
-                normal_blocks[count].grid_owner = flow_indices[parent] orelse return error.UnsupportedPositionScope;
-            }
-            normal_indices[count] = index;
-            flow_indices[index] = count;
-            count += 1;
-        }
-        if (!any_positioned) return self.apply(blocks, opt, boxes, lines, body, body_precise);
+        var projection = try normal_position_projection.build(allocator, blocks, placements, ports[0..blocks.len]);
+        defer projection.deinit(allocator);
+        if (!projection.any_positioned) return self.applyScratch(allocator, blocks, opt, boxes, lines, body, body_precise, 0, null);
         // Navigation and text selection are not claimed across overlapping layers.
         for (blocks, placements) |block, placement| {
             // Owned root scroll independently rejects any fixed rectangle
@@ -4734,9 +4720,9 @@ const BodyFlow = struct {
             if (block.kind != .text and !owned_normal_link and (!block.clipped_control_label or placement.position != .absolute))
                 return error.UnsupportedPositionActions;
         }
-        positioned.allowPositionedLeadingStrut(normal_blocks[0..count], placements, normal_indices[0..count]);
-        var result = try self.apply(normal_blocks[0..count], opt, normal_boxes[0..count], lines, body, body_precise);
-        for (normal_boxes[0..count], normal_indices[0..count]) |box, original| boxes[original] = box;
+        positioned.allowPositionedLeadingStrut(projection.blocks, placements, projection.original_slots);
+        var result = try self.applyScratch(allocator, projection.blocks, opt, projection.boxes, lines, body, body_precise, 0, null);
+        for (projection.boxes, projection.original_slots) |box, original| boxes[original] = box;
         const unit = layout.subpixels_per_px;
         const Offset = struct { x: i64 = 0, y: i64 = 0 };
         var shifts: [layout.max_blocks]Offset = @splat(.{});
@@ -17098,7 +17084,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         var final_flow = flow;
         final_flow.svg_origins = &next.positioned_svg_origins;
         break :positioned_layout try final_flow.applyPositioned(allocator, blocks[0..frontier.count], placements[0..frontier.count], sticky_flex_owners[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, prefs.plain_root_programmatic, prefs.owned_root_scroll);
-    } else try layout.layout(blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines);
+    } else try layout.layoutWithAllocatedScratch(allocator, blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines);
     for (plans[0..frontier.count], geometry[0..frontier.count], 0..) |plan, box, index| {
         const shadow = plan.style.box_shadow orelse continue;
         if (shadow != .exterior_pair) continue;

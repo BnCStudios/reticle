@@ -1206,6 +1206,68 @@ pub fn layoutWithInlineMeasurements(blocks: []const Block, opt: Options, boxes: 
 
 fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
+    return layoutMeasuredOnScratch(blocks, opt, boxes, lines, generation, measurements, &prepared);
+}
+
+/// Registered styled callers with a transaction allocator need one record
+/// per actual input, not the largest possible fixed stack reservation.
+/// Layout admission and every local formatting-context cap remain unchanged.
+pub fn layoutWithAllocatedScratch(a: std.mem.Allocator, blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) (std.mem.Allocator.Error || LayoutError)!Result {
+    // Keep error precedence of the compatibility path, including an
+    // unsupported owned-grid scope before its large-input refusal.
+    if (blocks.len > max_blocks) return layout(blocks, opt, boxes, lines);
+    const bytes = std.math.mul(usize, blocks.len, @sizeOf(Prepared)) catch return error.InputLimit;
+    if (bytes > max_blocks * @sizeOf(Prepared)) return error.InputLimit;
+    const prepared = try a.alloc(Prepared, blocks.len);
+    defer a.free(prepared);
+    return layoutMeasuredOnScratch(blocks, opt, boxes, lines, 0, null, prepared);
+}
+
+/// Separate document layout prerequisite for proven flat ordinary owners.
+/// A larger graph/geometry lease cannot extend normal intake or Frame paint
+/// authority. Grid/flex/positioned/local clipped routes enter no new scope.
+pub const FlatDocumentBudget = struct {
+    owners: usize,
+    prepared_bytes: usize,
+    work: usize,
+};
+
+pub fn layoutFlatDocument(a: std.mem.Allocator, blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, budget: FlatDocumentBudget) (std.mem.Allocator.Error || LayoutError || error{UnsupportedDocumentOwner})!Result {
+    const count = blocks.len;
+    const prepared_bytes = std.math.mul(usize, count, @sizeOf(Prepared)) catch return error.InputLimit;
+    const identity_pairs = (std.math.mul(usize, count, count -| 1) catch return error.InputLimit) / 2;
+    const scan_bytes = std.math.mul(usize, count, @sizeOf(Block)) catch return error.InputLimit;
+    var work = std.math.add(usize, scan_bytes, identity_pairs) catch return error.InputLimit;
+    if (count > budget.owners or prepared_bytes > budget.prepared_bytes or work > budget.work)
+        return error.InputLimit;
+    for (blocks) |*block| {
+        work = std.math.add(usize, work, block.text.len) catch return error.InputLimit;
+        if (work > budget.work) return error.InputLimit;
+    }
+    // Compare a descriptor to its neutral defaults after removing only
+    // the audited data fields. A newly added special owner field is refused
+    // here until explicitly reviewed. Never copy this projected descriptor
+    // back into the input or use it to calculate used geometry.
+    const plain: Block = .{ .id = 0, .text = "" };
+    for (blocks) |*block| {
+        var neutral = block.*;
+        inline for (.{
+            "id",             "text",        "kind",          "disabled",           "content_width", "relative_width",
+            "content_height", "padding",     "border_width",  "border_edges",       "margin",        "box_sizing",
+            "font",           "white_space", "overflow_wrap", "ordinary_fit_child",
+        }) |field| @field(neutral, field) = @field(plain, field);
+        if (!std.meta.eql(neutral, plain)) return error.UnsupportedDocumentOwner;
+    }
+    const prepared = try a.alloc(Prepared, count);
+    defer a.free(prepared);
+    // With no nested/column/grid/float/clear owners, those solver phases
+    // have no observations. Ordinary text and the full margin/flow cursor
+    // remain the existing engine's work, including owners above the aperture.
+    const result = try measureIntoPhases(blocks, opt, prepared, false, null, &.{}, .flat_document);
+    return emitPreparedLayout(blocks, opt, boxes, lines, 0, null, prepared, result);
+}
+
+noinline fn layoutMeasuredOnScratch(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement, prepared: []Prepared) LayoutError!Result {
     var owned_grid_flow = false;
     for (blocks) |block| {
         if (block.grid_flow_contents.len != 0 or
@@ -1217,9 +1279,13 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
         owned_grid_flow = owned_grid_flow or block.owned_grid_flow_root or block.owned_grid_flow_leaf;
     }
     const preflight = if (owned_grid_flow)
-        try prepareOwnedGridFlow(blocks, opt, &prepared, measurements != null)
+        try prepareOwnedGridFlow(blocks, opt, prepared, measurements != null)
     else
-        try prepareOrdinaryFlexSubtrees(blocks, opt, &prepared, measurements != null);
+        try prepareOrdinaryFlexSubtrees(blocks, opt, prepared, measurements != null);
+    return emitPreparedLayout(blocks, opt, boxes, lines, generation, measurements, prepared, preflight);
+}
+
+noinline fn emitPreparedLayout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement, prepared: []const Prepared, preflight: Result) LayoutError!Result {
     if (boxes.len < preflight.boxes_written or lines.len < preflight.lines_written) return error.BufferCapacity;
     var next_line: usize = 0;
     for (blocks, 0..) |block, index| {
@@ -1323,7 +1389,7 @@ fn subgridEmptyMeasure(ctx: *const anyopaque, _: u32) ?u32 {
 const SubgridFlowProbe = struct {
     block: *const Block,
     opt: Options,
-    scratch: *[max_blocks]Prepared,
+    scratch: []Prepared,
 
     fn measure(ctx: *const anyopaque, area_64: u32) ?u32 {
         const self: *const SubgridFlowProbe = @ptrCast(@alignCast(ctx));
@@ -1337,7 +1403,7 @@ const SubgridFlowProbe = struct {
     }
 };
 
-fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!Result {
+fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: []Prepared) LayoutError!Result {
     // Until general nested flow is wired into this scheduler, this is one
     // lexical body-root grid forest. Every descendant is an actual grid item.
     if (blocks.len == 0 or blocks.len > 64 or opt.width == 0 or opt.width > max_viewport_axis or
@@ -1489,7 +1555,7 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
 /// item's ordinary formatting context at its *used* inline width. Rebind
 /// those measured fragments only after the final outer pass retains the
 /// width. Output slots remain in DOM preorder throughout publication.
-fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, witnesses: bool) LayoutError!Result {
+fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: []Prepared, witnesses: bool) LayoutError!Result {
     for (blocks, 0..) |block, i| {
         const centered = block.sticky_centered_control orelse continue;
         const owner = block.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
@@ -2062,7 +2128,7 @@ fn measuredNestedMaxContentRow(blocks: []const Block, parent: usize, opt: Option
 /// A neutral row with one actual active child accepts exactly that
 /// child's used extents. Preserve source slots and geometry for every
 /// wrapper; no painted or independently sized wrapper is removed.
-noinline fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
+noinline fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch: []Prepared) LayoutError!Result {
     if (source.len > 17) return error.UnsupportedFlexDescendantFlow;
     var aliases: [17]?usize = @splat(null);
     var real_anchor: [17]?usize = @splat(null);
@@ -2269,7 +2335,7 @@ noinline fn measureStickyOwnerGraph(source: []const Block, opt: Options, scratch
 /// A fill row may own at most two independently measured auto-row
 /// members. Compact local buffers and the caller's scratch avoid another
 /// full prepareOrdinaryFlexSubtrees allocation on the CLI's stack.
-fn measureStickyIntrinsicMembers(source: []const Block, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
+fn measureStickyIntrinsicMembers(source: []const Block, opt: Options, scratch: []Prepared) LayoutError!Result {
     if (source.len > 17 or source.len < 3 or !source[0].sticky_fill_row or source[0].flex_item or
         source[0].flex_row == null or source[0].flow_parent != null)
         return error.UnsupportedFlexDescendantFlow;
@@ -2440,7 +2506,7 @@ fn measureStickyIntrinsicMembers(source: []const Block, opt: Options, scratch: *
     return result;
 }
 
-fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!Result {
+fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: []Prepared) LayoutError!Result {
     var holders: [max_blocks]bool = @splat(false);
     var host_count: usize = 0;
     for (blocks, 0..) |item, i| {
@@ -2656,6 +2722,13 @@ pub fn hitAction(boxes: []const Box, x: u32, y: u32) ?u32 {
     return null;
 }
 
+/// Runs the same zero-input measurement checks without holding a full
+/// compatibility scratch slab above a separately measured body.
+pub fn validateEmptyFlow(opt: Options) LayoutError!void {
+    var empty: [0]Prepared = .{};
+    _ = try prepareOrdinaryFlexSubtrees(&.{}, opt, &empty, false);
+}
+
 pub fn measure(blocks: []const Block, opt: Options) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
     return prepareOrdinaryFlexSubtrees(blocks, opt, &prepared, false);
@@ -2752,7 +2825,7 @@ fn installFlexRules(stage: *GapRuleGeometry.Stage, model: BoxModel, vertical: bo
     try stage.installFlex(vertical, lines, slots, size, gapRuleOffset(model));
 }
 
-fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
+fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: []Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
     if (blocks[container].capped_nested_row) {
@@ -2938,7 +3011,7 @@ const FlexCrossMeasurement = struct {
     }
 };
 
-fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options, fractional: bool) LayoutError!void {
+fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: []Prepared, opt: Options, fractional: bool) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
     const container_model = prepared[container].model;
@@ -3405,7 +3478,7 @@ fn plainOwnedFlowChild(block: Block) bool {
         !block.clip_contained_child_overflow and !block.allow_visible_child_overflow and !block.allow_visible_text_overflow;
 }
 
-fn ownedGridFlowLayout(children: []const Block, width_64: u32, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
+fn ownedGridFlowLayout(children: []const Block, width_64: u32, opt: Options, scratch: []Prepared) LayoutError!Result {
     if (children.len == 0 or children.len > max_grid_flow_children or width_64 == 0 or ceilPx(width_64) > max_viewport_axis)
         return error.UnsupportedGridScope;
     var own = opt;
@@ -3428,7 +3501,7 @@ fn ownedGridFlowLayout(children: []const Block, width_64: u32, opt: Options, scr
 /// its measured border-box as a true flex item. No flex-item margin ever
 /// participates in ordinary sibling collapse. The flex solver retains
 /// source slots, including equal-order ties, while placing them visually.
-fn orderedGridColumnLayout(children: []const Block, width_64: u32, used_height_64: ?u32, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
+fn orderedGridColumnLayout(children: []const Block, width_64: u32, used_height_64: ?u32, opt: Options, scratch: []Prepared) LayoutError!Result {
     if (children.len == 0 or children.len > max_grid_flow_children) return error.UnsupportedGridScope;
     var clean: [max_grid_flow_children]Block = undefined;
     var direct: [max_grid_flow_children]usize = undefined;
@@ -3533,7 +3606,7 @@ fn ownedGridFlowContribution(children: []const Block, width_64: u32, opt: Option
     return reflow.document_height_64 orelse reflow.document_height * subpixels_per_px;
 }
 
-fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, witnesses: bool) LayoutError!Result {
+fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: []Prepared, witnesses: bool) LayoutError!Result {
     if (witnesses or opt.margin_collapse == null or blocks.len > max_blocks)
         return error.UnsupportedGridScope;
     var owned_by: [max_blocks]?usize = @splat(null);
@@ -4531,17 +4604,28 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
         try model.boxHeight64(extent.height) };
 }
 
-fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, exact_inline_witnesses: bool) LayoutError!Result {
+fn measureInto(blocks: []const Block, opt: Options, prepared: []Prepared, exact_inline_witnesses: bool) LayoutError!Result {
     return measureIntoAtGridBasis(blocks, opt, prepared, exact_inline_witnesses, null);
 }
 
-fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, exact_inline_witnesses: bool, grid_basis_64: ?u32) LayoutError!Result {
+fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: []Prepared, exact_inline_witnesses: bool, grid_basis_64: ?u32) LayoutError!Result {
+    var grid_areas: [max_blocks]grid.Placed = undefined;
+    return measureIntoPhases(blocks, opt, prepared, exact_inline_witnesses, grid_basis_64, &grid_areas, .compatibility);
+}
+
+const LayoutPhases = enum {
+    compatibility,
+    flat_document,
+};
+
+noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []Prepared, exact_inline_witnesses: bool, grid_basis_64: ?u32, grid_areas: []grid.Placed, phases: LayoutPhases) LayoutError!Result {
     if (opt.width == 0 or opt.width > max_viewport_axis or opt.height == 0 or opt.height > max_viewport_axis or
         opt.scroll_y > max_document_height) return error.InvalidViewport;
     if (opt.outer > max_metric or opt.padding > max_metric or opt.gap > max_metric or
         opt.cell_width == 0 or opt.cell_width > max_metric or opt.line_height == 0 or opt.line_height > max_metric or
         opt.width < 2 * (opt.outer + opt.padding) + opt.cell_width) return error.InvalidMetrics;
-    if (blocks.len > max_blocks) return error.InputLimit;
+    if (phases == .compatibility and blocks.len > max_blocks) return error.InputLimit;
+    std.debug.assert(prepared.len >= blocks.len);
     const fractional_document = for (blocks) |block| {
         if (block.fractional_width != null) break true;
     } else false;
@@ -4579,7 +4663,6 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
     if (opt.margin_collapse != null and (opt.gap != 0 or opt.outer != 0)) return error.InvalidMetrics;
     var container: ?usize = null;
     var fractional_flex_row = false;
-    var grid_areas: [max_blocks]grid.Placed = undefined;
     var visible_grid: ?usize = null;
     var visible_grid_track_end: ?usize = null;
     for (blocks, 0..) |specified, i| {
@@ -5472,8 +5555,10 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         }
     }
     if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, blocks.len, blocks, prepared, opt);
-    try stageDeferredClearedFloats(blocks, opt, prepared);
-    try measureNestedFlow(blocks, opt, prepared);
+    if (phases == .compatibility) {
+        try stageDeferredClearedFloats(blocks, opt, prepared);
+        try measureNestedFlow(blocks, opt, prepared);
+    }
     var flow = try MarginFlow.init(blocks, opt, prepared);
     var floating: floats.Flow = .{ .width = opt.width - 2 * opt.outer };
     var flow_count: usize = 0;
@@ -5583,7 +5668,7 @@ fn emptyFloatCarrier(block: Block, item: *const Prepared, width: u32) bool {
 /// Recognize the same-BFC chain before local nested layout tries to
 /// finalize it. Nothing is moved out of the source tree. Only the initial
 /// placement of this narrowly proven geometric dependency is deferred.
-fn stageDeferredClearedFloats(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!void {
+fn stageDeferredClearedFloats(blocks: []const Block, opt: Options, prepared: []Prepared) LayoutError!void {
     if (opt.margin_collapse == null) return;
     var child_count: [max_blocks]usize = @splat(0);
     var only_child: [max_blocks]usize = undefined;
@@ -5617,7 +5702,7 @@ fn stageDeferredClearedFloats(blocks: []const Block, opt: Options, prepared: *[m
     }
 }
 
-fn resolveDeferredClearedFloat(flow: *MarginFlow, floating: *floats.Flow, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options, root: usize, deferred: DeferredClear) LayoutError!void {
+fn resolveDeferredClearedFloat(flow: *MarginFlow, floating: *floats.Flow, blocks: []const Block, prepared: []Prepared, opt: Options, root: usize, deferred: DeferredClear) LayoutError!void {
     // Prior normal flow supplies a non-collapsing anchor. Leading parent
     // margin feedback is a different CSS dependency, not covered here.
     if (flow.all_empty or root < flow.leading_count or flow.pending.negative != 0)
@@ -5769,7 +5854,7 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
 /// Widths are prepared parent-first. Child heights are finalized
 /// leaf-first, then each box is translated to its parent's content origin.
 /// Still uses MarginFlow for the actual sibling-collapse rules.
-fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!void {
+fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: []Prepared) LayoutError!void {
     var parents: [max_blocks]bool = @splat(false);
     for (blocks) |block| if (block.flow_parent) |p| {
         parents[p] = true;
@@ -5988,7 +6073,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
     }
 }
 
-fn placeOwnedTabStrip(blocks: []const Block, prepared: *[max_blocks]Prepared, root: usize) LayoutError!void {
+fn placeOwnedTabStrip(blocks: []const Block, prepared: []Prepared, root: usize) LayoutError!void {
     const owner = &prepared[root];
     const row = blocks[root];
     const inset = owner.model.content_inset;
@@ -6067,7 +6152,7 @@ fn placeOwnedTabStrip(blocks: []const Block, prepared: *[max_blocks]Prepared, ro
     }
 }
 
-fn placeOwnedAutoColumn(blocks: []const Block, prepared: *[max_blocks]Prepared, host: usize, gap: u32, opt: Options) LayoutError!void {
+fn placeOwnedAutoColumn(blocks: []const Block, prepared: []Prepared, host: usize, gap: u32, opt: Options) LayoutError!void {
     const owner = &prepared[host];
     const source = blocks[host];
     if (opt.margin_collapse == null or gap > max_viewport_axis or source.kind != .text or source.text.len != 0 or
@@ -6114,7 +6199,7 @@ pub fn stretchValue(available: u32, margin_before: i64, margin_after: i64, borde
     return if (sizing == .border_box) border_size else border_size - border_padding;
 }
 
-fn resolveNormalStretch(blocks: []const Block, prepared: *[max_blocks]Prepared, index: usize, local: Options, block: *Block) LayoutError!void {
+fn resolveNormalStretch(blocks: []const Block, prepared: []Prepared, index: usize, local: Options, block: *Block) LayoutError!void {
     if (local.margin_collapse == null or block.kind != .text or block.flex_item or block.flex_row != null or
         block.grid_template != null or block.columns != null or block.floating != null or
         block.clear_float != .none or block.flow_root or block.aspect_ratio != null)
@@ -6166,7 +6251,7 @@ fn isPercentage(value: ?Width) bool {
 /// This lane admits only boxes which stay whole. In particular don't
 /// publish a moved/clipped approximation for a breakable descendant whose
 /// continuation would need another physical fragment.
-fn placeColumnChildren(blocks: []const Block, p: usize, prepared: *[max_blocks]Prepared, parents: *const [max_blocks]bool) LayoutError!void {
+fn placeColumnChildren(blocks: []const Block, p: usize, prepared: []Prepared, parents: *const [max_blocks]bool) LayoutError!void {
     const owner = &prepared[p];
     const geometry = owner.columns.?;
     const configuration = blocks[p].columns.?;
@@ -6281,7 +6366,7 @@ fn placeColumnChildren(blocks: []const Block, p: usize, prepared: *[max_blocks]P
 fn placeColumnGroup(
     blocks: []const Block,
     p: usize,
-    prepared: *[max_blocks]Prepared,
+    prepared: []Prepared,
     ordered: []const usize,
     items: []const multicol.FlowItem,
     configuration: multicol.Columns,
@@ -6386,7 +6471,7 @@ const MarginFlow = struct {
     leading_margin: MarginStrut = .{},
     all_empty: bool = true,
 
-    fn init(blocks: []const Block, opt: Options, prepared: *const [max_blocks]Prepared) LayoutError!MarginFlow {
+    fn init(blocks: []const Block, opt: Options, prepared: []const Prepared) LayoutError!MarginFlow {
         var result: MarginFlow = .{ .opt = opt, .y = opt.outer * subpixels_per_px };
         const policy = opt.margin_collapse orelse return result;
         if (!policy.before) return result;
@@ -9617,4 +9702,72 @@ test "passive spanning children contribute real outer size to regular auto track
     inputs[1].content_width = null;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&inputs, opts, &boxes, &.{}));
     try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "counted preparation preserves clipped lines stable hit identities and full normal extent" {
+    const allocator = std.testing.allocator;
+    const input = [_]Block{
+        .{ .id = 7, .text = "first normal flow", .content_height = 84 },
+        .{ .id = 12, .text = "allowed", .kind = .control },
+        .{ .id = 18, .text = "inert", .kind = .control, .disabled = true },
+        .{ .id = 21, .text = "later", .kind = .control },
+    };
+    for ([_]u32{ 0, 48, 132 }) |scroll| {
+        const opt: Options = .{ .width = 180, .height = 96, .scroll_y = scroll };
+        var old_boxes: [input.len]Box = undefined;
+        var new_boxes: [input.len]Box = undefined;
+        var old_lines: [16]Line = undefined;
+        var new_lines: [old_lines.len]Line = undefined;
+        const before = try layout(&input, opt, &old_boxes, &old_lines);
+        const after = try layoutWithAllocatedScratch(allocator, &input, opt, &new_boxes, &new_lines);
+        try std.testing.expectEqualDeep(before, after);
+        try std.testing.expectEqualDeep(old_boxes, new_boxes);
+        try std.testing.expectEqualDeep(old_lines[0..before.lines_written], new_lines[0..after.lines_written]);
+        for (new_boxes) |box| {
+            if (box.visible) |visible| {
+                try std.testing.expectEqual(hitAction(&old_boxes, visible.x, visible.y), hitAction(&new_boxes, visible.x, visible.y));
+            }
+        }
+    }
+}
+
+test "counted preparation retains exact defaults for OOM and over-cap rejection" {
+    const opt: Options = .{ .width = 180, .height = 96 };
+    const one = [_]Block{.{ .id = 1, .text = "X" }};
+    var boxes: [1]Box = .{.{
+        .id = 70,
+        .rect = .{ .x = 0, .y = 0, .width = 0, .height = 0 },
+        .visible = null,
+        .first_line = 0,
+        .line_count = 0,
+        .actionable = false,
+    }};
+    var lines: [0]Line = .{};
+    var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
+    try std.testing.expectError(error.OutOfMemory, layoutWithAllocatedScratch(failing.allocator(), &one, opt, &boxes, &lines));
+    try std.testing.expectEqual(@as(u32, 70), boxes[0].id);
+    const too_many: [max_blocks + 1]Block = @splat(.{ .id = 1, .text = "" });
+    try std.testing.expectError(error.InputLimit, layout(&too_many, opt, &boxes, &lines));
+    try std.testing.expectError(error.InputLimit, layoutWithAllocatedScratch(failing.allocator(), &too_many, opt, &boxes, &lines));
+    try std.testing.expectEqual(@as(u32, 70), boxes[0].id);
+}
+
+test "explicit flat document refuses other topology and allocation errors before caller output" {
+    const a = std.testing.allocator;
+    const opt: Options = .{ .width = 200, .height = 150 };
+    const budget: FlatDocumentBudget = .{ .owners = 2, .prepared_bytes = 2 * @sizeOf(Prepared), .work = 2 * @sizeOf(Block) + 100 };
+    const sentinel: Box = .{ .id = 999, .rect = .{ .x = 0, .y = 0, .width = 0, .height = 0 }, .visible = null, .first_line = 0, .line_count = 0, .actionable = false };
+    var out: [2]Box = @splat(sentinel);
+    var lines: [4]Line = undefined;
+    var blocks = [_]Block{ .{ .id = 2, .text = "" }, .{ .id = 3, .text = "late", .kind = .control } };
+    blocks[1].flow_parent = 0;
+    try std.testing.expectError(error.UnsupportedDocumentOwner, layoutFlatDocument(a, &blocks, opt, &out, &lines, budget));
+    blocks[1].flow_parent = null;
+    blocks[0].flex_row = .{};
+    try std.testing.expectError(error.UnsupportedDocumentOwner, layoutFlatDocument(a, &blocks, opt, &out, &lines, budget));
+    blocks[0].flex_row = null;
+    try std.testing.expectError(error.InputLimit, layoutFlatDocument(a, &blocks, opt, &out, &lines, .{ .owners = 2, .prepared_bytes = budget.prepared_bytes, .work = 2 * @sizeOf(Block) }));
+    var failing = std.testing.FailingAllocator.init(a, .{ .fail_index = 0 });
+    try std.testing.expectError(error.OutOfMemory, layoutFlatDocument(failing.allocator(), &blocks, opt, &out, &lines, budget));
+    try std.testing.expectEqualDeep([_]Box{ sentinel, sentinel }, out);
 }

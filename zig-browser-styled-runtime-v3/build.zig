@@ -181,7 +181,40 @@ pub fn build(b: *std.Build) void {
         });
         ownership_controls.dependOn(&b.addRunArtifact(suite).step);
     }
+    const layout_owner_gate = b.step("test-document-layout-owner", "Verify counted ordinary scratch, source-order graph, authored layout and old cap");
+    const owner_layout_module = intake.import_table.get("layout").?;
+    const seams = .{
+        .{ "../zig-browser-css-intake/src/normal_position_projection.zig", &[_][]const u8{ "published positioned projection", "each projection reservation", "static single phase validates" }, false },
+        .{ "../zig-browser-css-intake/src/document_layout_links.zig", &[_][]const u8{"graph retains an earlier layout dependency"}, false },
+        .{ "tests/document-layout-owner/actual_authored_flat_document.zig", &[_][]const u8{"full ordinary geometry keeps authored 262-row dependency"}, true },
+    };
+    inline for (seams) |seam| {
+        const leaf = b.createModule(.{ .root_source_file = b.path(seam[0]), .target = target, .optimize = optimize });
+        leaf.addImport("layout", owner_layout_module);
+        leaf.addImport("cascade", intake.import_table.get("cascade").?);
+        if (seam[2]) {
+            leaf.addImport("dom", intake.import_table.get("dom").?);
+            const source_attributes = b.createModule(.{
+                .root_source_file = b.path("../zig-browser-css-intake/src/source_attributes.zig"),
+                .target = target,
+                .optimize = optimize,
+            });
+            source_attributes.addImport("dom", intake.import_table.get("dom").?);
+            source_attributes.addImport("cascade", intake.import_table.get("cascade").?);
+            leaf.addImport("source_attributes", source_attributes);
+        }
+        const check = b.addTest(.{ .root_module = leaf, .filters = seam[1], .use_llvm = test_backend, .use_lld = test_backend });
+        layout_owner_gate.dependOn(&b.addRunArtifact(check).step);
+    }
+    const ordinary_controls = b.addTest(.{
+        .root_module = owner_layout_module,
+        .filters = &.{ "counted preparation", "explicit flat document" },
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    layout_owner_gate.dependOn(&b.addRunArtifact(ordinary_controls).step);
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
+    tests.dependOn(layout_owner_gate);
     tests.dependOn(ownership_controls);
     tests.dependOn(&integration.step);
     tests.dependOn(journey_step);

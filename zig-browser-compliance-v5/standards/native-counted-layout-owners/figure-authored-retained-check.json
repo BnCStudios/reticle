@@ -1,0 +1,54 @@
+{
+  "comparator": "identical deterministic payload/order/paint hashes/refusals plus separately proven clock ordering for every actual race; recorded number of strictly late retries is scheduling-only",
+  "stable_outcome_count": 12,
+  "gold_modes": {
+    "1000:late-opaque": 1,
+    "1000:nonbaseline": 1,
+    "1000:proved-early-peer-zero-frame": 1,
+    "1000:same-literal-twice": 1,
+    "1000:visible": 1,
+    "1000:wrong-owner": 1,
+    "800:late-opaque": 1,
+    "800:nonbaseline": 1,
+    "800:proved-early-peer-zero-frame": 1,
+    "800:same-literal-twice": 1,
+    "800:visible": 1,
+    "800:wrong-owner": 1
+  },
+  "baseline_modes": {
+    "1000:genuine-first-frame-then-actually-late-peer": 6,
+    "1000:late-opaque": 1,
+    "1000:nonbaseline": 1,
+    "1000:proved-early-peer-zero-frame": 1,
+    "1000:same-literal-twice": 1,
+    "1000:visible": 1,
+    "1000:wrong-owner": 1,
+    "800:late-opaque": 1,
+    "800:nonbaseline": 1,
+    "800:proved-early-peer-zero-frame": 1,
+    "800:same-literal-twice": 1,
+    "800:visible": 1,
+    "800:wrong-owner": 1
+  },
+  "candidate_modes": {
+    "1000:late-opaque": 1,
+    "1000:nonbaseline": 1,
+    "1000:proved-early-peer-zero-frame": 1,
+    "1000:same-literal-twice": 1,
+    "1000:visible": 1,
+    "1000:wrong-owner": 1,
+    "800:genuine-first-frame-then-actually-late-peer": 4,
+    "800:late-opaque": 1,
+    "800:nonbaseline": 1,
+    "800:proved-early-peer-zero-frame": 1,
+    "800:same-literal-twice": 1,
+    "800:visible": 1,
+    "800:wrong-owner": 1
+  },
+  "mode_source_sha256": [
+    "02f5d1c46a31d8401f15cf607fd96cf20dcb9ea353c77cf5271cf15d4f0e1e71",
+    "46c142d50212dddfd31a5066b85fe83b9029842c7be4d5e30a86a55f336ea3cf",
+    "3a5f298513be4af97f33853019f5a7b3e355c8284ed84644e6a0887a443d7413"
+  ],
+  "same_deterministic_outcomes": true
+}

@@ -1,0 +1,41 @@
+{
+  "actual_focused_native_tests": [
+    8,
+    8
+  ],
+  "candidate_installed_sha256": "7d1f6f637d20f1cc5a46d42a4c2fa7bbfe3f565338e76286e7a411c94f2b34ea",
+  "complete_retention_sha256": "a13afd2e3db7764f8e6a2392c80d2ffac4e932731ce8d90f151c4fcb2c8e4b6a",
+  "exact_installed_product_gates": {
+    "default_css_outputs": 2067,
+    "strict_runtime": 17,
+    "ten_frozen": 10
+  },
+  "explanation": "Product installed and seven focused tests executed in the original command; eighth test failed to compile due to two parent index comparisons. The exact fixture-only correction was separately compiled and passed; no product source changed.",
+  "installed_product_original_source_manifest_sha256": "06d1b3b5938bb482b947499e3b539ffc80e276c3aabf8174902616c8d912fe40",
+  "isolated_fixture_compile_sha256": "28c002d97b662abae0490aae32ddd96bed9dace9041f2b4be41de523d9b69e46",
+  "native_first_frames": [
+    2,
+    10
+  ],
+  "new_css_js_html_or_site_credit": 0,
+  "ordinary_layout_cap_unchanged": true,
+  "original_command_exit": 1,
+  "parent": "253e05e01415ea5c80832912006c4a7f2f405291",
+  "parent_tree": "f8ba67059d9cf2167f99ebced6b8eadbbd03de6a",
+  "product_install_receipt_sha256": "4588c642c53fc0e92afcf43b4ac5d9831ef856d100b69d8c2c40e6dfb6583b18",
+  "promotable_projection_sha256": "1146c66be670a8801d2e152c191f7f6a22304c3e068695166d96e76aa3f6f4b9",
+  "purpose": "Counted normal-flow scratch and owner projection retain full source order. A separately bounded test solver verifies earlier offscreen flow still shifts a later owned action; ordinary legacy frame limits remain unchanged.",
+  "raw_suite": {
+    "passes": 29,
+    "reconciled": {
+      "figure_authored_exact": "same 12 deterministic responses and each actual post-sample race qualified by monotonic timestamps; not a wall-time equality claim",
+      "responsive_original_exact": "old expected failure label differed; exact direct Wave416 same bytes/routes and refusal"
+    },
+    "total": 31
+  },
+  "source_join_sha256": "dce244f0af86ca604ddb5ef5d2ed37b1f2d6b5869110f16bd466ada3cdb11381",
+  "strict_stack_kib": [
+    8192,
+    8192
+  ]
+}
