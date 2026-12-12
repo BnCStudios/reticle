@@ -181,6 +181,30 @@ pub fn build(b: *std.Build) void {
         });
         ownership_controls.dependOn(&b.addRunArtifact(suite).step);
     }
+    const material_owners = b.step("test-document-material-owners", "Check the real completed collector, counted material, and legacy painter aperture");
+    inline for (.{
+        .{ "../zig-browser-css-intake/src/render_owner_storage.zig", "collector storage charges both buffers" },
+        .{ "../zig-browser-css-intake/src/render_owner_scratch.zig", "counted scratch keeps exactly one stable authored slot" },
+        .{ "src/paint_owner_workspace.zig", "paint workspace charges the complete original count" },
+    }) |motion_test| {
+        const leaf = b.createModule(.{ .root_source_file = b.path(motion_test[0]), .target = target, .optimize = optimize });
+        const checking = b.addTest(.{ .root_module = leaf, .filters = &.{motion_test[1]}, .use_llvm = test_backend, .use_lld = test_backend });
+        material_owners.dependOn(&b.addRunArtifact(checking).step);
+    }
+    const material_aperture_test = b.addTest(.{
+        .root_module = painter,
+        .filters = &.{ "document aperture keeps ordinary serialized action keys", "buffered native metadata" },
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    material_owners.dependOn(&b.addRunArtifact(material_aperture_test).step);
+    const material_grid_test = b.addTest(.{
+        .root_module = intake.import_table.get("layout").?,
+        .filters = &.{"owned grid flow lays out nested text at the solved fractional column span"},
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    material_owners.dependOn(&b.addRunArtifact(material_grid_test).step);
     const layout_owner_gate = b.step("test-document-layout-owner", "Verify counted ordinary scratch, source-order graph, authored layout and old cap");
     const owner_layout_module = intake.import_table.get("layout").?;
     const seams = .{
@@ -215,6 +239,7 @@ pub fn build(b: *std.Build) void {
     layout_owner_gate.dependOn(&b.addRunArtifact(ordinary_controls).step);
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
     tests.dependOn(layout_owner_gate);
+    tests.dependOn(material_owners);
     tests.dependOn(ownership_controls);
     tests.dependOn(&integration.step);
     tests.dependOn(journey_step);

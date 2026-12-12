@@ -351,6 +351,97 @@ pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const 
     return range.max_scroll_y;
 }
 
+const buffered_frame_owners = @import("buffered_frame_owners.zig");
+pub const BufferedFrameMetadata = buffered_frame_owners.Buffer;
+pub const BufferedFrameLimits = buffered_frame_owners.Limits;
+
+/// Cold ordinary source/geometry/action inspection. It accepts only the
+/// actual existing typed Frame from the current source pass. This does not
+/// authorize paint or change regular CLI, site counts, or the 256 cap.
+pub fn prepareBufferedOrdinarySnapshot(allocator: std.mem.Allocator, html: []const u8, options: layout.Options, generation: u32, identities: ?ActionIdentity, limits: BufferedFrameLimits) !BufferedFrameMetadata {
+    const page = try allocator.create(intake.Frame);
+    defer allocator.destroy(page);
+    const blank = struct {
+        const value: intake.Frame = .{};
+    };
+    @memcpy(std.mem.asBytes(page), std.mem.asBytes(&blank.value));
+    try intake.build(allocator, html, options, page);
+    return bindBufferedOrdinaryMetadata(allocator, page, options, generation, identities, limits);
+}
+
+fn bufferedAction(page: *const intake.Frame, index: usize, label: []const u8, identities: ?ActionIdentity) !?buffered_frame_owners.ActionInput {
+    const item = &page.boxes[index];
+    const g = &item.geometry;
+    if (!g.actionable) return null;
+    const rect = g.visible orelse return error.UnprovedBufferedAction;
+    const y = if (g.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
+    if (g.visible_precise) |v|
+        if (@as(u64, y) * 64 >= @as(u64, v.y_64) + v.height_64) return null;
+    if (!item.control or item.disabled or page.hit(rect.x, y) != g.id)
+        return error.UnprovedBufferedAction;
+    const identity = if (identities) |resolver| resolver.lookup(resolver.state, item.source_node) else null;
+    if (identities != null and identity == null) return null;
+    return .{ .name = page.actionName(index, label), .token = identity };
+}
+
+noinline fn bindBufferedOrdinaryMetadata(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: u32, identities: ?ActionIdentity, limits: BufferedFrameLimits) !BufferedFrameMetadata {
+    if (page.pending_responsive_aperture or page.owned_preview_replay != null or page.backdrops.count != 0 or
+        page.touch_policy != null or page.retained_scrollbar_chrome != null or page.local_polygon != null or
+        page.calibrated_peel != null or page.calibrated_svg_rect != null or page.card_decoration_count != 0 or page.card_raster_count != 0)
+        return error.UnprovedBufferedOwner;
+    const doc = try page.owners();
+    const count = doc.boxes.len;
+    if (count > limits.owners or doc.lines.len > limits.lines) return error.BufferedFrameCapacity;
+    // Reserve working input sidecars once; identity callbacks cannot be
+    // repeated between sizing and publication. Strings remain borrowed
+    // until Buffer.append copies them into its own bounded transaction.
+    const borrow_bytes = std.math.mul(usize, count, @sizeOf(buffered_frame_owners.Input)) catch return error.BufferedFrameCapacity;
+    // Both existing source-label lookup and native hit lookup can scan
+    // the full old roster. Charge them independently of the retained
+    // buffer's own sorting and source-order action preflight.
+    const scans = std.math.mul(usize, count, count) catch return error.BufferedFrameCapacity;
+    const lookup_work = std.math.mul(usize, scans, 2) catch return error.BufferedFrameCapacity;
+    const borrow_work = std.math.add(usize, borrow_bytes, lookup_work) catch return error.BufferedFrameCapacity;
+    if (borrow_bytes > limits.total_bytes or borrow_work > limits.work) return error.BufferedFrameCapacity;
+    const rows = try allocator.alloc(buffered_frame_owners.Input, count);
+    defer allocator.free(rows);
+    var text_used: usize = 0;
+    for (doc.boxes, rows, 0..) |*item, *row, i| {
+        if (item.hidden_box_paint or item.intrinsic_overlay or item.control_group != null or item.owned_intrinsic_action or
+            item.programmatic_viewport_fixed or item.rounded_svg_text_owner != null or item.opacity != 1 or item.native_plate != null or
+            item.line_scroll_clip != null or item.orthogonal_overlay != null or item.outline != null or item.inset_shadow != null or
+            item.exterior_shadow != null or item.border_image != null or item.inline_bands != null or item.inline_underline != null or
+            item.underline or item.inline_svg_line != null or item.gap_rules != null or item.column_rule != null or
+            page.svg_graphics[i] != null or page.background_svgs[i] != null or page.navigationHref(i) != null)
+            return error.UnprovedBufferedOwner;
+        const key = try doc.key(i);
+        const label = page.label(key.geometry_id) orelse return error.UnprovedBufferedOwner;
+        const action = try bufferedAction(page, i, label, identities);
+        text_used = std.math.add(usize, text_used, label.len) catch return error.BufferedFrameCapacity;
+        if (action) |act| {
+            text_used = std.math.add(usize, text_used, act.name.len) catch return error.BufferedFrameCapacity;
+            if (act.token) |token| text_used = std.math.add(usize, text_used, token.len) catch return error.BufferedFrameCapacity;
+        }
+        row.* = .{
+            .key = .{ .slot = i, .source = key.source_node, .geometry_id = key.geometry_id },
+            .paint_order = item.paint_order,
+            .geometry = item.geometry,
+            .lines = try doc.lineRange(i),
+            .label = label,
+            .control = if (item.disabled) .disabled else if (item.control) .observed_control else .none,
+            .action = action,
+        };
+    }
+    var lease = limits;
+    lease.total_bytes -= borrow_bytes;
+    lease.work -= borrow_work;
+    var own = try BufferedFrameMetadata.init(allocator, .{ .width = options.width, .height = options.height, .scroll_y = options.scroll_y }, generation, page.result, text_used, lease);
+    errdefer own.deinit(allocator);
+    for (rows) |*row| try own.append(row.*);
+    try own.seal();
+    return own;
+}
+
 pub fn paintFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: u32, identities: ?ActionIdentity, output: *std.Io.Writer) !void {
     return paintPreparedFrame(allocator, page, options, generation, identities, null, output);
 }
@@ -598,7 +689,12 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
     const view = input.presentation(options);
     const clip = [4]f32{ 0, 0, float(view.width), float(view.height) };
 
-    var actions: [layout.max_blocks]Action = undefined;
+    // Reserve exact traversal and action words for the same immutable
+    // geometry; no second hit roster or fallback viewport frame.
+    const capacity = @import("paint_owner_workspace.zig").Workspace(Action);
+    var owner_work = try capacity.init(allocator, input.boxes.len, layout.max_blocks, layout.max_blocks * (@sizeOf(usize) + @sizeOf(Action)));
+    defer owner_work.deinit(allocator);
+    const actions = owner_work.actions;
     var action_count: usize = 0;
     const storage = try allocator.alloc(Instance, max_instances);
     defer allocator.free(storage);
@@ -640,8 +736,7 @@ fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.
         try addEvent(&events, allocator, 0, .{ .integral_svg_mask = mask });
         decorated = true;
     }
-    var paint_indices: [layout.max_blocks]usize = undefined;
-    const painted = try view.paintOrder(&paint_indices);
+    const painted = try view.paintOrder(owner_work.indices);
     const scale_groups = try page.scale_paint.paintGroups();
     var scale_plan: ScalePaintPlan = .{};
     if (scale_groups.len != 0 or page.scale_paint.ink_count != 0) {
@@ -3964,4 +4059,34 @@ test "document aperture keeps ordinary serialized action keys and hit owners bou
     try std.testing.expectEqualStrings("last-owner", actions[0].key);
     try std.testing.expectEqualStrings("first-owner", actions[1].key);
     for (actions) |action| try std.testing.expectEqual(@as(?u32, action.id), page.hit(action.rect.x, action.rect.y));
+}
+
+test "buffered native metadata keeps the existing raw HTML action names and source hits" {
+    const a = std.testing.allocator;
+    const options: layout.Options = .{ .width = 224, .height = 180 };
+    const aperture: buffered_frame_owners.Aperture = .{ .width = 224, .height = 180, .scroll_y = 0 };
+    const html = "<button>First</button><button disabled>Inert</button><button>Last</button>";
+    const cap: BufferedFrameLimits = .{ .owners = 4, .lines = 12, .text_bytes = 256, .actions = 2, .total_bytes = 64 * 1024, .work = 64 * 1024 };
+    var retained = try prepareBufferedOrdinarySnapshot(a, html, options, 72, null, cap);
+    defer retained.deinit(a);
+    const view = try retained.presentation(aperture, 72);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2 }, view.paintOrder());
+    const first = view.actionAt(0) orelse return error.MissingNativeOwnerAction;
+    const last = view.actionAt(2) orelse return error.MissingNativeOwnerAction;
+    try std.testing.expect(view.actionAt(1) == null);
+    try std.testing.expectEqualStrings("First", first.name);
+    try std.testing.expectEqualStrings("Last", last.name);
+    try std.testing.expectEqualStrings("First", try view.label(first.key));
+    try std.testing.expectEqual(@as(usize, 1), (try view.lineRange(first.key)).len);
+    for ([_]buffered_frame_owners.Action{ first, last }) |action| {
+        try std.testing.expectEqual(@as(u32, 72), action.generation);
+        try std.testing.expectEqual(@as(?buffered_frame_owners.Key, action.key), view.hit(action.rect.x, action.rect.y));
+    }
+    try std.testing.expectError(error.UnprovedBufferedAperture, retained.presentation(aperture, 71));
+    var changed = aperture;
+    changed.scroll_y = 1;
+    try std.testing.expectError(error.UnprovedBufferedAperture, retained.presentation(changed, 72));
+    var insufficient = cap;
+    insufficient.actions = 1;
+    try std.testing.expectError(error.BufferedFrameCapacity, prepareBufferedOrdinarySnapshot(a, html, options, 72, null, insufficient));
 }

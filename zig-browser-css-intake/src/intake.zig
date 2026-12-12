@@ -2283,6 +2283,16 @@ const Plan = struct {
 // transaction. It changes neither layout arrays nor their acceptance bound.
 const exact_tailwind_plan_limit = 768;
 const max_exact_tailwind_plan_bytes = 16 * 1024 * 1024;
+const owner_storage = @import("render_owner_storage.zig").Storage(Plan, State);
+const counted_scratch = @import("render_owner_scratch.zig");
+
+// Existing parser and exact authenticated planner limits, not paint authority.
+const legacy_source_state_budget_bytes = @as(usize, std.math.maxInt(u16)) * @sizeOf(State);
+const render_owner_storage_budget: owner_storage.Budget = .{
+    .plan_bytes = max_exact_tailwind_plan_bytes,
+    .state_bytes = legacy_source_state_budget_bytes,
+    .total_bytes = max_exact_tailwind_plan_bytes + legacy_source_state_budget_bytes,
+};
 comptime {
     if (exact_tailwind_plan_limit * @sizeOf(Plan) > max_exact_tailwind_plan_bytes)
         @compileError("exact Tailwind plan allocation exceeds its byte budget");
@@ -6616,7 +6626,8 @@ fn staticFlexStackStyle(style: cascade.Style) bool {
 /// positive level has no competing scoped-effect hierarchy. Its source-owned
 /// children inherit one rank, with stable preorder among those primitives.
 /// No CSS declaration is removed and no compositor-reference bounds are read.
-fn buildOwnedFlexStack(plans: []const Plan, placements: []const positioned.Placement, doc: dom.Document, ranks: *[layout.max_blocks]?i64) !void {
+fn buildOwnedFlexStack(plans: []const Plan, placements: []const positioned.Placement, doc: dom.Document, ranks: []?i64) !void {
+    if (ranks.len < plans.len or placements.len != plans.len) return error.InvalidNode;
     const needed = for (plans) |plan| {
         if (plan.owned_flex_stack) break true;
     } else false;
@@ -10093,10 +10104,15 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         return;
     }
     // Document-owned bounded storage avoids scaling the process stack with the style record.
-    const plans = try allocator.alloc(Plan, planCapacity(prefs, options, authenticated_archive, fixed_stock_interaction, container_stage != null));
-    defer allocator.free(plans);
-    const states = try allocator.alloc(State, doc.nodes.len);
-    defer allocator.free(states);
+    var ownership = try owner_storage.reserve(
+        allocator,
+        planCapacity(prefs, options, authenticated_archive, fixed_stock_interaction, container_stage != null),
+        doc.nodes.len,
+        render_owner_storage_budget,
+    );
+    defer ownership.deinit(allocator);
+    const plans = ownership.slots;
+    const states = ownership.source_states;
 
     const frontier = try allocator.create(RenderOwnerFrontier);
     defer allocator.destroy(frontier);
@@ -10149,7 +10165,8 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             return error.UnsupportedFlexContainer;
         }
     }
-    try finishRenderOwners(&owner_context, frontier);
+    const completed = try ownership.complete(cursor.next, frontier.count);
+    try finishRenderOwners(&owner_context, frontier, completed);
     if (prefs.pending_literal_figure != null and next.pending_literal_figure_proof == null)
         return error.UnprovedPendingLiteralFigureSource;
     if (prefs.offline_images) |capture| if (capture.pending_only) |roster| {
@@ -14950,7 +14967,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
             return error.UnsupportedPositionContainingBlock;
         _ = try addPlan(plans, &frontier.count, root.index, states[root.index], false, root.style);
     }
-    try requirePlanMaterialization(frontier.count);
+    // A yielded preview is not completion. All ordinary source, deferred
+    // generated children and detached root have now actually been visited.
+    cursor.next = doc.nodes.len;
     return false;
 }
 
@@ -15272,7 +15291,17 @@ const PlanGeometryOrigins = struct {
     }
 };
 
-noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier) !void {
+noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, terminal_owners: owner_storage.Completed) !void {
+    if (terminal_owners.plans.ptr != ctx.plans.ptr or terminal_owners.states.ptr != ctx.states.ptr or
+        terminal_owners.plans.len != frontier.count or terminal_owners.states.len != ctx.doc.nodes.len)
+        return error.IncompleteRenderOwnerTape;
+    // Existing publication and positioned/layout solver scopes remain fixed.
+    // The count-sized material scratch introduced below is not an exception.
+    try requirePlanMaterialization(terminal_owners.plans.len);
+    const count = terminal_owners.plans.len;
+    const MixedRun = struct { start: usize, end: usize, computed: *const cascade.Computed };
+    var material = try counted_scratch.Material(layout.Block, positioned.Placement, Span, MixedRun, PositionedAsciiGlyph).init(ctx.allocator, count);
+    defer material.deinit(ctx.allocator);
     const allocator = ctx.allocator;
     const doc = ctx.doc;
     const attrs = ctx.attrs;
@@ -15303,7 +15332,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     const quiet_fixed_rows = quiet_stock_geometry and prefs.allowsProgrammaticCss(.literal_inert_metadata);
     const standards_body = prefs.body_geometry == .standards_block_fixture;
     const body_strut = if (frontier.body_index) |body| states[body] else frontier.fragment_state;
-    var containing_rtl: [layout.max_blocks]bool = @splat(false);
+    const containing_rtl = material.containing_rtl;
     var observed_rtl = explicit_rtl_attribute or body_strut.computed.style.direction == .rtl;
     for (states) |state| {
         observed_rtl = observed_rtl or (!state.hidden and state.computed.style.direction == .rtl);
@@ -15351,15 +15380,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     }
     // Group source text by layout block in order. Supported HTML nesting
     // guarantees ordered, contiguous owners; reject before crossing owners.
-    const blocks = try allocator.create([layout.max_blocks]layout.Block);
-    defer allocator.destroy(blocks);
+    const blocks = material.blocks;
     var inline_underline_runs: ?[]?InlineUnderline = null;
     var geometry_store = try geometry_records.Store.init(allocator, frontier.count, geometry_records.Store.ordinary_budget);
     defer geometry_store.deinit();
     const geometry = geometry_store.draft();
-    var spans: [layout.max_blocks]Span = @splat(.{});
-    var nested_owner: [layout.max_blocks]bool = @splat(false);
-    var detached_owner: [layout.max_blocks]bool = @splat(false);
+    const spans = material.spans;
+    const nested_owner = material.nested_owner;
+    const detached_owner = material.detached_owner;
     for (plans[0..frontier.count]) |plan| {
         if (plan.flow_parent) |parent| nested_owner[parent] = true;
         if (plan.style.position == .absolute) if (plan.positioned_parent) |parent| {
@@ -15369,8 +15397,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     // A zero entry means the strut's own face/weight. Absolute byte
     // indexing preserves the single normalized run shared by layout and paint.
     var inline_weights: ?[]f64 = null;
-    const MixedRun = struct { start: usize, end: usize, computed: *const cascade.Computed };
-    var mixed_runs: [layout.max_blocks]?MixedRun = @splat(null);
+    const mixed_runs = material.mixed_runs;
     var active: ?usize = null;
     for (doc.nodes, 0..) |node, i| {
         const state = states[i];
@@ -15541,7 +15568,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (plan.style.position == .sticky) break true;
     } else false;
     var weights_to_advances: ?[]u32 = null;
-    var positioned_runs: [layout.max_blocks]?[]const PositionedAsciiGlyph = @splat(null);
+    const positioned_runs = material.positioned_runs;
     // Only a successfully proved default-family link carries the lease.
     // Ordinary text/explicit-family owners never spend this one-frame slot.
     var passive_serif_owner: ?usize = null;
@@ -16487,8 +16514,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             block.stock_passive_flex_distribution = bindStockPassiveFlexDistribution(doc, frontier.body_index, plans[0..frontier.count], blocks[0..frontier.count], owner);
         }
     }
-    const placements = try allocator.create([layout.max_blocks]positioned.Placement);
-    defer allocator.destroy(placements);
+    const placements = material.placements;
     var any_positioned = false;
     const static_inline_body: ?positioned.RootBody = if (standards_body and receipt != null and
         !prepared.authenticated_archive and !prefs.recovered_parser_live_dom and
@@ -16521,8 +16547,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         any_positioned = any_positioned or placement.position != .static;
     }
-    var owned_static_stack: [layout.max_blocks]?i64 = @splat(null);
-    try buildOwnedFlexStack(plans[0..frontier.count], placements[0..frontier.count], doc, &owned_static_stack);
+    const owned_static_stack = material.stack;
+    try buildOwnedFlexStack(plans[0..frontier.count], placements[0..frontier.count], doc, owned_static_stack);
     try validateZeroOffsetGridPaint(plans[0..frontier.count], placements[0..frontier.count], doc);
     try validateRelativeSubgridPaint(plans[0..frontier.count], placements[0..frontier.count], blocks[0..frontier.count], doc);
     const owned_auto_ports = try ownedAutoPortMembership(blocks[0..frontier.count], placements[0..frontier.count]);
@@ -16637,9 +16663,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     // A descendant may keep its own ordinary nested flow, but a detached
     // flex item's containing context must not carry positional, clip or
     // independent stacking behavior through this narrow measurement lane.
-    var inside_measured_flex: [layout.max_blocks]bool = @splat(false);
-    var inside_auto_scroll_fit: [layout.max_blocks]bool = @splat(false);
-    var require_single_run_ink: [layout.max_blocks]bool = @splat(false);
+    const inside_measured_flex = material.inside_measured_flex;
+    const inside_auto_scroll_fit = material.inside_auto_scroll_fit;
+    const require_single_run_ink = material.require_single_run_ink;
     for (blocks[0..frontier.count], plans[0..frontier.count], placements[0..frontier.count], 0..) |block, plan, placement, i| {
         const parent = block.flow_parent orelse block.admitted_flex_owner orelse continue;
         inside_measured_flex[i] = blocks[parent].flex_item or inside_measured_flex[parent];
@@ -16668,9 +16694,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             hiddenVisibility(plan.style))
             return error.UnsupportedFlexItem;
     }
-    var sticky_flex_owners: [layout.max_blocks]?usize = @splat(null);
-    var sticky_inset_band: [layout.max_blocks]bool = @splat(false);
-    var sticky_absolute_owners: [layout.max_blocks]?usize = @splat(null);
+    const sticky_flex_owners = material.sticky_flex_owners;
+    const sticky_inset_band = material.sticky_inset_band;
+    const sticky_absolute_owners = material.sticky_absolute_owners;
     if (any_sticky) {
         if (!frontier.root_viewport_overflow_visible) return error.UnsupportedStickyScrollport;
         var row_owner: ?usize = null;
@@ -17152,7 +17178,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     // order. A far auto-height host reserves its specified intrinsic
     // fallback and forces reflow before considering later hosts. Never
     // classify from stale geometry or a caller-supplied location.
-    var skipped_auto: [layout.max_blocks]bool = @splat(false);
+    const skipped_auto = material.skipped_auto;
     var visibility_measured: usize = 0;
     for (plans[0..frontier.count], 0..) |host, i| {
         if (!host.auto_visibility) continue;

@@ -1206,7 +1206,10 @@ pub fn layoutWithInlineMeasurements(blocks: []const Block, opt: Options, boxes: 
 
 fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
-    return layoutMeasuredOnScratch(blocks, opt, boxes, lines, generation, measurements, &prepared);
+    return layoutMeasuredOnScratch(blocks, opt, boxes, lines, generation, measurements, &prepared, null) catch |err| switch (err) {
+        error.OutOfMemory => unreachable, // Null keeps the original fixed caller-owned scratch.
+        else => |layout_error| return layout_error,
+    };
 }
 
 /// Registered styled callers with a transaction allocator need one record
@@ -1220,7 +1223,7 @@ pub fn layoutWithAllocatedScratch(a: std.mem.Allocator, blocks: []const Block, o
     if (bytes > max_blocks * @sizeOf(Prepared)) return error.InputLimit;
     const prepared = try a.alloc(Prepared, blocks.len);
     defer a.free(prepared);
-    return layoutMeasuredOnScratch(blocks, opt, boxes, lines, 0, null, prepared);
+    return layoutMeasuredOnScratch(blocks, opt, boxes, lines, 0, null, prepared, a);
 }
 
 /// Separate document layout prerequisite for proven flat ordinary owners.
@@ -1267,7 +1270,7 @@ pub fn layoutFlatDocument(a: std.mem.Allocator, blocks: []const Block, opt: Opti
     return emitPreparedLayout(blocks, opt, boxes, lines, 0, null, prepared, result);
 }
 
-noinline fn layoutMeasuredOnScratch(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement, prepared: []Prepared) LayoutError!Result {
+noinline fn layoutMeasuredOnScratch(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement, prepared: []Prepared, scratch: ?std.mem.Allocator) (std.mem.Allocator.Error || LayoutError)!Result {
     var owned_grid_flow = false;
     for (blocks) |block| {
         if (block.grid_flow_contents.len != 0 or
@@ -1278,10 +1281,10 @@ noinline fn layoutMeasuredOnScratch(blocks: []const Block, opt: Options, boxes: 
                 block.owned_grid_column_order == null)) return error.UnsupportedGridScope;
         owned_grid_flow = owned_grid_flow or block.owned_grid_flow_root or block.owned_grid_flow_leaf;
     }
-    const preflight = if (owned_grid_flow)
-        try prepareOwnedGridFlow(blocks, opt, prepared, measurements != null)
-    else
-        try prepareOrdinaryFlexSubtrees(blocks, opt, prepared, measurements != null);
+    const preflight = if (owned_grid_flow) grid_result: {
+        if (scratch) |a| break :grid_result try prepareOwnedGridFlowCounted(a, blocks, opt, prepared);
+        break :grid_result try prepareOwnedGridFlowStack(blocks, opt, prepared, measurements != null);
+    } else try prepareOrdinaryFlexSubtrees(blocks, opt, prepared, measurements != null);
     return emitPreparedLayout(blocks, opt, boxes, lines, generation, measurements, prepared, preflight);
 }
 
@@ -3606,10 +3609,75 @@ fn ownedGridFlowContribution(children: []const Block, width_64: u32, opt: Option
     return reflow.document_height_64 orelse reflow.document_height * subpixels_per_px;
 }
 
-fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: []Prepared, witnesses: bool) LayoutError!Result {
+// The larger layout solver remains disallowed. This separates the genuine
+// global owner maps and partition backing from the per-context descendant
+// and track guards. No geometry or grid witnesses are synthesized.
+const OwnedGridScratch = struct {
+    owners: []?usize,
+    outer_for: []?usize,
+    inner_for: []?usize,
+    outer: []Block,
+    inner: []Block,
+    prepared: []Prepared,
+
+    fn checkedBytes(count: usize) LayoutError!usize {
+        const stride = 3 * @sizeOf(?usize) + 2 * @sizeOf(Block) + @sizeOf(Prepared);
+        const bytes = std.math.mul(usize, count, stride) catch return error.InputLimit;
+        if (bytes > max_blocks * stride) return error.UnsupportedGridScope;
+        return bytes;
+    }
+};
+
+noinline fn prepareOwnedGridFlowCounted(a: std.mem.Allocator, blocks: []const Block, opt: Options, prepared: []Prepared) (std.mem.Allocator.Error || LayoutError)!Result {
+    if (opt.margin_collapse == null) return error.UnsupportedGridScope;
+    const count = blocks.len;
+    _ = try OwnedGridScratch.checkedBytes(count);
+    const maps = try a.alloc(?usize, count * 3);
+    defer a.free(maps);
+    const projected = try a.alloc(Block, count * 2);
+    defer a.free(projected);
+    const measured = try a.alloc(Prepared, count);
+    defer a.free(measured);
+    return prepareOwnedGridFlowOnScratch(blocks, opt, prepared, .{
+        .owners = maps[0..count],
+        .outer_for = maps[count..][0..count],
+        .inner_for = maps[count * 2 ..],
+        .outer = projected[0..count],
+        .inner = projected[count..],
+        .prepared = measured,
+    });
+}
+
+noinline fn prepareOwnedGridFlowStack(blocks: []const Block, opt: Options, prepared: []Prepared, witnesses: bool) LayoutError!Result {
     if (witnesses or opt.margin_collapse == null or blocks.len > max_blocks)
         return error.UnsupportedGridScope;
-    var owned_by: [max_blocks]?usize = @splat(null);
+    var owners: [max_blocks]?usize = undefined;
+    var outer_for: [max_blocks]?usize = undefined;
+    var inner_for: [max_blocks]?usize = undefined;
+    var outer: [max_blocks]Block = undefined;
+    var inner: [max_blocks]Block = undefined;
+    var measured: [max_blocks]Prepared = undefined;
+    return prepareOwnedGridFlowOnScratch(blocks, opt, prepared, .{
+        .owners = &owners,
+        .outer_for = &outer_for,
+        .inner_for = &inner_for,
+        .outer = &outer,
+        .inner = &inner,
+        .prepared = &measured,
+    });
+}
+
+noinline fn prepareOwnedGridFlowOnScratch(blocks: []const Block, opt: Options, prepared: []Prepared, workspace: OwnedGridScratch) LayoutError!Result {
+    const count = blocks.len;
+    const owned_by = workspace.owners[0..count];
+    const outer = workspace.outer[0..count];
+    const inner = workspace.inner[0..count];
+    const outer_for = workspace.outer_for[0..count];
+    const inner_for = workspace.inner_for[0..count];
+    const scratch = workspace.prepared[0..count];
+    @memset(owned_by, null);
+    @memset(outer_for, null);
+    @memset(inner_for, null);
     for (blocks, 0..) |block, i| {
         if (block.flow_parent) |parent| {
             if (parent >= i) return error.UnsupportedGridScope;
@@ -3621,10 +3689,6 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: []Prepare
             (owned_by[i] == null and block.owned_grid_flow_leaf))
             return error.UnsupportedGridScope;
     }
-    var outer: [max_blocks]Block = undefined;
-    var inner: [max_blocks]Block = undefined;
-    var outer_for: [max_blocks]?usize = @splat(null);
-    var inner_for: [max_blocks]?usize = @splat(null);
     var outer_count: usize = 0;
     var inner_count: usize = 0;
     var roots: usize = 0;
@@ -3672,8 +3736,7 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: []Prepare
         outer[outer_count] = next;
         outer_count += 1;
     }
-    var scratch: [max_blocks]Prepared = undefined;
-    var result = try prepareOrdinaryFlexSubtrees(outer[0..outer_count], opt, &scratch, false);
+    var result = try prepareOrdinaryFlexSubtrees(outer[0..outer_count], opt, scratch, false);
     for (blocks, 0..) |_, i| if (outer_for[i]) |slot| {
         prepared[i] = scratch[slot];
     };
@@ -3683,9 +3746,9 @@ fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: []Prepare
         const contents = outer[slot].grid_flow_contents;
         const parent = prepared[i];
         const reflow = if (host.owned_grid_column)
-            try orderedGridColumnLayout(contents, parent.model.exactWidth(), parent.height_64, opt, &scratch)
+            try orderedGridColumnLayout(contents, parent.model.exactWidth(), parent.height_64, opt, scratch)
         else
-            try ownedGridFlowLayout(contents, parent.model.exactWidth(), opt, &scratch);
+            try ownedGridFlowLayout(contents, parent.model.exactWidth(), opt, scratch);
         const height = reflow.document_height_64 orelse reflow.document_height * subpixels_per_px;
         if (@as(u64, height) + parent.model.content_inset.vertical() * subpixels_per_px > parent.height_64 or reflow.visible_child_overflow_end_64 != null)
             return error.UnsupportedGridScope;
@@ -9006,6 +9069,22 @@ test "owned grid flow lays out nested text at the solved fractional column span"
     try std.testing.expectEqual(span.x_px64 + 3 * 64, boxes[3].horizontal.?.x_px64);
     try std.testing.expectEqual(@as(u32, 33), boxes[4].rect.y);
     try std.testing.expect(lines[0].font.?.x_64 >= boxes[3].horizontal.?.x_px64);
+    // Counted backing enters the same mixed layout as the compatibility
+    // route, with source order and the exact narrow line offsets retained.
+    var counted_boxes = boxes;
+    var counted_lines: [lines.len]Line = undefined;
+    const a = std.testing.allocator;
+    const counted = try layoutWithAllocatedScratch(a, &blocks, opt, &counted_boxes, &counted_lines);
+    try std.testing.expectEqualDeep(tight, counted);
+    try std.testing.expectEqualDeep(boxes, counted_boxes);
+    try std.testing.expectEqualDeep(lines[0..tight.lines_written], counted_lines[0..counted.lines_written]);
+    for (0..4) |fail_index| {
+        var failing = std.testing.FailingAllocator.init(a, .{ .fail_index = fail_index });
+        try std.testing.expectError(error.OutOfMemory, layoutWithAllocatedScratch(failing.allocator(), &blocks, opt, &counted_boxes, &counted_lines));
+        try std.testing.expectEqualDeep(boxes, counted_boxes);
+        try std.testing.expectEqualDeep(lines[0..tight.lines_written], counted_lines[0..counted.lines_written]);
+        try std.testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
+    }
     opt.width = 161;
     const wide = try layout(&blocks, opt, &boxes, &lines);
     try std.testing.expectEqual(@as(usize, 1), wide.lines_written);
@@ -9014,6 +9093,8 @@ test "owned grid flow lays out nested text at the solved fractional column span"
     const stable = boxes;
     blocks[3].margin.right = -1;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(stable, boxes);
+    try std.testing.expectError(error.UnsupportedGridScope, layoutWithAllocatedScratch(a, &blocks, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(stable, boxes);
 }
 
