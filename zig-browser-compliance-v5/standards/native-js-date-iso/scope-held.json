@@ -1,0 +1,92 @@
+{
+  "no_local_timezone": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "a3ac6d1b404d01e49c5b44e26542da83f37432054850bb0af9cae3b94840d875"
+  },
+  "invalid_iso_zero_can_mean_legacy": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "ddc5f990132ecbce1ffb1b7c6cfbb79caf0d2ffc9f4b348cac4d45d08dc28279"
+  },
+  "slashed_locale_format": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "1a7063bfe09329387fb75f7d80e99fc830f4ca8ee8cf21d94688cb0f76e1d536"
+  },
+  "mail_date_not_implemented": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "309ec4e492b33b76351c6c50f4a7e48cc768d383f7a4b9e7976a0aee965778c2"
+  },
+  "trimming_would_change_utc_rule": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "49472b2a2085cb567dd536419d5f91b16edfcc44cec7ba1bd19f39fe1a836d28"
+  },
+  "compact_offset_outside_scope": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "a0342fb98f8d415f61ac0149c830f1a145eb441c028692c6651820cddfafcf9b"
+  },
+  "extra_fraction_outside_scope": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "562406f6d6037311a57dcc089c55b6056411e498e90ce8d4c514d3ccc3d64dc3"
+  },
+  "constructor_shares_local_hold": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "7a0b1362f276595966e3db9accaa3935106b0a6d7eab2218e0dc3620cf863732"
+  },
+  "ordinary_Date_clock_still_off": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "b6ccfb9dcffb2ba9cfa018d44982ed5c85e002ab153a7d84cb29eba6fd5d8c3f"
+  },
+  "unqualified_new_Date_clock_still_off": {
+    "native": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "source_sha256": "21184a973577538c9b5067c72f6a53637f4e807c9faf5921133d755d12ea2923"
+  }
+}

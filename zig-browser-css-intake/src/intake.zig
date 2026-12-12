@@ -6,6 +6,7 @@ const stages = @import("container_frame_stage.zig");
 const linked_containers = @import("linked_container_plan.zig");
 const joint_linked_images = @import("joint_linked_images.zig");
 const list_item_flow = @import("list_item_flow.zig");
+const empty_flex_leaf = @import("empty_flex_leaf.zig");
 const disclosure_slot = @import("disclosure_slot.zig");
 const grouped_mask_source = @import("grouped_mask_source.zig");
 const collector = @import("container_collector.zig");
@@ -2001,6 +2002,7 @@ const Plan = struct {
     style: cascade.Style,
     border_edges: ?BorderEdges = null,
     flex_row: ?layout.FlexRow = null,
+    empty_flex_context: ?empty_flex_leaf.Owned = null,
     grid_template: ?layout.GridTemplate = null,
     grid_item: ?layout.grid.Item = null,
     grid_owner: ?usize = null,
@@ -12383,7 +12385,30 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         for (label) |ch| if (!std.ascii.isAlphanumeric(ch) and ch != ' ') break :check false;
                         break :check true;
                     };
-                    if (is_flex and !owned_column_heading_text and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and nested_isolation_svg_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    // An inner flex context with no generated or source
+                    // child boxes does not need a nested layout pass. Its
+                    // actual principal box remains an item of this parent.
+                    const empty_flex_context: ?empty_flex_leaf.Owned = leaf: {
+                        if (!standards_body or receipt == null or authenticated_archive or prefs.recovered_parser_live_dom or
+                            prefs.navigation_links or container_stage != null or state.owner != null or state.within_flex_item or
+                            !flex_item or grid_item or style.display != .flex or !normalBlockTag(tag) or
+                            !computed.display_authored or !computed.width_authored or !computed.height_authored or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            position != .static or is_float or clear or is_flow_root or is_multicol or unproved_direction or
+                            !rowStyleBase(style) or !ordinaryGridHolderPaint(style) or hasBackgroundImage(style) or
+                            percentagePaddingFor(style).any() or style.align_self == .baseline or style.animation_effect == .possible)
+                            break :leaf null;
+                        const owner = admitted_flex_owner orelse break :leaf null;
+                        const host = &plans[owner];
+                        const row = host.flex_row orelse break :leaf null;
+                        if (host.style.display != .flex or (host.style.position orelse .static) != .static or
+                            host.flex_item or host.generated or host.block or host.flow_parent != null or row.alignment == .baseline)
+                            break :leaf null;
+                        for (element.attributes) |attr|
+                            if (!isAny(attr.name, &.{ "id", "class", "style" })) break :leaf null;
+                        break :leaf empty_flex_leaf.Owned.bind(doc, i, host.id, &style, style.white_space orelse state.ws orelse .normal);
+                    };
+                    if (is_flex and empty_flex_context == null and !owned_column_heading_text and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and nested_isolation_svg_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -13383,7 +13408,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         states[i] = state;
                         continue;
                     }
-                    if (is_flex and !owned_column_heading_text) {
+                    if (is_flex and empty_flex_context == null and !owned_column_heading_text) {
                         cursor.anonymous_body = null;
                         if (unproved_direction) return error.UnsupportedTextDirection;
                         if (nested_flex_holder == null and card_owner == null and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
@@ -13771,6 +13796,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         }
                         if (is_multicol) plans[state.owner.?].columns = try mapColumns(style, computed.font_px);
                         plans[state.owner.?].flex_item = flex_item;
+                        plans[state.owner.?].empty_flex_context = empty_flex_context;
                         plans[state.owner.?].owned_column_heading_text = owned_column_heading_text;
                         plans[state.owner.?].owned_column_caption_text = owned_column_caption_text;
                         if (admitted_flex_owner) |owner| if (plans[owner].rounded_label_in_flow and plans[owner].rounded_label_source == i) {
@@ -14404,6 +14430,14 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             }
         }
         const text = next.labels[span.start..][0..span.len];
+        if (plan.empty_flex_context) |inner| {
+            const parent = plan.admitted_flex_owner orelse return error.UnsupportedFlexContainer;
+            if (parent >= plan_index or !plan.flex_item or plan.flex_row != null or plan.grid_item != null or
+                plan.block or plan.generated or plan.flow_parent != null or plan.navigation_href != null or
+                plans[parent].style.display != .flex or plans[parent].flex_row == null or
+                !inner.matches(plan.id, plans[parent].id, &plan.style, text))
+                return error.UnsupportedFlexContainer;
+        }
         if (plan.owned_grid_replaced_flex and (plan.grid_replaced_svg == null or text.len != 0))
             return error.UnsupportedSvgFlexViewport;
         const weights = if (inline_weights) |entries| entries[span.start..][0..span.len] else &.{};
@@ -20535,6 +20569,52 @@ test "supported flex justify and align coordinates match owned Chromium rows" {
     try buildWithPreferences(a, stretch, body_fixture_options, body_fixture_preferences, null, null, &frame);
     try std.testing.expectEqual(@as(u32, 20), frame.boxes[1].geometry.rect.height);
     try std.testing.expectError(error.UnsupportedFractionalFlexGap, buildWithPreferences(a, prefix ++ "justify-content:space-evenly" ++ suffix, body_fixture_options, body_fixture_preferences, null, null, &frame));
+}
+
+test "definite empty inner flex participates in the real outer flex and retains physical edges" {
+    const begin = "<!doctype html><style>body{margin:0}main{display:flex;width:120px;height:28px;gap:2px}" ++
+        ".leaf{display:flex;width:34px;height:17px;padding:3px 4px;border:2px solid navy;background:red}";
+    const end = "</style><main><div class=leaf> \t\n </div><div style='width:24px;height:11px'></div></main>";
+    const retained = try a.create(Frame);
+    defer a.destroy(retained);
+    retained.* = .{};
+    var trace: Certification = .{};
+    try buildWithPreferences(a, begin ++ end, body_fixture_options, body_fixture_preferences, null, &trace, retained);
+    try std.testing.expectEqual(@as(usize, 3), retained.result.boxes_written);
+    try std.testing.expectEqual(layout.Rect{ .x = 0, .y = 0, .width = 46, .height = 27 }, retained.boxes[1].geometry.rect);
+    try std.testing.expectEqual(@as(u32, 48), retained.boxes[2].geometry.rect.x);
+    const original_leaf_id = retained.boxes[1].geometry.id;
+    trace = .{};
+    try buildWithPreferences(a, begin ++ ".leaf{box-sizing:border-box}" ++ end, body_fixture_options, body_fixture_preferences, null, &trace, retained);
+    try std.testing.expectEqual(layout.Rect{ .x = 0, .y = 0, .width = 34, .height = 17 }, retained.boxes[1].geometry.rect);
+    try std.testing.expectEqual(@as(u32, 36), retained.boxes[2].geometry.rect.x);
+    try std.testing.expectEqual(original_leaf_id, retained.boxes[1].geometry.id);
+    trace = .{};
+    try buildWithPreferences(a, begin ++ ".leaf{box-sizing:border-box;flex:1 0 24px}" ++ end, body_fixture_options, body_fixture_preferences, null, &trace, retained);
+    try std.testing.expectEqual(@as(u32, 94), retained.boxes[1].geometry.rect.width);
+}
+
+test "an unproved inner flex never masquerades as an empty participant" {
+    const begin = "<!doctype html><style>body{margin:0}main{display:flex;width:120px}div{display:flex;width:34px;height:17px}";
+    const cases = .{
+        .{ "", "X" },
+        .{ "", "<i style='display:none'></i>" },
+        .{ "", "&nbsp;" },
+        .{ "div{white-space:pre}", "   " },
+        .{ "div{width:auto}", "" },
+        .{ "main{align-items:baseline}", "" },
+    };
+    const retained = try a.create(Frame);
+    defer a.destroy(retained);
+    retained.* = .{};
+    try build(a, "<p>Previous</p>", test_options, retained);
+    const identity = retained.boxes[0].geometry.id;
+    inline for (cases) |item| {
+        var trace: Certification = .{};
+        try std.testing.expectError(error.UnsupportedFlexContainer, buildWithPreferences(a, begin ++ item[0] ++
+            "</style><main><div>" ++ item[1] ++ "</div></main>", body_fixture_options, body_fixture_preferences, null, &trace, retained));
+        try std.testing.expectEqual(identity, retained.boxes[0].geometry.id);
+    }
 }
 
 test "flat flex retains CSS safeguards for nested containers RTL and negative child margins" {

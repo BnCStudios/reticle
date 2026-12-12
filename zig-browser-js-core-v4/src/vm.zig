@@ -7,6 +7,7 @@ pub const OwnedClickRoute = owned_dom.Route;
 const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
 const date_time = @import("date_time.zig");
+const date_iso = @import("date_iso.zig");
 const array_like_index = @import("array_like_index.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
@@ -13370,7 +13371,7 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), dateCallable(.Date));
         inline for (@typeInfo(date_time.Operation).@"enum".field_names) |name| {
             const op = @field(date_time.Operation, name);
-            if (op != .Date and op != .UTC and op != .toPrimitive)
+            if (op != .Date and op != .UTC and op != .parse and op != .toPrimitive)
                 try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(name), dateCallable(op));
         }
         try self.applyOwnDescriptor(ref, .{ .symbol = @backingInt(SymbolName.toPrimitive) }, .{
@@ -13387,6 +13388,7 @@ const Parser = struct {
         const owner = try self.nativeFunctionProperties(slot, if (op == .toPrimitive) "[Symbol.toPrimitive]" else @tagName(op), op.length());
         if (op == .Date) {
             try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.datePrototype() } });
+            try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("parse"), dateCallable(.parse));
             try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("UTC"), dateCallable(.UTC));
         }
         return owner;
@@ -13394,7 +13396,7 @@ const Parser = struct {
 
     fn constructDate(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
         // Zero arguments need an authorized clock. Multiple components use
-        // local time, not UTC. String parsing belongs to a separate surface.
+        // local time, not UTC. Strings share the deterministic parse path.
         if (args.len != 1) return error.UnsupportedSyntax;
         const explicit = args[0];
         const time = blk: {
@@ -13406,7 +13408,8 @@ const Parser = struct {
                     try self.ordinaryPrimitiveWithoutSymbol(explicit, .number)
             else
                 explicit;
-            if (primitive == .string or primitive == .callable) return error.UnsupportedSyntax;
+            if (primitive == .string) break :blk try parseDateString(primitive.string);
+            if (primitive == .callable) return error.UnsupportedSyntax;
             if (primitive == .bigint) return self.raiseNative(.TypeError);
             break :blk date_time.Time.clip(try toNumber(primitive));
         };
@@ -13416,8 +13419,20 @@ const Parser = struct {
         return .{ .object = ref };
     }
 
+    fn parseDateString(text: String) Error!date_time.Time {
+        return switch (date_iso.parse(text.slice())) {
+            .utc_epoch_ms => |ms| .{ .epoch_ms = ms },
+            .invalid_iso => .invalid,
+            .held_local_time, .held_other_form => error.UnsupportedSyntax,
+        };
+    }
+
     fn dateCall(self: *Parser, op: date_time.Operation, receiver: Value, args: []const Value) Error!Value {
         if (op == .Date) return error.UnsupportedSyntax; // Ordinary Date() uses the clock.
+        if (op == .parse) {
+            const first: Value = if (args.len == 0) .undefined else args[0];
+            return .{ .number = (try parseDateString(try self.stringArgument(first))).number() };
+        }
         if (op == .UTC) {
             var fields: date_time.Inputs = .{};
             for (args[0..@min(args.len, 7)], 0..) |arg, index|

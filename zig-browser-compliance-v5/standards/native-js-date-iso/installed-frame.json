@@ -1,0 +1,20 @@
+{
+  "original_sha256": "0c500e0f87d57e411d6d8642eadd71598fcbcd0cfe7a2130f6c04ff0486c2679",
+  "chromium_rgb_sha256": "28657d19bae8f8668ff1044019a175530de6c8a3358a045943c12f2fc19bedec",
+  "exact_rgb_geometry": {
+    "offset-correct": [
+      [
+        0,
+        0,
+        84,
+        24
+      ],
+      "rgb(15, 118, 110)"
+    ],
+    "before": null
+  },
+  "candidate_verified": true,
+  "previous_refusal": "zig-styled-browser: UnsupportedSyntax",
+  "native_frame_sha256": "4a20e28a953e209d4fcb8af43ccd51636e7f6dfa900731c866b629d1f57ffd5f",
+  "native_rgb_sha256": "28657d19bae8f8668ff1044019a175530de6c8a3358a045943c12f2fc19bedec"
+}

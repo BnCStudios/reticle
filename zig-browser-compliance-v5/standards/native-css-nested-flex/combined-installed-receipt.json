@@ -1,0 +1,39 @@
+{
+  "parent_commit": "99be767a203a4b12d5e670682dc75a14470dae28",
+  "parent_tree": "bb2cf01faaec6c39a4efd29e058ad80e64429c30",
+  "installed_native_sha256": "53667ff5e90d524b8989f45e4db107fc7c07f5e78a137f13736a499b56688885",
+  "full_standard_inventories": {
+    "css": [
+      3035,
+      40514
+    ],
+    "js": [
+      11959,
+      53832
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ]
+  },
+  "site_score": {
+    "nonblank_original_first_frames": 2,
+    "canonical_defaults": 1,
+    "denominator": 10,
+    "new": 0,
+    "acceptance_scope": "Archived original first frames; scripts off."
+  },
+  "release_gates": {
+    "default_replays_unchanged": 2067,
+    "bootstrap_png_sha256": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+    "bootstrap_strict_json_sha256": "779759b70a9c4aa83a316e30c32d590c93a34344459629a06f66cf37987d6899",
+    "react_strict_json_sha256": "ae08bbe0279548cc9ce6b652e92bbbabcf4aeb2c14ba9ed31a8008773d5c84ba",
+    "react_strict_svg_sha256": "e7840346d8e055199485ebf7a8caa075148350e00d3846038061801dbc513e06",
+    "react_requests": 41,
+    "strict_stack_bytes": 8388608,
+    "tailwind_halt": "UnsupportedFlexContainer",
+    "parser_live_receipt_sha256": "d9514b861ea8c87569e9fc9ee2583b2caf3dd27751c86e681e0aebe3a50b332c",
+    "conditional_stylesheet_receipt_sha256": "fa67175093921d4e82eaafac620a0109367929983ad1fc86dbd985e725c357f3",
+    "exact_iso_parser_live_rgb_sha256": "28657d19bae8f8668ff1044019a175530de6c8a3358a045943c12f2fc19bedec"
+  }
+}

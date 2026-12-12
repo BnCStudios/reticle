@@ -1,0 +1,128 @@
+{
+  "date_only_and_reduced_date_time_are_utc": {
+    "native": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "e87159942fbf5205adfb060de3e486c66ddaa46bca27423dcabc1da6e3340a5d",
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 9
+    }
+  },
+  "ordinary_strings_and_static_parse_share_instant": {
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "5d89ec02a155f05ea47fb2746cbc206a26ebac57d819736a59599323a9fceb9d",
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 6
+    }
+  },
+  "offset_applied_before_both_clip_fences": {
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "3d42b018f1508818ec5899f9f3714f13223f1175875e8843cb03bd00264816ec",
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 7
+    }
+  },
+  "midnight_roll_and_well_formed_invalid_values": {
+    "native": {
+      "error_name": null,
+      "assertions": 9,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "7aceb58cd215298d9fe4defa2155f64e4c70894acc20f3f4d5570bdc27028ead",
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 9
+    }
+  },
+  "expanded_years_without_utc_constructor_1900_mapping": {
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "1ff358917b589b34fc86c4ee212b6dd21a34d7bdf821586fe93362cb1e881b2e",
+    "baseline": {
+      "error_name": "UnsupportedSyntax",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 6
+    }
+  },
+  "parse_coercion_uses_string_hint_constructor_default": {
+    "native": {
+      "error_name": null,
+      "assertions": 6,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "215610af57c8903f3530321abd3124c4e627b8c393041ee050ad7595313acc94",
+    "baseline": {
+      "error_name": "ScriptThrow",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 6
+    }
+  },
+  "ordinary_shape_does_not_put_parse_on_date_prototype": {
+    "native": {
+      "error_name": null,
+      "assertions": 7,
+      "assertion_failed": false,
+      "phase": null
+    },
+    "source_sha256": "6950c8f24d584ab0bcec754a1e8692e6bb48d02e99782f16038bbd2518619a54",
+    "baseline": {
+      "error_name": "InvalidOperands",
+      "assertions": 0,
+      "assertion_failed": false,
+      "phase": "runtime"
+    },
+    "chromium": {
+      "count": 7
+    }
+  }
+}

@@ -51,10 +51,11 @@ pub const Operation = enum {
     toISOString,
     toString,
     toPrimitive,
+    parse,
 
     pub fn length(op: Operation) f64 {
         if (op == .Date or op == .UTC) return 7;
-        if (op == .setTime or op == .toPrimitive) return 1;
+        if (op == .setTime or op == .toPrimitive or op == .parse) return 1;
         return if (op.setterFields()) |fields| @floatFromInt(fields.len) else 0;
     }
 
@@ -148,6 +149,18 @@ pub fn split(ms: i64) Fields {
 }
 
 pub fn utc(inputs: Inputs, legacy_year_mapping: bool) Time {
+    return Time.clip(unclipped(inputs, legacy_year_mapping));
+}
+
+pub fn utcWithOffset(inputs: Inputs, offset_minutes: i32) Time {
+    @setFloatMode(.strict);
+    const delta: f64 = @floatFromInt(@as(i64, offset_minutes) * ms_per_minute);
+    // Clip the instant, never the wall-clock components. At a large offset,
+    // a nominal wall time outside the fence can still be a valid instant.
+    return Time.clip(unclipped(inputs, false) - delta);
+}
+
+fn unclipped(inputs: Inputs, legacy_year_mapping: bool) f64 {
     @setFloatMode(.strict);
     var year = inputs.year;
     if (legacy_year_mapping and std.math.isFinite(year)) {
@@ -160,7 +173,7 @@ pub fn utc(inputs: Inputs, legacy_year_mapping: bool) Time {
         !std.math.isFinite(inputs.month) or @abs(inputs.month) > 10_000_000 or
         !std.math.isFinite(inputs.date) or !std.math.isFinite(inputs.hours) or
         !std.math.isFinite(inputs.minutes) or !std.math.isFinite(inputs.seconds) or
-        !std.math.isFinite(inputs.milliseconds)) return .invalid;
+        !std.math.isFinite(inputs.milliseconds)) return std.math.nan(f64);
     const m: i64 = @intFromFloat(@trunc(inputs.month));
     const y = @as(i64, @intFromFloat(@trunc(year))) + @divFloor(m, 12);
     const month_start: f64 = @floatFromInt(startOfMonth(y, @mod(m, 12) + 1));
@@ -171,7 +184,7 @@ pub fn utc(inputs: Inputs, legacy_year_mapping: bool) Time {
     const minutes = @trunc(inputs.minutes) * ms_per_minute;
     const seconds = @trunc(inputs.seconds) * ms_per_second;
     const time = ((hours + minutes) + seconds) + @trunc(inputs.milliseconds);
-    return Time.clip(day * ms_per_day + time);
+    return day * ms_per_day + time;
 }
 
 fn digits(result: []u8, value: u64) void {
