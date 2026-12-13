@@ -2,6 +2,7 @@ const std = @import("std");
 const client = @import("client");
 const wire = @import("http_wire");
 pub const conditional_response = @import("conditional_response.zig");
+pub const owned_form_target = @import("owned_form_target.zig");
 
 pub const fixture_path = "/fixture";
 const body_cap: usize = 16 * 1024;
@@ -103,6 +104,87 @@ pub const DocumentResponse = struct {
         return self.charset_storage[0..self.charset_len];
     }
 };
+
+/// Only an attested owned form may use this request. The exact target and
+/// response digest are independent host pins, never derived from DOM markup
+/// or the user-supplied value. Requests still use the original loopback peer.
+pub const OwnedFormResultRequest = struct {
+    action_path: []const u8,
+    field: owned_form_target.Pair,
+    required: bool,
+    submitter: ?owned_form_target.Pair = null,
+    allowed_exact_target: []const u8,
+    response_sha256: [32]u8,
+};
+
+pub fn fetchOwnedFormResultAt(io: std.Io, port: u16, request: OwnedFormResultRequest, body: []u8) !DocumentResponse {
+    const target = try authorizeOwnedFormResult(request);
+    var result: DocumentResponse = .{ .body = &.{} };
+    result.body = try fetchResponse(io, port, target.slice(), .document, false, body, &result, null);
+    try verifyOwnedFormResult(&result, request.response_sha256);
+    return result;
+}
+
+fn authorizeOwnedFormResult(request: OwnedFormResultRequest) !owned_form_target.Target {
+    // Do not grant form actions a different route grammar or access to the
+    // reserved foreign stylesheet namespace. Only the serialized query is
+    // new here; existing document and stylesheet paths reject it as before.
+    if (!validDocumentPath(request.action_path) or
+        std.mem.startsWith(u8, request.action_path, foreign_route_prefix))
+        return error.InvalidFormAction;
+    return owned_form_target.authorize(request.action_path, request.field, request.required, request.submitter, request.allowed_exact_target);
+}
+
+fn verifyOwnedFormResult(result: *const DocumentResponse, response_sha256: [32]u8) !void {
+    if (result.refresh_present) return error.OwnedFormRefreshNotAllowed;
+    if (result.charset()) |charset| {
+        if (!std.ascii.eqlIgnoreCase(charset, "utf-8")) return error.UnsupportedOwnedFormCharset;
+    }
+    if (!std.unicode.utf8ValidateSlice(result.body)) return error.UnsupportedOwnedFormCharset;
+    var actual: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(result.body, &actual, .{});
+    if (!std.mem.eql(u8, &actual, &response_sha256)) return error.InvalidOwnedFormResultDigest;
+}
+
+test "form result preflight accepts only one exact encoded query on a document route" {
+    var request: OwnedFormResultRequest = .{
+        .action_path = "/docs/results.html",
+        .field = .{ .name = "q", .value = "C++ & Zig" },
+        .required = true,
+        .allowed_exact_target = "/docs/results.html?q=C%2B%2B+%26+Zig",
+        .response_sha256 = @splat(0),
+    };
+    const authorized = try authorizeOwnedFormResult(request);
+    try std.testing.expectEqualStrings(request.allowed_exact_target, authorized.slice());
+    try std.testing.expect(!validDocumentPath(authorized.slice()));
+    request.allowed_exact_target = "/docs/results.html?q=C%2b%2b+%26+Zig";
+    try std.testing.expectError(error.UnlistedFormTarget, authorizeOwnedFormResult(request));
+    request.field.value = "";
+    try std.testing.expectError(error.FormValueMissing, authorizeOwnedFormResult(request));
+    request.field.value = "ok";
+    for ([_][]const u8{ "//other/results.html", "/docs/../results.html", "/docs/results.html?q=first", "/.captured-foreign-css/protected.css" }) |invalid| {
+        request.action_path = invalid;
+        try std.testing.expectError(error.InvalidFormAction, authorizeOwnedFormResult(request));
+    }
+}
+
+test "form result verifies digest and denies Refresh or non-UTF8 independently" {
+    const bytes = "<p>Zig</p>";
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+    var result: DocumentResponse = .{ .body = bytes };
+    try documentCharset("text/html; charset=UTF-8", &result);
+    try verifyOwnedFormResult(&result, digest);
+    result.refresh_present = true;
+    try std.testing.expectError(error.OwnedFormRefreshNotAllowed, verifyOwnedFormResult(&result, digest));
+    result = .{ .body = bytes };
+    try documentCharset("text/html; charset=windows-1252", &result);
+    try std.testing.expectError(error.UnsupportedOwnedFormCharset, verifyOwnedFormResult(&result, digest));
+    result = .{ .body = "\xff" };
+    try std.testing.expectError(error.UnsupportedOwnedFormCharset, verifyOwnedFormResult(&result, digest));
+    result = .{ .body = "<p>Different</p>" };
+    try std.testing.expectError(error.InvalidOwnedFormResultDigest, verifyOwnedFormResult(&result, digest));
+}
 
 /// Distinct metadata-aware response contract. None of the legacy HTML or CSS
 /// fetches opt in to the additional header semantics.

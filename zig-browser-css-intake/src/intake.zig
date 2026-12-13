@@ -2228,7 +2228,10 @@ fn cardDecorationBound(rect: layout.OwnedGridCard.Rect) !pending_background.Boun
     };
 }
 
+const authored_form_surface = @import("authored_form_surface.zig");
+
 const Plan = struct {
+    authored_form_container: bool = false,
     inline_bands_anchor: ?u16 = null,
     owned_positioned_inline_band: bool = false,
     owned_ordinary_inline_band: bool = false,
@@ -12836,7 +12839,27 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     states[i] = state;
                     continue;
                 }
-                const button = dom.eq(tag, "button");
+                const authored_form_parent = if (state.owner) |owner|
+                    plans[owner].authored_form_container and node.parent != null and plans[owner].id == node.parent.? + 1
+                else
+                    false;
+                const authored_form_role: authored_form_surface.Role = if (trusted and standards_body and
+                    fixed_stock_interaction and !prefs.navigation_links and !prefs.owned_root_scroll and
+                    container_stage == null and !unproved_direction and !flex_item and !grid_item and
+                    !generated.active() and generated.first_letter == null and
+                    (authored_form_parent or isDirectBodyChild(doc, i, frontier.body_index)))
+                    authored_form_surface.classify(element, style, authored_form_parent)
+                else
+                    .other;
+                const authored_form_control = authored_form_role == .text_input or authored_form_role == .submit_button;
+                if (authored_form_role == .submit_button and !computed.text_align_authored) {
+                    // The HTML button's UA alignment is center unless the
+                    // author selected an alignment on the button itself.
+                    style.text_align = .center;
+                    computed.style.text_align = .center;
+                    state.computed.style.text_align = .center;
+                }
+                const button = dom.eq(tag, "button") and !authored_form_control;
                 const select = dom.eq(tag, "select");
                 const closed_select = select and fixed_stock_interaction and standards_body and
                     !prefs.navigation_links and trusted and container_stage == null and !unproved_direction and
@@ -12996,7 +13019,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     // author-painted HTML button use the UA border-box default.
                     if (style.box_sizing == null) style.box_sizing = .border_box;
                 }
-                if (style.appearance != null and style.display != .none and !closed_select and !author_custom_button) {
+                if (style.appearance != null and style.display != .none and !closed_select and !author_custom_button and !authored_form_control) {
                     if (node_attrs.hidden or !authorButtonPaintProven(style, tag, fixed_author_control_scope and empty_element and
                         (container_button or isDirectBodyChild(doc, i, frontier.body_index)) and !generated.active() and generated.first_letter == null))
                         return error.UnsupportedAuthorAppearanceScope;
@@ -15806,7 +15829,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         continue;
                     }
                     if (select and !closed_select) return error.UnsupportedClosedSelectScope;
-                    if (isAny(tag, &.{ "input", "img", "video", "audio", "table" })) return error.UnsupportedElement;
+                    if ((dom.eq(tag, "input") and authored_form_role != .text_input) or
+                        isAny(tag, &.{ "img", "video", "audio", "table" })) return error.UnsupportedElement;
                     const typed_bands = if (style.background_image) |image| image.horizontal == .image else false;
                     var inline_bands_anchor = false;
                     if (typed_bands or style.box_decoration_break == .clone) {
@@ -16291,7 +16315,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
                             hasTranslation(style) or hasTranslation(owner_style) or
                             generated.active() or cursor.generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
-                            (!normalBlockTag(parent_tag) and !passive_disclosure_parent and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list and plans[owner].owned_auto_column_gap == null and tab_role == .none) or (owner_style.display != null and owner_style.display != .block) or
+                            (!normalBlockTag(parent_tag) and !authored_form_parent and !passive_disclosure_parent and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list and plans[owner].owned_auto_column_gap == null and tab_role == .none) or (owner_style.display != null and owner_style.display != .block) or
                             !(normalBlockTag(tag) or ordinary_heading or dom.eq(tag, "p") or style.display == .block or marker_free_item) or
                             marginIsNegative(style.margin_bottom))
                             break :parent null;
@@ -16304,7 +16328,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !passive_disclosure_block and card_grid_text == null and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and authored_form_role == .other and !passive_disclosure_block and card_grid_text == null and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -16366,6 +16390,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         state.button = button;
                         state.disabled = button and indexes[i].element.?.disabled;
                         state.owner = try addPlan(plans, &frontier.count, i, state, button, style);
+                        plans[state.owner.?].authored_form_container = authored_form_role == .form;
                         plans[state.owner.?].orthogonal_overlay = clipped_before;
                         plans[state.owner.?].owned_marker_free_list = owned_plain_list;
                         plans[state.owner.?].owned_grid_margin_after_64 = margin_after_64;

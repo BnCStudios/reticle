@@ -105,6 +105,20 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(cli);
 
+    // The separate wire probe only consumes an exact, caller-armed GET
+    // lease; it does not provide a browser form or an automation command.
+    const form_result_probe = b.createModule(.{
+        .root_source_file = b.path("tests/owned_form_result_probe.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    form_result_probe.addImport("transport", transport);
+    const form_result_exe = b.addExecutable(.{ .name = "owned-form-result-probe", .root_module = form_result_probe });
+    const form_result_io = b.addSystemCommand(&.{ "python3", "-B", "tests/owned_form_result_wire.py" });
+    form_result_io.addArtifactArg(form_result_exe);
+    const form_result_step = b.step("test-owned-form-result", "Check exact GET result bytes and pre-fetch and response refusals");
+    form_result_step.dependOn(&form_result_io.step);
+
     const set_wire = b.createModule(.{
         .root_source_file = b.path("../zig-browser-runtime-v3/src/pending_jpeg_wire.zig"),
         .target = target,
