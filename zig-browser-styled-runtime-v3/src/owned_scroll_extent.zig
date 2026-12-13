@@ -8,6 +8,35 @@ const root = @import("root_scroll_extent.zig");
 pub const Certified = struct {
     max_y: u32,
     vertical_flow: [32]u8,
+    keyboard_roster: ?FocusRoster = null,
+};
+
+pub const FocusRoster = struct {
+    const Owner = struct {
+        id: u32,
+        rect: layout.Rect,
+        href_buf: [512]u8 = undefined,
+        href_len: usize,
+
+        pub fn href(self: *const Owner) []const u8 {
+            return self.href_buf[0..self.href_len];
+        }
+    };
+
+    buf: [16]Owner = undefined,
+    count: usize = 0,
+
+    pub fn entries(self: *const FocusRoster) []const Owner {
+        return self.buf[0..self.count];
+    }
+
+    fn append(self: *FocusRoster, id: u32, rect: layout.Rect, href: []const u8) !void {
+        if (self.count == self.buf.len or href.len > @sizeOf([512]u8))
+            return error.UnsupportedOwnedKeyboardRoster;
+        self.buf[self.count] = .{ .id = id, .rect = rect, .href_len = href.len };
+        @memcpy(self.buf[self.count].href_buf[0..href.len], href);
+        self.count += 1;
+    }
 };
 
 const Hash = std.crypto.hash.sha2.Sha256;
@@ -18,7 +47,7 @@ fn hashLength(hash: *Hash, value: u32) void {
     hash.update(&bytes);
 }
 
-pub fn certify(page: *const intake.Frame, options: layout.Options) !Certified {
+pub fn certify(page: *const intake.Frame, options: layout.Options, keyboard_scroll: bool) !Certified {
     const body = page.body_geometry orelse return error.UnsupportedOwnedScrollExtent;
     const body_used = page.body_geometry_precision orelse layout.VerticalGeometry.fromRect(body);
     const unit = layout.subpixels_per_px;
@@ -33,9 +62,15 @@ pub fn certify(page: *const intake.Frame, options: layout.Options) !Certified {
     hashLength(&flow, flow_end);
     const boxes = page.boxes[0..page.result.boxes_written];
     var fixed_seen = false;
-    for (boxes) |item| {
+    var roster: FocusRoster = .{};
+    for (boxes, 0..) |item, i| {
         const geometry = item.geometry;
         const rect = geometry.rect;
+        if (keyboard_scroll) if (page.navigationHref(i)) |href| {
+            // The intake proved these are direct selectable source anchors.
+            // These boxes are not presentation/agent pointer targets.
+            try roster.append(item.source_node, rect, href);
+        };
         const used = geometry.precise orelse layout.VerticalGeometry.fromRect(rect);
         if (geometry.horizontal != null or geometry.continuations != null or item.control or
             (!item.programmatic_viewport_fixed and @as(i64, used.y_64) + used.height_64 > flow_end))
@@ -97,5 +132,5 @@ pub fn certify(page: *const intake.Frame, options: layout.Options) !Certified {
     }
     const range = try extent.finishPinnedDpr1();
     _ = try range.exactOffset(options.scroll_y);
-    return .{ .max_y = range.max_scroll_y, .vertical_flow = flow.finalResult() };
+    return .{ .max_y = range.max_scroll_y, .vertical_flow = flow.finalResult(), .keyboard_roster = if (keyboard_scroll) roster else null };
 }

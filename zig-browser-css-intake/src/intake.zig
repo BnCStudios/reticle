@@ -4342,8 +4342,10 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
     const standards_body = prefs.body_geometry == .standards_block_fixture;
     if (prefs.navigation_links and (receipt == null or !standards_body or prefs.text_metrics == null))
         return error.UnsupportedNavigationLinkScope;
-    if (prefs.owned_keyboard_focus != null and (!prefs.owned_root_scroll or options.scroll_y != 0))
-        return error.UnsupportedOwnedKeyboardScope;
+    if (prefs.owned_keyboard_focus) |scope| {
+        if (!prefs.owned_root_scroll or (!scope.scrolling and options.scroll_y != 0))
+            return error.UnsupportedOwnedKeyboardScope;
+    }
     if (prefs.owned_root_scroll and (!prefs.navigation_links or loader == null or
         prefs.owned_link_revision != null or prefs.owned_parent_href != null or prefs.scroll_behavior != .reject or
         prefs.capture_sheet_budget or prefs.offline_images != null or prefs.initial_pointer_outside))

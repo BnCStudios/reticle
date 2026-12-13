@@ -248,7 +248,7 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
     } else try intake.buildWithPreferences(allocator, source, options, prefs, loader, receipt, page);
     if (scroll_certificate) |certificate| {
         const check = @import("owned_scroll_extent.zig");
-        certificate.* = try check.certify(page, options);
+        certificate.* = try check.certify(page, options, if (prefs.owned_keyboard_focus) |scope| scope.scrolling else false);
     }
     // The named standards fixture models a browser's opaque default canvas,
     // not the legacy prototype's tinted paper. Explicit and propagated ink

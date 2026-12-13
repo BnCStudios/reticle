@@ -3,7 +3,7 @@
 const std = @import("std");
 const layout = @import("layout");
 
-pub const Scope = struct { node: ?u32 };
+pub const Scope = struct { node: ?u32, scrolling: bool = false };
 
 fn eq(a: []const u8, b: []const u8) bool {
     return std.ascii.eqlIgnoreCase(a, b);
@@ -55,14 +55,26 @@ pub fn certify(scope: Scope, expected: usize, page: anytype, options: layout.Opt
     var prev: u32 = 0;
     for (page.boxes[0..page.result.boxes_written], 0..) |box, i| {
         if (box.programmatic_viewport_fixed) return error.UnsupportedOwnedKeyboardRoster;
-        if (!box.geometry.actionable) continue;
+        const has_href = page.navigationHref(i) != null;
+        if (scope.scrolling and !has_href and box.geometry.actionable) return error.UnsupportedOwnedKeyboardRoster;
+        if (!(if (scope.scrolling) has_href else box.geometry.actionable)) continue;
         const rect = box.geometry.rect;
-        if (page.navigationHref(i) == null or box.hidden_box_paint or box.opacity != 1 or box.source_node != box.geometry.id or
-            box.source_node <= prev or !std.meta.eql(@as(?layout.Rect, rect), box.geometry.visible) or
-            @as(u64, rect.x) + rect.width > options.width or @as(u64, rect.y) + rect.height > options.height)
+        if (!has_href or box.hidden_box_paint or box.opacity != 1 or box.source_node != box.geometry.id or
+            box.source_node <= prev or @as(u64, rect.x) + rect.width > options.width)
             return error.UnsupportedOwnedKeyboardRoster;
-        for (page.boxes[0..i]) |before| {
-            if (!before.geometry.actionable) continue;
+        if (scope.scrolling) {
+            // Author identity and document geometry survive viewport clipping.
+            if (rect.height == 0 or rect.width == 0 or box.geometry.precise != null or
+                box.geometry.horizontal != null or box.geometry.continuations != null)
+                return error.UnsupportedOwnedKeyboardRoster;
+            const clip = if (layout.clipVertical(rect, null, options.height, options.scroll_y)) |visible| visible.rect else null;
+            if (!std.meta.eql(clip, box.geometry.visible) or box.geometry.actionable != (clip != null))
+                return error.UnsupportedOwnedKeyboardRoster;
+        } else if (!std.meta.eql(@as(?layout.Rect, rect), box.geometry.visible) or @as(u64, rect.y) + rect.height > options.height) {
+            return error.UnsupportedOwnedKeyboardRoster;
+        }
+        for (page.boxes[0..i], 0..) |before, earlier| {
+            if (!(if (scope.scrolling) page.navigationHref(earlier) != null else before.geometry.actionable)) continue;
             const prior = before.geometry.rect;
             if (rect.x < @as(u64, prior.x) + prior.width and prior.x < @as(u64, rect.x) + rect.width and
                 rect.y < @as(u64, prior.y) + prior.height and prior.y < @as(u64, rect.y) + rect.height)
@@ -76,6 +88,13 @@ pub fn certify(scope: Scope, expected: usize, page: anytype, options: layout.Opt
         prev = box.source_node;
     }
     if (count != expected) return error.UnsupportedOwnedKeyboardRoster;
+    // Keyboard identity may survive a manual scroll offscreen. An inset
+    // outline already proved to be inside a wholly clipped box adds no ink.
+    if (scope.scrolling) if (scope.node) |focused| {
+        for (page.boxes[0..page.result.boxes_written]) |*box| {
+            if (box.source_node == focused and box.geometry.visible == null) box.outline = null;
+        }
+    };
 }
 
 test "only source-owned direct anchors enter the flat focus roster" {

@@ -355,8 +355,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (i + 7 < args.len and std.mem.eql(u8, args[i], "--owned-classic-route")) {
             try owned_routes.addExternal(args[i + 1 .. i + 8]);
             i += 8;
-        } else if (std.mem.eql(u8, args[i], "--owned-keyboard") and !owned_routes.keyboard_profile) {
-            owned_routes.keyboard_profile = true;
+        } else if (owned_routes.keyboard_profile == null and
+            (std.mem.eql(u8, args[i], "--owned-keyboard") or std.mem.eql(u8, args[i], "--owned-keyboard-scroll")))
+        {
+            owned_routes.keyboard_profile = if (std.mem.eql(u8, args[i], "--owned-keyboard-scroll")) .scrolling else .flat;
             i += 1;
         } else if (std.mem.eql(u8, args[i], "--owned-auto-restore") and owned_routes.history_restoration == .manual) {
             owned_routes.history_restoration = .auto_scroll;
@@ -390,7 +392,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         (motion orelse .no_preference) != .no_preference or local_journey or use_stable_view or use_scripted_view or
         recover_static_html or use_static_xhtml or http_html_bytes or count != 0))
         return error.InvalidArchiveFontFallbackArguments;
-    if (owned_routes.keyboard_profile and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
+    if (owned_routes.keyboard_profile != null and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
         return error.UnsupportedOwnedKeyboardScope;
     if (owned_routes.history_restoration == .auto_scroll and (!local_journey or !owned_routes.scroll_profile or owned_routes.count == 0))
         return error.UnsupportedOwnedScrollRestoration;

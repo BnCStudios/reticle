@@ -34,7 +34,7 @@ pub const Routes = struct {
     click_events: bool = false,
     scroll_profile: bool = false,
     history_restoration: journey.HistoryRestoration = .manual,
-    keyboard_profile: bool = false,
+    keyboard_profile: ?journey.keyboard.Profile = null,
     passive_default_serif: ?*const paint.PassiveDefaultSerif = null,
 
     pub fn classicScript(self: *Routes, fields: []const []const u8) !void {
@@ -68,7 +68,7 @@ pub const Routes = struct {
     }
 
     pub fn validateStart(self: Routes, path: []const u8) !void {
-        if (self.keyboard_profile and !self.scroll_profile) return error.UnsupportedOwnedKeyboardScope;
+        if (self.keyboard_profile != null and !self.scroll_profile) return error.UnsupportedOwnedKeyboardScope;
         if (self.history_restoration == .auto_scroll and !self.scroll_profile)
             return error.UnsupportedOwnedScrollRestoration;
         if (self.count < 2 or !equal(self.entries[0].document, path)) return error.InvalidOwnedJourneyRoster;
@@ -111,13 +111,13 @@ pub const Routes = struct {
     /// A separate host input is possible only if an ordinary authorized
     /// passive destination exists. No automatic fetch or route enrollment.
     pub fn allowsPassiveDefaultSerif(self: *const Routes) bool {
-        if (self.count < 2 or self.scroll_profile or self.keyboard_profile or self.parent != null) return false;
+        if (self.count < 2 or self.scroll_profile or self.keyboard_profile != null or self.parent != null) return false;
         for (self.entries[0..self.count]) |entry| if (entry.script == .passive) return true;
         return false;
     }
 
     pub fn allowsConditionalStyles(self: *const Routes) bool {
-        if (self.count < 2 or !self.scroll_profile or self.keyboard_profile or
+        if (self.count < 2 or !self.scroll_profile or self.keyboard_profile != null or
             self.parent != null or self.classic != null or self.click_events) return false;
         for (self.entries[0..self.count]) |entry| if (entry.script != .passive) return false;
         return true;

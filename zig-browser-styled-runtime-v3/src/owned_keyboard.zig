@@ -2,6 +2,8 @@
 //! No event dispatch, navigation, I/O, viewport change, or persisted focus.
 const std = @import("std");
 
+pub const Profile = enum { flat, scrolling };
+
 pub const Key = enum { tab, shift_tab, enter };
 
 pub const State = union(enum) {

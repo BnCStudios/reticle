@@ -121,6 +121,28 @@ pub const LinkSet = struct {
         return null;
     }
 
+    pub fn documentOffset(self: *const LinkSet, id: u32, viewport_height: u32, current: u32, max_y: u32) !u32 {
+        for (self.entries[0..self.count]) |entry| {
+            if (entry.id != id) continue;
+            const rect = entry.hit orelse break;
+            const top: i64 = rect.y;
+            const bottom = top + rect.height;
+            const viewport_end = @as(i64, current) + viewport_height;
+            if (rect.height > viewport_height) return error.UnsupportedOwnedKeyboardRoster;
+            // Leave a fully visible target in place. A partially visible
+            // box aligns to the nearest clipped edge. No intersecting pixel
+            // (including a touching edge) uses the centered target.
+            const desired: i64 = if (top >= current and bottom <= viewport_end)
+                current
+            else if (bottom > current and top < viewport_end)
+                (if (top < current) top else bottom - viewport_height)
+            else
+                @divFloor(top * 2 + rect.height - viewport_height + 1, 2);
+            return @intCast(std.math.clamp(desired, 0, @as(i64, max_y)));
+        }
+        return error.UnsupportedOwnedKeyboardRoster;
+    }
+
     fn sameRoster(a: *const LinkSet, b: *const LinkSet) bool {
         if (a.count != b.count) return false;
         for (a.entries[0..a.count], b.entries[0..b.count]) |before, after| {
@@ -130,7 +152,7 @@ pub const LinkSet = struct {
         return true;
     }
 
-    fn sameGeometry(a: *const LinkSet, b: *const LinkSet) bool {
+    pub fn sameGeometry(a: *const LinkSet, b: *const LinkSet) bool {
         if (!a.sameRoster(b)) return false;
         for (a.entries[0..a.count], b.entries[0..b.count]) |before, after| {
             if (!std.meta.eql(before.hit, after.hit)) return false;
@@ -149,6 +171,18 @@ pub const LinkSet = struct {
         return found orelse error.NoNavigationHit;
     }
 };
+
+test "keyboard document target centers if wholly out of view and aligns clipped edges" {
+    var roster: LinkSet = .{};
+    try roster.addHit(3, "/third", .{ .x = 0, .y = 524, .width = 176, .height = 40 });
+    for ([_][2]u32{ .{ 264, 414 }, .{ 265, 304 }, .{ 280, 304 }, .{ 305, 305 }, .{ 525, 524 }, .{ 563, 524 }, .{ 564, 414 } }) |pair| {
+        try std.testing.expectEqual(pair[1], try roster.documentOffset(3, 260, pair[0], 640));
+    }
+    try std.testing.expectEqual(@as(u32, 400), try roster.documentOffset(3, 260, 264, 400));
+    try std.testing.expectEqual(@as(u32, 414), try roster.documentOffset(3, 261, 263, 639));
+    try std.testing.expectError(error.UnsupportedOwnedKeyboardRoster, roster.documentOffset(3, 39, 264, 640));
+    try std.testing.expectError(error.UnsupportedOwnedKeyboardRoster, roster.documentOffset(4, 260, 264, 640));
+}
 
 /// An independently rendered frame and exactly its action map. Transfer
 /// only these bytes on repaint; keep the current entry and realm unchanged.
@@ -189,6 +223,12 @@ pub const ScrollProjection = struct {
 pub const Keyboard = struct {
     project: *const fn (*anyopaque, ScrollViewport, keyboard.State) anyerror!VisualRevision,
     state: keyboard.State = .body,
+    document: ?KeyboardDocument = null,
+};
+
+pub const KeyboardDocument = struct {
+    roster: LinkSet,
+    project: *const fn (*anyopaque, ScrollViewport, u32, u32, keyboard.State, *const LinkSet) anyerror!VisualRevision,
 };
 
 pub const Scroll = struct {
@@ -376,22 +416,35 @@ pub const Session = struct {
         const focus = if (held.keyboard_owner) |*value| value else return error.UnsupportedOwnedKeyboardScope;
         if (key == .enter) {
             const id = focus.state.owner() orelse return self.view().?;
+            if (focus.document) |*document| {
+                const href = document.roster.href(id) orelse return error.UnsupportedOwnedKeyboardRoster;
+                return self.navigate(try entry.path.resolve(href), host, prepare);
+            }
             return self.activate(revision, id, host, prepare);
         }
+        const roster = if (focus.document) |*document| &document.roster else &entry.page.links;
         var ids: [max_links]u32 = undefined;
-        for (entry.page.links.entries[0..entry.page.links.count], ids[0..entry.page.links.count]) |span, *id|
+        for (roster.entries[0..roster.count], ids[0..roster.count]) |span, *id|
             id.* = span.id;
-        const state = try focus.state.adjacent(ids[0..entry.page.links.count], key == .shift_tab);
+        const state = try focus.state.adjacent(ids[0..roster.count], key == .shift_tab);
         return self.commitKeyboardFocus(entry, held, focus, state);
     }
 
     fn commitKeyboardFocus(self: *Session, entry: *Entry, held: *Scroll, focus: *Keyboard, state: keyboard.State) !View {
         const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
-        const visual = try focus.project(held.ctx, held.viewport, state);
+        const offset = if (focus.document) |*document| target: {
+            const id = state.owner() orelse break :target held.offset_y;
+            break :target try document.roster.documentOffset(id, held.viewport.height, held.offset_y, held.max_y);
+        } else held.offset_y;
+        const visual = if (focus.document) |*document|
+            try document.project(held.ctx, held.viewport, offset, held.max_y, state, &document.roster)
+        else
+            try focus.project(held.ctx, held.viewport, state);
         errdefer self.allocator.free(visual.frame_json);
         if (visual.frame_json.len == 0 or visual.frame_json.len > max_frame_bytes) return error.NavigationFrameLimit;
-        if (!entry.page.links.sameGeometry(&visual.links)) return error.UnsupportedOwnedKeyboardReflow;
+        if (focus.document == null and !entry.page.links.sameGeometry(&visual.links)) return error.UnsupportedOwnedKeyboardReflow;
         const old = entry.page.frame_json;
+        held.offset_y = offset;
         entry.page.frame_json = visual.frame_json;
         entry.page.links = visual.links;
         focus.state = state;
@@ -409,6 +462,9 @@ pub const Session = struct {
             .none, .script => return error.UnsupportedOwnedViewportScope,
         };
         const stage = scroll.resize orelse return error.UnsupportedOwnedViewportScope;
+        if (scroll.keyboard_owner) |*focus| {
+            if (focus.document != null) return error.UnsupportedOwnedViewportScope;
+        }
         if (!viewport.valid()) return error.InvalidViewportArgument;
         if (scroll.viewport.width == viewport.width and scroll.viewport.height == viewport.height)
             return self.view().?;
@@ -445,7 +501,7 @@ pub const Session = struct {
         const offset: u32 = @intCast(std.math.clamp(wanted, 0, @as(i64, scroll.max_y)));
         if (offset == scroll.offset_y) return self.view().?;
         const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
-        const frame = try scroll.project(scroll.ctx, scroll.viewport, offset, scroll.max_y);
+        const frame = try scrollVisual(scroll, offset);
         errdefer self.allocator.free(frame.frame_json);
         return self.publishViewport(entry, scroll, fresh, scroll.viewport, .{
             .visual = frame,
@@ -453,6 +509,14 @@ pub const Session = struct {
             .max_y = scroll.max_y,
             .vertical_flow = scroll.vertical_flow,
         });
+    }
+
+    fn scrollVisual(scroll: *const Scroll, offset: u32) !VisualRevision {
+        if (scroll.keyboard_owner) |*focus| {
+            if (focus.document) |*document|
+                return document.project(scroll.ctx, scroll.viewport, offset, scroll.max_y, focus.state, &document.roster);
+        }
+        return scroll.project(scroll.ctx, scroll.viewport, offset, scroll.max_y);
     }
 
     fn publishViewport(self: *Session, entry: *Entry, scroll: *Scroll, revision: u64, viewport: ScrollViewport, next: ScrollProjection) !View {
@@ -541,8 +605,10 @@ pub const Session = struct {
             return error.UnsupportedReloadAuthority;
         // Reload creates the fresh document; a stale focus ID cannot be
         // published against newly produced actions from that document.
-        if (fresh.keyboard_owner) |focus| {
-            if (focus.state != .body) return error.UnsupportedReloadAuthority;
+        if (fresh.keyboard_owner) |*focus| {
+            const old_focus = if (old.keyboard_owner) |*previous_focus| previous_focus else return error.UnsupportedReloadAuthority;
+            if (focus.state != .body or (focus.document == null) != (old_focus.document == null))
+                return error.UnsupportedReloadAuthority;
         }
     }
 
@@ -557,7 +623,7 @@ pub const Session = struct {
         if (scroll.offset_y != 0) return error.UnstableScrollGeometry;
         const offset = @min(previous_y, scroll.max_y);
         if (offset == 0) return;
-        const visual = try scroll.project(scroll.ctx, scroll.viewport, offset, scroll.max_y);
+        const visual = try scrollVisual(scroll, offset);
         errdefer self.allocator.free(visual.frame_json);
         if (visual.frame_json.len == 0 or visual.frame_json.len > max_frame_bytes)
             return error.NavigationFrameLimit;
