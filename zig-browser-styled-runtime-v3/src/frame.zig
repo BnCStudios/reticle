@@ -1260,6 +1260,13 @@ fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.
             if (paint.owner != box_index) continue;
             if (item.hidden_box_paint or box.actionable or box.continuations != null)
                 return error.UnsupportedIndexedPngPaint;
+            if (paint.kind == .literal_img and (options.scroll_y != 0 or page.card_raster_count != 1 or
+                item.opacity != 1 or item.background_color != null or page.svg_graphics[box_index] != null or
+                page.background_svgs[box_index] != null or page.backdrops.count != 0 or
+                scale_groups.len != 0 or page.scale_paint.ink_count != 0 or
+                @as(u64, box.rect.x) + box.rect.width > options.width or
+                @as(u64, box.rect.y) + box.rect.height > options.height))
+                return error.UnprovedIndexedHtmlImage;
             const count = @as(usize, paint.width) * paint.height;
             if (@as(usize, paint.start) + count > page.card_pixels_used) return error.InconsistentLayout;
             try addEvent(&events, allocator, instances.count, .{ .card_raster = .{
@@ -1268,6 +1275,7 @@ fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.
                 .height = paint.height,
                 .dest = paint.dest,
                 .scroll = options.scroll_y,
+                .kind = paint.kind,
             } });
             decorated = true;
         }
@@ -1747,7 +1755,14 @@ const PaintMaterial = union(enum) {
     signed_scale_solid: struct { rect: cascade.ScalePaint.Rect, rgba: [4]u8 },
     signed_scale_svg: SignedScaleSvg,
     root_uniform_backdrop: RootUniformBackdrop,
-    card_raster: struct { pixels: []const [4]u8, width: u16, height: u16, dest: layout.OwnedGridCard.Rect, scroll: u32 },
+    card_raster: struct {
+        pixels: []const [4]u8,
+        width: u16,
+        height: u16,
+        dest: layout.OwnedGridCard.Rect,
+        scroll: u32,
+        kind: intake.RasterOwner,
+    },
     ordered_plate: OrderedPlate,
     wide_pre_band: WidePreBand,
     inline_band: struct { paint: cascade.StaticBackground.HorizontalBands.Paint, scroll: u32 },
@@ -3781,7 +3796,10 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     const b64 = try allocator.alloc(u8, encoder.calcSize(png.len));
                     defer allocator.free(b64);
                     _ = encoder.encode(b64, png);
-                    try w.writeAll("<image data-kind=\"native-indexed-png\" x=\"");
+                    try w.writeAll(switch (tile.kind) {
+                        .grid_card => "<image data-kind=\"native-indexed-png\" x=\"",
+                        .literal_img => "<image data-kind=\"native-html-img-indexed-png\" x=\"",
+                    });
                     try writePoint64(w, tile.dest.x);
                     try w.writeAll("\" y=\"");
                     try writePoint64(w, @as(i64, tile.dest.y) - @as(i64, tile.scroll) * 64);

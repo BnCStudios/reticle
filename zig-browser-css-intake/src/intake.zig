@@ -599,6 +599,7 @@ pub const ConicPaint = struct {
 };
 const static_svg_background = @import("static_svg_background.zig");
 const html_image = @import("html_image.zig");
+const html_indexed_image = @import("html_indexed_image.zig");
 
 pub const BodyPaint = struct {
     /// Viewport-local, clipped opaque fill. No node/action identity.
@@ -610,7 +611,15 @@ pub const BodyPaint = struct {
 pub const BackdropLedger = @import("ordered_backdrop_stage.zig").Ledger(cascade.BackdropFilter);
 
 pub const CardDecoration = struct { owner: u16, graphic: SvgGraphic, rect: layout.Rect };
-pub const CardRaster = struct { owner: u16, start: u16, width: u16, height: u16, dest: layout.OwnedGridCard.Rect };
+pub const RasterOwner = enum { grid_card, literal_img };
+pub const CardRaster = struct {
+    owner: u16,
+    start: u16,
+    width: u16,
+    height: u16,
+    dest: layout.OwnedGridCard.Rect,
+    kind: RasterOwner = .grid_card,
+};
 
 pub const BadgeSourcePaint = struct { sources: [5]struct { node: u32, parent: u32, slot: usize } };
 
@@ -2340,6 +2349,7 @@ const Plan = struct {
     replaced_block_size: ?html_image.Size = null,
     hosted_contain: ?HostedSvgObjectFit.Natural = null,
     verified_failed_image_box: bool = false,
+    html_indexed_img: ?*const html_indexed_image.Image = null,
     unpainted_responsive_image: bool = false,
     pending_replacement: ?struct { source: u32, selection: responsive_image_sizes.Result } = null,
     terminal_block_height_64: ?u32 = null,
@@ -2893,6 +2903,32 @@ noinline fn independentSvgOpacitySibling(doc: dom.Document, body: ?usize, plans:
 fn isDirectBodyChild(doc: dom.Document, i: usize, body_index: ?usize) bool {
     const parent = doc.nodes[i].parent;
     return if (body_index) |body| parent != null and parent.? == body else parent == null;
+}
+
+fn isSoleBodyImage(doc: dom.Document, body: ?usize, image: usize) bool {
+    const parent = body orelse return false;
+    if (!isDirectBodyChild(doc, image, parent)) return false;
+    const parent_id: u16 = @intCast(parent);
+    for (doc.nodes[parent + 1 ..], parent + 1..) |node, i| {
+        if (!isDescendant(doc, i, parent)) break;
+        if (i == image or (node.kind == .text and node.parent == parent_id and dom.trim(node.value).len == 0))
+            continue;
+        return false;
+    }
+    return true;
+}
+
+fn literalImageUnaffectedByEffects(doc: dom.Document, states: []const State, image: usize, style: *const cascade.Style) bool {
+    if (!fixedSubtreeAncestors(doc, states, image)) return false;
+    var cursor: ?usize = image;
+    while (cursor) |i| : (cursor = if (doc.nodes[i].parent) |parent| @as(usize, parent) else null) {
+        const item = if (i == image) style else &states[i].computed.style;
+        if (item.scale != null or item.animation_effect == .possible or item.content_visibility != null or
+            (item.mix_blend_mode orelse .normal) != .normal or
+            (item.isolation orelse .auto) != .auto or item.contain != null)
+            return false;
+    }
+    return true;
 }
 
 fn paragraphDefaults(style: *cascade.Style, computed: cascade.Computed) !void {
@@ -15830,6 +15866,26 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         };
                         const route = src orelse return error.UnprovedHtmlImageResource;
                         const capture = prefs.offline_images.?;
+                        if (capture.availableSoleHtmlIndexedPng(route)) |indexed| {
+                            if (receipt == null or prefs.navigation_links or prefs.owner_execution != null or
+                                !prefs.fragmentless_initial_snapshot or !isSoleBodyImage(doc, frontier.body_index, i) or
+                                !literalImageUnaffectedByEffects(doc, states, i, &style) or !columnHeadingNeutralBox(style) or
+                                computed.background_color_paint != null or w.css_authored or h.css_authored or
+                                (style.object_fit orelse .fill) != .fill or
+                                options.scroll_y != 0 or !zeroRowMargins(style))
+                                return error.UnprovedIndexedHtmlImage;
+                            const tile = try html_indexed_image.stage(proof_storage.allocator(), indexed);
+                            if ((w.hint != null and w.hint.? != tile.width) or (h.hint != null and h.hint.? != tile.height))
+                                return error.UnprovedIndexedHtmlImage;
+                            style.width = .{ .px = tile.width };
+                            cursor.anonymous_body = null;
+                            const owner = try addPlan(plans, &frontier.count, i, state, false, style);
+                            plans[owner].replaced_block_size = .{ .width = tile.width, .height_64 = @as(u32, tile.height) * layout.subpixels_per_px };
+                            plans[owner].html_indexed_img = tile;
+                            state.paint_clipped = true;
+                            states[i] = state;
+                            continue;
+                        }
                         const bytes = capture.availableSrc(route) orelse {
                             if (capture.unavailableSrc(route) == null or alternate == null or alternate.?.len != 0 or
                                 w.css_authored or h.css_authored or w.css != null or h.css != null or
@@ -20229,6 +20285,25 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (box.actionable or child.margin_start_64 != 0 or child.natural_block_64 > raw.height_64 or
                 options.scroll_y != 0 or raw.y_64 < options.height * layout.subpixels_per_px)
                 return error.UnprovedResponsiveImagePaint;
+        }
+        if (plan.html_indexed_img) |image| {
+            const rect = try html_indexed_image.unscaledRect(box, options, image);
+            const unit = layout.subpixels_per_px;
+            if (frontier.count != 1 or i != 0 or box.id != plan.id or
+                next.card_raster_count != 0 or next.card_pixels_used != 0 or
+                image.pixels.len > next.card_pixels.len or next.backdrops.count != 0)
+                return error.UnprovedIndexedHtmlImage;
+            @memcpy(next.card_pixels[0..image.pixels.len], image.pixels);
+            next.card_pixels_used = image.pixels.len;
+            next.card_rasters[0] = .{
+                .owner = @intCast(i),
+                .start = 0,
+                .width = image.width,
+                .height = image.height,
+                .dest = .{ .x = rect.x * unit, .y = rect.y * unit, .width = rect.width * unit, .height = rect.height * unit },
+                .kind = .literal_img,
+            };
+            next.card_raster_count = 1;
         }
         if (plan.verified_failed_image_box) {
             const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);

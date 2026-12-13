@@ -344,6 +344,16 @@ pub const Capture = struct {
         return if (bg.rootResourcePath(path)) readSvg(self, path) else null;
     }
 
+    /// Borrow only the pre-enrolled indexed PNG from the ordinary single
+    /// route profile. A literal IMG provides no new resource admissions.
+    pub fn availableSoleHtmlIndexedPng(self: *const Capture, src: []const u8) ?[]const u8 {
+        if (self.envelope != .ordinary or self.stage != null or self.batch != null or
+            self.pending_only != null or self.pending_literal_png_index != null or
+            self.routes.len != 1 or !bg.rootResourcePath(src) or !std.mem.endsWith(u8, src, ".png"))
+            return null;
+        return readPng(self, src);
+    }
+
     /// A held negative route is data, not a missing image fallback by
     /// itself. The image formatter separately proves the used input and
     /// the reference UA's alternate-content behavior before discharging it.
