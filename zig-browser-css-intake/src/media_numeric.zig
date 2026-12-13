@@ -44,6 +44,7 @@ const Parser = struct {
     depth: usize = 0,
     position: usize = 0,
     initial_font_px: f64,
+    source_viewport: ?f64 = null,
 
     fn skip(self: *Parser) void {
         while (self.position < self.raw.len and isSpace(self.raw[self.position])) self.position += 1;
@@ -63,6 +64,9 @@ const Parser = struct {
         while (std.ascii.isAlphabetic(self.peek())) self.position += 1;
         const unit = self.raw[start..self.position];
         if (unit.len == 0) return Value.checked(.number, scalar);
+        if (self.source_viewport) |viewport| {
+            if (std.ascii.eqlIgnoreCase(unit, "vw")) return Value.checked(.length, scalar * viewport / 100.0);
+        }
         const Unit = struct { suffix: []const u8, kind: Kind, scale: f64 };
         const units = [_]Unit{
             .{ .suffix = "rem", .kind = .length, .scale = self.initial_font_px },
@@ -89,6 +93,16 @@ const Parser = struct {
         const rest = self.raw[self.position..];
         const calc = std.ascii.startsWithIgnoreCase(rest, "calc(");
         const sign = std.ascii.startsWithIgnoreCase(rest, "sign(");
+        if (self.source_viewport != null) {
+            for ([_]MathFunction{ .min, .max, .clamp }) |func| {
+                if (std.ascii.startsWithIgnoreCase(rest, func.prefix())) {
+                    self.position += func.prefix().len;
+                    self.depth += 1;
+                    defer self.depth -= 1;
+                    return self.comparison(func);
+                }
+            }
+        }
         if (!calc and !sign and (!allow_group or self.peek() != '(')) return self.literal();
         self.position += if (calc or sign) @as(usize, 5) else 1;
         self.depth += 1;
@@ -99,6 +113,48 @@ const Parser = struct {
         self.position += 1;
         if (sign) return Value.checked(.number, if (value.n > 0) 1 else if (value.n < 0) -1 else value.n);
         return value;
+    }
+
+    const MathFunction = enum {
+        min,
+        max,
+        clamp,
+        fn prefix(self: MathFunction) []const u8 {
+            return switch (self) {
+                .min => "min(",
+                .max => "max(",
+                .clamp => "clamp(",
+            };
+        }
+    };
+
+    fn comparison(self: *Parser, func: MathFunction) Error!Value {
+        var result = try self.sum();
+        var terms: usize = 1;
+        var preferred: ?f64 = null;
+        while (true) {
+            self.skip();
+            if (self.peek() == ')') {
+                if (func == .clamp and terms != 3) return error.UnsupportedMedia;
+                self.position += 1;
+                return result;
+            }
+            if (self.peek() != ',' or terms == 8 or (func == .clamp and terms == 3))
+                return error.UnsupportedMedia;
+            self.position += 1;
+            const next = try self.sum();
+            if (next.kind != result.kind) return error.UnsupportedMedia;
+            switch (func) {
+                .min => result.n = @min(result.n, next.n),
+                .max => result.n = @max(result.n, next.n),
+                .clamp => if (preferred) |mid| {
+                    result.n = @max(result.n, @min(mid, next.n));
+                } else {
+                    preferred = next.n;
+                },
+            }
+            terms += 1;
+        }
     }
 
     fn product(self: *Parser) Error!Value {
@@ -142,8 +198,16 @@ const Parser = struct {
 };
 
 pub fn resolve(raw: []const u8, want: Kind, initial_font_px: f64) Error!f64 {
+    return resolveContext(raw, want, initial_font_px, null);
+}
+
+pub fn resolveSourceSize(raw: []const u8, viewport_width: f64) Error!f64 {
+    return resolveContext(raw, .length, 16, viewport_width);
+}
+
+fn resolveContext(raw: []const u8, want: Kind, initial_font_px: f64, source_width: ?f64) Error!f64 {
     if (raw.len == 0 or raw.len > 384) return error.UnsupportedMedia;
-    var parser: Parser = .{ .raw = raw, .initial_font_px = initial_font_px };
+    var parser: Parser = .{ .raw = raw, .initial_font_px = initial_font_px, .source_viewport = source_width };
     const value = try parser.factor(false);
     parser.skip();
     if (parser.position != raw.len) return error.UnsupportedMedia;

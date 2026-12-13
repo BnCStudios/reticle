@@ -5,6 +5,7 @@ pub const OwnedDomRealm = owned_dom.Realm(OwnedEngine);
 pub const OwnedDomProperties = owned_dom.Properties;
 pub const OwnedClickRoute = owned_dom.Route;
 const json_lex = @import("json_lex.zig");
+const template_lex = @import("template_lex.zig");
 const heap = @import("object_heap.zig");
 const date_time = @import("date_time.zig");
 const date_iso = @import("date_iso.zig");
@@ -734,6 +735,7 @@ const Kind = enum {
     optional_dot,
     escaped_name,
     template_start,
+    template_continuation,
     colon,
 };
 
@@ -750,6 +752,7 @@ const Lexer = struct {
     // start of the lookahead after its comments and whitespace.
     previous_end: usize = 0,
     count: usize = 0,
+    templates: template_lex.Nesting(max_depth) = .{},
     strict: bool = false,
 
     fn peek(self: *const Lexer, offset: usize) ?u8 {
@@ -850,8 +853,15 @@ const Lexer = struct {
                     ')' => .rparen,
                     '[' => .lbracket,
                     ']' => .rbracket,
-                    '{' => .lbrace,
-                    '}' => .rbrace,
+                    '{' => open: {
+                        try self.templates.openBrace();
+                        break :open .lbrace;
+                    },
+                    '}' => close: {
+                        if (!self.templates.closesSubstitution()) break :close .rbrace;
+                        try self.templates.scan(self.source, &self.pos);
+                        break :close .template_continuation;
+                    },
                     ';' => .semicolon,
                     ',' => .comma,
                     '?' => if (self.eat('?')) (if (self.eat('=')) .nullish_assign else .nullish) else if (self.peek(0) == '.' and !std.ascii.isDigit(self.peek(1) orelse 0)) optional: {
@@ -939,7 +949,10 @@ const Lexer = struct {
                 try self.numberExponent();
                 break :blk .num;
             },
-            0x60 => .template_start,
+            0x60 => blk: {
+                try self.templates.scan(self.source, &self.pos);
+                break :blk .template_start;
+            },
             'a'...'z', 'A'...'Z', '_', '$', 0x5c => blk: {
                 var escaped = ch == 0x5c;
                 if (escaped) try self.identifierEscape();
@@ -994,7 +1007,7 @@ fn strictDirective(source: []const u8) Error!bool {
         const after = try scan.next();
         const standalone = after.kind == .semicolon or after.kind == .eof or after.kind == .rbrace or
             (after.newline_before and Parser.precedence(after.kind) == 0 and after.kind != .question and
-                after.kind != .dot and after.kind != .optional_dot and after.kind != .lparen);
+                after.kind != .dot and after.kind != .optional_dot and after.kind != .lparen and after.kind != .template_start);
         if (!standalone) return false;
         if (std.mem.eql(u8, current.bytes, "'use strict'") or
             std.mem.eql(u8, current.bytes, "\"use strict\"")) return true;
@@ -1022,12 +1035,24 @@ fn hexEscape(bytes: []const u8, start: usize, count: usize) Error!u21 {
     return cp;
 }
 
+const LiteralMode = enum { sloppy, strict, template };
+
 fn decode(raw: []const u8, strict: bool) Error!String {
-    const bytes = raw[1 .. raw.len - 1];
     var out: String = .{};
+    try appendDecoded(&out, raw[1 .. raw.len - 1], if (strict) .strict else .sloppy);
+    return out;
+}
+
+// Both literal forms share one escape decoder and canonical WTF-8 writer.
+// Only unescaped line breaks in a template have CR/CRLF normalization.
+fn appendDecoded(out: *String, bytes: []const u8, mode: LiteralMode) Error!void {
     var i: usize = 0;
     while (i < bytes.len) : (i += 1) {
         var c = bytes[i];
+        if (mode == .template and c == '\r') {
+            if (i + 1 < bytes.len and bytes[i + 1] == '\n') i += 1;
+            c = '\n';
+        }
         if (c == '\\') {
             i += 1;
             if (i >= bytes.len) return error.InvalidString;
@@ -1069,7 +1094,7 @@ fn decode(raw: []const u8, strict: bool) Error!String {
                     try out.append(&.{0});
                     continue;
                 }
-                if (strict) return error.InvalidSyntax;
+                if (mode != .sloppy) return error.InvalidSyntax;
                 var legacy: u8 = kind;
                 if (kind <= '7') {
                     legacy -= '0';
@@ -1099,7 +1124,6 @@ fn decode(raw: []const u8, strict: bool) Error!String {
         }
         try out.append(&.{c});
     }
-    return out;
 }
 
 const Cursor = struct { lexer: Lexer, token: Token };
@@ -4171,6 +4195,9 @@ const Parser = struct {
             else => false,
         };
         var result = try self.prefix(active);
+        // A tag may span a line break. Do not treat its template as a new
+        // statement through ASI while tagged template objects are unsupported.
+        if (self.tok.kind == .template_start) return error.UnsupportedSyntax;
         if (unary_lhs and self.tok.kind == .power) return error.InvalidSyntax;
         while (precedence(self.tok.kind) >= min) {
             try self.charge(active);
@@ -4280,6 +4307,37 @@ const Parser = struct {
         return .{ .depth = groups + 1, .is_function = is_function };
     }
 
+    // ECMA-262 §13.2.8: each substitution's ToString precedes the next
+    // expression. Never collect arguments or evaluate an inactive branch.
+    noinline fn templateLiteral(self: *Parser, first: Token, active: bool) Error!Value {
+        var token = first;
+        var result: String = .{};
+        while (true) {
+            const segment = try template_lex.Segment.fromToken(token.bytes);
+            if (active) {
+                if (segment.body.len > self.budget) return error.WorkLimit;
+                self.budget -= segment.body.len;
+            } else {
+                // Still validate each escape, without accumulating a value.
+                result.len = 0;
+            }
+            try appendDecoded(&result, segment.body, .template);
+            if (segment.complete) break;
+            const value = try self.sequenceExpression(active);
+            self.member_this = null;
+            if (self.tok.kind != .template_continuation) return error.InvalidSyntax;
+            if (active) {
+                try self.charge(true);
+                const text = try self.stringArgument(value);
+                if (text.len > self.budget) return error.WorkLimit;
+                self.budget -= text.len;
+                try result.append(text.slice());
+            }
+            token = try self.advance();
+        }
+        return if (active) .{ .string = result } else .undefined;
+    }
+
     fn prefix(self: *Parser, active: bool) Error!Value {
         try self.charge(active);
         try self.enter();
@@ -4296,7 +4354,8 @@ const Parser = struct {
             .bigint_literal => if (active) .{ .bigint = try self.literalBigInt(tok.bytes) } else .undefined,
             .legacy_octal => .{ .number = parseIntegerRadix(tok.bytes, 3) },
             .reserved => if (std.mem.eql(u8, tok.bytes, "super")) self.literalSuperRead(active) else error.UnsupportedSyntax,
-            .escaped_name, .template_start => error.UnsupportedSyntax,
+            .escaped_name => error.UnsupportedSyntax,
+            .template_start => self.valuePostfix(try self.templateLiteral(tok, active), active),
             .num => self.valuePostfix(.{ .number = std.fmt.parseFloat(f64, tok.bytes) catch return error.InvalidSyntax }, active),
             .function => self.valuePostfix(try self.functionExpression(tok, active), active),
             .class => self.valuePostfix(try self.classExpression(active, @intFromPtr(tok.bytes.ptr) - @intFromPtr(self.tokens.source.ptr)), active),
@@ -16668,6 +16727,7 @@ test "own-property predicates read exotic own descriptors without invoking acces
 
 test {
     _ = @import("string_html_test.zig");
+    _ = @import("template_literal_test.zig");
 }
 
 test "string prototype methods are native function values, brand-aware and non-constructible" {

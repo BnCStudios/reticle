@@ -1,0 +1,34 @@
+{
+  "auto.html": {
+    "length": 726,
+    "sha256": "4c94943b13e6dfe7c78ef840db83cba535c5a69212c57eed55eef9614131eb8f"
+  },
+  "fixed-1280.html": {
+    "length": 715,
+    "sha256": "7c665fbcdf88c6674f52e5cc6f582de56c1894c95bdd45e64bfdea8bca323a48"
+  },
+  "fixed-800.html": {
+    "length": 715,
+    "sha256": "d4e7aaa1d8fda1f3d81bf25ded023e87f9250fbdd310c2a97912ac353ea79db7"
+  },
+  "large.png": {
+    "dimensions": [
+      800,
+      400
+    ],
+    "length": 1889,
+    "sha256": "3672ae51a56bfb1571a586ea0c39e5ef587eff3a9a8d0d13b467b3fcdbfaa983"
+  },
+  "owned.css": {
+    "length": 405,
+    "sha256": "ed6e89dd2ec5a8b5715ffc609197cffea7646e8c9be59d9ca330236b3ee00796"
+  },
+  "small.png": {
+    "dimensions": [
+      600,
+      300
+    ],
+    "length": 1203,
+    "sha256": "43410a733683a63031d915c05be4e6fdc0ea2c6ea17369312f34a5e913fcca9b"
+  }
+}

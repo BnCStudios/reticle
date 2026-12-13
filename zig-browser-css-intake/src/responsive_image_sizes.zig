@@ -1,6 +1,7 @@
 //! Authorized static srcset width-candidate selection for the pinned
 //! DPR‑1 image broker. This never acquires, decodes or hides the payload.
 const std = @import("std");
+const responsive_lengths = @import("responsive_source_sizes.zig");
 
 pub const sources = @import("html_srcset.zig");
 pub const max_srcset_bytes = sources.max_bytes;
@@ -120,7 +121,9 @@ pub fn selectPicture(srcset: []const u8, sizes: []const u8, origin: []const u8, 
 fn selectInner(srcset: []const u8, sizes: []const u8, origin: []const u8, width: u32, preserve_first_equal_density: bool) Error!Result {
     if (srcset.len == 0 or srcset.len > max_srcset_bytes or !std.mem.startsWith(u8, origin, "https://"))
         return error.UnsupportedResponsiveImage;
-    const size = try sourceSize(sizes, width);
+    // Previously admitted lists keep their exact historical 1/64px
+    // request witness. New ordinary forms use the typed shared evaluator.
+    const size = sourceSize(sizes, width) catch try responsive_lengths.widthFixed64(sizes, width);
     const set = sources.parse(srcset) catch return error.UnsupportedResponsiveImage;
     if (set.discarded != 0 or set.extra_comma) return error.UnsupportedResponsiveImage;
     var previous: u32 = 0;
@@ -151,7 +154,9 @@ test "revision selection follows the actual width descriptor and first matching 
     try std.testing.expectEqual(@as(u32, 39904), (try select(srcset, sizes, origin, 1311)).source_size_64);
     try std.testing.expectError(error.UnsupportedResponsiveImage, select("/400.jpg 400w, https://elsewhere.example/top.jpg 500w", sizes, origin, 350));
     try std.testing.expectError(error.UnsupportedResponsiveImage, select("/400.jpg 400w,/repeat.jpg 400w", sizes, origin, 350));
-    try std.testing.expectError(error.UnsupportedResponsiveImage, select("/400.jpg 400w,/x.jpg 500w", "(max-width: 700px) 200px, 400px", origin, 350));
+    try std.testing.expectEqualStrings("/400.jpg", (try select("/400.jpg 400w,/x.jpg 500w", "(max-width: 700px) 200px, 400px", origin, 350)).route);
+    try std.testing.expectEqualStrings("/500.jpg", (try select("/400.jpg 400w,/500.jpg 500w", "min(66vw, 480px)", origin, 800)).route);
+    try std.testing.expectError(error.UnsupportedResponsiveImage, select("/400.jpg 400w,https://elsewhere.example/top.jpg 500w", "min(66vw, 480px)", origin, 800));
 }
 
 test "a picture's earlier equal normalized density remains selected" {
@@ -200,7 +205,8 @@ fn passiveSize(sizes: ?[]const u8, viewport: u32) !f32 {
             return px;
         }
     }
-    return @as(f32, @floatFromInt(try sourceSize(value, viewport))) / 64.0;
+    const fixed = sourceSize(value, viewport) catch return @floatCast(try responsive_lengths.widthPx(value, viewport));
+    return @as(f32, @floatFromInt(fixed)) / 64.0;
 }
 
 test "passive candidate selection normalizes fractional srcset ties in author order" {
