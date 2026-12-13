@@ -234,7 +234,10 @@ pub fn traceArchiveOwnerFailure(execution: *const DocumentOwnerExecution.Executi
 }
 const document_owner_lease = @import("document_owner_lease.zig");
 
-pub const OwnedFormValue = @import("owned_form_value.zig").Proof;
+const owned_form = @import("owned_form_value.zig");
+const form_surface = @import("form_submit_surface.zig");
+pub const OwnedFormValue = owned_form.Proof;
+pub const OwnedFormSubmitSurface = form_surface.Receipt;
 
 pub const Preferences = struct {
     /// Synchronous, host-owned first-frame path only. No copied Frame
@@ -290,6 +293,7 @@ pub const Preferences = struct {
     /// This projects display/action values; it cannot create a script host.
     owned_link_revision: ?OwnedLinkRevision = null,
     owned_form_value: ?OwnedFormValue = null,
+    owned_form_submit_surface: ?*?OwnedFormSubmitSurface = null,
     /// Display a raw authored parent reference only after the pinned host
     /// has granted its exact closed edge. No transport authority here.
     owned_parent_href: ?struct { document_sha256: [32]u8, raw: []const u8 } = null,
@@ -2235,6 +2239,7 @@ const authored_form_surface = @import("authored_form_surface.zig");
 
 const Plan = struct {
     authored_form_container: bool = false,
+    authored_form_submit: bool = false,
     owned_text_value: bool = false,
     inline_bands_anchor: ?u16 = null,
     owned_positioned_inline_band: bool = false,
@@ -7425,6 +7430,7 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
 const PreparedDocument = struct {
     owned_keyboard_count: usize,
     form_value_node: ?u16,
+    form_submit_facts: ?owned_form.SubmitFacts,
     joint_group: ?joint_linked_images.Source,
     joint_definition: ?joint_linked_images.GroupedDefinition,
     independent_mask_definition: bool,
@@ -7555,6 +7561,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
+    if (prefs.owned_form_submit_surface != null and prefs.owned_form_value == null)
+        return error.UnsupportedOwnedFormSubmitSurface;
+    var form_submit_facts: ?owned_form.SubmitFacts = null;
     const form_value_node: ?u16 = if (prefs.owned_form_value) |form_value| bind: {
         if (!fixed_stock_interaction or attrs != null or loader == null or options.scroll_y != 0 or
             prefs.navigation_links or prefs.owned_link_revision != null or prefs.owned_root_scroll or
@@ -7563,7 +7572,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             prefs.plain_root_programmatic or prefs.plain_root_wheel or prefs.authored_container_generation != null or
             prefs.linked_container_generation != null or implied_shell != .none)
             return error.UnsupportedOwnedFormValueScope;
-        break :bind try @import("owned_form_value.zig").bind(form_value, source, doc, indexes);
+        if (prefs.owned_form_submit_surface != null) {
+            const facts = try owned_form.bindSubmit(form_value, source, doc, indexes);
+            form_submit_facts = facts;
+            break :bind @intCast(facts.input_node - 1);
+        }
+        break :bind try owned_form.bind(form_value, source, doc, indexes);
     } else null;
     const joint_group: ?joint_linked_images.Source = if (linked_plan != null and prefs.offline_images != null) linked: {
         if (!authenticated_archive or !fixed_stock_interaction or implied_shell != .none or attrs != null)
@@ -8270,6 +8284,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     return renderPreparedDocument(allocator, source, doc, attrs, options, prefs, loader, receipt, out, .{
         .owned_keyboard_count = owned_keyboard_count,
         .form_value_node = form_value_node,
+        .form_submit_facts = form_submit_facts,
         .joint_group = joint_group,
         .joint_definition = joint_definition,
         .independent_mask_definition = independent_mask_definition != null,
@@ -16414,6 +16429,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         state.disabled = button and indexes[i].element.?.disabled;
                         state.owner = try addPlan(plans, &frontier.count, i, state, button, style);
                         plans[state.owner.?].authored_form_container = authored_form_role == .form;
+                        if (authored_form_role == .submit_button and prepared.form_submit_facts != null)
+                            plans[state.owner.?].authored_form_submit = true;
                         if (owns_text_value and prefs.owned_form_value.?.value.len != 0) {
                             plans[state.owner.?].owned_text_value = true;
                             plans[state.owner.?].white_space = .pre;
@@ -20557,6 +20574,40 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             seen = true;
         }
         if (!seen) return error.UnsupportedOwnedFormValueScope;
+    }
+    if (prepared.form_submit_facts) |facts| {
+        const owner = doc.nodes[facts.input_node - 1].parent orelse return error.UnsupportedOwnedFormSubmitSurface;
+        const form_id = @as(u32, owner) + 1;
+        var field: ?layout.Rect = null;
+        var submit: ?layout.Rect = null;
+        for (next.boxes[0..next.result.boxes_written], 0..) |item, slot| {
+            if (item.source_node != facts.input_node and item.source_node != facts.submit_node) continue;
+            const box = item.geometry;
+            if (slot >= frontier.count or box.id != item.source_node or item.opacity != 1 or item.hidden_box_paint or
+                box.actionable or box.rect.width == 0 or box.rect.height == 0 or box.precise != null or box.horizontal != null or
+                !std.meta.eql(@as(?layout.Rect, box.rect), box.visible) or @as(u64, box.rect.x) + box.rect.width > options.width or
+                plans[slot].style.pointer_events == .none or plans[slot].style.clip != null or plans[slot].style.clip_path != null)
+                return error.UnsupportedOwnedFormSubmitSurface;
+            if (item.source_node == facts.input_node) {
+                if (field != null) return error.UnsupportedOwnedFormSubmitSurface;
+                field = box.rect;
+            } else {
+                if (!plans[slot].authored_form_submit or submit != null or box.line_count != 1 or box.visible_text_overflow)
+                    return error.UnsupportedOwnedFormSubmitSurface;
+                submit = box.rect;
+            }
+        }
+        const f = field orelse return error.UnsupportedOwnedFormSubmitSurface;
+        const s = submit orelse return error.UnsupportedOwnedFormSubmitSurface;
+        if (form_surface.intersects(f, s)) return error.UnsupportedOwnedFormSubmitSurface;
+        for (next.boxes[0..next.result.boxes_written]) |item| {
+            if (item.source_node == form_id or item.source_node == facts.input_node or item.source_node == facts.submit_node) continue;
+            if (item.geometry.visible) |rect| {
+                if (form_surface.intersects(f, rect) or form_surface.intersects(s, rect))
+                    return error.UnsupportedOwnedFormSubmitSurface;
+            }
+        }
+        prefs.owned_form_submit_surface.?.* = try form_surface.Receipt.from(facts, f, s);
     }
     if (prefs.owned_keyboard_focus) |scope|
         try owned_keyboard.certify(scope, prepared.owned_keyboard_count, next, options);

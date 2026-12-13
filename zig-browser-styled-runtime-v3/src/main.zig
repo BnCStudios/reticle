@@ -102,6 +102,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var owned_routes: owned_journey.Routes = .{};
     var owned_form_value: ?paint.OwnedFormValue = null;
     var owned_form_edit_css_sha: ?[32]u8 = null;
+    const form_submit = @import("owned_form_submit_session.zig");
+    var owned_form_result: ?form_submit.Pin = null;
     const Activation = struct { generation: u32, id: []const u8 };
     var activations: [8]Activation = undefined;
     var count: usize = 0;
@@ -138,6 +140,12 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             }
             owned_form_value = .{ .document_sha256 = digest, .input_id = args[i + 2], .value = if (edit) "" else args[i + 3] };
             i += 4;
+        } else if (std.mem.eql(u8, args[i], "--owned-form-result") and owned_form_result == null and i + 2 < args.len) {
+            var digest: [32]u8 = undefined;
+            if (args[i + 2].len != 64) return error.InvalidOwnedFormResultDigest;
+            _ = std.fmt.hexToBytes(&digest, args[i + 2]) catch return error.InvalidOwnedFormResultDigest;
+            owned_form_result = .{ .target = args[i + 1], .body_sha256 = digest };
+            i += 3;
         } else if (std.mem.eql(u8, args[i], "--http-html-bytes") and !http_html_bytes) {
             http_html_bytes = true;
             i += 1;
@@ -401,6 +409,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 3;
         } else return error.InvalidViewportArgument;
     }
+    if (owned_form_result != null and owned_form_edit_css_sha == null) return error.UnsupportedOwnedFormValueScope;
     if (owned_form_value != null and
         (std.mem.eql(u8, args[1], "snapshot") or !certify_static or !fixed_first_frame or !standards_body_flow or
             document_path == null or capture_origin == null or capture_route_count != 1 or font_regular == null or
@@ -704,6 +713,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         owned = try init.gpa.alloc(u8, paint.document_byte_limit);
         errdefer init.gpa.free(owned);
         if (!http_html_bytes) {
+            if (owned_form_result != null) {
+                const response = try transport.fetchDocumentWithMetadataAt(init.io, port.?, path, owned);
+                try form_submit.validateStart(&response, owned_form_value.?.document_sha256);
+                break :blk response.body;
+            }
             if (!fragmentless_snapshot) break :blk try transport.fetchDocumentAt(init.io, port.?, path, owned);
             const response = try transport.fetchDocumentForInitialSnapshotAt(init.io, port.?, path, owned);
             fragmentless_snapshot = !response.refresh_present;
@@ -877,7 +891,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             const css = try transport.fetchCapturedStylesheetAt(init.io, port.?, path, capture_origin, route, css_storage);
             std.crypto.hash.sha2.Sha256.hash(css, &digest, .{});
             if (!std.mem.eql(u8, &digest, &expected_css)) return error.InvalidOwnedFormStylesheetDigest;
-            return @import("owned_form_edit.zig").run(init.gpa, init.io, try journey.Path.absolute(path), html, route, css, options, prefs, if (fonts) |*set| set else unreachable);
+            const start = try journey.Path.absolute(path);
+            const trusted_fonts = if (fonts) |*set| set else unreachable;
+            if (owned_form_result) |result|
+                return form_submit.run(init.gpa, init.io, port.?, start, html, route, css, expected_css, options, prefs, trusted_fonts, result);
+            return @import("owned_form_edit.zig").run(init.gpa, init.io, start, html, route, css, options, prefs, trusted_fonts);
         }
         if (responsive_stage != null or responsive_batch != null or opaque_intent != null) {
             var buf: [8192]u8 = undefined;

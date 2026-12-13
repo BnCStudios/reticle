@@ -14,6 +14,88 @@ pub const Proof = struct {
 
 /// Returns the original parser node index, not an action capability.
 pub fn bind(proof: Proof, source: []const u8, doc: anytype, indexes: anytype) !u16 {
+    return (try bindSurface(proof, source, doc, indexes)).input;
+}
+
+/// The URL/field facts come from this exact source-backed render. Slices
+/// borrow indexed parser data; copy them before retaining beyond that render.
+pub const SubmitFacts = struct {
+    input_node: u32,
+    submit_node: u32,
+    input_id: []const u8,
+    submit_id: []const u8,
+    action: []const u8,
+    field_name: []const u8,
+    required: bool,
+    submit_name: ?[]const u8,
+    submit_value: []const u8,
+};
+
+/// Binds the one explicit submitter in the pinned form. Does not attest
+/// visibility, activate a control, or authorize a request.
+pub fn bindSubmit(proof: Proof, source: []const u8, doc: anytype, indexes: anytype) !SubmitFacts {
+    const malformed = error.UnsupportedOwnedFormSubmitBinding;
+    const bound = try bindSurface(proof, source, doc, indexes);
+    // The scoped form serializer owns only field-then-submitter order.
+    if (bound.input >= bound.submit) return malformed;
+    const form = (indexes[bound.form].element orelse return malformed).attributes;
+    const input = (indexes[bound.input].element orelse return malformed).attributes;
+    const submit = (indexes[bound.submit].element orelse return malformed).attributes;
+    for (form) |item| {
+        const key = item.name;
+        if (eq(key, "action") or eq(key, "method") or eq(key, "id") or eq(key, "class")) continue;
+        // Refuse target, enctype, novalidate and unmodeled form behavior.
+        return malformed;
+    }
+    if (!eq(attr(form, "method") orelse return malformed, "get")) return malformed;
+    const action = attr(form, "action") orelse return malformed;
+    if (!plainAction(action)) return malformed;
+    const input_id = attr(input, "id") orelse return malformed;
+    const field_name = attr(input, "name") orelse return malformed;
+    const submit_id = attr(submit, "id") orelse return malformed;
+    if (!token(submit_id) or !std.mem.eql(u8, indexes[bound.submit].attrs.id orelse "", submit_id))
+        return malformed;
+    for (indexes, 0..) |row, i| {
+        if (i == bound.submit) continue;
+        const element = row.element orelse continue;
+        if (attr(element.attributes, "id")) |id| {
+            if (std.mem.eql(u8, id, submit_id)) return malformed;
+        }
+    }
+    const name = attr(submit, "name") orelse "";
+    const value = attr(submit, "value") orelse "";
+    if ((name.len != 0 and !token(name)) or !literalValue(value)) return malformed;
+    return .{
+        .input_node = @as(u32, bound.input) + 1,
+        .submit_node = @as(u32, bound.submit) + 1,
+        .input_id = input_id,
+        .submit_id = submit_id,
+        .action = action,
+        .field_name = field_name,
+        .required = attr(input, "required") != null,
+        .submit_name = if (name.len == 0) null else name,
+        .submit_value = value,
+    };
+}
+
+fn plainAction(path: []const u8) bool {
+    if (path.len == 0 or path.len > 512 or path[0] != '/' or
+        std.mem.startsWith(u8, path, "/.captured-foreign-css/")) return false;
+    if (path.len == 1) return true;
+    const end = if (path[path.len - 1] == '/') path.len - 1 else path.len;
+    var parts = std.mem.splitScalar(u8, path[1..end], '/');
+    while (parts.next()) |part| {
+        if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return false;
+        for (part) |byte| {
+            if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_' and byte != '.') return false;
+        }
+    }
+    return true;
+}
+
+const BoundSurface = struct { input: u16, form: u16, submit: u16 };
+
+fn bindSurface(proof: Proof, source: []const u8, doc: anytype, indexes: anytype) !BoundSurface {
     if (!token(proof.input_id)) return error.InvalidOwnedFormValueId;
     if (!literalValue(proof.value)) return error.InvalidOwnedFormValue;
     var digest: [32]u8 = undefined;
@@ -58,19 +140,19 @@ pub fn bind(proof: Proof, source: []const u8, doc: anytype, indexes: anytype) !u
         !sourceElement(source, doc.nodes[html], indexes[html].element orelse return error.UnsupportedOwnedFormValueBinding, "html"))
         return error.UnsupportedOwnedFormValueBinding;
 
-    try verifySurface(source, doc, indexes, .{
+    const submit = try verifySurface(source, doc, indexes, .{
         .input = input,
         .label = label,
         .form = form,
         .body = body,
         .html = html,
     });
-    return input;
+    return .{ .input = input, .form = form, .submit = submit };
 }
 
 const Surface = struct { input: u16, label: u16, form: u16, body: u16, html: u16 };
 
-fn verifySurface(source: []const u8, doc: anytype, indexes: anytype, scope: Surface) !void {
+fn verifySurface(source: []const u8, doc: anytype, indexes: anytype, scope: Surface) !u16 {
     var head: ?u16 = null;
     var submit: ?u16 = null;
     var title: ?u16 = null;
@@ -109,7 +191,7 @@ fn verifySurface(source: []const u8, doc: anytype, indexes: anytype, scope: Surf
         }
         return error.UnsupportedOwnedFormValueBinding;
     }
-    if (submit == null) return error.UnsupportedOwnedFormValueBinding;
+    return submit orelse error.UnsupportedOwnedFormValueBinding;
 }
 
 fn plainSubmit(element: anytype) bool {
