@@ -34,6 +34,7 @@ pub const Certification = intake.Certification;
 pub const MotionPreference = intake.MotionPreference;
 pub const ColorPreference = intake.ColorPreference;
 pub const Preferences = intake.Preferences;
+pub const OwnedFormValue = intake.OwnedFormValue;
 pub const InitialSelectionProof = intake.InitialSelectionProof;
 pub const InitialFileControlProof = intake.InitialFileControlProof;
 pub const IndependentNoFileOwner = intake.IndependentNoFileOwner;

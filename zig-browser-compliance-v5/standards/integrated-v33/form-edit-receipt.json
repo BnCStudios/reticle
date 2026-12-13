@@ -1,0 +1,82 @@
+{
+  "baseline_sha256": "a95378a2bfb39c791a9a362aeded5e5544e37bf5b8b5ea397567d145a76eb154",
+  "build": {
+    "core_bytes": 0,
+    "exit": 0,
+    "guard_stop": null,
+    "installed": true,
+    "minimum_free_bytes": 4006891520,
+    "peak_owned_bytes": 344088576,
+    "renderer_sha256": "b8755a7e624147070714967b534fef2640983dec82ecd1be24849fe65ee3ac63",
+    "seconds": 264.16,
+    "stack_hard_soft_bytes": 8388608
+  },
+  "chromium_accent_glyph_bounds": [
+    9,
+    37,
+    99,
+    49
+  ],
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "fixture_sha256": {
+    "back.png": "dd15877ce3c8e44dcdb2ef8b88dab60004d061e9d30b0bdc9d5b3e5cdd917b28",
+    "load.png": "882cd5d5befd3350f00ae4be53f8b981571c858d7b07e4d0dcc18b58aed4746d",
+    "named.html": "6376b1f909c6b5d210d49f697e5092e5d87c6c2f407ec4426657ba8fb35c9a4a",
+    "theme.css": "785612eb8214e34f5ca89db506a7c4e4e6ebf5f3a1930c80eadc79fe65e57792",
+    "unnamed.html": "8b07c42d5e0e7bc8391b81d68a2d8b70bbc95fe9c751b724e5b56b60589eb74a"
+  },
+  "masked_initial_surface": "Empty and no-option frames match previous publish exactly for both fixtures.",
+  "native_accent_glyph_bounds": [
+    9,
+    38,
+    98,
+    49
+  ],
+  "original_static_controls": "Bootstrap and scripts-off Three unchanged; strict React pending exact archived CSS.",
+  "paired_report_sha256": "900c245ebef078ee65f1d6ad3bd02c2a7d760229303d4bd5c7c3e44ea6f6d9af",
+  "parent": "00b112b62b43a1a688b7e9ccf51a857add3b08c7",
+  "retained_edit": {
+    "errors": [
+      "StaleRevision",
+      "UnknownOwnedFormEditField",
+      "InvalidOwnedFormValue",
+      "UnsupportedTextWrapping",
+      "InvalidOwnedFormEditCommand"
+    ],
+    "requests": [
+      [
+        "GET",
+        "/start"
+      ],
+      [
+        "GET",
+        "/theme.css"
+      ]
+    ],
+    "revisions": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "svg": [
+      "ee0eeea3dc02d6070d5e88cc199e6884c2bc925a4ee60c859b49dc53f21c97db",
+      "468555102efa69c181bf438a61225e19ce3e4343718bb280c2602263d8ff7154",
+      "7cdc78989c13454a9f7ee60a92ccf40e64602bd331d17ac8e11c3270606b7df0",
+      "ee0eeea3dc02d6070d5e88cc199e6884c2bc925a4ee60c859b49dc53f21c97db"
+    ],
+    "values": [
+      "",
+      "caf\u00e9 & tea+?",
+      "A  &amp;  Z",
+      ""
+    ]
+  },
+  "retained_edit_refusals_per_fixture": 5,
+  "retained_edit_report_sha256": "ad0b11b611065f4934709d91276c6089ed5e57962861c0e66aa76736a9bded94",
+  "retained_keyboard_states": 14,
+  "retained_stylesheet_lookups_per_edit_session": 2,
+  "scope": "Authored linked form unfocused fill only. No click, focus events, caret, validation UI, submit, history, original-site or upstream-test credit.",
+  "snapshot_refusals": 14,
+  "static_css_outputs_unchanged": 2067
+}

@@ -234,6 +234,8 @@ pub fn traceArchiveOwnerFailure(execution: *const DocumentOwnerExecution.Executi
 }
 const document_owner_lease = @import("document_owner_lease.zig");
 
+pub const OwnedFormValue = @import("owned_form_value.zig").Proof;
+
 pub const Preferences = struct {
     /// Synchronous, host-owned first-frame path only. No copied Frame
     /// owns this pointer, and no user navigation or layout scope is granted.
@@ -287,6 +289,7 @@ pub const Preferences = struct {
     /// Set only by a host holding a separately authenticated script realm.
     /// This projects display/action values; it cannot create a script host.
     owned_link_revision: ?OwnedLinkRevision = null,
+    owned_form_value: ?OwnedFormValue = null,
     /// Display a raw authored parent reference only after the pinned host
     /// has granted its exact closed edge. No transport authority here.
     owned_parent_href: ?struct { document_sha256: [32]u8, raw: []const u8 } = null,
@@ -2232,6 +2235,7 @@ const authored_form_surface = @import("authored_form_surface.zig");
 
 const Plan = struct {
     authored_form_container: bool = false,
+    owned_text_value: bool = false,
     inline_bands_anchor: ?u16 = null,
     owned_positioned_inline_band: bool = false,
     owned_ordinary_inline_band: bool = false,
@@ -7420,6 +7424,7 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
 // stylesheet buffers and proof allocator stay owned by its live transaction.
 const PreparedDocument = struct {
     owned_keyboard_count: usize,
+    form_value_node: ?u16,
     joint_group: ?joint_linked_images.Source,
     joint_definition: ?joint_linked_images.GroupedDefinition,
     independent_mask_definition: bool,
@@ -7550,6 +7555,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
+    const form_value_node: ?u16 = if (prefs.owned_form_value) |form_value| bind: {
+        if (!fixed_stock_interaction or attrs != null or loader == null or options.scroll_y != 0 or
+            prefs.navigation_links or prefs.owned_link_revision != null or prefs.owned_root_scroll or
+            prefs.owned_keyboard_focus != null or prefs.offline_images != null or authenticated_archive or
+            prefs.recovered_static_html or prefs.recovered_static_xhtml or prefs.recovered_parser_live_dom or
+            prefs.plain_root_programmatic or prefs.plain_root_wheel or prefs.authored_container_generation != null or
+            prefs.linked_container_generation != null or implied_shell != .none)
+            return error.UnsupportedOwnedFormValueScope;
+        break :bind try @import("owned_form_value.zig").bind(form_value, source, doc, indexes);
+    } else null;
     const joint_group: ?joint_linked_images.Source = if (linked_plan != null and prefs.offline_images != null) linked: {
         if (!authenticated_archive or !fixed_stock_interaction or implied_shell != .none or attrs != null)
             return error.UnprovedJointLinkedImageSource;
@@ -8254,6 +8269,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // All allocations and cleanup still belong to this live transaction.
     return renderPreparedDocument(allocator, source, doc, attrs, options, prefs, loader, receipt, out, .{
         .owned_keyboard_count = owned_keyboard_count,
+        .form_value_node = form_value_node,
         .joint_group = joint_group,
         .joint_definition = joint_definition,
         .independent_mask_definition = independent_mask_definition != null,
@@ -12852,6 +12868,13 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 else
                     .other;
                 const authored_form_control = authored_form_role == .text_input or authored_form_role == .submit_button;
+                const owns_text_value = (if (prepared.form_value_node) |node_id| node_id == i else false);
+                if (owns_text_value and (authored_form_role != .text_input or
+                    (style.text_transform orelse .none) != .none or (style.text_align orelse .start) != .start or
+                    style.outline_style != null or style.box_shadow != null or style.filter != null or
+                    style.backdrop_filter != null or style.background_image != null or
+                    (style.opacity orelse 1) != 1 or hiddenVisibility(style)))
+                    return error.UnsupportedOwnedFormValueScope;
                 if (authored_form_role == .submit_button and !computed.text_align_authored) {
                     // The HTML button's UA alignment is center unless the
                     // author selected an alignment on the button itself.
@@ -16391,6 +16414,10 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         state.disabled = button and indexes[i].element.?.disabled;
                         state.owner = try addPlan(plans, &frontier.count, i, state, button, style);
                         plans[state.owner.?].authored_form_container = authored_form_role == .form;
+                        if (owns_text_value and prefs.owned_form_value.?.value.len != 0) {
+                            plans[state.owner.?].owned_text_value = true;
+                            plans[state.owner.?].white_space = .pre;
+                        }
                         plans[state.owner.?].orthogonal_overlay = clipped_before;
                         plans[state.owner.?].owned_marker_free_list = owned_plain_list;
                         plans[state.owner.?].owned_grid_margin_after_64 = margin_after_64;
@@ -17248,9 +17275,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         const line_break = node.kind == .element and dom.eq(node.value, "br");
         const select_label = state.select_label;
-        const value = select_label orelse node.value;
+        const owned_value = if ((if (prepared.form_value_node) |node_id| node_id == i else false) and
+            prefs.owned_form_value.?.value.len != 0) prefs.owned_form_value.?.value else null;
+        const value = owned_value orelse select_label orelse node.value;
         if (state.hidden or state.paint_clipped or (state.select_subtree and select_label == null) or
-            (node.kind != .text and !line_break and select_label == null)) continue;
+            (node.kind != .text and !line_break and select_label == null and owned_value == null)) continue;
         const owner = state.owner orelse continue;
         // Whitespace-only anonymous runs between child block boxes don't
         // generate a line in collapsing modes. Skip them before advancing
@@ -17292,7 +17321,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             const start = next.used + spans[owner].len;
             const old_pending = spans[owner].pending;
             const old_weight = spans[owner].pending_weight;
-            try normalize(next.labels[next.used..], &spans[owner], value, if (select_label != null) .normal else plans[owner].white_space, attrs != null, prefs.html_character_reference);
+            if (owned_value != null) {
+                if (!plans[owner].owned_text_value or spans[owner].len != 0) return error.UnsupportedOwnedFormValueScope;
+                // Real value data is not HTML or CSS. Preserve space runs
+                // and keep ampersands literal in the existing text tape.
+                try normalize(next.labels[next.used..], &spans[owner], value, .pre, true, null);
+            } else try normalize(next.labels[next.used..], &spans[owner], value, if (select_label != null) .normal else plans[owner].white_space, attrs != null, prefs.html_character_reference);
             if (plans[owner].inline_underline_anchor) |anchor| if (node.parent == anchor) {
                 const end = next.used + spans[owner].len;
                 const first = start + @as(usize, @intFromBool(old_pending and start < end and next.labels[start] == ' '));
@@ -20490,6 +20524,40 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     if (frontier.inline_blend_pending != 0) return error.UnsupportedBlendPaintSource;
     if (frontier.local_polygon_host) |host|
         try bindLocalPolygon(doc, states, next, plans[0..frontier.count], host, options);
+    if (prepared.form_value_node) |node_id| {
+        const id = @as(u32, node_id) + 1;
+        const value = prefs.owned_form_value.?.value;
+        var seen = false;
+        for (next.boxes[0..next.result.boxes_written], 0..) |field, field_slot| {
+            if (field.source_node != id) continue;
+            const box = field.geometry;
+            if (seen or box.id != id or field.hidden_box_paint or box.actionable or box.visible_text_overflow or
+                box.continuations != null or !std.meta.eql(@as(?layout.Rect, box.rect), box.visible) or
+                @as(u64, box.rect.x) + box.rect.width > options.width or box.line_count != @as(usize, @intFromBool(value.len != 0)))
+                return error.UnsupportedOwnedFormValueScope;
+            if (field_slot >= frontier.count or plans[field_slot].owned_text_value != (value.len != 0))
+                return error.UnsupportedOwnedFormValueScope;
+            if (value.len != 0) {
+                if (!std.mem.eql(u8, next.label(id) orelse return error.UnsupportedOwnedFormValueScope, value))
+                    return error.UnsupportedOwnedFormValueScope;
+                const line = next.lines[box.first_line];
+                const font = line.font orelse return error.UnsupportedOwnedFormValueScope;
+                const pad = paddingFor(plans[field_slot].style, 0) orelse return error.UnsupportedOwnedFormValueScope;
+                const border = field.border_edges orelse return error.UnsupportedOwnedFormValueScope;
+                const unit = layout.subpixels_per_px;
+                const inner_x = @as(u64, box.rect.x) + pad.left + border.left.width;
+                const inner_end = @as(u64, box.rect.x) + box.rect.width -| (@as(u64, pad.right) + border.right.width);
+                const inner_y = @as(u64, box.rect.y) + pad.top + border.top.width;
+                const inner_bottom = @as(u64, box.rect.y) + box.rect.height -| (@as(u64, pad.bottom) + border.bottom.width);
+                if (line.node_id != id or line.byte_start != 0 or line.byte_end != value.len or
+                    font.x_64 < inner_x * unit or @as(u64, font.x_64) + font.advance_64 > inner_end * unit or
+                    font.top_64 < inner_y * unit or @as(u64, font.top_64) + font.line_height_64 > inner_bottom * unit)
+                    return error.UnsupportedOwnedFormValueScope;
+            }
+            seen = true;
+        }
+        if (!seen) return error.UnsupportedOwnedFormValueScope;
+    }
     if (prefs.owned_keyboard_focus) |scope|
         try owned_keyboard.certify(scope, prepared.owned_keyboard_count, next, options);
     try @import("owned_scale_capture.zig").publish(doc, states, plans[0..frontier.count], placements[0..frontier.count], next, options, fixed_stock_interaction);

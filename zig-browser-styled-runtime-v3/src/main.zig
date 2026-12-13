@@ -100,6 +100,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var local_journey = false;
     var revalidate_local = false;
     var owned_routes: owned_journey.Routes = .{};
+    var owned_form_value: ?paint.OwnedFormValue = null;
+    var owned_form_edit_css_sha: ?[32]u8 = null;
     const Activation = struct { generation: u32, id: []const u8 };
     var activations: [8]Activation = undefined;
     var count: usize = 0;
@@ -121,6 +123,21 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--document-path") and document_path == null and i + 1 < args.len) {
             document_path = args[i + 1];
             i += 2;
+        } else if (owned_form_value == null and i + 3 < args.len and
+            (std.mem.eql(u8, args[i], "--owned-form-value") or std.mem.eql(u8, args[i], "--owned-form-edit")))
+        {
+            var digest: [32]u8 = undefined;
+            if (args[i + 1].len != 64) return error.InvalidOwnedFormValueDigest;
+            _ = std.fmt.hexToBytes(&digest, args[i + 1]) catch return error.InvalidOwnedFormValueDigest;
+            const edit = std.mem.eql(u8, args[i], "--owned-form-edit");
+            if (edit) {
+                var css_digest: [32]u8 = undefined;
+                if (args[i + 3].len != 64) return error.InvalidOwnedFormStylesheetDigest;
+                _ = std.fmt.hexToBytes(&css_digest, args[i + 3]) catch return error.InvalidOwnedFormStylesheetDigest;
+                owned_form_edit_css_sha = css_digest;
+            }
+            owned_form_value = .{ .document_sha256 = digest, .input_id = args[i + 2], .value = if (edit) "" else args[i + 3] };
+            i += 4;
         } else if (std.mem.eql(u8, args[i], "--http-html-bytes") and !http_html_bytes) {
             http_html_bytes = true;
             i += 1;
@@ -384,6 +401,14 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 3;
         } else return error.InvalidViewportArgument;
     }
+    if (owned_form_value != null and
+        (std.mem.eql(u8, args[1], "snapshot") or !certify_static or !fixed_first_frame or !standards_body_flow or
+            document_path == null or capture_origin == null or capture_route_count != 1 or font_regular == null or
+            saw_scroll or local_journey or use_stable_view or use_scripted_view or recover_static_html or parser_live_dom or
+            use_static_xhtml or http_html_bytes or count != 0 or image_digest != null or capture_css_imports or
+            container_first_frame or linked_container_first_frame or font_count != 0 or foreign_count != 0))
+        return error.UnsupportedOwnedFormValueScope;
+
     // Alternate exact archived aperture, not a new live session or policy.
     if (react_archive_desktop_1024 and (stock_profile != .react or stock_font_paths == null or
         archive_noto_italic_path == null or image_envelope != .react_terminal_v1 or image_digest == null or
@@ -811,6 +836,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .lifetime = .immutable_one_shot,
         } else null;
         const prefs: paint.Preferences = .{
+            .owned_form_value = owned_form_value,
             .react_archive_desktop_1024 = react_archive_desktop_1024,
             .independent_no_file_owner = independent_no_file_owner,
             .native_reset_census = native_reset_census,
@@ -839,6 +865,20 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
             .archive_class_reference = if (stock_fonts != null and (stock_profile == .tailwind or stock_profile == .vercel)) htmlReference else null,
         };
+        if (owned_form_edit_css_sha) |expected_css| {
+            if (!fragmentless_snapshot) return error.UnsupportedOwnedFormValueScope;
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(html, &digest, .{});
+            if (!std.mem.eql(u8, &digest, &owned_form_value.?.document_sha256))
+                return error.InvalidOwnedFormValueDigest;
+            const css_storage = try init.gpa.alloc(u8, paint.certified_stylesheet_byte_limit);
+            defer init.gpa.free(css_storage);
+            const route = capture_routes[0];
+            const css = try transport.fetchCapturedStylesheetAt(init.io, port.?, path, capture_origin, route, css_storage);
+            std.crypto.hash.sha2.Sha256.hash(css, &digest, .{});
+            if (!std.mem.eql(u8, &digest, &expected_css)) return error.InvalidOwnedFormStylesheetDigest;
+            return @import("owned_form_edit.zig").run(init.gpa, init.io, try journey.Path.absolute(path), html, route, css, options, prefs, if (fonts) |*set| set else unreachable);
+        }
         if (responsive_stage != null or responsive_batch != null or opaque_intent != null) {
             var buf: [8192]u8 = undefined;
             var stream = std.Io.File.stdout().writerStreaming(init.io, &buf);
