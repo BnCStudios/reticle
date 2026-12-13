@@ -121,11 +121,19 @@ pub const LinkSet = struct {
         return null;
     }
 
-    fn sameGeometry(a: *const LinkSet, b: *const LinkSet) bool {
+    fn sameRoster(a: *const LinkSet, b: *const LinkSet) bool {
         if (a.count != b.count) return false;
         for (a.entries[0..a.count], b.entries[0..b.count]) |before, after| {
-            if (before.id != after.id or !std.meta.eql(before.hit, after.hit) or
+            if (before.id != after.id or (before.hit == null) != (after.hit == null) or
                 !std.mem.eql(u8, a.href(before.id).?, b.href(after.id).?)) return false;
+        }
+        return true;
+    }
+
+    fn sameGeometry(a: *const LinkSet, b: *const LinkSet) bool {
+        if (!a.sameRoster(b)) return false;
+        for (a.entries[0..a.count], b.entries[0..b.count]) |before, after| {
+            if (!std.meta.eql(before.hit, after.hit)) return false;
         }
         return true;
     }
@@ -188,7 +196,7 @@ pub const Scroll = struct {
     destroy: *const fn (*anyopaque) void,
     project: *const fn (*anyopaque, ScrollViewport, u32, u32) anyerror!VisualRevision,
     keyboard_owner: ?Keyboard = null,
-    resize: ?*const fn (*anyopaque, ScrollViewport, u32, [32]u8) anyerror!ScrollProjection = null,
+    resize: ?*const fn (*anyopaque, ScrollViewport, u32, [32]u8, ?keyboard.State) anyerror!ScrollProjection = null,
     offset_y: u32 = 0,
     max_y: u32,
     viewport: ScrollViewport,
@@ -400,17 +408,22 @@ pub const Session = struct {
             .scroll => |*value| value,
             .none, .script => return error.UnsupportedOwnedViewportScope,
         };
-        // Resizing the focus owner would require a joint viewport/focus
-        // candidate. Do not publish a viewport that loses its focus paint.
-        if (scroll.keyboard_owner != null) return error.UnsupportedOwnedViewportScope;
         const stage = scroll.resize orelse return error.UnsupportedOwnedViewportScope;
         if (!viewport.valid()) return error.InvalidViewportArgument;
         if (scroll.viewport.width == viewport.width and scroll.viewport.height == viewport.height)
             return self.view().?;
         const fresh = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
-        const next = try stage(scroll.ctx, viewport, scroll.offset_y, scroll.vertical_flow);
+        const focus = if (scroll.keyboard_owner) |owner| owner.state else null;
+        const next = try stage(scroll.ctx, viewport, scroll.offset_y, scroll.vertical_flow, focus);
         errdefer self.allocator.free(next.visual.frame_json);
         if (next.offset_y != @min(scroll.offset_y, next.max_y)) return error.UnstableScrollGeometry;
+        if (focus) |state| {
+            if (next.max_y != 0 or !entry.page.links.sameRoster(&next.visual.links))
+                return error.UnsupportedOwnedKeyboardRoster;
+            if (state.owner()) |id| {
+                if (next.visual.links.href(id) == null) return error.UnsupportedOwnedKeyboardRoster;
+            }
+        }
         return self.publishViewport(entry, scroll, fresh, viewport, next);
     }
 
@@ -747,7 +760,7 @@ const AuthorityFixture = struct {
         return .{ .frame_json = try std.testing.allocator.dupe(u8, "scrolled"), .links = links };
     }
 
-    fn resize(ctx: *anyopaque, viewport: ScrollViewport, previous_y: u32, _: [32]u8) !ScrollProjection {
+    fn resize(ctx: *anyopaque, viewport: ScrollViewport, previous_y: u32, _: [32]u8, _: ?keyboard.State) !ScrollProjection {
         const self: *AuthorityFixture = @ptrCast(@alignCast(ctx));
         try std.testing.expectEqual(@as(u32, 20), previous_y);
         try std.testing.expectEqual(@as(u32, 140), viewport.width);
@@ -932,10 +945,27 @@ test "reauthenticated back restores a clamped entry offset in the current viewpo
 const KeyboardFixture = struct {
     reflow: bool = false,
     prepares: usize = 0,
+    resize_redirect: bool = false,
+    resize_scroll: bool = false,
 
     fn project(ctx: *anyopaque, _: ScrollViewport, focus: keyboard.State) !VisualRevision {
         const self: *KeyboardFixture = @ptrCast(@alignCast(ctx));
         return .{ .frame_json = try std.testing.allocator.dupe(u8, if (focus == .body) "body" else "focused"), .links = try self.links() };
+    }
+
+    fn resize(ctx: *anyopaque, viewport: ScrollViewport, previous_y: u32, _: [32]u8, focus: ?keyboard.State) !ScrollProjection {
+        const self: *KeyboardFixture = @ptrCast(@alignCast(ctx));
+        try std.testing.expectEqual(@as(u32, 0), previous_y);
+        try std.testing.expectEqual(@as(?u32, 3), focus.?.owner());
+        var result: LinkSet = .{};
+        const width = viewport.width / 2;
+        try result.addHit(3, "/destination", .{ .x = 0, .y = 0, .width = width, .height = 10 });
+        try result.addHit(8, if (self.resize_redirect) "/elsewhere" else "/destination", .{ .x = 0, .y = 10, .width = width, .height = 10 });
+        return .{
+            .visual = .{ .frame_json = try std.testing.allocator.dupe(u8, "resized-focused"), .links = result },
+            .offset_y = 0,
+            .max_y = if (self.resize_scroll) 1 else 0,
+        };
     }
 
     fn noScroll(_: *anyopaque, _: ScrollViewport, _: u32, _: u32) !VisualRevision {
@@ -960,6 +990,7 @@ const KeyboardFixture = struct {
                 .ctx = self,
                 .destroy = destroy,
                 .project = noScroll,
+                .resize = resize,
                 .max_y = 0,
                 .viewport = .{ .width = 100, .height = 60 },
                 .keyboard_owner = .{ .project = project },
@@ -993,6 +1024,30 @@ test "failed focus repaint retains the frame and successful Enter and history st
     try std.testing.expectEqualStrings("/start", back.path);
     try std.testing.expect(back.keyboard_focus.? == .body);
     try std.testing.expectEqual(@as(usize, 3), host.prepares);
+}
+
+test "resize keeps focus and changes hit coordinates only when the whole ordered roster survives" {
+    var host: KeyboardFixture = .{};
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    const open = try session.open("/start", &host, KeyboardFixture.prepare);
+    const focused = try session.pressKey(open.revision, .tab, &host, KeyboardFixture.prepare);
+    const viewport: ScrollViewport = .{ .width = 120, .height = 60 };
+    host.resize_redirect = true;
+    try std.testing.expectError(error.UnsupportedOwnedKeyboardRoster, session.resizeViewport(focused.revision, viewport));
+    host.resize_redirect = false;
+    host.resize_scroll = true;
+    try std.testing.expectError(error.UnsupportedOwnedKeyboardRoster, session.resizeViewport(focused.revision, viewport));
+    try std.testing.expectEqual(focused.revision, session.view().?.revision);
+    try std.testing.expectEqualStrings("focused", session.view().?.frame_json);
+    host.resize_scroll = false;
+    const resized = try session.resizeViewport(focused.revision, viewport);
+    try std.testing.expectEqual(focused.revision + 1, resized.revision);
+    try std.testing.expectEqual(@as(?u32, 3), resized.keyboard_focus.?.owner());
+    try std.testing.expectEqualStrings("resized-focused", resized.frame_json);
+    try std.testing.expectEqual(@as(u32, 3), try session.history[session.index].page.links.actionAt(59, 5));
+    try std.testing.expectError(error.NoNavigationHit, session.history[session.index].page.links.actionAt(60, 5));
+    try std.testing.expectEqual(@as(usize, 1), host.prepares);
 }
 
 test "background pointer blur is one no-wire focus transaction and refuses reflow" {

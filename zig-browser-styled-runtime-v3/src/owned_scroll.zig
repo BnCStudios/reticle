@@ -33,12 +33,16 @@ const State = struct {
         return visual;
     }
 
-    fn resize(ctx: *anyopaque, viewport: journey.ScrollViewport, previous_y: u32, vertical_flow: [32]u8) !journey.ScrollProjection {
+    fn resize(ctx: *anyopaque, viewport: journey.ScrollViewport, previous_y: u32, vertical_flow: [32]u8, focus: ?journey.keyboard.State) !journey.ScrollProjection {
         const self: *State = @ptrCast(@alignCast(ctx));
         var next: paint.OwnedScrollCertificate = undefined;
         // Certify the new extent at zero before attempting a retained offset.
         // Nothing here mutates the held source or the committed viewport.
-        const initial = try self.render(viewport, 0, null, &next);
+        const initial = try self.render(viewport, 0, focus, &next);
+        if (focus != null and (previous_y != 0 or next.max_y != 0)) {
+            self.allocator.free(initial.frame_json);
+            return error.UnsupportedOwnedKeyboardRoster;
+        }
         if (previous_y != 0 and !std.mem.eql(u8, &next.vertical_flow, &vertical_flow)) {
             self.allocator.free(initial.frame_json);
             return error.UnsupportedOwnedViewportAnchoring;

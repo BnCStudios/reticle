@@ -1,0 +1,36 @@
+{
+  "authored_input_sha256": {
+    "/docs/index.html": "eb288f0bf7d70b9a236c7ea937644d54e2fa15ad3933f68e4fbf5128b60a7277",
+    "/docs/next.html": "a4776fb4b57fc3f8d6a68cc37be4ae3811dc4fc124f1a33396a9ee341273038d",
+    "/docs/theme.css": "27abcf9debd304ab87b64ea25c82d0e08730f1b6a5cebf62275af5164f0f75a8"
+  },
+  "baseline_error": "UnsupportedOwnedViewportScope",
+  "baseline_first_divergence": "resize",
+  "build": {
+    "core_bytes": 0,
+    "seconds": 264.3,
+    "stack_hard_soft_bytes": 8388608
+  },
+  "chrome_matched_states": 8,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "focused_outline_before_after_px": [
+    624,
+    424
+  ],
+  "full_proof_sha256": "cc7760d8ffdb34d498112bfea5b21a6fbc4ac0ec0fe08ba55a139f1945ddb73b",
+  "native_baseline_sha256": "80fa2b6ab8de59c08fd4c018830517ad908368b6daa4b74a6c966058248dee6b",
+  "native_candidate_sha256": "81d51075dffd7d362e938f41255d34615ad07ff17f623320d1f64cb21302824f",
+  "original_static_controls": "Bootstrap and scripts-off Three.js snapshot/action/route results identical to baseline. Strict React not rerun: archived CSS still missing.",
+  "release_baseline_source": "c1c802a15eb8da474c4929dee113267a10e23720",
+  "retained_static_css_outputs": 2067,
+  "scope": "Authored shipping CLI keyboard, hit geometry, outline and history only; no original-site or standards credit.",
+  "unit_tests_passed": 16,
+  "wire": [
+    "/docs/index.html",
+    "/docs/theme.css",
+    "/docs/next.html",
+    "/docs/theme.css",
+    "/docs/index.html",
+    "/docs/theme.css"
+  ]
+}
