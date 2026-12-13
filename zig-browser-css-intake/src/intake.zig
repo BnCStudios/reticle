@@ -2236,11 +2236,13 @@ fn cardDecorationBound(rect: layout.OwnedGridCard.Rect) !pending_background.Boun
 }
 
 const authored_form_surface = @import("authored_form_surface.zig");
+const source_control_surface = @import("source_control_surface.zig");
 
 const Plan = struct {
     authored_form_container: bool = false,
     authored_form_submit: bool = false,
     owned_text_value: bool = false,
+    source_control: ?source_control_surface.Kind = null,
     inline_bands_anchor: ?u16 = null,
     owned_positioned_inline_band: bool = false,
     owned_ordinary_inline_band: bool = false,
@@ -7694,7 +7696,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         for (indexes) |*entry| if (entry.attrs.style) |style| {
             const project_cursor = prefs.noCursorPaint() and std.ascii.findIgnoreCase(style, "cursor") != null;
             const project_touch_callout = fixed_stock_interaction and std.ascii.findIgnoreCase(style, "-webkit-touch-callout") != null;
-            if (!fixed_style.fixedScrollKeyPresent(style) and !project_cursor and !project_touch_callout) continue;
+            const project_appearance = fixed_stock_interaction and fixed_style.mayHaveBaseAppearance(style);
+            if (!fixed_style.fixedScrollKeyPresent(style) and !project_cursor and !project_touch_callout and !project_appearance) continue;
             if (style.len > max_inline) return error.InlineStyleLimit;
             if (std.mem.indexOfAny(u8, style, "{}&") != null) return error.UnsupportedInlineSyntax;
             const copy = try proof_storage.allocator().dupe(u8, style);
@@ -7708,7 +7711,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             } else 0;
             if (receipt) |trace| trace.static_cursor_declarations += cursor;
             const touch_callout = if (project_touch_callout) try fixed_style.projectStockTouchCalloutBody(copy) else 0;
-            if (projected != 0 or cursor != 0 or touch_callout != 0) entry.attrs.style = copy;
+            const appearance = if (project_appearance) try fixed_style.projectStockAppearanceBody(copy) else 0;
+            if (projected != 0 or cursor != 0 or touch_callout != 0 or appearance != 0) entry.attrs.style = copy;
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
         };
     }
@@ -12882,7 +12886,19 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     authored_form_surface.classify(element, style, authored_form_parent)
                 else
                     .other;
-                const authored_form_control = authored_form_role == .text_input or authored_form_role == .submit_button;
+                const source_control = if (trusted and fixed_stock_interaction and standards_body and
+                    !prefs.navigation_links and !prefs.owned_root_scroll and prefs.owned_keyboard_focus == null and
+                    prefs.owned_form_value == null and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
+                    container_stage == null and !unproved_direction and !flex_item and !grid_item and !state.within_flex_item and
+                    !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
+                    !node_attrs.hidden and !hasTranslation(style) and options.scroll_y == 0 and
+                    authored_form_role == .other and isAny(tag, &.{ "input", "button" }) and
+                    (authored_form_parent or isDirectBodyChild(doc, i, frontier.body_index)))
+                    source_control_surface.classify(&element, &computed, source_control_surface.plainButtonLabel(doc, i))
+                else
+                    null;
+                if (source_control) |control| control.apply(&style, &computed);
+                const authored_form_control = source_control != null or authored_form_role == .text_input or authored_form_role == .submit_button;
                 const owns_text_value = (if (prepared.form_value_node) |node_id| node_id == i else false);
                 if (owns_text_value and (authored_form_role != .text_input or
                     (style.text_transform orelse .none) != .none or (style.text_align orelse .start) != .start or
@@ -15867,7 +15883,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         continue;
                     }
                     if (select and !closed_select) return error.UnsupportedClosedSelectScope;
-                    if ((dom.eq(tag, "input") and authored_form_role != .text_input) or
+                    if ((dom.eq(tag, "input") and source_control == null and authored_form_role != .text_input) or
                         isAny(tag, &.{ "img", "video", "audio", "table" })) return error.UnsupportedElement;
                     const typed_bands = if (style.background_image) |image| image.horizontal == .image else false;
                     var inline_bands_anchor = false;
@@ -16366,7 +16382,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and authored_form_role == .other and !passive_disclosure_block and card_grid_text == null and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and source_control == null and authored_form_role == .other and !passive_disclosure_block and card_grid_text == null and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -16428,6 +16444,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         state.button = button;
                         state.disabled = button and indexes[i].element.?.disabled;
                         state.owner = try addPlan(plans, &frontier.count, i, state, button, style);
+                        if (source_control) |control| plans[state.owner.?].source_control = control.kind;
                         plans[state.owner.?].authored_form_container = authored_form_role == .form;
                         if (authored_form_role == .submit_button and prepared.form_submit_facts != null)
                             plans[state.owner.?].authored_form_submit = true;
@@ -17294,9 +17311,15 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const select_label = state.select_label;
         const owned_value = if ((if (prepared.form_value_node) |node_id| node_id == i else false) and
             prefs.owned_form_value.?.value.len != 0) prefs.owned_form_value.?.value else null;
-        const value = owned_value orelse select_label orelse node.value;
+        const source_value: ?[]const u8 = if (node.kind == .element and state.owner != null and
+            plans[state.owner.?].id == i + 1 and plans[state.owner.?].source_control != null and
+            plans[state.owner.?].source_control != .button)
+            try source_control_surface.initialValue(variable_storage.allocator(), plans[state.owner.?].source_control.?, indexes[i].element.?.attributes)
+        else
+            null;
+        const value = owned_value orelse source_value orelse select_label orelse node.value;
         if (state.hidden or state.paint_clipped or (state.select_subtree and select_label == null) or
-            (node.kind != .text and !line_break and select_label == null and owned_value == null)) continue;
+            (node.kind != .text and !line_break and select_label == null and owned_value == null and source_value == null)) continue;
         const owner = state.owner orelse continue;
         // Whitespace-only anonymous runs between child block boxes don't
         // generate a line in collapsing modes. Skip them before advancing
@@ -17338,8 +17361,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             const start = next.used + spans[owner].len;
             const old_pending = spans[owner].pending;
             const old_weight = spans[owner].pending_weight;
-            if (owned_value != null) {
-                if (!plans[owner].owned_text_value or spans[owner].len != 0) return error.UnsupportedOwnedFormValueScope;
+            if (owned_value != null or source_value != null) {
+                if ((owned_value != null) != plans[owner].owned_text_value or spans[owner].len != 0) return error.UnsupportedOwnedFormValueScope;
                 // Real value data is not HTML or CSS. Preserve space runs
                 // and keep ampersands literal in the existing text tape.
                 try normalize(next.labels[next.used..], &spans[owner], value, .pre, true, null);
@@ -20525,6 +20548,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
     }
     for (plans[0..frontier.count], placements[0..frontier.count], 0..) |plan, placement, i| {
+        if (plan.source_control != null) try source_control_surface.verify(next, i, &plans[i], blocks[i].font);
         if (!plan.clipped_control_label or placement.position != .absolute) continue;
         const control = next.boxes[i];
         const rect = control.geometry.visible orelse return error.UnsupportedPositionActions;
@@ -28390,6 +28414,10 @@ test "size hosts resolve the same cqh declarations independently through the com
     try std.testing.expect(receipt.container_frame == null);
     try std.testing.expectEqual(@as(u32, 51), frame.certification.?.container_frame.?.generation);
     try std.testing.expectEqual(@as(u32, 20), frame.boxes[3].geometry.rect.height);
+}
+
+test "source controls keep real values, labels, measured geometry and fail closed" {
+    try @import("source_control_surface_test.zig").exercise();
 }
 
 test "fixed author painted single select contributes one chosen label and one flow box" {

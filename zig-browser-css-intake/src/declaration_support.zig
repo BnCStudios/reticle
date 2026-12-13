@@ -32,6 +32,7 @@ pub fn certifiedStockChromiumDeclarationSupport(raw: []const u8) viewport_media.
     if (std.mem.indexOfScalar(u8, raw, ':')) |colon| {
         const property = std.mem.trim(u8, raw[0..colon], css_spaces);
         if (isAny(property, &.{ "-moz-tab-size", "-o-tab-size", "-moz-column-gap", "-ms-user-select" })) return .rejected;
+        if (@import("fixed_style_projection.zig").rejectedBaseAppearance(property, raw[colon + 1 ..])) return .rejected;
         if (@import("stock_font_support.zig").rejects(property, raw[colon + 1 ..])) return .rejected;
     }
     if (cascade.deferredComparisonQuery(raw)) return .supported;
@@ -79,4 +80,12 @@ test "certified supports separates absent proprietary aliases from unknown gramm
     const m = try viewport_media.flattenCertified(on, 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light);
     try std.testing.expectEqualStrings(base, out[0..m]);
     try std.testing.expectError(error.FeatureQueryUnproven, viewport_media.flattenCertified("@supports (-moz-orient: inline) or (-future-hyphens: auto){p{color:red}}", 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light));
+}
+
+test "source controls stock supports keeps base distinct from base-select" {
+    const stock = checker(.chromium_158_linux_headless_stock);
+    try std.testing.expect(stock("appearance: base") == .rejected);
+    try std.testing.expect(stock("-WEBKIT-APPEARANCE: BASE") == .rejected);
+    try std.testing.expect(stock("appearance: none") == .supported);
+    try std.testing.expect(stock("appearance: base-select") != .rejected);
 }

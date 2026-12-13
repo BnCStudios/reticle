@@ -18,7 +18,7 @@ fn gridTracks(allocator: std.mem.Allocator, list: ?cascade.Grid.List) ![]const l
         track.* = if (input.min_content_track)
             .min_content
         else if (input.auto_track)
-            (if (input.minimum == 0) .auto else .{ .auto_above = input.minimum })
+            (if (input.minimum_is_auto) .auto else .{ .auto_above = input.minimum })
         else if (input.flex) |factor|
             .{ .flex = .{ .minimum = length, .factor = factor, .minimum_is_auto = input.minimum_is_auto } }
         else if (input.maximum) |maximum|
@@ -157,4 +157,16 @@ test "Grid projection preserves explicit columns and child line ownership" {
     try std.testing.expect(item.authored.?.column_start == .positive);
     try std.testing.expect(item.authored.?.column_end == .span);
     try std.testing.expectError(error.UnsupportedGridScope, mapGridItem(.{ .order = 1 }, container));
+}
+
+test "Grid item minimum distinguishes a zero authored floor from the auto keyword" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const tmpl = try mapGridTemplate(arena.allocator(), .{
+        .display = .grid,
+        .grid_template_columns = try cascade.Grid.List.parse("auto minmax(auto,auto) minmax(0px,auto) minmax(11px,auto)"),
+    }, true);
+    try std.testing.expect(tmpl.columns[0] == .auto and tmpl.columns[1] == .auto);
+    try std.testing.expectEqual(@as(u32, 0), tmpl.columns[2].auto_above);
+    try std.testing.expectEqual(@as(u32, 11 * 64), tmpl.columns[3].auto_above);
 }

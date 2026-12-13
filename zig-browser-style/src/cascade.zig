@@ -1235,6 +1235,9 @@ pub const Computed = struct {
     text_color_inherits_parent: bool = false,
     /// True when this node has a winning author weight rather than UA/inheritance by absence.
     font_weight_authored: bool = false,
+    /// Color, family, size and line height won on this element, not solely by
+    /// inheritance. A native control can otherwise have local UA defaults.
+    direct_control_text: bool = false,
     text_align_authored: bool = false,
     margin_top_authored: bool = false,
     margin_bottom_authored: bool = false,
@@ -2474,16 +2477,18 @@ pub const Program = struct {
                 }
             }
         };
+        const direct_control_text = priorities[font_family_index].present and priorities[line_height_index].present and
+            priorities[font_index].present and priorities[fieldIndex("color")].present;
         if (local) {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
             const custom_storage = try resolver.finish(properties, allocator);
             if (establishes_line_root) if (root_line_lease) |lease| try lease.observeRootLine(current_line_px);
-            result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .display_authored = priorities[fieldIndex("display")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+            result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .direct_control_text = direct_control_text, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .display_authored = priorities[fieldIndex("display")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
             return;
         }
         if (establishes_line_root) if (root_line_lease) |lease| try lease.observeRootLine(current_line_px);
-        result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .display_authored = priorities[fieldIndex("display")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
+        result.* = .{ .style = out, .author_font_reset_in_chain = author_font_reset, .background_color_paint = retained_background_paint, .background_color_literal_transparent = background_color_literal_transparent, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .direct_control_text = direct_control_text, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .display_authored = priorities[fieldIndex("display")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
     }
 };
 
@@ -7622,6 +7627,20 @@ noinline fn parseOrdinaryLayout(declarations: *Declarations, name: []const u8, v
                 const component = if (pair) |p| (if (comptime std.mem.eql(u8, field, "column_count")) p.count else p.width) else value;
                 try putLonghand(declarations, field, index, component, false, important);
             }
+        }
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "grid")) {
+        if (deferred) return error.UnsupportedValue;
+        const shorthand = @import("grid_shorthand.zig");
+        const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+        const expanded = if (wide) null else try shorthand.expand(value);
+        inline for (@typeInfo(shorthand.Expansion).@"struct".field_names) |field| {
+            const index = comptime fieldIndex(field);
+            if (expanded) |tracks|
+                declarations.put(field, index, @field(tracks, field), important)
+            else
+                try putLonghand(declarations, field, index, value, false, important);
         }
         return true;
     }
@@ -12953,4 +12972,8 @@ test "borrowed actual root-only line lease cannot authorize affine containing ge
     try std.testing.expectEqual(@as(?Height, .{ .px = 20 }), actual.style.height);
     try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(leaf, &.{html}, "width:calc(25% + .5rlh)", real_root, memory));
     try std.testing.expectEqual(@as(usize, 0), lease.entries.items.len);
+}
+
+test {
+    _ = @import("grid_shorthand_cascade_test.zig");
 }

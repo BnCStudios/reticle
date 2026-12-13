@@ -225,7 +225,7 @@ fn token(value: []const u8) bool {
     return true;
 }
 
-fn literalValue(value: []const u8) bool {
+pub fn literalValue(value: []const u8) bool {
     if (value.len > max_value_bytes or !std.unicode.utf8ValidateSlice(value)) return false;
     var offset: usize = 0;
     while (offset < value.len) {

@@ -4649,26 +4649,19 @@ fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch:
             };
         }
     }
-    for (tracks, autos[0..tracks.len]) |*track, auto| {
-        if (auto) {
-            const minimum = if (track.* == .auto_above) track.auto_above else 0;
-            track.* = .{ .fixed = .{ .px_64 = minimum } };
-        } else if (track.* != .fixed) return error.UnsupportedGridScope;
-    }
+    const ItemMinimum = @import("grid_item_minimum.zig");
+    var demands: [grid.max_tracks]ItemMinimum.Demand = @splat(.{});
     for (cells, items, children) |cell, item, child| {
         const from = if (inline_axis) cell.column else cell.row;
         const span = if (inline_axis) item.column_span else item.row_span;
+        if (span == 0 or from >= tracks.len or span > tracks.len - from) return error.UnsupportedGridScope;
         for (autos[from .. from + span]) |is_auto| {
             if (!is_auto) continue;
             if (span != 1 or child.percent_padding.any() or child.fractional_width != null or child.intrinsic_width != null or
                 (if (inline_axis) child.relative_width != null else child.relative_height != null))
                 return error.UnsupportedGridScope;
             if (child.aspect_ratio != null or child.stretch.any()) return error.UnsupportedGridScope;
-            if (inline_axis and child.content_width == null and child.text.len != 0) {
-                const content = try intrinsicInlineSize(child);
-                if (content.min_64 != content.max_64) return error.UnsupportedGridScope;
-            }
-            const base = if (!inline_axis and child.grid_flow_contents.len != 0)
+            const measured = if (!inline_axis and child.grid_flow_contents.len != 0)
                 try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(completed_inline, cell.column, item.column_span), opt, child.owned_grid_column)
             else if (!inline_axis and child.grid_replaced_flex != null)
                 (child.grid_replaced_flex.?.measure(gridAreaInlineWidth(completed_inline, cell.column, item.column_span)) catch return error.UnsupportedGridScope).natural_block_64
@@ -4676,20 +4669,25 @@ fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch:
                 try gridNaturalBlockContribution(child, gridAreaInlineWidth(completed_inline, cell.column, item.column_span), opt)
             else
                 try gridAutoMinimumContribution(child, inline_axis, 1);
-            tracks[from].fixed.px_64 = @max(tracks[from].fixed.px_64, base);
+            const preferred = if (inline_axis) child.content_width else child.content_height;
+            const demand = if (preferred != null or child.grid_flow_contents.len != 0 or child.grid_replaced_flex != null)
+                ItemMinimum.Demand.exact(measured)
+            else sizes: {
+                const pad = child.padding orelse Insets{};
+                const border = child.border_edges orelse Insets.uniform(child.border_width);
+                if (!pad.bounded() or !border.bounded()) return error.InvalidMetrics;
+                const edges = (if (inline_axis) pad.horizontal() + border.horizontal() else pad.vertical() + border.vertical()) * subpixels_per_px;
+                const intrinsic: ?InlineIntrinsic = if (inline_axis) try intrinsicInlineSize(child) else null;
+                const min = if (intrinsic) |m| std.math.add(u32, m.min_64, edges) catch return error.InputLimit else measured;
+                const max = if (intrinsic) |m| std.math.add(u32, m.max_64, edges) catch return error.InputLimit else measured;
+                const explicit: ?u32 = if (inline_axis and child.min_width != null) measured else null;
+                break :sizes try ItemMinimum.Demand.automatic(min, max, edges, explicit, child.flex_overflow == .scrollable);
+            };
+            demands[from].include(demand);
             break;
         }
     }
-    if (available) |basis| if (stretch) {
-        var geometry: [grid.max_tracks]grid.Slice = undefined;
-        const extent = try grid.sizeTracks(.{ .tracks = tracks, .available = basis, .gap = .{ .px_64 = gap } }, &geometry);
-        const room = basis -| extent;
-        if (room % count != 0) return error.UnsupportedFractionalTrack;
-        const delta = room / count;
-        for (tracks, autos[0..tracks.len]) |*track, auto| if (auto) {
-            track.fixed.px_64 += delta;
-        };
-    };
+    try ItemMinimum.settle(tracks, demands[0..tracks.len], .{ .available_64 = available, .gap_64 = gap, .stretch = stretch });
 }
 
 /// With only definite pixel column tracks, the min/max-content inline
@@ -10574,4 +10572,27 @@ test "scoped original Grid area reuses native fractional glyph width and transac
     input[0] = child;
     input[0].owned_grid_flow_leaf = false;
     try std.testing.expectError(error.UnsupportedGridScope, settleGridAreaFlow(a, &input, 224, opt));
+}
+
+test "Grid item minimum lays out breakable text using actual intermediate column width" {
+    const u = subpixels_per_px;
+    const font: TextMetrics = .{
+        .face = .{ .face_id = 1, .ascent_64 = 8 * u, .descent_64 = 2 * u, .normal_line_height = 10, .advances_64 = @splat(10 * u), .tight_cell_ink = true },
+        .font_px = 10,
+        .line_height = 10,
+    };
+    const cols = [_]grid.Track{ .auto, .{ .fixed = .{ .px_64 = 20 * u } } };
+    const rows = [_]grid.Track{.auto};
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 90, .grid_template = .{ .columns = &cols, .rows = &rows, .column_gap = 10, .stretch_columns = false } },
+        .{ .id = 2, .text = "AAAA BBBB", .grid_item = .{}, .flex_item = true, .font = &font },
+        .{ .id = 3, .text = "", .grid_item = .{}, .flex_item = true },
+    };
+    const opt: Options = .{ .width = 200, .height = 120, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [3]Box = undefined;
+    var lines: [2]Line = undefined;
+    const result = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 2), result.lines_written);
+    try std.testing.expectEqual(Rect{ .x = 0, .y = 0, .width = 60, .height = 20 }, boxes[1].rect);
+    try std.testing.expectEqual(Rect{ .x = 70, .y = 0, .width = 20, .height = 20 }, boxes[2].rect);
 }

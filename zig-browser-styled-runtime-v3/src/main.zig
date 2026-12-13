@@ -38,6 +38,7 @@ pub fn main(init: std.process.Init) u8 {
 fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2 or args[1].len == 0) return error.InvalidPort;
+    if (std.mem.eql(u8, args[1], "inspect-image-sources")) return @import("inspect_image_sources.zig").run(init, args[2..]);
     if (std.mem.eql(u8, args[1], "inspect-document")) return @import("inspect_document.zig").run(init, args[2..]);
     if (args.len >= 5 and std.mem.eql(u8, args[2], "--document-path") and
         std.mem.eql(u8, args[4], "--captured-scripted"))

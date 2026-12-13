@@ -435,7 +435,7 @@ fn fixed(value: []const u8, root_font_px: ?f64) Error!Track {
 
 fn track(value: []const u8, root_font_px: ?f64) Error!Track {
     if (std.ascii.eqlIgnoreCase(value, "min-content")) return .{ .unit = .px64, .minimum = 0, .min_content_track = true };
-    if (std.ascii.eqlIgnoreCase(value, "auto")) return .{ .unit = .px64, .minimum = 0, .auto_track = true };
+    if (std.ascii.eqlIgnoreCase(value, "auto")) return .{ .unit = .px64, .minimum = 0, .auto_track = true, .minimum_is_auto = true };
     if (value.len >= 8 and std.ascii.eqlIgnoreCase(value[0..7], "minmax(")) {
         if (value[value.len - 1] != ')') return error.UnsupportedValue;
         const args = value[7 .. value.len - 1];
@@ -446,7 +446,7 @@ fn track(value: []const u8, root_font_px: ?f64) Error!Track {
         else
             try fixed(minimum, root_font_px);
         const flex = std.mem.trim(u8, args[comma + 1 ..], space);
-        if (std.ascii.eqlIgnoreCase(flex, "auto") and !t.minimum_is_auto and t.unit == .px64) {
+        if (std.ascii.eqlIgnoreCase(flex, "auto") and t.unit == .px64) {
             t.auto_track = true;
             return t;
         }

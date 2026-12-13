@@ -22,6 +22,7 @@ pub const PicturePin = struct {
 };
 pub const PictureGeometry = struct { mime: picture_source.Mime, size: picture_source.Dimensions, figure_rgb: bool = false };
 pub const jpeg_header = @import("jpeg_header.zig");
+pub const ResponsiveSizes = @import("responsive_image_sizes.zig");
 pub const Responsive = @import("responsive_resource_lifecycle.zig");
 pub const PendingOnly = @import("pending_only_roster.zig");
 

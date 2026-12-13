@@ -122,6 +122,7 @@ pub fn certifyStaticCursorSheet(sheet: []const u8) !usize {
 const StockInitialProjection = struct {
     touch_scroll: usize = 0,
     gecko_appearance: usize = 0,
+    rejected_base_appearance: usize = 0,
     ms_interpolation: usize = 0,
     osx_smoothing: usize = 0,
     moz_box_sizing: usize = 0,
@@ -184,6 +185,37 @@ fn ignoredStockPosition(value: []const u8) !bool {
         break :resolve std.mem.trim(u8, value[0..bang], css_spaces);
     } else value;
     return std.ascii.eqlIgnoreCase(plain, "-webkit-sticky");
+}
+
+/// Stock 158 rejects this experimental value for both registered
+/// spellings. It does *not* reject base-select. Never rewrite a custom
+/// property, variable, escaped ident or invalid priority suffix.
+pub fn rejectedBaseAppearance(key: []const u8, raw: []const u8) bool {
+    if (!isAny(key, &.{ "appearance", "-webkit-appearance" })) return false;
+    const plain = if (cascade.declarationImportantAt(raw) catch return false) |bang| split: {
+        if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, raw[bang + 1 ..], css_spaces), "important")) return false;
+        break :split raw[0..bang];
+    } else raw;
+    return std.ascii.eqlIgnoreCase(std.mem.trim(u8, plain, css_spaces), "base");
+}
+
+pub fn mayHaveBaseAppearance(raw: []const u8) bool {
+    return std.ascii.findIgnoreCase(raw, "appearance") != null and std.ascii.findIgnoreCase(raw, "base") != null;
+}
+
+pub fn projectStockAppearanceBody(body: []u8) !usize {
+    var removed: usize = 0;
+    var rest = body;
+    while (rest.len != 0) {
+        const end = try cascade.declarationEnd(rest);
+        const raw = rest[0..end];
+        rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
+        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
+        if (!rejectedBaseAppearance(std.mem.trim(u8, raw[0..colon], css_spaces), raw[colon + 1 ..])) continue;
+        @memset(raw, ' ');
+        removed += 1;
+    }
+    return removed;
 }
 
 // Chromium's verified stock Linux CSSOM has no property by this
@@ -295,7 +327,7 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
 }
 
 pub fn projectStockInitialSheetFor(sheet: []u8, fixed_capture: bool, retain_transitions: bool) !StockInitialProjection {
-    if (!stock_css_compat.mayContain(sheet, .legacy_scroll_physics) and
+    if (!mayHaveBaseAppearance(sheet) and !stock_css_compat.mayContain(sheet, .legacy_scroll_physics) and
         !stock_css_compat.mayContain(sheet, .legacy_gecko_appearance) and
         std.ascii.findIgnoreCase(sheet, "transition") == null and std.ascii.findIgnoreCase(sheet, "user-select") == null and
         std.ascii.findIgnoreCase(sheet, "-webkit-sticky") == null and
@@ -341,7 +373,9 @@ pub fn projectStockInitialSheetFor(sheet: []u8, fixed_capture: bool, retain_tran
                 continue;
             }
             const unregistered = stock_css_compat.classify(key, value);
-            if (unregistered == .legacy_scroll_physics) {
+            if (rejectedBaseAppearance(key, value)) {
+                count.rejected_base_appearance += 1;
+            } else if (unregistered == .legacy_scroll_physics) {
                 count.touch_scroll += 1;
             } else if (unregistered == .legacy_gecko_appearance) {
                 count.gecko_appearance += 1;
@@ -586,4 +620,18 @@ test "actual selection declarations require explicit paint absence and known lit
         try std.testing.expectEqual(if (raw == ';') @as(u8, ';') else ' ', byte);
     }
     try std.testing.expectEqualStrings(source[end..], fresh[end..]);
+}
+
+test "source controls stock base rejection retains authored fallbacks in place" {
+    const declarations = "appearance:none; APPEARANCE: baSE !important;-webkit-appearance:base;appearance:var(--k);--appearance:base;appearance:base-select";
+    var inline_copy = declarations.*;
+    try std.testing.expectEqual(@as(usize, 2), try projectStockAppearanceBody(&inline_copy));
+    const raw = "button{" ++ declarations ++ "}";
+    var sheet = raw.*;
+    try std.testing.expectEqual(@as(usize, 2), (try projectStockInitialSheet(&sheet, false)).rejected_base_appearance);
+    try std.testing.expectEqualStrings(&inline_copy, sheet[7 .. sheet.len - 1]);
+    try std.testing.expect(std.mem.startsWith(u8, &inline_copy, "appearance:none;"));
+    try std.testing.expect(std.mem.endsWith(u8, &inline_copy, ";appearance:var(--k);--appearance:base;appearance:base-select"));
+    for ([_][]const u8{ "base!importantx", "base-select", "base extra", "var(--a,base)", "base/**/" }) |v|
+        try std.testing.expect(!rejectedBaseAppearance("appearance", v));
 }
