@@ -90,10 +90,10 @@ pub const Set = struct {
     /// Initial selection with no cache, no intervening resize and no
     /// network preferences. First authored candidate wins equal densities.
     pub fn select(self: *const Set, src: ?[]const u8, source_px: f32, dpr: f32) ?Choice {
-        std.debug.assert(source_px > 0 and dpr > 0);
+        std.debug.assert(source_px >= 0 and dpr > 0);
         var winner: ?Choice = null;
         for (self.items()) |item| {
-            const scale = if (item.width) |width| @as(f32, @floatFromInt(width)) / source_px else item.density orelse 1;
+            const scale = if (item.width) |width| (if (source_px == 0) std.math.inf(f32) else @as(f32, @floatFromInt(width)) / source_px) else item.density orelse 1;
             consider(&winner, .{ .url = item.url, .density = scale }, dpr);
         }
         if (!self.has_width) {

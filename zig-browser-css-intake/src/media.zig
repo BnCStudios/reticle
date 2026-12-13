@@ -109,13 +109,13 @@ const RangeFeature = enum {
         return null;
     }
 
-    fn compare(self: RangeFeature, op: Comparator, viewport_on_left: bool, raw: []const u8, width: u32, height: u32) Error!bool {
+    fn compare(self: RangeFeature, op: Comparator, viewport_on_left: bool, raw: []const u8, width: u32, height: u32, dpr: f64) Error!bool {
         const w: f64 = @floatFromInt(width);
         const h: f64 = @floatFromInt(height);
         const actual, const expected = switch (self) {
             .width => .{ w, try lengthPx(raw) },
             .height => .{ h, try lengthPx(raw) },
-            .resolution => .{ 1.0, try numeric.resolve(raw, .resolution, initial_font_px) },
+            .resolution => .{ dpr, try numeric.resolve(raw, .resolution, initial_font_px) },
             .color, .monochrome, .color_index => .{ if (self == .color) @as(f64, 8) else @as(f64, 0), try integerValue(raw) },
             .aspect_ratio => b: {
                 const slash = ratioSlash(raw);
@@ -133,7 +133,7 @@ const RangeFeature = enum {
     }
 };
 
-fn range(raw: []const u8, width: u32, height: u32) Error!bool {
+fn range(raw: []const u8, width: u32, height: u32, dpr: f64) Error!bool {
     const first = splitComparison(raw) orelse return switch (RangeFeature.parse(trim(raw)) orelse return error.UnsupportedMedia) {
         .width => width != 0,
         .aspect_ratio => width != 0 or height == 0,
@@ -145,12 +145,12 @@ fn range(raw: []const u8, width: u32, height: u32) Error!bool {
         if (first.op == .eq or second.op == .eq or first.op.ascending() != second.op.ascending())
             return error.UnsupportedMedia;
         const axis = RangeFeature.parse(second.left) orelse return error.UnsupportedMedia;
-        const lower = try axis.compare(first.op, false, first.left, width, height);
-        const upper = try axis.compare(second.op, true, second.right, width, height);
+        const lower = try axis.compare(first.op, false, first.left, width, height, dpr);
+        const upper = try axis.compare(second.op, true, second.right, width, height, dpr);
         return lower and upper;
     }
-    if (RangeFeature.parse(first.left)) |axis| return axis.compare(first.op, true, first.right, width, height);
-    if (RangeFeature.parse(first.right)) |axis| return axis.compare(first.op, false, first.left, width, height);
+    if (RangeFeature.parse(first.left)) |axis| return axis.compare(first.op, true, first.right, width, height, dpr);
+    if (RangeFeature.parse(first.right)) |axis| return axis.compare(first.op, false, first.left, width, height, dpr);
     return error.UnsupportedMedia;
 }
 
@@ -220,7 +220,7 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
         // Both currently defined schemes are nonzero in boolean context.
         if (eq(trim(body), "prefers-color-scheme") or eq(trim(body), "color-gamut") or eq(trim(body), "orientation")) return true;
         if (eq(trim(body), "grid")) return false;
-        return range(body, width, height);
+        return range(body, width, height, env.dpr);
     };
     const key = trim(body[0..colon]);
     const value = trim(body[colon + 1 ..]);
@@ -270,7 +270,7 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     else
         .{ .eq, key };
     const axis = RangeFeature.parse(name) orelse return error.UnsupportedMedia;
-    return axis.compare(op, true, value, width, height);
+    return axis.compare(op, true, value, width, height, env.dpr);
 }
 
 fn scriptingMedia(env: QueryEnvironment, value: ?[]const u8) QueryError!bool {
@@ -308,6 +308,8 @@ fn stockContrast(env: QueryEnvironment, token: ?[]const u8) QueryError!bool {
 }
 
 const QueryEnvironment = struct {
+    dpr: f64 = 1,
+    html_source: bool = false,
     width: u32,
     height: u32,
     motion: MotionPreference,
@@ -342,6 +344,10 @@ fn conditionTerm(rest: *[]const u8, env: QueryEnvironment, depth: usize) QueryEr
     if (inner.len == 0) return error.InvalidMediaQuery;
     var prefix = inner;
     if (inner[0] == '(' or takeWord(&prefix, "not")) return condition(inner, env, depth + 1, true);
+    // A bracketed component with no potential feature syntax is
+    // general-enclosed and stays unknown even when its query is negated.
+    if (env.html_source and std.mem.indexOfAny(u8, inner, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-:<=>(") == null)
+        return .unproven;
     const value = feature(inner, env) catch |err| switch (err) {
         error.IndeterminateMediaFeature => return .unproven,
         else => return err,
@@ -418,6 +424,25 @@ pub fn matchesWithPreferences(raw: []const u8, width: u32, height: u32, motion: 
 
 pub fn matchesWithReference(raw: []const u8, width: u32, height: u32, motion: MotionPreference, scheme: ColorPreference, runtime: ReferenceRuntime) Error!bool {
     return queryList(raw, .{ .width = width, .height = height, .motion = motion, .scheme = scheme, .reference_runtime = runtime }, false);
+}
+
+/// HTML picture-media projection uses standard invalid-branch recovery,
+/// but holds unsupported evaluators instead of silently picking another
+/// source. Do not feed arbitrary CSS's potentially nested query separators
+/// into the legacy bounded attribute splitter.
+pub fn matchesHtmlSource(raw: []const u8, width: u32, height: u32, dpr: f32) Error!bool {
+    if (raw.len > 1024 or std.mem.indexOfAny(u8, raw, "'\"\\") != null or std.mem.indexOf(u8, raw, "/*") != null)
+        return error.UnsupportedMedia;
+    var depth: usize = 0;
+    for (raw) |c| switch (c) {
+        '(' => depth += 1,
+        ')' => { if (depth != 0) depth -= 1; },
+        ',' => if (depth != 0) return error.UnsupportedMedia,
+        else => {},
+    };
+    if (depth != 0) return error.UnsupportedMedia;
+    return queryList(raw, .{ .width = width, .height = height, .dpr = dpr, .motion = .no_preference,
+        .scheme = .light, .html_source = true }, true);
 }
 
 fn queryList(raw: []const u8, env: QueryEnvironment, recover_invalid: bool) Error!bool {

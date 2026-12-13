@@ -170,6 +170,10 @@ pub fn passive(srcset: ?[]const u8, src: ?[]const u8, sizes: ?[]const u8, viewpo
     if (viewport == 0 or viewport > 4096 or !std.math.isFinite(dpr) or dpr <= 0 or dpr > 16)
         return error.InvalidImageSourceOptions;
     const set = try sources.parse(srcset orelse "");
+    return passiveSet(&set, src, sizes, viewport, dpr);
+}
+
+pub fn passiveSet(set: *const sources.Set, src: ?[]const u8, sizes: ?[]const u8, viewport: u32, dpr: f32) !Observation {
     const size = if (set.has_width) try passiveSize(sizes, viewport) else @as(f32, @floatFromInt(viewport));
     const winner = set.select(src, size, dpr);
     return .{
@@ -191,7 +195,8 @@ fn passiveSize(sizes: ?[]const u8, viewport: u32) !f32 {
     if (value.len > 1024) return error.UnsupportedResponsiveImage;
     if (std.ascii.endsWithIgnoreCase(value, "px")) {
         if (sources.nonNegativeNumber(value[0 .. value.len - 2])) |px| {
-            if (px < 1.0 / 64.0 or px > 4096) return error.UnsupportedResponsiveImage;
+            // The passive HTML observation is not a paint raster.
+            if (px > 16_777_216) return error.UnsupportedResponsiveImage;
             return px;
         }
     }

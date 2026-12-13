@@ -86,7 +86,9 @@ pub const Key = union(enum) {
 pub fn Store(comptime Value: type) type {
     return struct {
         const Self = @This();
+        pub const Methods = @import("intrinsic_table.zig").Named(Key, Value);
         const Slot = struct {
+            methods: Methods = .{},
             kind: Kind,
             length: u32 = 0,
             error_class: ?ErrorClass = null,
@@ -120,6 +122,8 @@ pub fn Store(comptime Value: type) type {
             setter: ?Value = null,
         };
         const Property = struct {
+            // First writes to built-ins retain their original key order.
+            intrinsic_order: bool = false,
             object: u16,
             key: Key,
             value: Value,
@@ -173,6 +177,14 @@ pub fn Store(comptime Value: type) type {
         pub fn createBox(self: *Self, primitive: Value) Error!Ref {
             const ref = try self.create(.ordinary);
             self.objects[ref.slot].boxed = primitive;
+            return ref;
+        }
+
+        /// Optional immutable named prefix for a freshly boxed prototype.
+        /// Only permanent intrinsic values are valid in this static table.
+        pub fn createIntrinsicBox(self: *Self, primitive: Value, comptime entries: []const Methods.Entry) Error!Ref {
+            const ref = try self.createBox(primitive);
+            self.objects[ref.slot].methods = Methods.init(entries);
             return ref;
         }
 
@@ -246,7 +258,11 @@ pub fn Store(comptime Value: type) type {
         pub fn get(self: *const Self, ref: Ref, key: Key) Error!?Value {
             try self.validateRef(ref);
             if (!key.valid()) return error.InvalidPropertyKey;
-            const i = self.locate(ref, key) orelse return null;
+            const i = self.locate(ref, key) orelse {
+                const methods = &self.objects[ref.slot].methods;
+                const index = methods.find(key) orelse return null;
+                return methods.entries[index].value;
+            };
             if (self.properties[i].accessor) return error.AccessorReadRequired;
             return self.properties[i].value;
         }
@@ -256,6 +272,8 @@ pub fn Store(comptime Value: type) type {
         pub fn hasStoredKey(self: *const Self, key: Key) bool {
             for (self.properties[0..self.property_count]) |property|
                 if (property.key.equal(key)) return true;
+            for (self.objects[0..self.object_count]) |*slot|
+                if (slot.methods.find(key) != null) return true;
             return false;
         }
 
@@ -263,7 +281,7 @@ pub fn Store(comptime Value: type) type {
             try self.validateRef(ref);
             if (!key.valid()) return error.InvalidPropertyKey;
             if (self.objects[ref.slot].kind == .array and key.isLength()) return true;
-            return self.locate(ref, key) != null;
+            return self.locate(ref, key) != null or self.objects[ref.slot].methods.find(key) != null;
         }
 
         pub fn put(self: *Self, ref: Ref, key: Key, value: Value) Error!void {
@@ -276,6 +294,12 @@ pub fn Store(comptime Value: type) type {
                 self.properties[i].value = value;
                 return;
             }
+            if (slot.methods.find(key)) |index| {
+                if (slot.methods.frozen) return error.PropertyNotWritable;
+                var prop = pristineProperty(ref, key, &slot.methods, index);
+                prop.value = value;
+                return self.materialize(&slot.methods, index, &prop);
+            }
             if (!slot.extensible) return error.ObjectNotExtensible;
             if (slot.kind == .array and key == .index and key.index >= slot.length and !slot.length_writable)
                 return error.PropertyNotWritable;
@@ -286,10 +310,34 @@ pub fn Store(comptime Value: type) type {
                 slot.length = key.index + 1;
         }
 
+        fn pristineProperty(ref: Ref, key: Key, methods: *const Methods, index: usize) Property {
+            return .{
+                .object = ref.slot,
+                .key = key,
+                .intrinsic_order = true,
+                .value = methods.entries[index].value,
+                .attributes = .{ .writable = !methods.frozen, .configurable = !methods.sealed },
+            };
+        }
+
+        fn materialize(self: *Self, methods: *Methods, index: usize, prop: *const Property) Error!void {
+            if (self.property_count == max_properties) return error.PropertyLimit;
+            self.properties[self.property_count] = prop.*;
+            self.property_count += 1;
+            methods.retire(index);
+        }
+
         pub fn descriptor(self: *const Self, ref: Ref, key: Key) Error!?Descriptor {
             try self.validateRef(ref);
             if (!key.valid()) return error.InvalidPropertyKey;
-            const i = self.locate(ref, key) orelse return null;
+            const i = self.locate(ref, key) orelse {
+                const methods = &self.objects[ref.slot].methods;
+                const index = methods.find(key) orelse return null;
+                return .{
+                    .value = methods.entries[index].value,
+                    .attributes = .{ .writable = !methods.frozen, .configurable = !methods.sealed },
+                };
+            };
             const prop = &self.properties[i];
             return .{ .value = prop.value, .attributes = prop.attributes, .accessor = prop.accessor, .getter = prop.getter, .setter = prop.setter };
         }
@@ -306,36 +354,12 @@ pub fn Store(comptime Value: type) type {
             if (!key.valid() or (kind_ == .array and key.isLength())) return error.InvalidPropertyKey;
             if (changing_to_accessor and changing_to_data) return error.IncompatibleDescriptor;
             const slot = &self.objects[ref.slot];
-            if (self.locate(ref, key)) |i| {
-                const current = &self.properties[i];
-                const old = current.attributes;
-                const is_accessor = if (changing_to_accessor) true else if (changing_to_data) false else current.accessor;
-                if (!old.configurable) {
-                    if (patch.configurable == true or is_accessor != current.accessor) return error.IncompatibleDescriptor;
-                    if (patch.enumerable) |proposed| if (proposed != old.enumerable) return error.IncompatibleDescriptor;
-                    if (current.accessor) {
-                        if ((patch.getter != null and !same.getter) or (patch.setter != null and !same.setter))
-                            return error.IncompatibleDescriptor;
-                    } else if (!old.writable and (patch.writable == true or (patch.value != null and !same.value))) {
-                        return error.IncompatibleDescriptor;
-                    }
-                }
-                if (is_accessor != current.accessor) {
-                    current.value = missing_value;
-                    current.getter = null;
-                    current.setter = null;
-                }
-                if (is_accessor) {
-                    if (patch.getter) |value| current.getter = value;
-                    if (patch.setter) |value| current.setter = value;
-                } else if (patch.value) |value| current.value = value;
-                current.attributes = .{
-                    .writable = if (is_accessor) false else patch.writable orelse old.writable,
-                    .enumerable = patch.enumerable orelse old.enumerable,
-                    .configurable = patch.configurable orelse old.configurable,
-                };
-                current.accessor = is_accessor;
-                return;
+            if (self.locate(ref, key)) |i|
+                return patchExisting(&self.properties[i], patch, missing_value, same);
+            if (slot.methods.find(key)) |index| {
+                var prop = pristineProperty(ref, key, &slot.methods, index);
+                try patchExisting(&prop, patch, missing_value, same);
+                return self.materialize(&slot.methods, index, &prop);
             }
             if (!slot.extensible) return error.ObjectNotExtensible;
             if (slot.kind == .array and key == .index and key.index >= slot.length and !slot.length_writable)
@@ -359,6 +383,38 @@ pub fn Store(comptime Value: type) type {
                 slot.length = key.index + 1;
         }
 
+        fn patchExisting(current: *Property, patch: DescriptorPatch, missing_value: Value, same: SameOperands) Error!void {
+            const changing_to_accessor = patch.getter != null or patch.setter != null;
+            const changing_to_data = patch.value != null or patch.writable != null;
+            const old = current.attributes;
+            const is_accessor = if (changing_to_accessor) true else if (changing_to_data) false else current.accessor;
+            if (!old.configurable) {
+                if (patch.configurable == true or is_accessor != current.accessor) return error.IncompatibleDescriptor;
+                if (patch.enumerable) |proposed| if (proposed != old.enumerable) return error.IncompatibleDescriptor;
+                if (current.accessor) {
+                    if ((patch.getter != null and !same.getter) or (patch.setter != null and !same.setter))
+                        return error.IncompatibleDescriptor;
+                } else if (!old.writable and (patch.writable == true or (patch.value != null and !same.value))) {
+                    return error.IncompatibleDescriptor;
+                }
+            }
+            if (is_accessor != current.accessor) {
+                current.value = missing_value;
+                current.getter = null;
+                current.setter = null;
+            }
+            if (is_accessor) {
+                if (patch.getter) |value| current.getter = value;
+                if (patch.setter) |value| current.setter = value;
+            } else if (patch.value) |value| current.value = value;
+            current.attributes = .{
+                .writable = if (is_accessor) false else patch.writable orelse old.writable,
+                .enumerable = patch.enumerable orelse old.enumerable,
+                .configurable = patch.configurable orelse old.configurable,
+            };
+            current.accessor = is_accessor;
+        }
+
         pub fn extensible(self: *const Self, ref: Ref) Error!bool {
             try self.validateRef(ref);
             return self.objects[ref.slot].extensible;
@@ -371,6 +427,9 @@ pub fn Store(comptime Value: type) type {
 
         pub fn setIntegrity(self: *Self, ref: Ref, freeze: bool) Error!void {
             try self.preventExtensions(ref);
+            const methods = &self.objects[ref.slot].methods;
+            methods.sealed = true;
+            methods.frozen = methods.frozen or freeze;
             if (freeze and self.objects[ref.slot].kind == .array) self.objects[ref.slot].length_writable = false;
             for (self.properties[0..self.property_count]) |*p| {
                 if (p.object != ref.slot) continue;
@@ -381,6 +440,8 @@ pub fn Store(comptime Value: type) type {
 
         pub fn hasIntegrity(self: *const Self, ref: Ref, check_frozen: bool) Error!bool {
             if (try self.extensible(ref)) return false;
+            const methods = &self.objects[ref.slot].methods;
+            if (methods.pristine != 0 and (!methods.sealed or (check_frozen and !methods.frozen))) return false;
             if (check_frozen and self.objects[ref.slot].kind == .array and self.objects[ref.slot].length_writable) return false;
             for (self.properties[0..self.property_count]) |p| {
                 if (p.object != ref.slot) continue;
@@ -407,13 +468,28 @@ pub fn Store(comptime Value: type) type {
                 buffer[count] = try Key.fromAscii("length");
                 count += 1;
             }
+            const methods = &self.objects[ref.slot].methods;
+            for (methods.entries, 0..) |entry, i| {
+                if (methods.contains(i)) {
+                    if (enumerable_only) continue;
+                } else {
+                    const stored = self.locate(ref, entry.key) orelse continue;
+                    const prop = &self.properties[stored];
+                    if (!prop.intrinsic_order or (enumerable_only and !prop.attributes.enumerable)) continue;
+                }
+                if (count == buffer.len) return error.PropertyLimit;
+                buffer[count] = entry.key;
+                count += 1;
+            }
             for (self.properties[0..self.property_count]) |p| {
-                if (p.object != ref.slot or p.key != .name or (enumerable_only and !p.attributes.enumerable)) continue;
+                if (p.object != ref.slot or p.intrinsic_order or p.key != .name or (enumerable_only and !p.attributes.enumerable)) continue;
+                if (count == buffer.len) return error.PropertyLimit;
                 buffer[count] = p.key;
                 count += 1;
             }
             for (self.properties[0..self.property_count]) |p| {
                 if (p.object != ref.slot or p.key != .symbol or (enumerable_only and !p.attributes.enumerable)) continue;
+                if (count == buffer.len) return error.PropertyLimit;
                 buffer[count] = p.key;
                 count += 1;
             }
@@ -424,7 +500,13 @@ pub fn Store(comptime Value: type) type {
             try self.validateRef(ref);
             if (!key.valid()) return error.InvalidPropertyKey;
             if (self.objects[ref.slot].kind == .array and key.isLength()) return false;
-            const i = self.locate(ref, key) orelse return true;
+            const i = self.locate(ref, key) orelse {
+                const methods = &self.objects[ref.slot].methods;
+                const index = methods.find(key) orelse return true;
+                if (methods.sealed) return false;
+                methods.retire(index);
+                return true;
+            };
             if (!self.properties[i].attributes.configurable) return false;
             const count: usize = self.property_count;
             std.mem.copyForwards(Property, self.properties[i .. count - 1], self.properties[i + 1 .. count]);
@@ -489,6 +571,10 @@ pub fn Store(comptime Value: type) type {
             if (!self.changeLength(ref, new)) return error.PropertyNotWritable;
         }
     };
+}
+
+test {
+    _ = @import("intrinsic_table_test.zig");
 }
 
 test "canonical array index keys do not confuse named leading zeros or sentinel" {

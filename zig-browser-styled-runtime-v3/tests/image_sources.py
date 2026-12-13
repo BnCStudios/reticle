@@ -144,7 +144,7 @@ def check(exe, oracle, cases):
     ensure(urls(AUTHORED, 801)[6] == "data:,big", "responsive source size")
     ensure(urls(AUTHORED, 800, "2")[0] == "data:,large", "dynamic density")
     for source, width, dpr, reason in [
-        (b"<picture><img src='a'></picture>", 800, "1", "UnsupportedImageSourcePicture"),
+        (b"<picture><source srcset='a 1w' sizes='auto'><img src='b'></picture>", 800, "1", "UnsupportedResponsiveImage"),
         (b"<img srcset='a 2w' sizes='auto'>", 800, "1", "UnsupportedResponsiveImage"),
         (b"<img srcset='" + b"a," * 1100 + b"'>", 800, "1", "SourceSetLimit"),
         (b"<img srcset='" + b"a 1x, " * 17 + b"'>", 800, "1", "SourceSetLimit"),

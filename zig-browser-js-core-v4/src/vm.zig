@@ -16,6 +16,8 @@ const byte_base64 = @import("byte_base64.zig");
 const byte_hex = @import("byte_hex.zig");
 const string_units = @import("string_units.zig");
 const string_protocol = @import("string_protocol.zig");
+const StringMember = @import("string_member.zig").Member;
+const HtmlWrapper = @import("string_html.zig").Wrapper;
 const uri = @import("uri_codec.zig");
 const number_decimal = @import("number_decimal.zig");
 const number_text = @import("number_text.zig");
@@ -5734,14 +5736,25 @@ const Parser = struct {
             try self.applyOwnDescriptor(owner, try heap.Key.fromAscii(name), .{ .value = numberConstant("Number." ++ name).? });
     }
 
+    const string_methods = blk: {
+        @setEvalBranchQuota(20_000);
+        const fields = @typeInfo(StringMember).@"enum".field_names;
+        var table: [fields.len]heap.Store(Value).Methods.Entry = undefined;
+        // "length" is a string exotic own property, not a method.
+        table[0] = .{ .key = heap.Key.fromAscii("constructor") catch unreachable, .value = staticCallable(.String) };
+        var next: usize = 1;
+        for (fields) |name| {
+            if (std.mem.eql(u8, name, "length")) continue;
+            const method = intrinsicString(@field(StringMember, name));
+            table[next] = .{ .key = heap.Key.fromAscii(name) catch unreachable, .value = method };
+            next += 1;
+        }
+        break :blk table;
+    };
+
     fn stringPrototype(self: *Parser) Error!heap.Ref {
         if (self.state.string_prototype) |known| return known;
-        const ref = try self.state.objects.createBox(.{ .string = .{} });
-        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), staticCallable(.String));
-        inline for (@typeInfo(StringMember).@"enum".field_names) |member| {
-            if (!std.mem.eql(u8, member, "length"))
-                try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(member), intrinsicString(@field(StringMember, member)));
-        }
+        const ref = try self.state.objects.createIntrinsicBox(.{ .string = .{} }, &string_methods);
         try self.state.objects.seedIntrinsic(ref, .{ .symbol = @backingInt(SymbolName.iterator) }, iteratorCallable(.stringIterator));
         self.state.string_prototype = ref;
         return ref;
@@ -9062,7 +9075,7 @@ const Parser = struct {
             return obj;
         }
         if (ref.methodAs(StringMember, CallableRef.string_native_base)) |method|
-            return try self.nativeFunctionProperties(&self.state.string_functions[@backingInt(method)], @tagName(method), stringMethodLength(method));
+            return try self.nativeFunctionProperties(&self.state.string_functions[@backingInt(method)], @tagName(method), method.arity());
         const id = ref.methodAs(ReflectOperation, CallableRef.reflect_native_base) orelse return null;
         const n: usize = @backingInt(id);
         if (self.state.reflect_functions[n]) |obj| return obj;
@@ -12554,8 +12567,12 @@ const Parser = struct {
                 }
             }
             if (self.tok.kind == .lparen) {
-                if (active and entered_optional and receiver == .string and key == .name) {
+                // Computed and optional calls on pristine primitive strings
+                // use the same intrinsics as direct dot calls. The live
+                // prototype branch above still owns any overrides.
+                if (active and receiver == .string and key == .name) {
                     const method = std.meta.stringToEnum(StringMember, key.name.slice());
+                    if (method == null and !entered_optional) return error.UnsupportedSyntax;
                     _ = try self.advance();
                     var arguments: [max_args]Value = undefined;
                     const args = try self.callArgs(&arguments, true);
@@ -12929,20 +12946,7 @@ const Parser = struct {
     }
 
     fn intrinsicString(method: StringMember) Value {
-        const canonical = switch (method) {
-            .trimLeft => .trimStart,
-            .trimRight => .trimEnd,
-            else => method,
-        };
-        return .{ .callable = CallableRef.method(StringMember, canonical, CallableRef.string_native_base) };
-    }
-
-    fn stringMethodLength(method: StringMember) f64 {
-        return switch (method) {
-            .trim, .trimStart, .trimEnd, .trimLeft, .trimRight, .isWellFormed, .toWellFormed, .valueOf, .toString, .toUpperCase, .toLowerCase => 0,
-            .substr, .substring, .slice, .split, .replace, .replaceAll => 2,
-            else => 1,
-        };
+        return .{ .callable = CallableRef.method(StringMember, method.canonical(), CallableRef.string_native_base) };
     }
 
     fn stringArgument(self: *Parser, value: Value) Error!String {
@@ -13037,7 +13041,20 @@ const Parser = struct {
         if (protocol) |op| if (try self.stringProtocolCall(op, receiver, args)) |value| return value;
         const text = try self.stringArgument(receiver);
         if (protocol) |op| if (op.requiresNativeFallback()) return error.UnsupportedSyntax;
+        if (method.html()) |wrapper| return self.createHtml(wrapper, text.slice(), args);
         return self.stringMethod(text, method, args);
+    }
+
+    // Receiver coercion has completed. Only the four attribute-bearing
+    // methods now perform ToString, even if their first argument was absent.
+    noinline fn createHtml(self: *Parser, wrapper: HtmlWrapper, contents: []const u8, args: []const Value) Error!Value {
+        const attribute: String = if (wrapper.attribute != null)
+            try self.stringArgument(if (args.len != 0) args[0] else .undefined)
+        else
+            .{};
+        var output: String = .{};
+        output.len = try wrapper.write(contents, attribute.slice(), &output.buf, &self.budget);
+        return .{ .string = output };
     }
 
     fn stringMethod(self: *Parser, text: String, member: StringMember, args: []const Value) Error!Value {
@@ -13507,20 +13524,9 @@ const Parser = struct {
         }
         const method = std.meta.stringToEnum(StringMember, method_name) orelse return null;
         if (method == .length) return null;
-        if (std.mem.eql(u8, member, "name")) {
-            const real = switch (method) {
-                .trimLeft => "trimStart",
-                .trimRight => "trimEnd",
-                else => method_name,
-            };
-            return .{ .string = try String.init(real) };
-        }
-        if (!std.mem.eql(u8, member, "length")) return null;
-        return .{ .number = switch (method) {
-            .trim, .trimStart, .trimEnd, .trimLeft, .trimRight, .isWellFormed, .toWellFormed, .valueOf, .toString, .toUpperCase, .toLowerCase => 0,
-            .substr, .substring, .slice, .split, .replace, .replaceAll => 2,
-            else => 1,
-        } };
+        if (std.mem.eql(u8, member, "name")) return .{ .string = try String.init(@tagName(method.canonical())) };
+        if (std.mem.eql(u8, member, "length")) return .{ .number = method.arity() };
+        return null;
     }
 
     fn builtinMetadata(path: []const u8) Error!?Value {
@@ -14319,43 +14325,6 @@ const MathMember = enum {
 };
 
 const NumberMember = enum { toString, toFixed, toExponential, toPrecision, toLocaleString };
-
-const StringMember = enum {
-    length,
-    includes,
-    startsWith,
-    endsWith,
-    indexOf,
-    lastIndexOf,
-    slice,
-    substring,
-    trim,
-    trimStart,
-    trimEnd,
-    trimLeft,
-    trimRight,
-    toString,
-    valueOf,
-    at,
-    charAt,
-    charCodeAt,
-    codePointAt,
-    concat,
-    repeat,
-    isWellFormed,
-    toWellFormed,
-    padStart,
-    padEnd,
-    substr,
-    split,
-    replace,
-    replaceAll,
-    toLowerCase,
-    toUpperCase,
-    match,
-    matchAll,
-    search,
-};
 
 fn stringIndex(n: f64, len: usize, relative: bool) ?usize {
     const integer = if (std.math.isNan(n)) 0 else @trunc(n);
@@ -16697,6 +16666,10 @@ test "own-property predicates read exotic own descriptors without invoking acces
     try std.testing.expect(order == .boolean and order.boolean);
 }
 
+test {
+    _ = @import("string_html_test.zig");
+}
+
 test "string prototype methods are native function values, brand-aware and non-constructible" {
     var vm: State = .{};
     const result = try vm.run(
@@ -17692,7 +17665,6 @@ test "intrinsic prototype references mutate live inherited array indices while p
     );
     try std.testing.expect(value.boolean);
 }
-
 
 test "array pattern elision skips iterator value but unfinished ownership closes" {
     var state: State = .{};
