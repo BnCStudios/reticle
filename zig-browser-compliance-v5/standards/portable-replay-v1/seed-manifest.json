@@ -1,0 +1,452 @@
+{
+  "chromium_reference_version": "158.0.8127.107",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "fonts": {
+    "bold": {
+      "sha256": "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5",
+      "size": 515752
+    },
+    "regular": {
+      "sha256": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
+      "size": 512672
+    }
+  },
+  "frozen_css_inventory_sha256": "6559b702fe868fab8b4cd0e16191c57d207db4efe145afc097de7a4e093074ef",
+  "frozen_html_inventory_sha256": "70e40cd70ce9af4b8ed7c50723fe0709289f7a120a54b158f4d8396aa061ed01",
+  "published_zig_commit": "4465c3a160f98c834e0112cc0c521a63295d4fde",
+  "schema": 1,
+  "sites": [
+    {
+      "document": {
+        "sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+        "size": 113342
+      },
+      "id": "mozilla",
+      "profile": "inventory",
+      "styles": [
+        {
+          "pin": {
+            "sha256": "10bf039cf7a2dd3d7fd2fe732ab038955b9435a0731ce3775684818b0d6e5605",
+            "size": 63734
+          },
+          "url": "https://www.mozilla.org/media/css/protocol-mozilla.eafbcba9bb2a.css"
+        },
+        {
+          "pin": {
+            "sha256": "52ecfde7bf1f7b286423a30b951e63f78adf9f839e77796883b2bf4fb5cf0e5f",
+            "size": 39257
+          },
+          "url": "https://www.mozilla.org/media/css/m24-navigation-and-footer.038277dadfff.css"
+        },
+        {
+          "pin": {
+            "sha256": "c2db272c5c967ceef49d6cee07c3e738fe0e729e15e5153a9c4c4085b4080668",
+            "size": 2346
+          },
+          "url": "https://www.mozilla.org/media/css/m24-root.12db9edf7537.css"
+        },
+        {
+          "pin": {
+            "sha256": "e95420911c217a8037cc47d588f0d3acf966021597ece9cbbae656ba362374f4",
+            "size": 11737
+          },
+          "url": "https://www.mozilla.org/media/css/m24-base.c3746f2411e1.css"
+        },
+        {
+          "pin": {
+            "sha256": "8ddd9eb29ba218cfd2630901567ad2f1a8569439537d83dc481cb99f3aebf22b",
+            "size": 13164
+          },
+          "url": "https://www.mozilla.org/media/css/m24-home.b76e8efd70d8.css"
+        }
+      ],
+      "url": "https://www.mozilla.org/en-US/"
+    },
+    {
+      "document": {
+        "sha256": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+        "size": 252513
+      },
+      "id": "react",
+      "profile": "asset_control",
+      "styles": [
+        {
+          "pin": {
+            "sha256": "06357322880878857a585dd29a81d8d3d7f32875f39532d903d39557d1c96c45",
+            "size": 108763
+          },
+          "url": "https://react.dev/_next/static/css/60bf68a92a5cf55a.css"
+        }
+      ],
+      "url": "https://react.dev/"
+    },
+    {
+      "document": {
+        "sha256": "01f989dc03188167dc7a811964a4bd9342dfb33c28e2e8763d56f1fada50f442",
+        "size": 118686
+      },
+      "id": "mdn",
+      "profile": "inventory",
+      "styles": [
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-global.545b9476ebe03110.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-homepage.0980eec27925cc11.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-homepage-header.da8a69fafe1cfb00.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-homepage-hero.61cf31e2c2f1b72c.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-mandala.8fbfeb0567dbde40.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-homepage-body.22274e9a4a78b7ae.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-featured-articles.770034368883a9ae.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-latest-news.4e8f60fdbf19d588.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-recent-contributions.ddcab7ad78446b98.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-homepage-footer.5d6588cf8c9b4dc6.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/3391.b611fbe2dc694a57.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-homepage-contributor-spotlight.9d9b306c201f94e2.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-page-layout.5a4354f33e894319.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-a11y-menu.5796ee87cb69f93f.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-navigation.c3ebf384e65df345.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-logo.aea5ff6edf1b9cfb.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-menu.dda947eed04ea42d.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-breadcrumbs-bar.2d1bed1ab424b6b3.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-breadcrumbs.87eb742f4e711dc3.css"
+        },
+        {
+          "pin": null,
+          "url": "https://developer.mozilla.org/static/client/styles-footer.66072dd619a4ef50.css"
+        }
+      ],
+      "url": "https://developer.mozilla.org/en-US/"
+    },
+    {
+      "document": {
+        "sha256": "742250f946bef387f4fe06b772ffa602ca51d1c641d9a40050d7efddf37a3a8e",
+        "size": 539833
+      },
+      "id": "github",
+      "profile": "inventory",
+      "styles": [
+        {
+          "pin": {
+            "sha256": "48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2",
+            "size": 87305
+          },
+          "url": "https://github.githubassets.com/assets/light-3ee16b3ea60adc77.css"
+        },
+        {
+          "pin": {
+            "sha256": "c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad",
+            "size": 87975
+          },
+          "url": "https://github.githubassets.com/assets/light_high_contrast-bb77a780db30c175.css"
+        },
+        {
+          "pin": {
+            "sha256": "b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2",
+            "size": 87137
+          },
+          "url": "https://github.githubassets.com/assets/dark-534def0b30583f22.css"
+        },
+        {
+          "pin": {
+            "sha256": "de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd",
+            "size": 87869
+          },
+          "url": "https://github.githubassets.com/assets/dark_high_contrast-0f67518b61ff9e26.css"
+        },
+        {
+          "pin": {
+            "sha256": "d963da6c9c91a41c4a94514cd5aac7a96a2a345e396aff4d2461bf6073cc5d98",
+            "size": 11009
+          },
+          "url": "https://github.githubassets.com/assets/primer-primitives-7b6f781f48ff31c6.css"
+        },
+        {
+          "pin": {
+            "sha256": "b16d38bb8a7643c6f50c3f18a9fd3d2584c296a91dda9fea6daea08df177f8d8",
+            "size": 414880
+          },
+          "url": "https://github.githubassets.com/assets/primer-8b6d8039ccdd4132.css"
+        },
+        {
+          "pin": {
+            "sha256": "a5e30f06c7689674d7cbc0ae04d12e810c22e076cb273783cb5de575bf2a955a",
+            "size": 286220
+          },
+          "url": "https://github.githubassets.com/assets/global-007b689e12d361d7.css"
+        },
+        {
+          "pin": {
+            "sha256": "5e810a71bed045c39bfe5663e4e96aed6f6ff419a1515285149183ecb3c23ea9",
+            "size": 128831
+          },
+          "url": "https://github.githubassets.com/assets/github-3fa7bbc9c92d8416.css"
+        },
+        {
+          "pin": {
+            "sha256": "55a490132bd3d6d1981c77e48996aa534ebab3e2321a65b41c8a952c5704a915",
+            "size": 5439
+          },
+          "url": "https://github.githubassets.com/assets/marketing-479e118e755e46b3.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/home-ea53a192c3d722b2.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/app-runtime.ab82c7019c867706.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/primer-react-css.be194b836c8d1828.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/react-core.6b14fd285cd39f8e.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/primer-react-brand-css.8cd2725f57018de5.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/landing-pages.f882220f968d9cf5.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/38963.fbb08df8fa516c61.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/37220.688b14e93eaa0903.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/34019.bfb8914ff80c6fc3.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/7207.f57a9f031f260a2e.module.css"
+        },
+        {
+          "pin": null,
+          "url": "https://github.githubassets.com/assets/7309.9ddb0f6f2042b955.module.css"
+        }
+      ],
+      "url": "https://github.com/"
+    },
+    {
+      "document": {
+        "sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+        "size": 329738
+      },
+      "id": "tailwind-css",
+      "profile": "inventory",
+      "styles": [
+        {
+          "pin": {
+            "sha256": "c4870da5ca1efe37273ba6a706c47825413c72bc2c9c553623f6f7e56027a40e",
+            "size": 654795
+          },
+          "url": "https://tailwindcss.com/_next/static/chunks/017r-ibrf-le-.css"
+        },
+        {
+          "pin": {
+            "sha256": "4381b1c970af2bb270f5e22caab62bb88f1c6fe88af3b7f3d8890afee6e21133",
+            "size": 2908
+          },
+          "url": "https://tailwindcss.com/_next/static/chunks/0n9_1tq74i09x.css"
+        }
+      ],
+      "url": "https://tailwindcss.com/docs/installation/using-vite"
+    },
+    {
+      "document": {
+        "sha256": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+        "size": 21872
+      },
+      "id": "bootstrap",
+      "profile": "meaningful",
+      "styles": [
+        {
+          "pin": {
+            "sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+            "size": 232360
+          },
+          "url": "https://getbootstrap.com/docs/5.3/dist/css/bootstrap.min.css"
+        },
+        {
+          "pin": {
+            "sha256": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d",
+            "size": 639
+          },
+          "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/dashboard.css"
+        }
+      ],
+      "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/"
+    },
+    {
+      "document": {
+        "sha256": "022a3727ba58f70020ab9a48ac27d510e4881426f75db6d5838f044e1ed18430",
+        "size": 2085
+      },
+      "id": "three",
+      "profile": "blank",
+      "styles": [
+        {
+          "pin": {
+            "sha256": "57bbd270f4befef0dc767537cd803c30cab549f84aac1bbe86c748520bdfc3fe",
+            "size": 1403
+          },
+          "url": "https://threejs.org/examples/main.css"
+        }
+      ],
+      "url": "https://threejs.org/examples/webgl_geometry_cube.html"
+    },
+    {
+      "document": {
+        "sha256": "5aac89459614f1cac1754d702971e230a34b3eb2ba3f2ac3fdcab681f38b2f0d",
+        "size": 31951
+      },
+      "id": "openstreetmap",
+      "profile": "inventory",
+      "styles": [
+        {
+          "pin": null,
+          "url": "https://www.openstreetmap.org/assets/screen-auto-ltr-f2b567aa35d0cb1b755faccc7062ce720cd8e1d418a378b8428ca72fddf76466.css"
+        },
+        {
+          "pin": null,
+          "url": "https://www.openstreetmap.org/assets/print-ltr-97dee1ca487394c852f28c2906a930316ab6d2cacf7f73e47c1c31fad8919051.css"
+        },
+        {
+          "pin": null,
+          "url": "https://www.openstreetmap.org/assets/leaflet-all-d3e8505f47e0f0615d3daf2619f2267c086cbe9e17e276f393ee686dca54e0d3.css"
+        },
+        {
+          "pin": null,
+          "url": "https://www.openstreetmap.org/assets/maplibre-gl-all-20d18df1d89490f1022cce8a156e2ff3958396ddad7f015c94b31f4da45543e6.css"
+        }
+      ],
+      "url": "https://www.openstreetmap.org/#map=11/37.7600/-122.4400"
+    },
+    {
+      "document": {
+        "sha256": "9069e91374473447984109eeb7a15acc0ada22a1914cf75311c2f54694bbc3a5",
+        "size": 78406
+      },
+      "id": "web-dev",
+      "profile": "inventory",
+      "styles": [
+        {
+          "pin": null,
+          "url": "https://fonts.googleapis.com/css?family=Google+Sans:400,500|Roboto:400,400italic,500,500italic,700,700italic|Roboto+Mono:400,500,700&display=swap"
+        },
+        {
+          "pin": null,
+          "url": "https://fonts.googleapis.com/css2?family=Material+Icons&family=Material+Symbols+Outlined&display=block"
+        },
+        {
+          "pin": null,
+          "url": "https://www.gstatic.com/devrel-devsite/prod/vb4b03099cc75a4c275280b885e0c433ed42d1b2bf24a1b5034f63b17a1c1c826/web/css/app.css"
+        },
+        {
+          "pin": null,
+          "url": "https://www.gstatic.com/devrel-devsite/prod/vb4b03099cc75a4c275280b885e0c433ed42d1b2bf24a1b5034f63b17a1c1c826/web/css/dark-theme.css"
+        }
+      ],
+      "url": "https://web.dev/blog"
+    },
+    {
+      "document": {
+        "sha256": "a0ac46ffef8e41d8355951f6e13a9f72487b7faf4a2969838579cdd2d2624851",
+        "size": 608523
+      },
+      "id": "vercel",
+      "profile": "inventory",
+      "styles": [
+        {
+          "pin": {
+            "sha256": "b5f8065aeaa78b4f891e51fbe07335f41ba4eb43cc4948568bc677965ce4f8a3",
+            "size": 1007155
+          },
+          "url": "https://vercel.com/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css"
+        },
+        {
+          "pin": {
+            "sha256": "6d46539bd7290052169d777cccedc778f48393cef1af4f1268b0eb670e8142b5",
+            "size": 116023
+          },
+          "url": "https://vercel.com/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css"
+        },
+        {
+          "pin": {
+            "sha256": "6c8fa24651ffcd8b6eeb9d1a3db18977276fc36e1e3d509873547ce1831bd17a",
+            "size": 7374
+          },
+          "url": "https://vercel.com/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+        }
+      ],
+      "url": "https://vercel.com/"
+    }
+  ],
+  "viewport": [
+    1280,
+    800
+  ],
+  "zig_sha256": "80fa2b6ab8de59c08fd4c018830517ad908368b6daa4b74a6c966058248dee6b"
+}
