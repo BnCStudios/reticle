@@ -2,6 +2,7 @@
 //! certifies real attributes and records provenance of the selected response.
 const std = @import("std");
 const sizes = @import("responsive_image_sizes.zig");
+const media_queries = @import("media.zig");
 pub const Error = error{ UnsupportedPictureSource, UnsupportedResponsiveImage };
 pub const Mime = enum { png, jpeg };
 pub const Dimensions = struct {
@@ -49,13 +50,21 @@ fn trim(s: []const u8) []const u8 {
     return std.mem.trim(u8, s, " \t\r\n\x0c");
 }
 
-fn matches(raw: []const u8, viewport: u32) Error!bool {
+fn matches(raw: []const u8, viewport: u32, color: ?media_queries.ColorPreference) Error!bool {
     const s = trim(raw);
     if (s.len < 6 or s[0] != '(' or s[s.len - 1] != ')') return error.UnsupportedPictureSource;
     const inner = trim(s[1 .. s.len - 1]);
     const at = std.mem.indexOfScalar(u8, inner, ':') orelse return error.UnsupportedPictureSource;
     const name = trim(inner[0..at]);
     const value = trim(inner[at + 1 ..]);
+    if (std.ascii.eqlIgnoreCase(name, "prefers-color-scheme")) {
+        const scheme = color orelse return error.UnsupportedPictureSource;
+        if (!std.ascii.eqlIgnoreCase(value, "dark") and !std.ascii.eqlIgnoreCase(value, "light"))
+            return error.UnsupportedPictureSource;
+        // Only one discrete feature reaches the shared evaluator; height
+        // and general expressions are not attested by this profile.
+        return media_queries.matchesHtmlSourceWithColor(s, viewport, 0, 1, scheme) catch return error.UnsupportedPictureSource;
+    }
     if (value.len < 3 or value.len > 6 or !std.mem.endsWith(u8, value, "px")) return error.UnsupportedPictureSource;
     for (value[0 .. value.len - 2]) |ch| if (!std.ascii.isDigit(ch)) return error.UnsupportedPictureSource;
     const boundary = std.fmt.parseInt(u32, value[0 .. value.len - 2], 10) catch return error.UnsupportedPictureSource;
@@ -73,12 +82,22 @@ fn mime(raw: ?[]const u8) Error!?Mime {
 }
 
 pub fn select(sources: []const Source, img: Source, origin: []const u8, viewport: u32) Error!Result {
+    return selectInner(sources, img, origin, viewport, null);
+}
+
+/// Only the existing enrolled typed geometry profile supplies a theme.
+/// The width-only pending profiles never acquire this input.
+pub fn selectWithColor(sources: []const Source, img: Source, origin: []const u8, viewport: u32, color: media_queries.ColorPreference) Error!Result {
+    return selectInner(sources, img, origin, viewport, color);
+}
+
+fn selectInner(sources: []const Source, img: Source, origin: []const u8, viewport: u32, color: ?media_queries.ColorPreference) Error!Result {
     if (sources.len == 0 or sources.len > 8 or img.media != null or img.type != null or viewport == 0 or viewport > 4096)
         return error.UnsupportedPictureSource;
     const fallback = img.dimensions orelse return error.UnsupportedPictureSource;
     if (!fallback.valid()) return error.UnsupportedPictureSource;
     for (sources, 0..) |source, index| {
-        if (source.media) |media| if (!try matches(media, viewport)) continue;
+        if (source.media) |media| if (!try matches(media, viewport, color)) continue;
         const hint = source.dimensions orelse fallback;
         if (!hint.valid()) return error.UnsupportedPictureSource;
         return .{
@@ -135,6 +154,31 @@ test "source ordering and inclusive width boundary choose different route and as
 
 fn fallbackHint(img: Source) Dimensions {
     return img.dimensions.?;
+}
+
+test "enrolled picture color choice keeps authored first-source order and resource boundaries" {
+    const origin = "https://fixture.example";
+    const dims: Dimensions = .{ .width = 1400, .height = 700 };
+    const img: Source = .{ .srcset = "/small.png 600w", .sizes = "550px", .dimensions = dims };
+    var dark: Source = .{ .srcset = "/large.png 800w", .sizes = "550px", .dimensions = dims, .type = "image/png", .media = "(prefers-color-scheme: DARK)" };
+    const width_source: Source = .{ .srcset = "/first.png 600w", .sizes = "550px", .dimensions = dims, .type = "image/png", .media = "(max-width: 800px)" };
+    const light = try selectWithColor(&.{dark}, img, origin, 800, .light);
+    try std.testing.expectEqual(@as(?usize, null), light.source);
+    try std.testing.expectEqualStrings("/small.png", light.candidate.route);
+    const matched = try selectWithColor(&.{dark}, img, origin, 800, .dark);
+    try std.testing.expectEqual(@as(?usize, 0), matched.source);
+    try std.testing.expectEqualStrings("/large.png", matched.candidate.route);
+    try std.testing.expectEqualStrings("/first.png", (try selectWithColor(&.{ width_source, dark }, img, origin, 800, .dark)).candidate.route);
+    try std.testing.expectEqualStrings("/large.png", (try selectWithColor(&.{ width_source, dark }, img, origin, 801, .dark)).candidate.route);
+    try std.testing.expectError(error.UnsupportedPictureSource, select(&.{dark}, img, origin, 800));
+    dark.media = "(prefers-color-scheme: dark) and (width: 800px)";
+    try std.testing.expectError(error.UnsupportedPictureSource, selectWithColor(&.{dark}, img, origin, 800, .dark));
+    dark.media = "(prefers-color-scheme: dark)";
+    dark.type = "image/svg+xml";
+    try std.testing.expectError(error.UnsupportedPictureSource, selectWithColor(&.{dark}, img, origin, 800, .dark));
+    dark.type = "image/png";
+    dark.srcset = "https://elsewhere.example/large.png 800w";
+    try std.testing.expectError(error.UnsupportedResponsiveImage, selectWithColor(&.{dark}, img, origin, 800, .dark));
 }
 
 test "an unproved applicable source never demotes to an invented IMG fallback" {

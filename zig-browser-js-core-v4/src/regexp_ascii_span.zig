@@ -4,6 +4,7 @@
 //! reconstructing one successful path then records captures in source order.
 const std = @import("std");
 const atoms = @import("regexp_ascii_atoms.zig");
+const assertions = @import("regexp_ascii_assertion.zig");
 
 pub const Span = struct { start: usize, end: usize };
 
@@ -17,15 +18,23 @@ pub fn Match(comptime capacity: usize) type {
 
 /// All epsilon edges read from this row; literal edges read the next input
 /// boundary. Increasing node ID is topological order for that dependency.
-fn viable(
+fn viableAt(
     comptime Bits: type,
     comptime Fault: type,
     comptime spend: fn (*usize, usize) Fault!void,
+    comptime canonical: fn (u8, bool) u8,
     graph: anytype,
-    byte: ?u8,
+    input: []const u8,
+    at: usize,
+    may_consume: bool,
     later: Bits,
     work: *usize,
 ) Fault!Bits {
+    const byte: ?u8 = if (may_consume) canonical(input[at], graph.ignore_case) else null;
+    // A finite reconstruction window may forbid consumption at its far
+    // edge. That boundary still sees the *actual* surrounding subject.
+    const context: assertions.Context =
+        if (graph.has_assertions) assertions.Context.at(input, at, graph.multiline) else .{};
     var here = Bits.empty;
     for (graph.nodes[0..graph.count], 0..) |node, id| {
         try spend(work, 1);
@@ -36,6 +45,7 @@ fn viable(
             .char_class => |atom| if (byte) |c| atoms.accepts(graph.masks[atom.mask], c) and later.isSet(atom.next) else false,
             .repeat => |loop| here.isSet(loop.next) or
                 (atoms.consumes(loop.atom, &graph.masks, byte) and later.isSet(id)),
+            .assertion => |edge| context.matches(edge.kind) and here.isSet(edge.next),
             .choice => |pair| here.isSet(pair.left) or here.isSet(pair.right),
             .capture => |edge| here.isSet(edge.next),
         };
@@ -57,16 +67,18 @@ pub fn find(
     input: []const u8,
     work: *usize,
 ) Fault!?Result {
-    var next = try viable(Bits, Fault, spend, graph, null, Bits.empty, work);
-    // If a path matches the empty suffix, it matches at position zero
-    // too. Reconstruction still checks earlier consuming alternatives.
-    var earliest: ?usize = if (next.isSet(graph.start)) 0 else null;
-    if (earliest == null) {
+    var next = try viableAt(Bits, Fault, spend, canonical, graph, input, input.len, false, Bits.empty, work);
+    var earliest: ?usize = null;
+    if (next.isSet(graph.start)) {
+        earliest = if (graph.has_assertions) input.len else 0;
+    }
+    // Without assertions a zero-width accepting path is position-independent.
+    // With assertions every position is governed by its true boundaries.
+    if (earliest == null or graph.has_assertions) {
         var at = input.len;
         while (at > 0) {
             at -= 1;
-            const byte = canonical(input[at], graph.ignore_case);
-            next = try viable(Bits, Fault, spend, graph, byte, next, work);
+            next = try viableAt(Bits, Fault, spend, canonical, graph, input, at, true, next, work);
             if (next.isSet(graph.start)) earliest = at;
         }
     }
@@ -81,8 +93,7 @@ pub fn find(
     var offset = width;
     next = Bits.empty;
     while (true) {
-        const byte: ?u8 = if (offset < width) canonical(input[start + offset], graph.ignore_case) else null;
-        next = try viable(Bits, Fault, spend, graph, byte, next, work);
+        next = try viableAt(Bits, Fault, spend, canonical, graph, input, start + offset, offset < width, next, work);
         rows[offset] = next;
         if (offset == 0) break;
         offset -= 1;
@@ -112,6 +123,7 @@ pub fn find(
                 id = atom.next;
             },
             .repeat => unreachable, // The finite path does not receive loops.
+            .assertion => |edge| id = edge.next,
             .choice => |pair| {
                 // Earlier alternative wins only if it can finish the full
                 // continuation at this position, not merely its own prefix.
@@ -147,14 +159,14 @@ pub fn findLoop(
     work: *usize,
 ) Fault!?Result {
     comptime std.debug.assert(width_cap != 0);
-    const end_row = try viable(Bits, Fault, spend, graph, null, Bits.empty, work);
+    const end_row = try viableAt(Bits, Fault, spend, canonical, graph, input, input.len, false, Bits.empty, work);
     var next = end_row;
     var checkpoints: [4]Bits = undefined;
     var earliest: ?usize = if (end_row.isSet(graph.start)) input.len else null;
     var at = input.len;
     while (at > 0) {
         at -= 1;
-        next = try viable(Bits, Fault, spend, graph, canonical(input[at], graph.ignore_case), next, work);
+        next = try viableAt(Bits, Fault, spend, canonical, graph, input, at, true, next, work);
         if (at != 0 and at % width_cap == 0) {
             const block = at / width_cap;
             if (block <= checkpoints.len) checkpoints[block - 1] = next;
@@ -185,7 +197,7 @@ pub fn findLoop(
                     var right = input.len;
                     while (right > upper) {
                         right -= 1;
-                        next = try viable(Bits, Fault, spend, graph, canonical(input[right], graph.ignore_case), next, work);
+                        next = try viableAt(Bits, Fault, spend, canonical, graph, input, right, true, next, work);
                     }
                 }
             }
@@ -193,7 +205,7 @@ pub fn findLoop(
             var right = upper;
             while (right > lower) {
                 right -= 1;
-                next = try viable(Bits, Fault, spend, graph, canonical(input[right], graph.ignore_case), next, work);
+                next = try viableAt(Bits, Fault, spend, canonical, graph, input, right, true, next, work);
                 rows[right - lower] = next;
             }
             loaded = true;
@@ -237,6 +249,7 @@ pub fn findLoop(
                     chosen = loop.next;
                 }
             },
+            .assertion => |edge| chosen = edge.next,
             .capture => |edge| {
                 if (edge.entry) {
                     result.captures[edge.group] = .{ .start = at, .end = at };

@@ -431,6 +431,10 @@ pub fn matchesWithReference(raw: []const u8, width: u32, height: u32, motion: Mo
 /// source. Do not feed arbitrary CSS's potentially nested query separators
 /// into the legacy bounded attribute splitter.
 pub fn matchesHtmlSource(raw: []const u8, width: u32, height: u32, dpr: f32) Error!bool {
+    return matchesHtmlSourceWithColor(raw, width, height, dpr, .light);
+}
+
+pub fn matchesHtmlSourceWithColor(raw: []const u8, width: u32, height: u32, dpr: f32, scheme: ColorPreference) Error!bool {
     if (raw.len > 1024 or std.mem.indexOfAny(u8, raw, "'\"\\") != null or std.mem.indexOf(u8, raw, "/*") != null)
         return error.UnsupportedMedia;
     var depth: usize = 0;
@@ -442,7 +446,7 @@ pub fn matchesHtmlSource(raw: []const u8, width: u32, height: u32, dpr: f32) Err
     };
     if (depth != 0) return error.UnsupportedMedia;
     return queryList(raw, .{ .width = width, .height = height, .dpr = dpr, .motion = .no_preference,
-        .scheme = .light, .html_source = true }, true);
+        .scheme = scheme, .html_source = true }, true);
 }
 
 fn queryList(raw: []const u8, env: QueryEnvironment, recover_invalid: bool) Error!bool {

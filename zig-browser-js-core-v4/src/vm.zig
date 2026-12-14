@@ -14161,6 +14161,7 @@ const Parser = struct {
                 return switch (op) {
                     .source => .{ .string = try String.init(if (original.len == 0) "(?:)" else original.body()) },
                     .ignoreCase => .{ .boolean = original.ignore_case },
+                    .multiline => .{ .boolean = original.multiline },
                     else => .{ .boolean = false },
                 };
             },

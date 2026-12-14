@@ -74,7 +74,7 @@ pub fn flagsSupported(flags: []const u8) FlagError!void {
         seen |= bit;
     }
     if (seen & (1 << 5) != 0 and seen & (1 << 6) != 0) return error.InvalidFlags;
-    if (seen & ~@as(u8, 1 << 2) != 0) return error.UnsupportedFlags;
+    if (seen & ~@as(u8, (1 << 2) | (1 << 3)) != 0) return error.UnsupportedFlags;
 }
 
 pub fn ResultArray(comptime Value: type, comptime Text: type, comptime Fault: type) type {

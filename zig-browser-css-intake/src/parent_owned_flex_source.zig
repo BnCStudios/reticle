@@ -79,3 +79,47 @@ pub fn closedLeaves(doc: dom.Document, owner: usize) bool {
     }
     return saw;
 }
+
+// An ordinary Flex item's win on display ends its own Flex formatting.
+// Inert flex-container declarations left in the cascade are irrelevant here.
+pub fn blockItem(style: cascade.Style) bool {
+    return (style.display orelse .block) == .block and
+        style.width == null and style.height == null and style.max_width == null and
+        style.min_height == null and style.max_height == null and style.min_width != null and
+        style.min_width.? == .px and style.min_width.?.px == 0 and style.flex_basis != null and
+        style.flex_basis.? == .px and style.flex_basis.?.px == 0 and (style.flex_grow orelse 0) > 0 and
+        (style.align_self == null or style.align_self.? == .auto) and (style.order orelse 0) == 0 and
+        (style.box_sizing orelse .content_box) == .content_box and passiveBlockPaint(style);
+}
+
+pub fn blockLeaf(style: cascade.Style) bool {
+    if ((style.display orelse .block) != .block or style.width == null or
+        style.height == null or style.height.? != .px or style.height.?.px == 0 or
+        style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+        !passiveBlockPaint(style)) return false;
+    return switch (style.width.?) {
+        .px => |v| v != 0,
+        .percent => |v| v != 0 and v <= 100,
+        else => false,
+    };
+}
+
+fn passiveBlockPaint(style: cascade.Style) bool {
+    return style.aspect_ratio == null and style.scale == null and style.isolation == null and
+        style.mix_blend_mode == null and style.content_visibility == null and
+        (style.background_clip orelse .border_box) == .border_box and
+        (if (style.background_color) |fill| fill.a == 255 else true);
+}
+
+/// Count the complete direct principal set, so a style-skipped DOM child
+/// cannot silently become a different, smaller owned layout.
+pub fn closedBlockLeafCount(doc: dom.Document, owner: usize, limit: usize) ?u8 {
+    if (!closedLeaves(doc, owner)) return null;
+    const parent = std.math.cast(u16, owner) orelse return null;
+    var count: usize = 0;
+    for (doc.nodes[owner + 1 ..]) |child| if (child.parent == parent and child.kind == .element) {
+        if (count == limit) return null;
+        count += 1;
+    };
+    return std.math.cast(u8, count);
+}

@@ -10,12 +10,14 @@ pub const Original = struct {
     bytes: [matcher.max_pattern_bytes]u8 = undefined,
     len: usize,
     ignore_case: bool,
+    multiline: bool,
 
     pub fn body(self: *const Original) []const u8 {
         return self.bytes[0..self.len];
     }
 
     pub fn flags(self: *const Original) []const u8 {
+        if (self.multiline) return if (self.ignore_case) "im" else "m";
         return if (self.ignore_case) "i" else "";
     }
 };
@@ -44,7 +46,11 @@ pub fn Slots(comptime Heap: type) type {
             if (cost > work.*) return error.WorkLimit;
             work.* -= cost;
             const program = try matcher.compileOwned(body, flags, work);
-            var source_record: Original = .{ .len = body.len, .ignore_case = flags.len != 0 };
+            var source_record: Original = .{
+                .len = body.len,
+                .ignore_case = program.ignore_case,
+                .multiline = program.multiline,
+            };
             @memcpy(source_record.bytes[0..body.len], body);
             return .{ .original = source_record, .program = program };
         }

@@ -8,6 +8,7 @@ pub const View = struct {
     width: u32,
     height: u32,
     dpr: f32,
+    color: media.ColorPreference = .light,
 };
 
 pub const Attrs = struct {
@@ -35,7 +36,7 @@ pub fn select(source: Attrs, view: View) !?responsive.Observation {
     const list = source.srcset orelse return null;
     const set = try responsive.sources.parse(list);
     if (set.count == 0) return null;
-    if (!try media.matchesHtmlSource(source.media orelse "", view.width, view.height, view.dpr)) return null;
+    if (!try media.matchesHtmlSourceWithColor(source.media orelse "", view.width, view.height, view.dpr, view.color)) return null;
     if (!browserImageMediaType(source.mime)) return null;
     // The pinned Chromium static profile resolves the SOURCE's own sizes.
     // It does not read fallback IMG sizes here. Automatic sizing needs a
@@ -56,6 +57,14 @@ test "picture source eligibility distinguishes syntax, applicability and MIME" {
     src.mime = null;
     src.srcset = "invalid 1h";
     try std.testing.expectEqual(null, try select(src, view));
+}
+
+test "color environment switches a passive picture candidate without fetching" {
+    const src: Attrs = .{ .srcset = "dark.svg", .sizes = null, .media = "(prefers-color-scheme: dark)", .mime = "image/svg+xml" };
+    var view: View = .{ .width = 800, .height = 800, .dpr = 1 };
+    try std.testing.expectEqual(null, try select(src, view));
+    view.color = .dark;
+    try std.testing.expectEqualStrings("dark.svg", (try select(src, view)).?.selected);
 }
 
 test "zero width source size keeps the first of infinite densities" {

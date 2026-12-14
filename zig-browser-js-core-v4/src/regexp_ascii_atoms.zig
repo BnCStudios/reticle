@@ -2,6 +2,7 @@
 //! escapes and consuming atom quantifiers must be owned before the matcher
 //! sees any grouping or alternation. This file never visits the subject.
 const std = @import("std");
+const assertions = @import("regexp_ascii_assertion.zig");
 
 pub const max_bytes = 255;
 pub const max_masks = max_bytes / 2; // '[' ... ']' or backslash + letter.
@@ -24,6 +25,7 @@ pub const Token = union(enum) {
     open,
     close: ?u8,
     term: Term,
+    assertion: assertions.Kind,
 };
 
 pub const Pattern = struct {
@@ -250,7 +252,23 @@ pub fn scan(raw: []const u8, ignore_case: bool) Error!Pattern {
                 try out.emit(.{ .close = groups[depth] });
             },
             '|' => try out.emit(.choice),
+            '^' => try out.emit(.{ .assertion = .input_start }),
+            '$' => try out.emit(.{ .assertion = .input_end }),
             else => {
+                // In character classes these remain the existing escape
+                // grammar; in particular [\b] means a backspace byte.
+                if (c == '\\' and at < raw.len) {
+                    const kind: ?assertions.Kind = switch (raw[at]) {
+                        'b' => .word_boundary,
+                        'B' => .nonword_boundary,
+                        else => null,
+                    };
+                    if (kind) |assertion| {
+                        at += 1;
+                        try out.emit(.{ .assertion = assertion });
+                        continue;
+                    }
+                }
                 const atom: Atom = switch (c) {
                     '.' => .dot,
                     '[' => .{ .class = try out.addMask(try bracket(raw, &at, ignore_case)) },
@@ -258,7 +276,7 @@ pub fn scan(raw: []const u8, ignore_case: bool) Error!Pattern {
                         .scalar => |value| .{ .literal = value },
                         .set => |mask| .{ .class = try out.addMask(mask) },
                     },
-                    '^', '$', '*', '+', '?', ']', '{', '}', '/' => return error.UnsupportedPattern,
+                    '*', '+', '?', ']', '{', '}', '/' => return error.UnsupportedPattern,
                     else => .{ .literal = c },
                 };
                 try out.emit(.{ .term = .{ .atom = atom, .repeat = try atomRepeat(raw, &at) } });

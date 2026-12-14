@@ -5,6 +5,7 @@
 const std = @import("std");
 const ordered = @import("regexp_ascii_span.zig");
 const atoms = @import("regexp_ascii_atoms.zig");
+const assertions = @import("regexp_ascii_assertion.zig");
 
 pub const Error = atoms.Error || error{ UnsupportedFlags, UnsupportedSubject, WorkLimit };
 
@@ -27,6 +28,7 @@ const Node = union(enum) {
     dot: Id,
     char_class: struct { mask: u8, next: Id },
     repeat: struct { atom: atoms.Atom, greedy: bool, next: Id },
+    assertion: struct { kind: assertions.Kind, next: Id },
     choice: struct { left: Id, right: Id },
     capture: struct { group: CaptureId, entry: bool, next: Id },
 };
@@ -37,9 +39,11 @@ pub const Program = struct {
     count: usize,
     start: Id,
     ignore_case: bool,
+    multiline: bool,
     capture_count: usize,
     max_width: usize,
     has_loops: bool,
+    has_assertions: bool,
 
     /// First viable start, then first viable branch in source order.
     /// Captures are byte ranges, which equal UTF-16 indices in this domain.
@@ -62,6 +66,8 @@ pub const Program = struct {
             // the end. That admits real unanchored and empty matches.
             active.set(self.start);
             const byte: ?u8 = if (offset < input.len) canonical(input[offset], self.ignore_case) else null;
+            const boundary: assertions.Context =
+                if (self.has_assertions) assertions.Context.at(input, offset, self.multiline) else .{};
             var next = Set.empty;
 
             // Every epsilon edge targets a lower ID. Repeat edges only
@@ -90,6 +96,7 @@ pub const Program = struct {
                         active.set(loop.next);
                         if (atoms.consumes(loop.atom, &self.masks, byte)) next.set(id);
                     },
+                    .assertion => |edge| if (boundary.matches(edge.kind)) active.set(edge.next),
                     .capture => |capture| active.set(capture.next),
                 }
             }
@@ -126,9 +133,18 @@ pub fn compileOwned(pattern: []const u8, flags: []const u8, work: *usize) Error!
 }
 
 fn compileImpl(pattern: []const u8, flags: []const u8, work: ?*usize) Error!Program {
-    const ignore_case = switch (flags.len) {
-        0 => false,
-        1 => if (flags[0] == 'i') true else return error.UnsupportedFlags,
+    var ignore_case = false;
+    var multiline = false;
+    if (flags.len > 2) return error.UnsupportedFlags;
+    for (flags) |flag| switch (flag) {
+        'i' => {
+            if (ignore_case) return error.UnsupportedFlags;
+            ignore_case = true;
+        },
+        'm' => {
+            if (multiline) return error.UnsupportedFlags;
+            multiline = true;
+        },
         else => return error.UnsupportedFlags,
     };
     const scanned = try atoms.scan(pattern, ignore_case);
@@ -143,9 +159,11 @@ fn compileImpl(pattern: []const u8, flags: []const u8, work: ?*usize) Error!Prog
             .count = 0,
             .start = undefined,
             .ignore_case = ignore_case,
+            .multiline = multiline,
             .capture_count = scanned.capture_count,
             .max_width = 0,
             .has_loops = false,
+            .has_assertions = false,
         },
     };
     @memcpy(parser.program.masks[0..scanned.mask_len], scanned.masks[0..scanned.mask_len]);
@@ -253,6 +271,11 @@ const Parser = struct {
                 .term => |value| {
                     self.at -= 1;
                     current = try self.term(value, current);
+                },
+                .assertion => |kind| {
+                    self.at -= 1;
+                    self.program.has_assertions = true;
+                    current = try self.emit(.{ .assertion = .{ .kind = kind, .next = current } });
                 },
             }
         }

@@ -2343,6 +2343,7 @@ const Plan = struct {
     border_edges: ?BorderEdges = null,
     flex_row: ?layout.FlexRow = null,
     parent_assigned_row: bool = false,
+    parent_assigned_block: ?layout.ParentAssignedBlockFlow = null,
     empty_flex_context: ?empty_flex_leaf.Owned = null,
     grid_template: ?layout.GridTemplate = null,
     grid_item: ?layout.grid.Item = null,
@@ -6811,7 +6812,7 @@ const ColumnPicture = struct {
     in_flight: ?responsive_image_sizes.Result = null,
 };
 
-fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture) !ColumnPicture {
+fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture, color: ColorPreference) !ColumnPicture {
     var pic: ?u16 = null;
     var replacement: ?u16 = null;
     var sources: [8]picture_source.Source = undefined;
@@ -6837,10 +6838,16 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     const picture_id = pic orelse return error.UnsupportedOrderedGridPicture;
     const img_id = replacement orelse return error.UnsupportedOrderedGridPicture;
     const img = try picture_source_attributes.parseAttributes(indexes[img_id].element.?.attributes, .img, images.origin);
-    const chosen = try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
+    // Pass the host media preference, not an element's computed scheme.
+    // Pending/batch request memberships retain the existing width-only proof.
+    const positive_only = images.stage == null and images.batch == null and images.pending_only == null;
+    const chosen = if (positive_only)
+        try picture_source.selectWithColor(sources[0..n], img, images.origin, sheet.responsive_image_viewport, color)
+    else
+        try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
     const decoded = images.availablePictureGeometry(chosen.candidate.route);
     const hint = chosen.hint;
-    if (images.stage == null and images.batch == null and images.pending_only == null) {
+    if (positive_only) {
         const terminal = decoded orelse return error.UnprovedOrderedGridPictureAsset;
         if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, terminal.size, terminal.mime))
             return error.UnprovedOrderedGridPictureAsset;
@@ -15430,6 +15437,32 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             if (!isAny(attr.name, &.{ "id", "class", "style" })) break :leaf null;
                         break :leaf empty_flex_leaf.Owned.bind(doc, i, host.id, &style, style.white_space orelse state.ws orelse .normal);
                     };
+                    const parent_assigned_block: ?layout.ParentAssignedBlockFlow = assigned: {
+                        if (is_flex or is_grid or !flex_item or grid_item or state.within_flex_item or
+                            !fixed_stock_interaction or !fixed_capture_attributes or !standards_body or
+                            !prefs.fragmentless_initial_snapshot or prefs.navigation_links or prefs.offline_images != null or
+                            prefs.owner_execution != null or prefs.owned_form_value != null or container_stage != null or
+                            options.scroll_y != 0 or unproved_direction or is_float or clear or is_flow_root or is_multicol or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            position != .static or !parent_owned_flex_source.neutralTag(tag) or
+                            !parent_owned_flex_source.saneAttrs(element) or !parent_owned_flex_source.blockItem(style) or
+                            !rowStyleBase(style) or !fixedSubtreeStyle(style) or !zeroRowMargins(style) or
+                            hasPhysicalBorder(style) or percentagePaddingFor(style).any() or style.z_index != null or style.hasCornerPaint())
+                            break :assigned null;
+                        const par = node.parent orelse break :assigned null;
+                        const slot = admitted_flex_owner orelse break :assigned null;
+                        if (slot >= frontier.count or plans[slot].id != @as(u32, par) + 1 or
+                            plans[slot].generated or plans[slot].block or plans[slot].flex_item or
+                            plans[slot].grid_template != null or plans[slot].grid_item != null or plans[slot].flex_row == null or
+                            plans[slot].parent_assigned_row or plans[slot].parent_assigned_block != null or
+                            plans[slot].anonymous_body or plans[slot].navigation_href != null or
+                            !parent_owned_flex_source.neutralTag(doc.nodes[par].value) or
+                            !parent_owned_flex_source.row(plans[slot].style, true) or !fixedSubtreeStyle(plans[slot].style))
+                            break :assigned null;
+                        const count = parent_owned_flex_source.closedBlockLeafCount(doc, i, layout.parent_assigned_block_child_limit) orelse break :assigned null;
+                        const block_source = layout.ParentAssignedBlockFlow.Source.init(plans[slot].id, @as(u32, @intCast(i)) + 1) catch break :assigned null;
+                        break :assigned .{ .source = block_source, .direct_children = count };
+                    };
                     const parent_assigned_row = assigned: {
                         if (!is_flex or is_grid or !flex_item or grid_item or state.within_flex_item or
                             !fixed_stock_interaction or !fixed_capture_attributes or !standards_body or
@@ -15638,7 +15671,20 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         ownedDefiniteOrdinaryFlowParent(doc, plans[0..frontier.count], i, state.owner)
                     else
                         null;
-                    const ordinary_flex_descendant = owned_grid_flow_parent != null or (owned_flex_chain != null and !is_flex) or scope: {
+                    const assigned_block_child = child: {
+                        const slot = state.owner orelse break :child false;
+                        const proof = plans[slot].parent_assigned_block orelse break :child false;
+                        const par = node.parent orelse return error.UnsupportedFlexItem;
+                        if (!state.within_flex_item or !standards_body or flex_item or grid_item or is_flex or is_float or clear or
+                            is_flow_root or is_multicol or position != .static or node.parent == null or proof.source.member != @as(u32, par) + 1 or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            !normalBlockTag(tag) or !parent_owned_flex_source.saneAttrs(element) or
+                            !parent_owned_flex_source.blockLeaf(style) or !rowStyleBase(style) or !fixedSubtreeStyle(style) or
+                            !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
+                            style.z_index != null or style.hasCornerPaint()) return error.UnsupportedFlexItem;
+                        break :child true;
+                    };
+                    const ordinary_flex_descendant = assigned_block_child or owned_grid_flow_parent != null or (owned_flex_chain != null and !is_flex) or scope: {
                         if (!state.within_flex_item or !standards_body or receipt == null or is_flex or is_float or clear or
                             is_flow_root or position != .static or generated.active() or cursor.generated_scope_count != 0 or
                             opacity != 1 or hasTranslation(style) or style.hasCornerPaint() or style.hasColumns() or
@@ -16490,7 +16536,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                                 if (!isDescendant(doc, j, i)) break;
                                 if (child.kind == .element and child.parent == @as(u16, @intCast(i)) and dom.eq(child.value, "picture"))
-                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed, variable_storage.allocator(), allocator, implied_shell, images);
+                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed, variable_storage.allocator(), allocator, implied_shell, images, prefs.color);
                             }
                             break :picture null;
                         };
@@ -16875,6 +16921,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         }
                         plans[state.owner.?].first_letter = generated.first_letter;
                         plans[state.owner.?].flow_parent = nested_parent;
+                        plans[state.owner.?].parent_assigned_block = parent_assigned_block;
                         if (owned_grid_flow_parent) |owner| {
                             if (nested_parent != owner) return error.UnsupportedGridScope;
                             plans[state.owner.?].owned_grid_flow_leaf = true;
@@ -18740,6 +18787,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .sticky_backdrop_row = plan.sticky_backdrop_row,
             .fixed_intrinsic_flex = plan.fixed_intrinsic_flex,
             .parent_assigned_row = plan.parent_assigned_row,
+            .parent_assigned_block = plan.parent_assigned_block,
             .owned_intrinsic_row = plan.owned_intrinsic_row,
             .owned_grid_flow_root = plan.owned_grid_flow_root,
             .owned_grid_flow_leaf = plan.owned_grid_flow_leaf,
@@ -20648,10 +20696,9 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     blocks[parent].stock_passive_flex_distribution and (box.horizontal != null or box.precise != null)
                 else
                     false),
-            .parent_assigned_flex_solid = box.horizontal != null and (if (blocks[i].admitted_flex_owner) |parent|
-                blocks[parent].parent_assigned_row and (plan.style.background_color != null)
-            else
-                false),
+            .parent_assigned_flex_solid = box.horizontal != null and plan.style.background_color != null and
+                ((if (blocks[i].admitted_flex_owner) |parent| blocks[parent].parent_assigned_row else false) or
+                (if (blocks[i].flow_parent) |parent| blocks[parent].parent_assigned_block != null else false)),
             .snap_rectangular_css_paint = has_measured_nested_row and !plan.block and !plan.generated and
                 box.continuations == null and resolved_background == null and !hasTranslation(plan.style) and
                 ((plan.style.opacity orelse 1) == 1 or plan.passive_flex_rule) and !plan.style.hasCornerPaint() and plan.style.box_shadow == null and
