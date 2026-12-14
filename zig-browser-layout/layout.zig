@@ -611,6 +611,10 @@ pub const OwnedInitialBlockExtent = struct {
 pub const OrdinaryInlineMath = @import("ordinary_inline_math.zig");
 const DefiniteFlexInline = OrdinaryInlineMath.DefiniteFlex;
 
+/// A proved ordinary size-contained leaf contributes this empty-content
+/// substitute to intrinsic sizing. It is not an author width, a child,
+/// a new stacking context, or suppression of actual text paint.
+pub const InitialSizeContainment = struct { inline_px: u32, block_px: u32 };
 pub const Block = struct {
     /// A caller-bound, single text link can carry exact intrinsic geometry.
     owned_intrinsic_action: bool = false,
@@ -627,6 +631,8 @@ pub const Block = struct {
     fractional_width: ?FractionalWidth = null,
     ordinary_inline_math: ?*const OrdinaryInlineMath.Recipe = null,
     intrinsic_width: ?IntrinsicWidth = null,
+    initial_size_containment: ?InitialSizeContainment = null,
+    ordinary_max_content_parent: bool = false,
     /// Admitted ordinary non-replaced block box, not SVG/image/control or
     /// an anonymous/positioned paint plan. Only used as a child's witness.
     ordinary_fit_child: bool = false,
@@ -5551,7 +5557,8 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             prepared[container.?].model.exactWidth()
         else
             null;
-        const nested_intrinsic = if (block.intrinsic_width == .fit_content and block.kind == .text and
+        const nested_intrinsic = if ((block.intrinsic_width == .fit_content or
+            (block.ordinary_max_content_parent and block.intrinsic_width == .max_content)) and block.kind == .text and
             block.flex_row == null and block.grid_template == null and !block.flex_item and opt.margin_collapse != null)
             try fitContentChildren(blocks, i)
         else
@@ -6021,9 +6028,27 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
         ) else null;
         if (column_lines) |column| content_64 = column.height_64;
         const inset_height = model.content_inset.vertical() * subpixels_per_px;
-        const box_height_without_overflow = model.height_bounds.clamp(model.content_height, content_64) + inset_height;
-        const text_overflows = allow_text_overflow and box_height_without_overflow - inset_height < content_64;
-        var box_height_64 = if (text_overflows) box_height_without_overflow else try model.boxHeight64(content_64);
+        const contained_content: ?u32 = if (block.initial_size_containment) |substitute| owned: {
+            if (block.kind != .text or block.flow_root or block.flex_item or block.grid_item != null or
+                block.flex_row != null or block.grid_template != null or columns != null or
+                block.floating != null or block.clear_float != .none or block.flex_overflow != .visible or
+                block.relative_height != null or block.aspect_ratio != null or block.replaced_line != null or
+                opt.margin_collapse == null or substitute.block_px > max_viewport_axis or
+                nested_grid_height != null or figure_line != null or picture_height != null or initial_extent != null or
+                block.terminal_block_height_64 != null or block.replaced_block_height_64 != null or
+                block.replaced_column_height_64 != null or block.measured_compound_row != null or block.flex_flow_height_64 != null)
+                return error.UnsupportedIntrinsicInlineSize;
+            // Explicit height remains authored. Only auto block size
+            // treats its content as the synthetic intrinsic contribution.
+            break :owned if (model.content_height == null) substitute.block_px * subpixels_per_px else null;
+        } else null;
+        const requested_content = contained_content orelse content_64;
+        const box_height_without_overflow = model.height_bounds.clamp(model.content_height, requested_content) + inset_height;
+        const extra_ink = box_height_without_overflow - inset_height < content_64;
+        if (contained_content != null and extra_ink and !allow_text_overflow)
+            return error.InvalidMetrics;
+        const text_overflows = allow_text_overflow and extra_ink;
+        var box_height_64 = if (text_overflows) box_height_without_overflow else try model.boxHeight64(requested_content);
         if (block.grid_template) |template| {
             var end = i + 1;
             while (end < blocks.len and blocks[end].flex_item) : (end += 1) {}
@@ -7766,6 +7791,13 @@ fn knownAsciiWordBreak(block: *const Block) bool {
 /// trusted line layout. Nothing about enclosing Grid/Flex constraints is
 /// assumed, so their later content contributions can reuse this primitive.
 pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
+    if (block.initial_size_containment) |size| {
+        if (size.inline_px > max_viewport_axis or block.kind != .text or block.flow_root or block.flex_item or
+            block.flex_row != null or block.grid_template != null or block.grid_item != null or block.aspect_ratio != null)
+            return error.UnsupportedIntrinsicInlineSize;
+        const px64 = size.inline_px * subpixels_per_px;
+        return .{ .min_64 = px64, .max_64 = px64 };
+    }
     if (block.text.len == 0) return .{ .min_64 = 0, .max_64 = 0 };
     if (block.overflow_wrap == .break_all and !knownAsciiWordBreak(&block)) return error.UnsupportedIntrinsicInlineSize;
     const font = block.font orelse return error.UnsupportedIntrinsicInlineSize;
@@ -9336,6 +9368,39 @@ test "text box metrics transfer signed leading and retain fractional cap" {
     var absent = face;
     absent.cap_height_64 = null;
     try std.testing.expect(trim.extents(absent, 4096) == null);
+}
+
+test "initial size containment separates intrinsic contribution from author block fill, dimensions and borders" {
+    const opt: Options = .{ .width = 400, .height = 450, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [2]Box = undefined;
+    var lines: [1]Line = undefined;
+    var leaf: Block = .{ .id = 1, .text = "", .initial_size_containment = .{ .inline_px = 111, .block_px = 222 } };
+    _ = try layout(&.{leaf}, opt, boxes[0..1], &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 400, .height = 222 }, boxes[0].rect);
+    for ([_]IntrinsicWidth{ .min_content, .max_content, .fit_content }) |mode| {
+        leaf.intrinsic_width = mode;
+        _ = try layout(&.{leaf}, opt, boxes[0..1], &lines);
+        try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 111, .height = 222 }, boxes[0].rect);
+    }
+    leaf.intrinsic_width = null;
+    leaf.content_width = 55;
+    leaf.content_height = 66;
+    _ = try layout(&.{leaf}, opt, boxes[0..1], &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 55, .height = 66 }, boxes[0].rect);
+    leaf.id = 2;
+    leaf.initial_size_containment = .{ .inline_px = 55, .block_px = 66 };
+    leaf.content_width = null;
+    leaf.content_height = null;
+    leaf.flow_parent = 0;
+    leaf.ordinary_fit_child = true;
+    leaf.border_edges = .{ .top = 2, .right = 3, .bottom = 5, .left = 7 };
+    const parent: Block = .{
+        .id = 1, .text = "", .intrinsic_width = .max_content, .ordinary_max_content_parent = true,
+        .border_width = 1,
+    };
+    _ = try layout(&.{ parent, leaf }, opt, &boxes, &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 67, .height = 75 }, boxes[0].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 1, .y = 1, .width = 65, .height = 73 }, boxes[1].rect);
 }
 
 test "fit-content measures real ordinary child min-max, then resolves percentage max in used layout" {

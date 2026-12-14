@@ -1670,6 +1670,10 @@ pub const Program = struct {
         if (isFitHeight(result.style.height)) return error.UnsupportedUsedIntrinsicBlockSize;
     }
 
+    pub fn initialSizeContainedBlocks(self: *const Program) bool {
+        return self.declaration_policy == .initial_size_containment;
+    }
+
     pub fn ruleOwnsVectorHint(self: *const Program, ordinal: usize) bool {
         if (ordinal >= self.count) return false;
         const declarations = &self.ruleView()[ordinal].declarations;
@@ -7334,6 +7338,7 @@ const synthesis_axes = .{
 };
 const DeclarationPolicy = enum {
     legacy,
+    initial_size_containment,
     capture,
     capture_synthesis,
     capture_shape_modes,
@@ -7368,6 +7373,7 @@ const DeclarationPolicy = enum {
         return switch (self) {
             .capture_fit_list_display => .capture_list_display,
             .capture_fit_shape_list_display => .capture_shape_list_display,
+            .initial_size_containment => .legacy,
             else => self,
         };
     }
@@ -8218,6 +8224,20 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
             declarations.put("height", comptime fieldIndex("height"), @as(Height, .fit_content), important);
             continue;
         }
+        if (policy == .initial_size_containment and std.ascii.eqlIgnoreCase(name, "contain-intrinsic-size")) {
+            // Ordinary recovered static sheets only. The archive policy
+            // still owns remembered, none and CSS-wide representations here.
+            if (deferred) return error.UnsupportedProperty;
+            var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+            const inline_px = try pixels(tokens.next() orelse return error.UnsupportedValue, true);
+            const block_px = if (tokens.next()) |token| try pixels(token, true) else inline_px;
+            if (tokens.next() != null) return error.UnsupportedValue;
+            const a = "contain_intrinsic_width";
+            const b = "contain_intrinsic_height";
+            declarations.put(a, comptime fieldIndex(a), @as(IntrinsicHeight, .{ .fallback_px = inline_px }), important);
+            declarations.put(b, comptime fieldIndex(b), @as(IntrinsicHeight, .{ .fallback_px = block_px }), important);
+            continue;
+        }
         if (try parseOrdinaryFront(declarations, name, value, deferred, important, containers, standard_adjust, first_frame_transitions, policy.checkedCapture())) continue;
         if (try parseOrdinaryLayout(declarations, name, value, deferred, important)) continue;
         if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, policy.checkedCapture())) continue;
@@ -8428,6 +8448,7 @@ pub fn parse(source: []const u8) ParseError!Program {
 
 pub const SourceProfile = enum {
     inline_only,
+    initial_size_containment,
     integral_svg_mask,
     neutral_grayscale_probe,
     linked,
@@ -8699,7 +8720,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (authority.any() and (!profile.linkedContainers() or profile.nativeInputParts())) return error.UnsupportedSelector;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering() or profile.independentListDisplay()) independentDeclarationPolicy(profile) else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .initial_size_containment) .initial_size_containment else if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering() or profile.independentListDisplay()) independentDeclarationPolicy(profile) else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;

@@ -2271,6 +2271,7 @@ const Plan = struct {
     owned_preview_column_block64: ?u32 = null,
     auto_visibility: bool = false,
     intrinsic_height: u32 = 0,
+    initial_size_containment: ?layout.InitialSizeContainment = null,
     color: ?cascade.Color,
     block: bool,
     disabled: bool,
@@ -2929,6 +2930,33 @@ fn literalImageUnaffectedByEffects(doc: dom.Document, states: []const State, ima
             return false;
     }
     return true;
+}
+
+fn passiveSizeContainmentStyle(s: *const cascade.Style) bool {
+    return rowStyleBase(s.*) and fixedSubtreeStyle(s.*) and
+        (s.display == null or s.display == .block) and (s.position orelse .static) == .static and
+        s.scale == null and s.content_visibility == null and s.appearance == null and
+        (s.mix_blend_mode orelse .normal) == .normal and s.isolation == null and s.z_index == null and
+        s.animation_effect != .possible and s.border_image_source == null and !percentagePaddingFor(s.*).any() and
+        !complexMargin(s.*);
+}
+
+fn initialSizeContainmentLeaf(doc: dom.Document, source: usize, s: *const cascade.Style) ?layout.InitialSizeContainment {
+    const value = s.contain orelse return null;
+    if (!std.meta.eql(value, cascade.Containment{ .size = true }) or !passiveSizeContainmentStyle(s) or
+        s.min_width != null or s.max_width != null or s.min_height != null or s.max_height != null or
+        (if (s.width) |w| switch (w) { .px, .min_content, .max_content, .fit_content => false, else => true } else false) or
+        (if (s.height) |h| h != .auto and h != .px else false))
+        return null;
+    const w = s.contain_intrinsic_width orelse cascade.IntrinsicHeight{};
+    const h = s.contain_intrinsic_height orelse cascade.IntrinsicHeight{};
+    if (w.remembered or h.remembered) return null;
+    const parent: u16 = @intCast(source);
+    for (doc.nodes[source + 1 ..], source + 1..) |child, i| {
+        if (!isDescendant(doc, i, source)) break;
+        if (child.kind != .text or child.parent != parent) return null;
+    }
+    return .{ .inline_px = w.fallback_px orelse 0, .block_px = h.fallback_px orelse 0 };
 }
 
 fn paragraphDefaults(style: *cascade.Style, computed: cascade.Computed) !void {
@@ -7873,6 +7901,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         attrs == null and implied_shell == .none and prefs.fragmentless_initial_snapshot and !prefs.navigation_links and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and options.scroll_y == 0 and
         if (prefs.independent_no_file_owner) |observed| observed.permits(source, prefs.linked_container_generation.?) else false;
+    const ordinary_size_containment = receipt != null and attrs != null and loader == null and
+        prefs.recovered_static_html and !prefs.recovered_parser_live_dom and !prefs.recovered_static_xhtml and
+        prefs.reference_runtime == .chromium_158_linux_headless_stock and
+        prefs.body_geometry == .standards_block_fixture and options.scroll_y == 0 and
+        !prefs.navigation_links and prefs.owner_execution == null and prefs.offline_images == null and
+        candidate == null and linked_plan == null and layer_plan.count == 0;
     const unaided_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
         .container_certified_linked_passive_block_fit
     else if (passive_file_pseudo)
@@ -8075,7 +8109,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
             .chromium_158_linux_headless_stock => .chromium_158_linux_headless_stock,
             .unspecified => .portable,
-        }, linked_offsets, if (mask_cascade_owned) .integral_svg_mask else if (wide_capture_lists) certified_capture_profile else .linked, mask_binding, selector_authority);
+        }, linked_offsets, if (mask_cascade_owned) .integral_svg_mask else if (ordinary_size_containment) .initial_size_containment else if (wide_capture_lists) certified_capture_profile else .linked, mask_binding, selector_authority);
     } else css[0..css_len];
     // This envelope certifies inline effects on individual elements only.
     // Reject stylesheet effects until equivalent paint ownership is tracked.
@@ -8085,7 +8119,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     for (indexes) |entry| if (inlineBlendDeclared(entry.attrs.style)) {
         inline_blend_pending += 1;
     };
-    const source_profile: cascade.SourceProfile = if (mask_cascade_owned) .integral_svg_mask else if (loader != null) .linked else .inline_only;
+    const source_profile: cascade.SourceProfile = if (mask_cascade_owned) .integral_svg_mask else if (ordinary_size_containment) .initial_size_containment else if (loader != null) .linked else .inline_only;
     // Authentication of the document/origin/path/stylesheet transcript by
     // the existing asset broker grants rule storage only. In particular it
     // must not turn on CSS features restricted to other archive profiles.
@@ -12695,11 +12729,28 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 if (live_box and (if (style.transform) |t| t.identity_context else false))
                     return error.UnprovedIdentityTransformContext;
                 const auto_visibility = live_box and style.content_visibility == .auto;
+                const contained_leaf = initial: {
+                    if (!sheet.initialSizeContainedBlocks() or !live_box or !contain_active or !standards_body or
+                        !dom.eq(tag, "div") or !fixedSubtreeAncestors(doc, states, i) or
+                        unproved_direction or generated.active() or generated.first_letter != null or
+                        cursor.generated_scope_count != 0 or flex_item or grid_item or state.within_flex_item)
+                        break :initial null;
+                    if (state.owner) |slot| {
+                        const p = node.parent orelse break :initial null;
+                        const host = &plans[slot];
+                        if (host.id != @as(u32, p) + 1 or !dom.eq(doc.nodes[p].value, "div") or
+                            !isDirectBodyChild(doc, p, frontier.body_index) or host.flow_parent != null or
+                            host.generated or host.block or host.flex_row != null or host.grid_template != null or
+                            !passiveSizeContainmentStyle(&host.style))
+                            break :initial null;
+                    } else if (!isDirectBodyChild(doc, i, frontier.body_index)) break :initial null;
+                    break :initial initialSizeContainmentLeaf(doc, i, &style);
+                };
                 // The current compositor only skips a definite-width
                 // ordinary box. Its inline size cannot be affected by a
                 // remembered or synthetic intrinsic width. Never reuse
                 // that reasoning for shrink-to-fit or intrinsic queries.
-                if (live_box and style.contain_intrinsic_width != null and
+                if (contained_leaf == null and live_box and style.contain_intrinsic_width != null and
                     (auto_visibility or contain_active) and
                     (!auto_visibility or style.width == null or style.width.? != .px))
                     return error.UnsupportedContainmentScope;
@@ -12714,7 +12765,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const parent_plan = state.owner orelse break :owned null;
                     break :owned OwnedContainedColumn.source(doc, indexes, plans, frontier.isolation_hosts[0..frontier.isolation_host_count], i, parent_plan, style);
                 };
-                if (live_box and (contain_active or auto_visibility) and contained_column == null) {
+                if (live_box and (contain_active or auto_visibility) and contained_column == null and contained_leaf == null) {
                     const pad = paddingFor(style, options.padding) orelse layout.Insets{
                         .top = options.padding,
                         .right = options.padding,
@@ -16459,7 +16510,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     } else if (inline_break) {
                         if (state.owner == null or hasBoxStyle(style) or style.display == .block) return error.UnsupportedElement;
                     } else if (body_fallback or button or horizontal_rule or flex_item or href != null or position != .static or terminal_block_height_64 != null or isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) or
-                        nested_parent != null or
+                        nested_parent != null or contained_leaf != null or
                         (trusted and standards_body and state.owner == null and !generated.active() and
                             box_direct_body and normalBlockTag(tag) and style.display == null and hasOnlyInlineChildren(doc, i)) or
                         (standards_body and state.owner == null and !generated.active() and
@@ -16565,6 +16616,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             }
                         };
                         plans[state.owner.?].paint_containment = paint_containment;
+                        plans[state.owner.?].initial_size_containment = contained_leaf;
                         plans[state.owner.?].auto_visibility = auto_visibility;
                         plans[state.owner.?].intrinsic_height = if (style.contain_intrinsic_height) |intrinsic|
                             intrinsic.fallback_px orelse 0
@@ -18425,6 +18477,11 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 fractionalWidth(plan.style.width),
             .ordinary_inline_math = affine,
             .intrinsic_width = intrinsic,
+            .initial_size_containment = plan.initial_size_containment,
+            .ordinary_max_content_parent = sheet.initialSizeContainedBlocks() and intrinsic == .max_content and
+                nested_owner[plan_index] and plan.id != 0 and plan.id <= doc.nodes.len and
+                isDirectBodyChild(doc, plan.id - 1, frontier.body_index) and
+                dom.eq(doc.nodes[plan.id - 1].value, "div") and passiveSizeContainmentStyle(&plan.style),
             .owned_intrinsic_action = owned_intrinsic_action,
             .min_width = if (affine != null and affine.?.definite_flex != null) null else try widthBound(ordinary_inline_math.ordinary(plan.style.min_width)),
             .max_width = if (affine != null and affine.?.definite_flex != null) null else try widthBound(ordinary_inline_math.ordinary(plan.style.max_width)),
